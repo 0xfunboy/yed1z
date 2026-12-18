@@ -4,7 +4,7 @@ import { splitRequestSteps } from '../shared/request-steps.ts';
 import { requestedFileCounts, requestedFolders, requestedNames } from '../shared/requested-outputs.ts';
 import { requestsWorkspaceChange, simpleDirectoryRequest } from '../shared/intent.ts';
 
-const writes = new Set(['write_file', 'apply_patch', 'create_directory', 'export_asset']);
+const writes = new Set(['write_file', 'apply_patch', 'create_directory', 'export_asset', 'download_file']);
 
 export function workspacePaths(run:Run) {
     const root = run.spec?.serverScope?.path ?? run.spec?.serverDirectory?.path ?? run.spec?.editorWorkspace?.path;
@@ -36,13 +36,13 @@ export function assessWorkspaceDelivery(run:Run, state:ReturnType<typeof workspa
     const minimum = Math.max(counts.minimum,names.size);
     const files = new Set<string>(), directories = new Set<string>();
     const initial = new Map<string,unknown>();
-    const refused = new Set<string>(), failed = new Set<string>();
+    const refused = new Set<string>(), expired = new Set<string>(), failed = new Set<string>();
     const verified = new Set(state.completed);
     for (const receipt of state.mutations) {
         const details = receipt.details!;
         const target = typeof details.requestedPath === 'string' ? relative(details.requestedPath) : undefined;
         if (!verified.has(receipt.id)) {
-            if (target) (details.denied ? refused : failed).add(target);
+            if (target) (details.approvalExpired ? expired : details.denied ? refused : failed).add(target);
             // A nonzero exit can still remove or replace a previously written file.
             if (receipt.title === 'run_command' && Array.isArray(details.fileChanges)) {
                 for (const change of details.fileChanges) {
@@ -70,6 +70,7 @@ export function assessWorkspaceDelivery(run:Run, state:ReturnType<typeof workspa
         if (target && (files.has(target) || directories.has(target))) {
             failed.delete(target);
             refused.delete(target);
+            expired.delete(target);
         }
     }
     const missing = [...names].filter(name=>!files.has(name));
@@ -80,8 +81,8 @@ export function assessWorkspaceDelivery(run:Run, state:ReturnType<typeof workspa
         if (found < count) missing.push(prefix+' ('+found+'/'+count+')');
     }
     const missingCount = Math.max(0,minimum-files.size);
-    const complete = !missing.length && !missingCount && !refused.size && !failed.size && (files.size+directories.size)>0;
-    return {complete, applied:[...files,...directories], missing, missingCount, denied:[...refused], failed:[...failed]};
+    const complete = !missing.length && !missingCount && !refused.size && !expired.size && !failed.size && (files.size+directories.size)>0;
+    return {complete, applied:[...files,...directories], missing, missingCount, denied:[...refused], ...(expired.size && {expired:[...expired]}), failed:[...failed]};
 }
 
 export function partialDeliveryMessage(result:ReturnType<typeof assessWorkspaceDelivery>) {
@@ -91,6 +92,7 @@ export function partialDeliveryMessage(result:ReturnType<typeof assessWorkspaceD
         result.missing.length ? 'Senza conferma per '+list(result.missing)+'.' : '',
         result.missingCount && !result.missing.length ? 'File mancanti rispetto alla quantità richiesta '+result.missingCount+'.' : '',
         result.denied.length ? 'Modifiche rifiutate per '+list(result.denied)+'.' : '',
+        result.expired?.length ? 'Approvazione scaduta per '+list(result.expired)+'.' : '',
         result.failed.length ? 'Operazioni non riuscite su '+list(result.failed)+'.' : '',
         result.applied.length ? 'Modifiche confermate su '+list(result.applied)+'.' : 'Nessuna modifica finale confermata.',
         'Controlla le ricevute prima di completare il lavoro mancante.'].filter(Boolean).join(' ');

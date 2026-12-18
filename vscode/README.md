@@ -10,6 +10,13 @@ Installa quindi l’estensione sull’extension host del workspace remoto.
 Quando l’identità dell’host in una finestra attendibile corrisponde a un unico
 server accessibile, lo trovi in **Questo PC** con il suo nome e la sua cronologia.
 
+In Remote SSH apri la cartella del progetto con **File → Apri cartella**.
+Nella finestra attendibile, se il runner conferma macchina e percorso, la nuova
+chat usa la cartella aperta. **Usa la radice del server** permette di cambiarla.
+Per una conversazione esistente scegli **Cartella della chat → Usa cartella di VS Code**.
+Nella webapp scegli lo stesso server e la stessa conversazione. Le autorizzazioni
+e le ricevute delle operazioni sono condivise. Il collegamento usa il gateway esistente.
+
 In una finestra desktop locale, **Terminale** usa la shell del PC direttamente
 in YED1Z. In Esplora file scegli **Apri terminale qui** per una sottocartella.
 Se la distribuzione di VS Code non offre il modulo PTY, puoi aprire il terminale

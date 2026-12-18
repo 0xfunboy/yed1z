@@ -1,3 +1,4 @@
+import { downloadTool, downloadPolicy, checkDownload } from './download.ts';
 import path from 'node:path';
 import { executeAssetExport, type ResolvedAsset } from './asset-export.ts';
 import { isWorkspaceMutation } from './types.ts';
@@ -6,7 +7,7 @@ import { queryTypeScript } from './code-intelligence.ts';
 import { MAX_FILE_BYTES, relativePath, sha256 } from './workspace.ts';
 import { applyTextEdits } from './patch.ts';
 import { executeLocal, searchText } from './local.ts';
-import { executeRemote } from './remote.ts';
+import { executeRemote, executeRemoteAsset } from './remote.ts';
 import { editorNativeAvailable } from './command-capability.ts';
 import { workbenchProtectedPath } from './workbench-fs.ts';
 import { validateActionArguments } from '../action-validation.ts';
@@ -58,6 +59,10 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     tools.push({name:'write_file',description:'Propose a text file change. Approval and stale-hash checks occur before the write.',parameters:schema({path:string('Relative file path'),content:string('Full new text'),expectedSha256:string('Hash from read_file when modifying existing text')},['path','content'])});
     tools.push({name:'apply_patch',description:'Edit a verified UTF-8 file using unique exact source fragments. Each before fragment must occur once in the original. Approval and a second hash check precede the write.',
       parameters:schema({path:string('Relative file path'),expectedSha256:string('Current hash from read_file'),edits:{type:'array',minItems:1,maxItems:32,items:schema({before:string('Unique exact source fragment'),after:string('Replacement text')},['before','after'])}},['path','expectedSha256','edits'])});
+    if (_serverFiles && editorRoot && allowRegisteredRecipes && allowCommandProposals &&
+        target.kind==='ssh' && target.workspaceDownloadHosts?.length) {
+      tools.push({...downloadTool,description:downloadTool.description+' Allowed hosts: '+target.workspaceDownloadHosts.join(', ')+'.'});
+    }
     const commands=editorRoot && !allowRegisteredRecipes ? [] : agentCommandRecipes(target);
     const native=editorNativeAvailable(target);
     if(allowCommandProposals && (target.commandSandbox==='linux-bwrap-v1' || native)) {
@@ -115,7 +120,7 @@ async function executeTextSearch(request: Omit<ExecutionRequest,'operation'>,
 export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'operation'>,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,serverFiles=false,allowCommandProposals=false,hostTools:ToolDefinition[]=[],resolveAsset?:()=>ResolvedAsset):Promise<ExecutionResult>{
   if(call.name==='export_asset') {
     if(readOnly || !resolveAsset) throw new Error('Tool is unavailable in this task role.');
-    return executeAssetExport(request,resolveAsset);
+    return executeAssetExport(request,resolveAsset,executeRemoteAsset);
   }
   const host=hostTools.find(tool=>tool.name===call.name);
   if(host) {
@@ -183,6 +188,11 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
       const data=original.data as {encoding?:string;content?:string}|undefined;
       if(!original.ok || data?.encoding!=='base64' || typeof data.content!=='string')throw new Error('Cannot read the original file for patching.');
       operation={kind:'write',path,expectedSha256,content:applyTextEdits(Buffer.from(data.content,'base64'),expectedSha256,args.edits)};
+      break;
+    }
+    case 'download_file':{
+      operation={kind:'download',url:str('url')!,path:str('path')!,sha256:str('sha256',true)?.toLowerCase(),policyDigest:downloadPolicy(request.target)};
+      checkDownload(request.target,operation);
       break;
     }
     case 'run_command':{

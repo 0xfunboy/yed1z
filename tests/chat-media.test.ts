@@ -16,6 +16,7 @@ import { codexWorkspaceReply, prepareWorkspaceText } from '../src/orchestration/
 import { chatModelDirectory, chatModelPrompt, modelListTool } from '../src/orchestration/chat-models.ts';
 import { hardware } from '../src/studio/inventory.ts';
 import { mediaTools } from '../src/orchestration/chat-media.ts';
+import { sshAssetHost } from './ssh-asset-fixture.ts';
 
 const image: MediaModel = {
     id:'paint',name:'Paint Fixture',types:['image.generate','image.texture'],node:'test',busy:false,queue:0,
@@ -341,9 +342,9 @@ test('changing the generator changes a queued request identity and the admitted 
     assert.equal(f.jobs[0].modelId,image.id);
 });
 
-async function localAssetChat(f:Awaited<ReturnType<typeof fixture>>,workspaceRoot:string) {
-    const target='asset-target';
-    f.app.config.targets.push({id:target,nodeId:'strix01',kind:'local',workspaceRoot,commands:[]});
+async function localAssetChat(f:Awaited<ReturnType<typeof fixture>>,workspaceRoot:string,ssh?:Awaited<ReturnType<typeof sshAssetHost>>) {
+    const target=ssh?.target.id ?? 'asset-target';
+    f.app.config.targets.push(ssh?.target ?? {id:target,nodeId:'strix01',kind:'local',workspaceRoot,commands:[]});
     const response=await fetch('http://127.0.0.1:'+f.port+'/api/workbench/servers/configured%3A'+target+'/conversations',{
         method:'POST',headers:{Authorization:'Bearer '+f.owner.token,'Content-Type':'application/json'},
         body:JSON.stringify({routeId:f.route.id})});
@@ -394,15 +395,17 @@ for(const json of [false,true])test('local workspace chat exports a generated fi
     assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
 });
 
-for(const json of [false,true])test('project generation places the primary asset once via '+(json?'JSON proposals':'native tools'),async t=>{
-    const workspaceRoot=await mkdtemp(path.join(tmpdir(),'yed1z-chat-save-'));
-    t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
+for(const method of ['native tools','JSON proposals','SSH runner'])test('project generation places the primary asset once via '+method,async t=>{
+    const json=method==='JSON proposals';
+    const ssh=method==='SSH runner' ? await sshAssetHost(t) : undefined;
+    const workspaceRoot=ssh?.root ?? await mkdtemp(path.join(tmpdir(),'yed1z-chat-save-'));
+    if(!ssh)t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
     const args={...generator,savePath:'game/assets/sky.png'};
     const f=await fixture(t,(_,round)=>{
         if(round>2)return answer(json ? JSON.stringify({answer:'File disponibile.'}):'File disponibile.');
         return json ? answer(JSON.stringify({tool:'generate_asset',arguments:args})):answer('',toolCall('paint-'+round,args));
     },json);
-    const chat=await localAssetChat(f,workspaceRoot);
+    const chat=await localAssetChat(f,workspaceRoot,ssh);
     const run=(await f.send('Genera un’immagine del cielo e salvala in game/assets/sky.png.',
         {mode:'auto',permissions:{write:true},mediaModelId:image.id},202,chat))!;
     assert.equal(run.status,'succeeded',run.error);
@@ -417,7 +420,7 @@ for(const json of [false,true])test('project generation places the primary asset
     assert.equal(run.operations?.[0].state,'succeeded');
     assert.deepEqual(run.tasks[0].actions?.map(action=>action.title),['generate_asset','export_asset · game/assets/sky.png']);
     assert.equal((await readFile(path.join(workspaceRoot,args.savePath))).toString('base64'),png);
-    assert.deepEqual(await readdir(workspaceRoot),['game']);
+    assert.deepEqual(await readdir(workspaceRoot),ssh ? ['game','journal'] : ['game']);
     assert.deepEqual(await readdir(path.join(workspaceRoot,'game/assets')),['sky.png']);
     assert.ok(f.calls.every(request=>!JSON.stringify(request.messages).includes(png)));
 });

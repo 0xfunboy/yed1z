@@ -515,6 +515,8 @@ export interface RunOperation {
     startedAt: string;
     finishedAt?: string;
     approvalIds?: string[];
+    /** The operation did not receive authorization before the decision window closed. */
+    approvalExpired?: true;
     evidenceId?: string;
     fileChanges?: Array<{ path: string; kind: 'created' | 'modified' | 'deleted' }>;
     fileChangesTruncated?: boolean;

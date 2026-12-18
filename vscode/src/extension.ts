@@ -9,7 +9,7 @@ import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from '
 import { chooseEditorFolder, chooseLocalProjectFolder, currentEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openLocalProjectFolder, openVerifiedProjectFolder, runsOnEditorHost, supportsLocalProjectFolders } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
-import { EditorSessions } from './editor-session.ts';
+import { EditorSessions, observeRegisteredDirectory } from './editor-session.ts';
 import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles, desktopImage, desktopPreview, desktopText } from './desktop-files.ts';
@@ -341,6 +341,20 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       let body=message.body;
       let editorSelection: Parameters<EditorSessions['remember']>[2] | undefined;
       const client = await this.client();
+      const creatingServerChat = method === 'POST' && /^\/api\/workbench\/servers\/[^/]+\/conversations$/.test(endpointPath);
+      const changingServerFolder = method === 'PATCH' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/workspace-scope$/.test(endpointPath);
+      if ((creatingServerChat || changingServerFolder) && body && typeof body === 'object' && 'editor' in body) {
+        const request = body as Record<string, unknown>;
+        const expected = creatingServerChat ? request.serverPath : request.path;
+        if (vscode.env.remoteName !== 'ssh-remote' || !runsOnEditorHost() || typeof expected !== 'string' ||
+            currentEditorFolder()?.uri.fsPath !== expected)
+          throw new Error('Verifica la cartella aperta in VS Code e riprova.');
+        const folder = await observeRegisteredDirectory(expected);
+        const machineIdentity = await editorMachineIdentity();
+        if (folder.path !== expected || !vscode.workspace.isTrusted || currentEditorFolder()?.uri.fsPath !== expected)
+          throw new Error('La cartella di VS Code è cambiata. Verifica la destinazione e riprova.');
+        body = {...request,editor:{...folder,machineIdentity}};
+      }
       if (method === 'POST' && endpointPath === '/api/git-profiles/identity') {
         body = await editorGitHubIdentity(body, client.endpoint, this.context.globalState, controller.signal);
         controller.signal.throwIfAborted();

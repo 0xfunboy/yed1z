@@ -65,7 +65,8 @@ export function chatContinuation(run:Run, task:AgentTask, scope:Pick<ActionScope
         const op=typeof proof.details?.operationId==='string' ? statuses.get(proof.details.operationId) : undefined;
         const invocation=entry?.action.invocation ?? entry?.action.terminal?.command ?? op?.label;
         return {step:entry?.step,evidenceId:proof.id,tool:brief(proof.title,100),
-            status:op?.reconciliation?.outcome ?? op?.state ?? (proof.details?.actionRejected ? 'not_executed' : proof.details?.denied ? 'denied' : proof.ok ? 'succeeded' : 'failed'),
+            status:op?.reconciliation?.outcome ?? (proof.details?.approvalExpired ? 'expired' : op?.state) ??
+                (proof.details?.actionRejected ? 'not_executed' : proof.details?.denied ? 'denied' : proof.ok ? 'succeeded' : 'failed'),
             effect:op?.kind,invocation:invocation && brief(invocation,220)};
     });
     const byId = new Map(receipts.map(proof=>[proof.id,proof]));

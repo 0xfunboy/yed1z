@@ -56,7 +56,7 @@ import { apiFacade } from './server/inference-facade.ts';
 import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
 import { workbenchRoutes } from './server/routes/workbench.ts';
-import { WorkbenchServers, editorProposal } from './workbench-servers.ts';
+import { WorkbenchServers, checkChatEditorFolder, editorProposal } from './workbench-servers.ts';
 import { inferenceServers } from './shared/inference-display.ts';
 import { WorkbenchTerminals } from './workbench-terminal.ts';
 import { FollowupQueues } from './followup-queue.ts';
@@ -288,12 +288,13 @@ export class Application {
     }
 
     private async createServerConversation(user: User, serverId: string, input: Record<string,unknown>) {
-        assert(Object.keys(input).every(key => ['title','routeId','intentRouting','accountSelection','visibility','serverPath'].includes(key)),
+        assert(Object.keys(input).every(key => ['title','routeId','intentRouting','accountSelection','visibility','serverPath','editor'].includes(key)),
             400,'SERVER_INPUT','Seleziona il server e, se serve, una cartella della conversazione.');
         const signal = AbortSignal.timeout(30000);
         const root = await this.workbench.projectDestination(user,serverId,undefined,signal,false);
         const path = input.serverPath === undefined ? root.path : str(input.serverPath,'Cartella',4096);
         const proof = path === root.path ? root : await this.workbench.projectDestination(user,serverId,path,signal);
+        checkChatEditorFolder(input.editor,proof);
         // A replacement root gets a fresh context. Existing transcripts retain their original filesystem proof.
         const key = 'server_chat_' + hash(JSON.stringify([user.id,serverId,root.targetId,root.path,root.machineIdentity,root.directoryIdentity]));
         return this.serializeWorkspaceEdit(async () => {

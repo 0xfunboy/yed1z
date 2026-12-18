@@ -11,8 +11,8 @@ import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
 import { assertNarrowWorkspace } from './workspace-scope.ts';
 import { relativePath, sha256, Workspace, workspaceRoot } from './workspace.ts';
 
-/** Editor-only transport. Never send model-provided bytes or instructions to
- * a runner. The editor downloads the named output over its authenticated API. */
+/** The coordinator resolves the receipt. Neither the bytes nor the manifest
+ * come from tool arguments. SSH admission uses only their metadata and hashes. */
 export interface AssetExportOperation {
     kind:'export-asset';
     path:string;
@@ -22,6 +22,10 @@ export interface AssetExportOperation {
 }
 export type AssetExportRequest = Omit<ExecutionRequest,'operation'> & {operation:AssetExportOperation};
 export interface ResolvedAsset { operation:AssetExportOperation; read:()=>Promise<Buffer> }
+export type AssetTransfer = Omit<AssetExportOperation,'kind'|'manifest'> & {
+    kind:'receive-asset'; workspaceRoot:string; manifestSha256?:string;
+};
+export interface AssetDelivery { bytes:Buffer; manifest?:string }
 
 // The coordinator checks a proposed destination before scheduling generation.
 // The authorized executor checks the same rules against the actual receipt.
@@ -34,20 +38,23 @@ export function assetDestination(destination:string,extension:string) {
     return name;
 }
 
-function outputs(op:AssetExportOperation) {
-    assert(/^media_[a-f0-9]{32,64}$/u.test(op.jobId) &&
+function outputs(op:AssetExportOperation|AssetTransfer) {
+    assert(typeof op.jobId==='string' && /^media_[a-f0-9]{32,64}$/u.test(op.jobId) &&
+        typeof op.file?.name==='string' && typeof op.file.sha256==='string' &&
         /^[a-zA-Z0-9_-]{1,80}\.(png|glb|mp4|ogv|zip)$/u.test(op.file.name) &&
         Number.isSafeInteger(op.file.bytes) && op.file.bytes>0 && op.file.bytes<=64*1024**2 && /^[a-f0-9]{64}$/u.test(op.file.sha256) &&
-        (op.manifest===undefined || typeof op.manifest==='string' && op.manifest.length>0 && Buffer.byteLength(op.manifest)<=64*1024),
+        (op.kind==='receive-asset' ? op.manifestSha256===undefined || typeof op.manifestSha256==='string' && /^[a-f0-9]{64}$/u.test(op.manifestSha256)
+            : op.manifest===undefined || typeof op.manifest==='string' && op.manifest.length>0 && Buffer.byteLength(op.manifest)<=64*1024),
         400,'MEDIA_OUTPUT','Ricevuta multimediale non valida.');
     const name=assetDestination(op.path,path.posix.extname(op.file.name).slice(1));
-    return [{path:name,beforeSha256:null,sha256:op.file.sha256},...(op.manifest ? [
-        {path:name+'.manifest.json',beforeSha256:null,sha256:sha256(op.manifest)}
+    const manifestSha256=op.kind==='receive-asset' ? op.manifestSha256 : op.manifest && sha256(op.manifest);
+    return [{path:name,beforeSha256:null,sha256:op.file.sha256},...(manifestSha256 ? [
+        {path:name+'.manifest.json',beforeSha256:null,sha256:manifestSha256}
     ]:[])];
 }
 
 /** The coordinator recomputes the entire proposal with the parent identity
- * attested by the editor. The confirmed dispatch must reproduce that digest. */
+ * attested by the executor. The confirmed dispatch must reproduce that digest. */
 export function assetApproval(op:AssetExportOperation,targetId:string,workspace:string,identity:unknown){
     assert(typeof identity==='string' && /^[a-f0-9]{64}$/u.test(identity),409,'EDITOR_APPROVAL','Identità di destinazione non valida.');
     const files=outputs(op);
@@ -58,10 +65,12 @@ export function assetApproval(op:AssetExportOperation,targetId:string,workspace:
         workspace,digest:sha256(detail)};
 }
 
-export async function executeAssetExport(request:Omit<ExecutionRequest,'operation'>,resolve:()=>ResolvedAsset):Promise<ExecutionResult>{
+export async function executeAssetExport(request:Omit<ExecutionRequest,'operation'>,resolve:()=>ResolvedAsset,
+    remote?:(request:AssetExportRequest,read:ResolvedAsset['read'])=>Promise<ExecutionResult>):Promise<ExecutionResult>{
     const {target,operationId,assertWritable}=request;
-    assert(operationId && assertWritable && (target.kind==='local' || target.kind==='editor' && target.editorAssetExport && target.editorExport),
-        403,'MEDIA_TARGET','Esportazione non disponibile. Usa una cartella locale o aggiorna l’estensione di VS Code.');
+    assert(operationId && assertWritable && (target.kind==='local' || target.kind==='ssh' && target.sshHost && remote ||
+        target.kind==='editor' && target.editorAssetExport && target.editorExport),
+        403,'MEDIA_TARGET','Esportazione non disponibile. Verifica la cartella e aggiorna il runner o l’estensione di VS Code.');
     await assertWritable();
     const {operation,read}=resolve();
     const files=outputs(operation);
@@ -69,7 +78,8 @@ export async function executeAssetExport(request:Omit<ExecutionRequest,'operatio
         await assertWritable();
         assert(isDeepStrictEqual(operation,resolve().operation),409,'MEDIA_CHANGED','Il risultato è cambiato durante la conferma.');
     }};
-    const result=target.kind==='editor' ? await target.editorExport!(checked) : await createAssetFiles(checked,read);
+    const result=target.kind==='editor' ? await target.editorExport!(checked)
+        : target.kind==='ssh' ? await remote!(checked,read) : await createAssetFiles(checked,read);
     if(result.ok)assert(isDeepStrictEqual(result.changedFiles,files.map(file=>file.path)) &&
         isDeepStrictEqual(result.data,{fileChanges:files}) &&
         result.evidence.some(e=>e.kind===operation.kind && e.operationId===operationId && e.targetId===target.id &&
@@ -81,7 +91,18 @@ export async function executeAssetExport(request:Omit<ExecutionRequest,'operatio
 /** One approval binds the generation, file hashes, names, and identity of
  * the nearest existing parent. Never replace or delete a destination, even
  * after a race. A failure after publication propagates as an uncertain write. */
-export async function createAssetFiles(request:AssetExportRequest,read:ResolvedAsset['read']):Promise<ExecutionResult>{
+export function createAssetFiles(request:AssetExportRequest,read:ResolvedAsset['read']):Promise<ExecutionResult>{
+    return publishAsset(request,async identity=>{
+        const approval=assetApproval(request.operation,request.target.id,request.workspace ?? '.',identity);
+        if(!await request.approve(approval))return;
+        request.signal.throwIfAborted();
+        await request.assertWritable!();
+        return {bytes:await read(),manifest:request.operation.manifest};
+    });
+}
+
+export async function publishAsset(request:Omit<ExecutionRequest,'operation'> & {operation:AssetExportOperation|AssetTransfer},
+    deliver:(identity:string)=>Promise<AssetDelivery|undefined>,beforeEffect?:()=>void):Promise<ExecutionResult>{
     const {target,operation:op,signal,operationId,assertWritable}=request;
     const files=outputs(op),startedAt=new Date().toISOString();
     assert(target.kind==='local' && assertWritable && operationId,403,'MEDIA_TARGET','Destinazione non autorizzata.');
@@ -116,16 +137,20 @@ export async function createAssetFiles(request:AssetExportRequest,read:ResolvedA
         }
     };
     const identity=await inspect();
-    const approval=assetApproval(op,target.id,request.workspace ?? '.',identity);
-    if(!await request.approve(approval))return {ok:false,denied:true,evidence:[],output:'Esportazione non approvata.',data:{identity}};
-    await check();
-    const bytes=await read();
+    const delivery=await deliver(identity);
+    if(!delivery)return {ok:false,denied:true,evidence:[],output:'Esportazione non approvata.',data:{identity}};
+    const {bytes,manifest}=delivery;
+    assert(isDeepStrictEqual(outputs({kind:'export-asset',path:op.path,jobId:op.jobId,file:op.file,manifest}),files),
+        409,'MEDIA_DIGEST','Manifest diverso dalla ricevuta originale.');
     assert(isDeepStrictEqual(describeFile(op.file.name,bytes,false),op.file),409,'MEDIA_DIGEST','File diverso dalla ricevuta originale.');
     await check();
     assert(await inspect()===identity,409,'MEDIA_FOLDER','La cartella è cambiata durante l’approvazione.');
-    await mkdir(await ws.resolve(parent,true),{recursive:true,mode:0o700});
+    const destinationFolder=await ws.resolve(parent,true);
+    signal.throwIfAborted();
+    beforeEffect?.();
+    await mkdir(destinationFolder,{recursive:true,mode:0o700});
     const folder=await ws.resolve(parent),folderId=directoryIdentity(await lstat(folder));
-    const contents=[bytes,...(op.manifest ? [Buffer.from(op.manifest)]:[])];
+    const contents=[bytes,...(manifest ? [Buffer.from(manifest)]:[])];
     const staged:Array<{name:string;identity:string;destination:string}>=[];
     try {
         for(const [index,file] of files.entries()){
@@ -168,6 +193,6 @@ export async function createAssetFiles(request:AssetExportRequest,read:ResolvedA
     }
     const output=files.map(file=>`Creato ${file.path} · SHA256 ${file.sha256}`).join('\n');
     return {ok:true,output,data:{fileChanges:files},changedFiles:files.map(file=>file.path),
-        evidence:[{kind:op.kind,operationId,targetId:target.id,workspace:request.workspace ?? '.',startedAt,
+        evidence:[{kind:'export-asset',operationId,targetId:target.id,workspace:request.workspace ?? '.',startedAt,
             finishedAt:new Date().toISOString(),outputSha256:sha256(output)}]};
 }

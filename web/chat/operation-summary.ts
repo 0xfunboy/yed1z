@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
+import type { Approval, ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
 import { failedAttempts, type RecordedStep, type Attempt } from './attempts.ts';
 import { activeRunStatuses } from '../agents/status.ts';
 
@@ -12,10 +12,18 @@ export interface OperationSummary {
 }
 
 // Preserve the original receipt. A later verification applies only to its exact operation.
-export function withReconciliations(actions: ChatMessageAction[] | undefined, run?: Run) {
-    if (!actions || !run?.operations?.some(op => op.state === 'reconciled')) return actions;
-    const verified = new Set(run.operations.filter(op => op.state === 'reconciled').map(op => op.id));
-    return actions.map(action => action.id && verified.has(action.id) ? {...action, status:'reconciled'} : action);
+export function withReconciliations(actions: ChatMessageAction[] | undefined, run?: Run, approvals?: readonly Approval[]) {
+    if (!actions || !run?.operations?.some(op => op.state === 'reconciled' || op.state === 'denied')) return actions;
+    // Older turns persisted a generic denial even when the approval timed out.
+    // Match the exact proposal, not nearby timestamps or the wording of a model reply.
+    const expired = new Map(approvals?.filter(a => a.runId === run.id && a.status === 'expired' && !a.decidedBy &&
+        !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map(a=>[a.id,a.operationId]));
+    const overrides = new Map<string,string>();
+    for (const op of run.operations) {
+        if (op.state === 'reconciled') overrides.set(op.id,'reconciled');
+        if (op.state === 'denied' && (op.approvalExpired || op.approvalIds?.some(id=>expired.get(id)===op.id))) overrides.set(op.id,'expired');
+    }
+    return actions.map(action => action.id && overrides.has(action.id) ? {...action,status:overrides.get(action.id)} : action);
 }
 
 /** Describe coordinator records only. Model prose never establishes an effect. */
@@ -27,7 +35,8 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const steps: RecordedStep[] = [];
     const failures = new Set<string>();
     const shown = new Set<string>();
-    let waiting = false, queued = false, running = false, denied = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    const expiredOperations = new Set(actions.filter(a=>a.status==='expired').map(a=>a.id));
     let hasActivity = false, reconciled = false;
     function observe(status: string | undefined, evidenceId: string | undefined, key: string, terminal?: ChatMessageAction['terminal']) {
         hasActivity = true;
@@ -38,6 +47,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         else if (status === 'pending') queued = true;
         else if (status === 'running' || status === 'inProgress' || status === 'dispatched') running = true;
         else if (status === 'denied') denied = true;
+        else if (status === 'expired') expired = true;
         else if (status === 'cancelled') cancelled = true;
         else if (proof?.details?.actionRejected) rejected = true;
         else if (status === 'failed' || proof?.ok === false || terminal?.exitCode !== undefined && terminal.exitCode !== null && terminal.exitCode !== 0) {
@@ -61,7 +71,8 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         shown.add(key);
         steps.push({ordinal:index,action,operation,proof:action.evidenceId ? proofs.get(action.evidenceId) : undefined,failed:result === 'failed'});
     });
-    for (const operation of operations) observe(operation.state, operation.evidenceId, operation.id);
+    for (const operation of operations) observe(operation.state==='denied' && (operation.approvalExpired || expiredOperations.has(operation.id)) ?
+        'expired' : operation.state, operation.evidenceId, operation.id);
     const requestedQuery = run?.webQuery;
     const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch
         : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : undefined;
@@ -74,7 +85,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const turnInterrupted = run?.status === 'interrupted';
     const turnCancelled = run?.status === 'cancelled' || message.status === 'cancelled';
     const active = message.status === 'streaming' || !!run && activeRunStatuses.has(run.status);
-    const warnings = uncertain || denied || failures.size > recovered || rejected || cancelled || unreceipted;
+    const warnings = uncertain || denied || expired || failures.size > recovered || rejected || cancelled || unreceipted;
     const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running &&
         message.status === 'complete' && (!run || run.status === 'succeeded') && hasActivity;
     const parts: string[] = [];
@@ -88,6 +99,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? 'In progress' : 'In corso');
     if (reconciled && !uncertain) parts.push(english ? 'Outcome verified' : 'Esito verificato');
     if (denied) parts.push(english ? 'Proposal denied' : 'Proposta rifiutata');
+    if (expired) parts.push(english ? 'Approval expired' : 'Approvazione scaduta');
     if (rejected) parts.push(english ? 'Call rejected' : 'Chiamata rifiutata');
     const other = failures.size - attempts.size;
     if (other) parts.push(english ? `${other} failed ${other === 1 ? 'operation' : 'operations'}`

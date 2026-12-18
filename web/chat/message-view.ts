@@ -6,7 +6,7 @@ import { failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
-import type { Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
+import type { Approval, Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
 import { chatResumeNeedsBudget } from '../../src/shared/chat-resume.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
@@ -26,6 +26,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   artifacts: readonly Artifact[];
   run?: Run;
   evidence?: readonly Evidence[];
+  approvals?: readonly Approval[];
   media?: readonly StepMedia[];
   reasoningStartedAt?: string;
   previousAttempt?: boolean;
@@ -111,7 +112,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     message.text.trim() === ui.run?.error?.trim();
   const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
   const currentRun = ui.previousAttempt ? undefined : ui.run;
-  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun);
+  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun, ui.approvals);
   const conclusion = assistant && !service && message.status === 'complete' && ui.localInference &&
     !failed && ui.run?.mode !== 'mission' && !hadLegacyToolBlocks &&
     (recorded?.length ?? 0) > 1 && recorded?.some(action=>action.kind !== 'status' && action.evidenceId)

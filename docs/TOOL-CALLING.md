@@ -38,6 +38,7 @@ Scegli il modello principale come sempre. Quando vuoi un secondo parere chiedilo
 | `delegate_task` | Avvia una consultazione in background e restituisce un `taskId`. La disponibilità delle risorse è coordinata con gli altri utenti. |
 | `get_task` e `cancel_task` | Leggono o annullano il lavoro nella chat di origine. Specifica il relativo `taskId`. Un riavvio interrompe le deleghe pendenti senza rilanciarle. |
 | `embed` | Calcola vettori da testi o file, fino a 16 blocchi, con un modello di embedding autorizzato. |
+| `download_file` | Scarica un file HTTPS pubblico da un dominio abilitato nella sottocartella SSH selezionata. |
 | `export_asset` | Salva un risultato multimediale riuscito della stessa chat in un nuovo file del progetto. |
 
 Il modello consultato riceve la richiesta specifica, fino a 8 file di testo verificabili per 64.000 byte complessivi e, se supportate, fino a 4 immagini per 5 MiB totali. Le letture usano i permessi della cartella e richiedono il testo completo verificato tramite SHA-256. I profili riservati all’uso interattivo restano esclusi dalle deleghe. Il consulente lavora senza storico, strumenti, scritture o altre deleghe. Il modello principale riceve il risultato come dato da verificare. Una consultazione normale ha un tempo predefinito di 5 minuti, una delega di un’ora.
@@ -52,4 +53,12 @@ Se stai sviluppando un gioco, il modello può usare `generate_asset` con `savePa
 
 Per salvare un risultato esistente o un altro file dello stesso lavoro usa `export_asset` con la destinazione libera e l’estensione originale. Per esempio, chiedi «Salva la seconda immagine in game/assets/sky.png con il manifest». Il manifest facoltativo `sky.png.manifest.json` include il prompt e le informazioni di licenza disponibili. Controllalo prima di pubblicare.
 
-Sono supportati il workspace locale del coordinatore e quello esposto dall’estensione aggiornata, fino a 64 MiB su filesystem con supporto ai collegamenti fisici. Per un server selezionato tramite il runner SSH usa il download in chat. L’esportazione crea file nuovi e verifica i byte scritti.
+Il coordinatore, l’estensione aggiornata e i runner SSH con `asset-export-v1` possono salvare file generati fino a 64 MiB, su filesystem con supporto ai collegamenti fisici. L’esportazione crea file nuovi e verifica i byte scritti. Per un runner precedente resta disponibile il download dalla chat.
+
+## Scaricare file pubblici sul server
+
+Apri la sottocartella di lavoro e chiedi «Scarica il file dal link HTTPS che ti ho dato in modelli/config.json. Crea prima la cartella se manca e riporta il suo SHA-256». Per un modello specifica la revisione e le varianti desiderate. I file vengono trasferiti direttamente sul server, uno per chiamata. Il terminale isolato resta senza rete. In **Manuale** controlla l’origine e la destinazione prima di approvare. In **Automatica** vale il permesso di scrittura del turno. Se scade un’approvazione, invia una nuova richiesta.
+
+L’operatore abilita `workspaceDownloadHosts` nella definizione SSH del coordinatore e del runner Linux, con gli stessi nomi HTTPS esatti per la fonte e per i suoi eventuali reindirizzamenti. La configurazione predefinita lascia disabilitato lo strumento. Il link iniziale deve essere pubblico, senza credenziali, parametri o frammenti. Il runner accetta solo indirizzi pubblici e controlla ogni reindirizzamento. Mantiene almeno 4 GiB di margine all’avvio e limita ogni file a 256 GiB e 24 ore, entro la durata del turno. Dopo un’interruzione può riprovare al massimo due volte nella stessa chiamata. Per riprendere i byte già ricevuti serve una versione verificabile e una risposta Range coerente.
+
+Il download crea un nuovo file nella cartella esistente senza sovrascrivere o avviare programmi. La ricevuta distingue il digest calcolato da quello verificato usando uno SHA-256 fornito o il digest LFS pubblicato da Hugging Face.

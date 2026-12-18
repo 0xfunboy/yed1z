@@ -16,6 +16,7 @@ const outcomes = new Map<string,[string,string]>([
     ['dispatched',['Inviato','Dispatched']], ['running',['In corso','Running']], ['awaiting_approval',['In attesa di approvazione','Awaiting approval']],
     ['pending',['In attesa','Pending']], ['succeeded',['Completato','Completed']],
     ['failed',['Errore','Failed']], ['denied',['Rifiutato','Denied']], ['cancelled',['Interrotto','Cancelled']],
+    ['expired',['Approvazione scaduta','Approval expired']],
     ['uncertain',['Esito incerto','Outcome unknown']], ['reconciled',['Verificato','Reconciled']],
 ]);
 
@@ -24,6 +25,7 @@ const toolNames = new Map<string, [string,string]>([
     ['ask_models',['Confronto tra modelli','Model comparison']],
     ['get_task',['Stato della delega','Delegation status']],
     ['embed',['Vettori semantici','Text embeddings']],
+    ['download_file',['Download nel progetto','Download to workspace']],
     ['export_asset',['Esportazione nel progetto','Export to workspace']],
     ['studio_assets',['Registro degli asset','Asset registry']],
     ['studio_manifest',['Progetto di partenza','Starter project']],
@@ -260,7 +262,9 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
                 field(ui,body,label,call || action.title,false);
             }
             if (media?.prompt) field(ui,body,'Prompt',media.prompt,false);
-            if (output !== undefined) result(ui,body,output,waiting);
+            if (state === 'expired') result(ui,body,en ? 'Approval expired. This operation was not executed. Send a new request to proceed.'
+                : 'Approvazione scaduta. Operazione non eseguita. Per procedere invia una nuova richiesta.',false);
+            else if (output !== undefined) result(ui,body,output,waiting);
             else if (action.detail && action.detail !== action.title) {
                 field(ui,body,en ? 'Details' : 'Dettagli',action.detail,true);
             } else if (state !== 'denied' && (historical !== undefined || !(action.evidenceId && scope.runId && ui.readEvidence))) {

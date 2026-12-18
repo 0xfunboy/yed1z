@@ -254,6 +254,8 @@ export class ControlRoom {
   private journalErrors = new Map<string, string>();
   private host?: HostContext;
   private desktopChoice?: { id: string; path: string };
+  private remoteRootChoice?: string;
+  private remoteBinding?: EditorWorkspaceContext['binding'];
   private homePhase: HomePhase = 'project';
   private homeServerId = '';
   private personalView?: PersonalView;
@@ -427,9 +429,11 @@ export class ControlRoom {
           this.host?.workspaceHost !== host.workspaceHost || this.host?.editorMachineIdentity !== host.editorMachineIdentity ||
           this.host?.localDevice !== host.localDevice || this.host?.localUserHome !== host.localUserHome ||
           this.host?.localServerRoot !== host.localServerRoot;
+      if (changed || this.host?.activeFolder !== host.activeFolder) this.remoteBinding = undefined;
       if (changed) {
         this.clearDesktopGit();
         this.desktopChoice = undefined;
+        this.remoteRootChoice = undefined;
         this.historyArchived = false;
         for (const key of this.conversationPages.keys()) if (key.startsWith('server:desktop\0')) this.conversationPages.delete(key);
         this.root.querySelector<HTMLDialogElement>('.desktop-workspace-dialog[open]')?.close();
@@ -2391,6 +2395,11 @@ export class ControlRoom {
       if (!current()) return;
       if (this.serverConversationMode()) {
         const id = found.binding?.serverId ?? this.serverIdForProject(this.data?.projects.find(project => project.id === found.projectId));
+        if (found.binding && found.editor?.machineIdentity === this.host?.editorMachineIdentity &&
+            found.binding.path === this.editorHostFolder()?.path) {
+          this.remoteBinding = found.binding;
+          this.remoteRootChoice = undefined;
+        }
         dialog.close();
         if (id && this.serverEntry(id)?.canOpen) this.selectHomeServer(id); else this.openHome();
         return;
@@ -3586,6 +3595,7 @@ export class ControlRoom {
       workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
       localInference: inference?.origin === 'local', turnMetrics,
       artifacts: this.data?.artifacts ?? [], run, evidence, reasoningStartedAt, previousAttempt, media, labels: this.labels,
+      approvals: this.data?.approvals,
       copyText: this.copyChatText.bind(this),
       saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : undefined,
       readArtifact: id => this.api.request<Artifact & {content:string}>('GET','/api/artifacts/' + encodeURIComponent(id)),
@@ -4430,6 +4440,7 @@ export class ControlRoom {
     if (inline) {
       const heading = this.el('div', 'inline-approval-heading');
       heading.append(this.el('strong', 'inline-approval-status', this.t('Serve approvazione')));
+      heading.append(this.el('span', 'fine-print', (this.document.documentElement.lang === 'en' ? 'Expires ' : 'Scade ') + this.dateTime(approval.expiresAt)));
       if (workspace) {
         const scope = this.el('span', 'approval-workspace');
         scope.append(this.icon('folder'), this.el('bdi', '', workspace));
@@ -4793,7 +4804,8 @@ export class ControlRoom {
   private renderServerHome(pane: HTMLElement): void {
     const entries = this.serverEntries(), active = this.homePhase === 'conversation' ? this.activeServerEntry(entries) : undefined;
     const pc = this.thisPcEntry(entries);
-    const key = JSON.stringify(['servers',this.english,entries,active,this.operator,this.desktopChoice?.path,pc?.id]);
+    const remote = active && this.remoteEditorFolder(active);
+    const key = JSON.stringify(['servers',this.english,entries,active,this.operator,this.desktopChoice?.path,pc?.id,remote]);
     if (key === this.homeKey) return;
     const focus = pane.contains(this.document.activeElement) ? this.document.activeElement as HTMLElement : undefined;
     const query = this.historySearch.value;
@@ -4820,6 +4832,18 @@ export class ControlRoom {
         path.title = path.textContent ?? '';
         bar.append(this.icon('folder'),path,this.button(this.desktopChoice ? this.t('Cambia cartella') :
           (this.english ? 'Choose folder' : 'Scegli cartella'),() => this.desktopWorkspaceDialog(),{className:'button subtle'}));
+        inner.append(bar);
+      }
+      if (remote) {
+        const bar = this.el('div','desktop-current-folder');
+        const path = this.el('code','chat-folder-path',remote.useRoot ? active.path : remote.path);
+        path.title = path.textContent ?? '';
+        const label = remote.useRoot ? (this.english ? 'Use VS Code folder' : 'Usa cartella di VS Code') :
+          (this.english ? 'Use server root' : 'Usa la radice del server');
+        bar.append(this.icon('folder'),path,this.button(label,() => {
+          this.remoteRootChoice = remote.useRoot ? undefined : remote.key;
+          this.renderHome();
+        },{className:'button subtle'}));
         inner.append(bar);
       }
       if (active.rootRestricted) {
@@ -5048,11 +5072,12 @@ export class ControlRoom {
     if (!local && !linked?.canBind) {
       body.append(this.el('p','fine-print',this.t('Accesso ai file riservato'))); return;
     }
-    const save = async (choice: 'choose' | 'create' | 'reset', path?: string) => {
+    const save = async (choice: 'choose' | 'create' | 'reset' | 'remote-editor', path?: string) => {
       if (this.identityEpoch!==epoch || this.conversationId!==chat.id) throw new Error(this.t('La conversazione è cambiata.'));
       const url='/api/conversations/'+encodeURIComponent(chat.id);
       const result = await this.api.request<Conversation | {cancelled:true}>('PATCH',url+(local ? '/editor-folder' : '/workspace-scope'),
-        {...(local ? {action:choice,projectId:project.id} : choice==='reset' ? {path:null} : {serverId,path}), ...(expectedWorkspace && {expectedWorkspace})});
+        {...(local ? {action:choice,projectId:project.id} : choice==='reset' ? {path:null} : {serverId,path}),
+          ...(choice==='remote-editor' && {editor:null}), ...(expectedWorkspace && {expectedWorkspace})});
       if ('cancelled' in result || this.identityEpoch!==epoch) return;
       await this.loading; await this.refresh(); dialog.close();
     };
@@ -5067,6 +5092,14 @@ export class ControlRoom {
         }});
     },{className:'button primary chat-folder-change',icon:'folder'});
     actions.append(choose);
+    const server = !local && serverId && this.serverEntry(serverId);
+    const remote = server && this.remoteEditorFolder(server);
+    if (remote && remote.path !== scoped && base && remote.path.startsWith(base === '/' ? '/' : base + '/')) {
+      const useEditor = this.button(this.english ? 'Use VS Code folder' : 'Usa cartella di VS Code',
+        () => this.formAction(useEditor,error,()=>save('remote-editor',remote.path)),{className:'button subtle',icon:'folder'});
+      useEditor.title = remote.path;
+      actions.append(useEditor);
+    }
     if (local) {
       const create=this.button(this.t('Nuova cartella'),()=>this.formAction(create,error,()=>save('create')),{className:'button subtle',icon:'folderPlus'});
       actions.append(create);
@@ -6168,7 +6201,9 @@ export class ControlRoom {
     const states: Record<RunOperation['state'], string> = { dispatched: this.t('Avviamento'), awaiting_approval: this.t('Attende approvazione'), running: this.t('In corso'), succeeded: this.t('Riuscito'), failed: this.t('Fallito'), denied: this.t('Negato'), uncertain: this.t('Esito da verificare'), reconciled: this.t('Esito riconciliato') };
     for (const operation of operations) {
       const row = this.el('article', 'run-operation');
-      row.append(this.el('strong', '', operation.label), this.el('span', 'fine-print', `${states[operation.state]} · ${this.dateTime(operation.finishedAt ?? operation.startedAt)}`));
+      const state = operation.state === 'denied' && operation.approvalExpired ?
+        (this.document.documentElement.lang === 'en' ? 'Approval expired' : 'Approvazione scaduta') : states[operation.state];
+      row.append(this.el('strong', '', operation.label), this.el('span', 'fine-print', `${state} · ${this.dateTime(operation.finishedAt ?? operation.startedAt)}`));
       if (operation.reconciliation) row.append(this.el('p', 'fine-print', `${this.reconciliationLabel(operation.reconciliation.outcome)} · ${operation.reconciliation.note}`));
       if (operation.evidenceId) {
         const evidence = this.data?.evidence.find(item => item.id === operation.evidenceId);
@@ -7832,6 +7867,8 @@ export class ControlRoom {
     this.gitIdentity.update(undefined);
     this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
+    this.remoteRootChoice = undefined;
+    this.remoteBinding = undefined;
     this.settingsPanel = undefined; this.editorPanel = undefined; this.viewTrail = [];
     this.homePhase = 'project';
     this.personalView = undefined;
@@ -7985,6 +8022,22 @@ export class ControlRoom {
     }
     const groups = entries.filter(entry => entry.canOpen && entry.ids.some(id => matches.has(id)));
     if (groups.length === 1) return groups[0];
+  }
+
+  /** Offer the editor folder only within the selected registration. The host
+   * and the runner compare live proofs before saving the chat. */
+  private remoteEditorFolder(server: ServerEntry) {
+    const path = this.editorHostFolder()?.path;
+    if (!this.api.native || this.host?.remoteName !== 'ssh-remote' || !this.host.trusted || !this.host.workspaceHost ||
+        !this.host.editorMachineIdentity || !server.canCreate || !server.path || !path || path === server.path ||
+        !path.startsWith(server.path === '/' ? '/' : server.path + '/')) return;
+    const registration = this.data?.registeredServers?.find(item=>item.id === server.id);
+    if (!registration?.targetId || registration.state === 'unavailable' || registration.state === 'pending') return;
+    const explicit = this.remoteBinding?.serverId === server.id && this.remoteBinding.targetId === registration.targetId &&
+      this.remoteBinding.path === path;
+    if (!explicit && !this.thisPcEntry(this.serverEntries())?.ids.includes(server.id)) return;
+    const key = JSON.stringify([this.identityEpoch,server.id,path]);
+    return {path,key,useRoot:this.remoteRootChoice === key};
   }
 
   private desktopSection(pc: ServerEntry, heading?: HTMLElement): HTMLElement {
@@ -9558,9 +9611,16 @@ export class ControlRoom {
       };
       let context: Project | undefined, conversation: Conversation;
       if (server && server.id !== 'desktop') {
+        const remote = this.remoteEditorFolder(server);
+        const folder = remote && !remote.useRoot ? remote.path : undefined;
         const result = await this.api.request<{project:Project; conversation:Conversation}>('POST',
-          '/api/workbench/servers/' + encodeURIComponent(server.id) + '/conversations',options);
+          '/api/workbench/servers/' + encodeURIComponent(server.id) + '/conversations',
+          folder ? {...options,serverPath:folder,editor:null} : options);
         context = result.project; conversation = result.conversation;
+        const destination = conversation.serverScope ?? context.serverDirectory;
+        if (folder && (destination?.path !== folder || (conversation.serverScope?.serverId ?? context.serverId) !== server.id ||
+            destination.machineIdentity !== this.host?.editorMachineIdentity))
+          throw new Error(this.english ? 'Working folder not confirmed.' : 'Cartella di lavoro non confermata.');
       } else {
         if (server?.id === 'desktop') {
           const device = this.host?.localDevice, root = this.host?.localServerRoot;

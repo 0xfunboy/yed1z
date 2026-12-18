@@ -31,6 +31,7 @@ const examples: Record<string, Copy> = {
   search_files: ['Cerca «TODO» nel codice del progetto.', 'Search the project code for “TODO”.'],
   find_files: ['Trova i file e le cartelle con «scene» nel nome.', 'Find files and folders with “scene” in their names.'],
   query_typescript: ['Elenca i simboli TypeScript definiti in src/main.ts.', 'List the TypeScript symbols defined in src/main.ts.'],
+  download_file: ['Scarica il file dal link pubblico in modelli/config.json.', 'Download the file from the public link into models/config.json.'],
   create_directory: ['Crea la cartella assets nel progetto.', 'Create the assets folder in the project.'],
   write_file: ['Crea NOTE.md con le istruzioni per avviare il progetto.', 'Create NOTES.md with instructions for starting the project.'],
   apply_patch: ['Aggiorna solo la sezione dei test nel README.md.', 'Update just the testing section in README.md.'],

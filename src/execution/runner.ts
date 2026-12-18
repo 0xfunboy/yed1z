@@ -1,3 +1,4 @@
+import { APPROVAL_CAPABILITY, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation } from './types.ts';
 import { infrastructureAgreement } from './infrastructure.ts';
 import { missingPrerequisites } from './infra-prerequisites.ts';
@@ -10,7 +11,9 @@ import os from 'node:os';
 import { executeLocal } from './local.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import { RunnerJournal, validOperationId } from './runner-journal.ts';
-import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionResult } from './types.ts';
+import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionRequest, ExecutionResult } from './types.ts';
+import { ASSET_TRANSFER, AssetReceiver } from './asset-transfer.ts';
+import { publishAsset } from './asset-export.ts';
 
 /** One-shot SSH entry point with protocol negotiation and durable node receipts.
  * No listening socket, provider credentials or model calls. */
@@ -43,6 +46,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
     getJournal().fence(generation);
   };
   const pending = new Map<string, (allowed: boolean) => void>();
+  const assets = new AssetReceiver();
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const send = (frame: unknown) => process.stdout.write(JSON.stringify(frame) + '\n');
   const cancel = () => { controller.abort(new Error('Control-plane connection closed.')); for (const resolve of pending.values()) resolve(false); pending.clear(); };
@@ -60,6 +64,10 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         let frame: Record<string, unknown>;
         try { const value: unknown = JSON.parse(line); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid runner frame.'); frame = value as Record<string, unknown>; }
         catch (error) { fail(error); return; }
+        if (frame.type === 'asset-chunk' || frame.type === 'asset-decision') {
+          try { assets.accept(frame); } catch (error) { fail(error); }
+          return;
+        }
         if (frame.type === 'approval' && typeof frame.id === 'string') { pending.get(frame.id)?.(frame.approved === true); return; }
         if (frame.type === 'hello' && !negotiated && !started) {
           try {
@@ -72,7 +80,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: ['durable-receipts', 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1','controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -87,7 +95,8 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         const approve = (approval: ExecutionApproval): Promise<boolean> => new Promise(approvalResolve => {
           const id = randomUUID();
           const cleanup = (allowed: boolean) => { clearTimeout(timer); pending.delete(id); controller.signal.removeEventListener('abort', abort); approvalResolve(allowed && !controller.signal.aborted); };
-          const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), 300_000); pending.set(id, cleanup); controller.signal.addEventListener('abort', abort, { once: true }); send({ type: 'approval', id, approval });
+          const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), RUNNER_APPROVAL_MS);
+          pending.set(id, cleanup); controller.signal.addEventListener('abort', abort, { once: true }); send({ type: 'approval', id, approval });
           if (controller.signal.aborted) abort();
         });
         const workspace = frame.workspace;
@@ -101,7 +110,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
             const receipt = operation.kind === 'receipt' ? getJournal().get(operation.operationId) : getJournal().reconcile(operation);
             complete({ ok: Boolean(receipt), output: receipt ? `Operation ${receipt.operationId}: ${receipt.state}` : 'Operation receipt not found.', data: receipt ?? null, evidence: [] }); return;
           }
-          let admitted = false;
+          let admitted = false, publishingAsset = false;
           const operationId = typeof frame.operationId === 'string' ? frame.operationId : undefined;
           try {
             if (mutating) {
@@ -110,7 +119,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               if (admission.replay) { complete({ ...admission.receipt.result!, data: { result: admission.receipt.result?.data, receipt: { operationId, state: admission.receipt.state, replayed: true } } }); return; }
               admitted = true;
             }
-            const result = await executeLocal({ target, workspace, operation, operationId, signal: controller.signal, approve,
+            const request:ExecutionRequest = { target, workspace, operation, operationId, signal: controller.signal, approve,
               assertReadable: infrastructure ? checkInfrastructure : undefined,
               assertWritable: negotiated ? async () => {
                 if (infrastructure) await checkInfrastructure();
@@ -125,7 +134,12 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               recordStep: admitted ? async step => { getJournal().step(operationId!, step); } : undefined,
               recordProcess: admitted ? event => { getJournal().process(operationId!, event); } : undefined,
               onEvent: event => send({ type: 'event', event }),
-            });
+            };
+            const result = operation.kind==='receive-asset'
+              ? await publishAsset({...request,operation},
+                identity=>assets.receive(operation,target,workspace,operationId!,identity,controller.signal,send),
+                ()=>{publishingAsset=true;})
+              : await executeLocal(request);
             if (admitted) {
               const receipt = getJournal().finish(operationId!, result);
               if (receipt.state === 'uncertain' && result.ok) throw Object.assign(new Error('A command returned while a recorded process group is still alive. Reconcile the node before continuing.'), { code: 'REMOTE_UNCERTAIN' });
@@ -135,6 +149,14 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
             complete(result,inventory ? missingPrerequisites() : undefined);
           } catch (error) {
             if (admitted) {
+              // No filesystem mutation before the verified delivery. A rejected
+              // path, stale receipt or corrupt chunk must not quarantine the host.
+              if (operation.kind==='receive-asset' && !publishingAsset) {
+                const result={ok:false,evidence:[],output:error instanceof Error?error.message:'Asset transfer failed.'};
+                getJournal().finish(operationId!,result);
+                complete(result);
+                return;
+              }
               if (getJournal().get(operationId!)?.state === 'running') getJournal().finish(operationId!, undefined, error);
               throw Object.assign(new Error(error instanceof Error ? error.message : 'Runner operation interrupted.'), { code: 'REMOTE_UNCERTAIN', effectDispatched: true });
             }

@@ -87,6 +87,16 @@ export function editorProposal(input: unknown): WorkspaceEditorProposal {
     return { machineIdentity, path: path.posix.resolve('/', relative('/', directory)) };
 }
 
+/** Optional constraint on an already authorized chat destination. The runner
+ * independently observes the directory, even when two hosts share a path. */
+export function checkChatEditorFolder(input: unknown, proof: ServerAttestation): void {
+    if (input === undefined) return;
+    const editor = editorProposal(input);
+    assert(proof.machineIdentity === editor.machineIdentity && proof.path === editor.path &&
+        proof.directoryIdentity === object(input).directoryIdentity, 409, 'EDITOR_WORKSPACE_MISMATCH',
+        'Il server e VS Code non vedono la stessa cartella. Verifica il server e la cartella aperta.');
+}
+
 /** Shared server catalogue. Grants independently authorize access to each registered target;
  * they never create SSH command authority or enlarge a node-owned filesystem root. */
 export class WorkbenchServers {
@@ -571,7 +581,7 @@ export class WorkbenchServers {
     }
 
     async setConversationScope(user: User, conversationId: string, input: Record<string,unknown>, signal: AbortSignal): Promise<Conversation> {
-        assert(Object.keys(input).every(key => ['serverId','path'].includes(key)),400,'WORKSPACE_INPUT','Indica il server e la cartella.');
+        assert(Object.keys(input).every(key => ['serverId','path','editor'].includes(key)),400,'WORKSPACE_INPUT','Indica il server e la cartella.');
         const current = () => {
             const actor = this.actor(user); operator(actor);
             const conversation = this.store.own<Conversation>(actor,'conversation',conversationId);
@@ -582,7 +592,8 @@ export class WorkbenchServers {
         let scope: ConversationServerScope | undefined;
         if (project.serverConversationHome && project.serverId)
             this.assertDestination(user,project.serverId,project.targetId,project.serverDirectory?.path,false);
-        if (input.path !== null) {
+        if (input.path === null) assert(input.editor === undefined,400,'WORKSPACE_INPUT','Indica la cartella di VS Code.');
+        else {
             const serverId = str(input.serverId,'Server'), directory = str(input.path,'Cartella',4096);
             const record = this.record(user,serverId), target = this.target(record);
             assert(!project.editorFolder && project.targetId === target.id && (!project.serverId || project.serverId === serverId),
@@ -592,6 +603,7 @@ export class WorkbenchServers {
             relative(path.posix.resolve(root,projectWorkspace),directory);
             this.assertDestination(user,serverId,project.targetId,directory);
             const proof = await this.verify(user,serverId,directory,signal);
+            checkChatEditorFolder(input.editor,proof);
             scope = {serverId,targetId:target.id,projectWorkspace,workspace:proof.relativePath,path:proof.path,
                 machineIdentity:proof.machineIdentity,directoryIdentity:proof.directoryIdentity};
             this.conversationProject(user,this.store.projectFor(user,project.id),scope);

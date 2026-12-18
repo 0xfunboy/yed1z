@@ -1041,6 +1041,30 @@ test('editor folder proposal observes the real host and ignores forged webview p
   h.vscode.workspace.isTrusted=true;h.vscode.workspace.workspaceFolders=[{name:'Virtual',uri:{...h.uri('/virtual'),scheme:'github'}}];
   assert.equal((await h.send({type:'editorFolder',id:'virtual'})).ok,false);
 });
+test('Remote SSH chat creation and folder changes replace client claims with the current folder proof',async t=>{
+  const h = await host(t);
+  const folder = await mkdtemp(path.join(os.tmpdir(),'yed1z-remote-chat-'));
+  t.after(()=>rm(folder,{recursive:true,force:true}));
+  const root = await realpath(folder);
+  const received: unknown[] = [];
+  h.connect(await server(t,async(req,res)=>{
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    received.push(JSON.parse(raw).editor);
+    res.end('{}');
+  }));
+  h.vscode.env.remoteName = 'ssh-remote';
+  h.vscode.workspace.workspaceFolders = [{name:'Work',uri:{...h.uri(root),scheme:'vscode-remote',authority:'ssh-remote+runner'}}];
+  const create = {type:'api',method:'POST',path:'/api/workbench/servers/configured%3Ahost/conversations',body:{serverPath:root,editor:{path:'/other'}}};
+  const patch = {type:'api',method:'PATCH',path:'/api/conversations/thread/workspace-scope',body:{serverId:'registered',path:root,editor:null}};
+  assert.equal((await h.send({...create,id:'new-chat'})).ok,true);
+  assert.equal((await h.send({...patch,id:'change-folder'})).ok,true);
+  h.vscode.workspace.workspaceFolders = [{name:'Changed',uri:h.uri(os.tmpdir())}];
+  assert.equal((await h.send({...create,id:'stale-chat'})).ok,false);
+  assert.equal((await h.send({...patch,id:'stale-change'})).ok,false);
+  const proof = {path:root,machineIdentity:await machineFingerprint(),directoryIdentity:directoryIdentity(await stat(root))};
+  assert.deepEqual(received,[proof,proof]);
+});
 test('new workspace uses the current host and only a verified Remote SSH binding', async t => {
   const h = await host(t);
   const directory = await mkdtemp(path.join(os.tmpdir(), 'yed1z-editor-choice-'));

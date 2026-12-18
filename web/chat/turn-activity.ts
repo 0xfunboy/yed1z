@@ -216,7 +216,9 @@ function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui
     row.dataset.traceKey = operation.id;
     const label = ui.el('summary');
     const heading = ui.el('span', 'trace-operation-heading');
-    heading.append(ui.el('span', 'trace-operation-title', operation.label), ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
+    const expired = operation.state === 'denied' && operation.approvalExpired;
+    heading.append(ui.el('span', 'trace-operation-title', operation.label), expired ?
+        ui.pill('expired',en ? 'Approval expired' : 'Approvazione scaduta') : ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
     label.append(heading);
     row.append(label, ui.el('small', 'trace-operation-meta', [run.tasks.find(task => task.id === operation.taskId)?.label,
         operation.resource?.path, ui.time(operation.startedAt)].filter(Boolean).join(' · ')));

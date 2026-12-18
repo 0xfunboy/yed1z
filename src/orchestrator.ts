@@ -53,6 +53,7 @@ import { serialDeliveryPlan } from './adapters/planner-policy.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from './adapters/types.ts';
 import { acquireWorkspace, editorNativeAvailable, execute, recipeDigest } from './execution/index.ts';
 import type { ExecutionApproval, ExecutionResult, ExecutionTarget, WorkspaceRevision } from './execution/types.ts';
+import { CHAT_APPROVAL_MS, type ApprovalWindow } from './execution/approval-window.ts';
 import { candidateBill, reviewEvidence } from './release-candidates.ts';
 import { sha256 } from './execution/workspace.ts';
 import { candidateOutput, deliveryAnswer, type DeliveredFiles, type OutputFile } from './delivery.ts';
@@ -69,6 +70,7 @@ interface Active {
     controller: AbortController;
     requested?: 'pause' | 'cancel';
     extendChatDeadline?: (working?: boolean) => void;
+    deadlineAt?: number;
     promise: Promise<void>;
 }
 interface TaskControl {
@@ -728,13 +730,16 @@ export class Orchestrator {
         const longChatBudget = terminalBudget + LONG_CHAT_HTTP_MS + Math.max(30_000, run.routing?.maxWaitMs ?? LOCAL_QUEUE_MS);
         let chatBudget = run.spec?.workspaceActions || run.spec?.workspaceInspection ? remaining
             : Math.min(remaining, usesTeamChatBudget ? longChatBudget : terminalBudget + 120_000 + (run.webQuery ? 15_000 : 0));
-        let deadline = setTimeout(abort, run.mode === 'chat' ? chatBudget : remaining).unref();
+        const initialBudget=run.mode === 'chat' ? chatBudget : remaining;
+        if (active) active.deadlineAt=started+initialBudget;
+        let deadline = setTimeout(abort, initialBudget).unref();
         if (active && run.mode === 'chat' && chatBudget < remaining) {
             active.extendChatDeadline = (working = false) => {
                 // Progress lifts the startup guard. It never resets the chat clock.
                 const budget = working ? remaining : Math.min(remaining, longChatBudget);
                 if (budget <= chatBudget) return;
                 chatBudget = budget;
+                active.deadlineAt = started + budget;
                 clearTimeout(deadline);
                 deadline = setTimeout(abort, Math.max(1, started + budget - Date.now())).unref();
                 if (budget === remaining) active.extendChatDeadline = undefined;
@@ -983,9 +988,9 @@ export class Orchestrator {
             }, task.id);
         }
         run.status = terminal && !terminal.ok ? 'failed' : 'succeeded';
-        run.phase = trash ? (trash.ok ? 'Spostato nel cestino' : trash.denied ? 'Spostamento non approvato' : 'Spostamento non riuscito')
+        run.phase = terminal?.proof.details?.approvalExpired ? terminal.output : trash ? (trash.ok ? 'Spostato nel cestino' : trash.denied ? 'Spostamento non approvato' : 'Spostamento non riuscito')
             : !terminal || terminal.ok ? 'Risposta completata' : terminal.denied ? 'Comando non approvato' : 'Comando non riuscito';
-        if (terminal && !terminal.ok) run.errorCode = terminal.denied ? 'TERMINAL_COMMAND_DENIED' : 'TERMINAL_COMMAND_FAILED';
+        if (terminal && !terminal.ok) run.errorCode = terminal.proof.details?.approvalExpired ? 'APPROVAL_EXPIRED' : terminal.denied ? 'TERMINAL_COMMAND_DENIED' : 'TERMINAL_COMMAND_FAILED';
         run.summary = result.text;
         this.save(run);
     }
@@ -1700,7 +1705,7 @@ export class Orchestrator {
         assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
         return this.editorWorkspaces.automaticTurn(run);
     }
-    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false): Promise<boolean> { if (a.kind === 'deployment')
+    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow): Promise<boolean> { if (a.kind === 'deployment')
         return false;
         let explicitCommand = false;
         if (call?.name === 'run_command') {
@@ -1720,7 +1725,7 @@ export class Orchestrator {
             return true;
         }
         if (run.background && operation && call) return this.parkedApproval(run, task, a, signal, operation, call);
-        return this.approval(run, task, a.kind, installation ? 'Conferma installazione · '+a.title : a.title, a.detail, signal, operation, a.digest);
+        return this.approval(run, task, a.kind, installation ? 'Conferma installazione · '+a.title : a.title, a.detail, signal, operation, a.digest, wait);
     }
     approvedToolCall(run:Run,task:AgentTask): {approval:Approval;call:ToolCall}|undefined {
         if (!run.background) return;
@@ -1771,21 +1776,48 @@ export class Orchestrator {
         if (!previous || previous.id !== approval.id) this.emit(run,'approval.created',approval.title,{approvalId:approval.id,operationId:operation.id,digest:approval.digest},task.id);
         return false;
     }
-    async approval(run: Run, task: AgentTask, kind: Approval['kind'], title: string, detail: string, signal: AbortSignal, operation?: RunOperation, digest = sha256(detail)): Promise<boolean> {
+    async approval(run: Run, task: AgentTask, kind: Approval['kind'], title: string, detail: string, signal: AbortSignal, operation?: RunOperation, digest = sha256(detail), wait?: ApprovalWindow): Promise<boolean> {
         signal.throwIfAborted();
         assert(detail.length <= 1200000, 413, 'APPROVAL', 'Proposta troppo grande per essere approvata integralmente.');
-        const a: Approval = { id: id('apr'), ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId: task.id, kind, title, detail, status: 'pending', createdAt: now(), expiresAt: new Date(Date.now() + 10 * 60000).toISOString(), operationId: operation?.id, digest };
+        const active = this.active.get(run.id);
+        const interactive = run.mode === 'chat' && (kind === 'write' || kind === 'command');
+        if (interactive) active?.extendChatDeadline?.(true);
+        const start = Date.now();
+        const window = Math.min(interactive ? CHAT_APPROVAL_MS : 600_000, wait?.maxWaitMs ?? Infinity);
+        // Leave time for the runner to return a no-effect receipt before the turn stops.
+        const expires = Math.max(start, Math.min(start + window, (active?.deadlineAt ?? Infinity) - 1000));
+        const a: Approval = { id: id('apr'), ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId: task.id, kind, title, detail, status: 'pending', createdAt: new Date(start).toISOString(), expiresAt: new Date(expires).toISOString(), operationId: operation?.id, digest };
         this.store.put('approval', a);
         if (operation) {
             (operation.approvalIds ??= []).push(a.id);
             this.updateOperation(run, operation, 'awaiting_approval');
         }
-        this.emit(run, 'approval.created', title, { approvalId: a.id, operationId: operation?.id, digest }, task.id);
-        return new Promise(resolve => { const done = (approved: boolean) => { clearTimeout(timer); signal.removeEventListener('abort', abort); this.approvalWaiters.delete(a.id); const current = this.store.require<Approval>('approval', a.id); if (current.status === 'pending') {
-            current.status = approved ? 'approved' : 'expired'; current.decidedAt = now();
-            this.store.put('approval', current);
-        } const allowed = approved && !signal.aborted; if (allowed && operation) this.updateOperation(run, operation, 'running'); resolve(allowed); }; const abort = () => done(false); const timer = setTimeout(() => done(false), 10 * 60000); this.approvalWaiters.set(a.id, done); signal.addEventListener('abort', abort, { once: true }); if (signal.aborted)
-            abort(); });
+        const decision = wait ? AbortSignal.any([signal, wait.signal]) : signal;
+        return new Promise(resolve => {
+            const done = (approved: boolean) => {
+                if (!this.approvalWaiters.delete(a.id)) return;
+                clearTimeout(timer);
+                decision.removeEventListener('abort', abort);
+                const current = this.store.require<Approval>('approval', a.id);
+                if (current.status === 'pending') {
+                    current.status = 'expired';
+                    current.decidedAt = now();
+                    this.store.put('approval', current);
+                    if (operation && !signal.aborted) operation.approvalExpired = true;
+                    this.emit(run, 'approval.expired', signal.aborted ? 'Richiesta chiusa' : 'Approvazione scaduta',
+                        {approvalId:a.id,operationId:operation?.id},task.id);
+                }
+                const allowed = approved && current.status === 'approved' && !decision.aborted;
+                if (allowed && operation) this.updateOperation(run, operation, 'running');
+                resolve(allowed);
+            };
+            const abort = () => done(false);
+            const timer = setTimeout(abort, Math.max(0,expires-Date.now()));
+            this.approvalWaiters.set(a.id, done);
+            decision.addEventListener('abort', abort, { once: true });
+            this.emit(run, 'approval.created', title, { approvalId: a.id, operationId: operation?.id, digest, expiresAt:a.expiresAt }, task.id);
+            if (decision.aborted || Date.now() >= expires) abort();
+        });
     }
     decide(user: User, key: string, approved: boolean): Approval {
         const a = this.store.require<Approval>('approval', key);

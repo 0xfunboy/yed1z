@@ -43,7 +43,7 @@ export function workspaceObservation(name: string, result: ExecutionResult): Cha
             return {firstLine,lastLine,totalLines};
     }
     if (name === 'create_directory' && typeof data.created === 'boolean') return {directoryCreated:data.created};
-    if ((name === 'write_file' || name === 'apply_patch') && result.changedFiles?.length === 1 &&
+    if ((name === 'write_file' || name === 'apply_patch' || name === 'download_file') && result.changedFiles?.length === 1 &&
         typeof data.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.sha256) &&
         (data.beforeSha256 === null || typeof data.beforeSha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.beforeSha256))) {
         return {fileChange:data.beforeSha256 === null ? 'created' : data.beforeSha256 === data.sha256 ? 'unchanged' : 'modified'};

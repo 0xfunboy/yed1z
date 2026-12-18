@@ -3221,6 +3221,59 @@ test('workspace capabilities follow grants and registered server scope, with inh
   await assert.rejects(readFile(path.join(f.workspace,'scope-proof.txt')),{code:'ENOENT'});
 });
 
+for (const decision of ['approved','denied','expired'] as const) test('manual chat write after the old SSH deadline is '+decision, {timeout:15_000}, async t=>{
+  const proposals = Promise.withResolvers<string>();
+  const f = await fixture(t,{completion:async request=>{
+    const observed = request.messages.find(item=>item.role==='tool');
+    if (observed) {
+      if (decision==='expired') {
+        assert.match(observed.content,/approval window expired without a user decision/);
+        assert.doesNotMatch(observed.content,/Respect the denial/);
+      }
+      return result('Ricevuta osservata.');
+    }
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    return {...result(''),toolCalls:[{id:'one-file',name:'write_file',arguments:JSON.stringify({path:'decision.txt',content:'ok'})}]};
+  }});
+  const made=await f.api('/api/workbench/servers/configured%3Afixture-target/conversations',{body:{routeId:f.routes.coder.id}});
+  const emit = f.app.orchestrator.emit.bind(f.app.orchestrator);
+  t.mock.method(f.app.orchestrator,'emit',(...args:Parameters<typeof emit>)=>{
+    emit(...args);
+    if (args[1]==='approval.created') proposals.resolve(String(args[3]?.approvalId));
+  });
+  const accepted=await f.api('/api/conversations/'+made.data.conversation.id+'/messages',
+      {body:{text:'Crea il file decision.txt',mode:'chat',routeId:f.routes.coder.id,permissions:{write:false,commands:false}}});
+  assert.equal(accepted.status,202);
+  const key = await proposals.promise;
+  const proposal = ()=>f.app.store.require<Approval>('approval',key);
+  assert.equal(Date.parse(proposal().expiresAt)-Date.parse(proposal().createdAt),3_600_000);
+  t.mock.timers.tick(660_000);
+  assert.equal(proposal().status,'pending');
+  await assert.rejects(readFile(path.join(f.workspace,'decision.txt')),{code:'ENOENT'});
+  if (decision==='expired') t.mock.timers.tick(3_600_000-660_000);
+  else f.app.orchestrator.decide(f.alice.user,key,decision==='approved');
+  t.mock.timers.reset();
+  await f.app.orchestrator.idle(accepted.data.id);
+  const run = f.app.store.require<Run>('run',accepted.data.id);
+  assert.equal(proposal().status,decision);
+  assert.equal(run.operations?.length,1);
+  assert.equal(f.app.orchestrator.approvalWaiters.size,0);
+  assert.throws(()=>f.app.orchestrator.decide(f.alice.user,key,true),errorCode('EXPIRED'));
+  const step = run.tasks[0]!.actions![0]!;
+  if (decision==='approved') {
+    assert.equal(step.status,'succeeded',run.error);
+    assert.equal(await readFile(path.join(f.workspace,'decision.txt'),'utf8'),'ok');
+  } else {
+    assert.equal(step.status,decision);
+    await assert.rejects(readFile(path.join(f.workspace,'decision.txt')),{code:'ENOENT'});
+    if (decision==='expired') {
+      assert.equal(proposal().decidedBy,undefined);
+      assert.match(run.error ?? '',/approvazione scaduto/);
+      assert.equal(f.app.store.require<Evidence>('evidence',step.evidenceId!).details?.approvalExpired,true);
+    } else assert.equal(proposal().decidedBy,f.alice.user.id);
+  }
+});
+
 test('a direct chat verifies directory, write, read, patch and command through manual approvals', async t => {
   const contents='first\n', hash=createHash('sha256').update(contents).digest('hex');
   const sequence=[

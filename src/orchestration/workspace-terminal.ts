@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { terminalReceipt, toolExcerpt, workspaceInvocation } from '../shared/turn-trace.ts';
 import { isFileObservation } from '../execution/file-changes.ts';
+import { EXPIRED_APPROVAL_MESSAGE } from '../execution/approval-window.ts';
 import type { AgentTask, ChatMessageAction, Project, Run, RunSpec, User } from '../contracts.ts';
 import { acquireWorkspace, agentCommandRecipes, execute, executeTool } from '../execution/index.ts';
 import type { ExecutionResult, ExecutionTarget } from '../execution/types.ts';
@@ -70,13 +71,14 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         (task.actions ??= []).push(action);
         this.save(run);
     };
-    const record = (action: ChatMessageAction, result: ExecutionResult, label: string, operationId?: string) => {
+    const record = (action: ChatMessageAction, result: ExecutionResult, label: string, operationId?: string, expired=false) => {
+        if (expired) result = {...result,output:EXPIRED_APPROVAL_MESSAGE};
         const trace = workspaceActionResult('run_command', result);
         const receipt = trace.terminal;
         if (result.ok) assert(receipt, 502, 'TERMINAL_RECEIPT_MISSING', 'Il runner non ha restituito una prova verificabile del comando.');
-        const output = receipt?.output ?? (result.denied ? 'Comando non approvato. Nessun comando è stato eseguito.' : result.output);
+        const output = receipt?.output ?? (result.denied && !expired ? 'Comando non approvato. Nessun comando è stato eseguito.' : result.output);
         const uncertain = result.evidence.some(entry => entry.cancelled || entry.timedOut);
-        action.status = uncertain ? 'uncertain' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed';
+        action.status = uncertain ? 'uncertain' : expired ? 'expired' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed';
         action.title = receipt?.command ?? label;
         Object.assign(action, trace);
         if (receipt) delete action.proposedCommand;
@@ -85,7 +87,7 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         const proof = this.evidence(run, task, 'tool', label, result.ok, output, {
             ...(missingChanges ? {fileChangesUnavailable:true} : {}),
             ...(Array.isArray(changes?.fileChanges) ? {fileChanges:changes.fileChanges.filter(isFileObservation),fileChangesTruncated:changes.fileChangesTruncated} : {}),
-            terminal:true, execution:result.evidence, operationId, denied:result.denied, exitCode:receipt?.exitCode
+            terminal:true, execution:result.evidence, operationId, denied:result.denied, ...(expired && {approvalExpired:true}), exitCode:receipt?.exitCode
         });
         action.evidenceId = proof.id;
         return {ok:result.ok, denied:result.denied, output, proof};
@@ -145,18 +147,19 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
             start(action);
             try {
                 const result = await execute({target,workspace,signal,operation:{kind:'trash-workbench-entry',path:terminal.path,identity:item.identity},
-                    operationId:operation.id,assertWritable:authorize,approve:async proposed=>{
+                    operationId:operation.id,assertWritable:authorize,approve:async (proposed,wait)=>{
                         assert(proposed.kind === 'write' && proposed.targetId === target.id && proposed.workspace === workspace &&
                             proposed.digest === item.identity && proposed.detail === item.path,
                             409,'WORKSPACE_CHANGED','La voce da spostare nel cestino è cambiata.');
-                        return this.approval(run,task,'write',label,`Destinazione ${target.id}\n${item.path}`,signal,operation,item.identity);
+                        return this.approval(run,task,'write',label,`Destinazione ${target.id}\n${item.path}`,signal,operation,item.identity,wait);
                     }});
                 const receipt = result.data as WorkbenchTrashResult | undefined;
                 if (result.ok) assert(receipt?.path === item.path && typeof receipt.trashPath === 'string',
                     502,'TERMINAL_RECEIPT_MISSING','Il runner non ha restituito una ricevuta verificabile.');
-                const output = result.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result.output;
-                const proof = this.evidence(run,task,'tool',label,result.ok,output,{execution:result.evidence,operationId:operation.id,trash:receipt});
-                Object.assign(action,{evidenceId:proof.id,status:result.denied?'denied':result.ok?'succeeded':'failed', ...toolExcerpt(output)});
+                const expired = operation.approvalExpired && result.denied;
+                const output = expired ? EXPIRED_APPROVAL_MESSAGE : result.ok ? `Spostato nel cestino su ${target.id}: ${item.path}` : result.output;
+                const proof = this.evidence(run,task,'tool',label,result.ok,output,{execution:result.evidence,operationId:operation.id,trash:receipt,...(expired && {approvalExpired:true})});
+                Object.assign(action,{evidenceId:proof.id,status:expired?'expired':result.denied?'denied':result.ok?'succeeded':'failed', ...toolExcerpt(output)});
                 this.finishOperation(run,operation,result.denied?'denied':result.ok?'succeeded':'failed',proof.id);
                 return {ok:result.ok,denied:result.denied,output,proof};
             } catch (error) {
@@ -183,13 +186,13 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         const expected = `Target: ${target.id}\nWorkspace: ${workspace}\nRecipe: ${recipe.id}\nArgv: ${JSON.stringify(recipe.argv)}\nDirectory: ${recipe.cwd ?? '.'}`;
         try {
             const result = await executeTool(call, { target, workspace, signal, observeChanges:true, operationId:operation.id, assertWritable:authorize,
-                approve: async proposed => {
+                approve: async (proposed,wait) => {
                     if (proposed.kind !== 'command' || proposed.detail !== expected || proposed.digest !== sha256(expected))
                         throw new AppError(409, 'TERMINAL_RECIPE_CHANGED', 'Il comando configurato sul runner è diverso da quello richiesto.');
-                    return this.approveExecution(run, task, proposed, signal, operation, call);
+                    return this.approveExecution(run, task, proposed, signal, operation, call, false, wait);
                 },
                 onEvent: event => this.emit(run, 'tool.status', event.message, {operationId:operation.id}, task.id) });
-            const recorded = record(action, result, label, operation.id);
+            const recorded = record(action, result, label, operation.id,operation.approvalExpired && result.denied);
             const uncertain = result.evidence.some(entry => entry.cancelled || entry.timedOut);
             this.finishOperation(run, operation, uncertain ? 'uncertain' : result.denied ? 'denied' : result.ok ? 'succeeded' : 'failed', recorded.proof.id);
             if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', 'Il terminale è stato interrotto. Verifica l’esito prima di ripetere il comando.');

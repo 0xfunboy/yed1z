@@ -80,7 +80,7 @@ function matchesAutomaticTurn(connection:Connection,job:EditorJob): boolean {
         turn.directoryIdentity===folder.directoryIdentity && bindRun(turn,claim.runId);
 }
 
-async function observeRegisteredDirectory(selectedPath: string) {
+export async function observeRegisteredDirectory(selectedPath: string) {
     const path = await realpath(selectedPath);
     const entry = await lstat(path);
     if (!entry.isDirectory()) throw new Error('La cartella del server non è disponibile.');

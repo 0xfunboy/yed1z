@@ -1,3 +1,4 @@
+import { downloadPolicy } from './execution/download.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ModelRoute, NetworkLink, NodeConfig, Provider, ResourceGroup } from './contracts.ts';
@@ -193,6 +194,10 @@ export function loadConfig(file: string): Config {
         if (t.infrastructureServerId!==undefined) str(t.infrastructureServerId,'Server per diagnostica',140);
         assert(['local', 'ssh'].includes(t.kind) && path.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, 'CONFIG', 'Target non valido.');
         assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, 'CONFIG', 'Ricette non valide.');
+        if (t.workspaceDownloadHosts !== undefined) {
+            assert(t.kind==='ssh',400,'CONFIG','I download richiedono un runner SSH.');
+            downloadPolicy(t);
+        }
         unique(t.commands);
         for (const c of t.commands) {
             assert(Array.isArray(c.argv) && c.argv.length > 0 && c.argv.length <= 100 && c.argv.every(a => typeof a === 'string' && !a.includes('\0') && a.length < 16384), 400, 'CONFIG', 'argv ricetta non valido.');

@@ -1,3 +1,4 @@
+import { downloadTool } from '../execution/download.ts';
 import type { MediaType, SettingsTool, User } from '../contracts.ts';
 import { agentCommandRecipes, toolDefinitions } from '../execution/index.ts';
 import { infrastructureReads, resourceNames, type InfrastructureTool } from '../execution/infrastructure-policy.ts';
@@ -45,6 +46,7 @@ export function settingsTools(user: Pick<User,'id'|'role'>, media: readonly {mod
     // is registered. Both project and server-folder variants are represented.
     const schema = {id:'schema', kind:'local', nodeId:'schema', workspaceRoot:'.', commandSandbox:'linux-bwrap-v1', commands} as const;
     for (const folder of [false, true]) add('workspace', toolDefinitions(schema, !operator, folder, true, false, operator));
+    if (operator && targets.some(t=>t.kind==='ssh' && t.workspaceDownloadHosts?.length)) add('workspace',[downloadTool]);
     add('workspace', [reviewEvidenceTool]);
     add('web', [searchWebTool, ...webSourceTool(undefined)]);
     const infrastructure = new Map<InfrastructureTool, SettingsTool>();

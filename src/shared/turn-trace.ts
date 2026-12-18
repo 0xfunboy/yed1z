@@ -147,6 +147,7 @@ const workspaceParameters: Record<string, string[]> = {
     query_typescript: ['path', 'mode', 'line', 'column'],
     create_directory: ['path'],
     write_file: ['path'],
+    download_file: ['path'],
     apply_patch: ['path'],
     run_command: ['recipeId', 'executable', 'cwd', 'timeoutMs'],
     'browse-directory': ['path'],
@@ -204,6 +205,7 @@ export function historicalWorkspaceInvocation(title: string, proof?: Pick<import
             if (subject) args.query = subject;
             break;
         case 'read_file':
+        case 'download_file':
         case 'write_file':
         case 'apply_patch':
         case 'create_directory':

@@ -65,6 +65,8 @@ export interface ExecutionTarget {
   infrastructure?: InfrastructurePolicy;
   /** Restrict a managed policy to the original server even if another record uses the same target. */
   infrastructureServerId?: string;
+  /** Explicit, matching coordinator/runner opt-in to public workspace downloads. */
+  workspaceDownloadHosts?: string[];
   commands: CommandRecipe[];
   deployments?: DeploymentRecipe[];
 }
@@ -74,6 +76,8 @@ export interface WorkspaceRevision {
   artifactDigest?: string;
 }
 export type Operation =
+  | import('./download.ts').DownloadOperation
+  | import('./asset-export.ts').AssetTransfer
   | InfrastructureOperation
   | WorktreeOperation
   | RemoteGitOperation
@@ -172,7 +176,7 @@ export interface ExecutionRequest {
   workspace?: string;
   operation: Operation;
   signal: AbortSignal;
-  approve: (request: ExecutionApproval) => Promise<boolean>;
+  approve: (request: ExecutionApproval, wait?: import('./approval-window.ts').ApprovalWindow) => Promise<boolean>;
   /** Durable coordinator journal ID; stable across receipt queries, never replayed blindly. */
   operationId?: string;
   /** Recheck the journal-backed resource quarantine at every write boundary. */
@@ -188,7 +192,7 @@ export interface ToolCall { name: string; arguments: string | Record<string, unk
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
 
 export function isWorkspaceMutation(kind: Operation['kind']): boolean {
-  return ['prepare','create-directory','write','command','process','verify','deploy','git-sync','trash-workbench-entry','restart-service',
+  return ['prepare','download','create-directory','write','receive-asset','command','process','verify','deploy','git-sync','trash-workbench-entry','restart-service',
     'worktree-prepare','worktree-promote','worktree-remove','worktree-candidate','worktree-prepare-writer','worktree-capture-writer','worktree-integrate-writer'].includes(kind);
 }
 export function isInfrastructureOperation(operation: Operation): operation is InfrastructureOperation {

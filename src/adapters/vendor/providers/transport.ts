@@ -8,6 +8,8 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 
 type Resolver = (hostname: string) => Promise<LookupAddress[]>;
 interface TransportOptions {
+  /** Large workspace files require backpressure measured in bytes. */
+  boundedBody?: boolean;
   /** Injected only by transport tests, never accepted in the worker protocol. */
   resolve?: Resolver;
   /** A test CA; production uses Node's normal verified trust store. */
@@ -134,7 +136,9 @@ export function pinnedFetch(input: string | URL, init: FetchOptions = {}, transp
         if (status === 204 || status === 205 || init.method === 'HEAD') {
           response.resume(); resolve(new Response(null, { status, statusText: response.statusMessage, headers: responseHeaders }));
         } else {
-          const body = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+          const body = Readable.toWeb(stream,transport.boundedBody ? {
+          strategy:{highWaterMark:1024*1024,size:(chunk:Buffer)=>chunk.byteLength}
+        } : undefined) as ReadableStream<Uint8Array>;
           resolve(new Response(body, { status, statusText: response.statusMessage, headers: responseHeaders }));
         }
       } catch (error) { response.destroy(); reject(error); }

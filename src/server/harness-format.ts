@@ -1,3 +1,4 @@
+import { downloadTool } from '../execution/download.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { ToolDefinition } from '../adapters/types.ts';
 import { toolDefinitions } from '../execution/index.ts';
@@ -23,7 +24,7 @@ function fileContracts(recipes:string[]=[],proposals=true,editor=false) {
         commandSandbox:'linux-bwrap-v1',commands:recipes.map(id=>({id,label:id,argv:[]}))},
         false,editor,true,false,proposals);
 }
-const known=[...fileContracts(),...fileContracts([],false,true),searchWebTool,historicalEvidenceTool,...webSourceTool(undefined,[],true)];
+const known=[downloadTool,...fileContracts(),...fileContracts([],false,true),searchWebTool,historicalEvidenceTool,...webSourceTool(undefined,[],true)];
 const infra=new Set<string>([...infrastructureReads,'service_restart']);
 
 function parameters(name:string, input:unknown):Record<string,unknown> {

@@ -111,7 +111,7 @@ export function prepareActionBatch(calls: ToolCall[], tools: ToolDefinition[], s
         if (readPathError && (!independent || scope.transport === 'native-callback'))
             throw new ActionValidationError('ACTION_ARGUMENTS_INVALID',call.name,[{path:'',keyword:'lookup',message:readPathError}]);
         const serialized = canonical(args);
-        const effect = ['write_file', 'apply_patch', 'create_directory', 'export_asset'].includes(call.name) ? 'write'
+        const effect = ['write_file', 'apply_patch', 'create_directory', 'export_asset', 'download_file'].includes(call.name) ? 'write'
             : call.name === 'run_command' || call.name === 'service_restart' ? 'command' : undefined;
         return {
             call: { ...call, arguments: serialized }, arguments: args, effect, ...(readPathError && {readPathError}),

@@ -99,6 +99,7 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         case 'ask_models': return ['Consulto i modelli in parallelo','consultare i modelli in parallelo','consult models in parallel'];
         case 'get_task': return ['Controllo il lavoro delegato','controllare il lavoro delegato','check the delegated task'];
         case 'embed': return ['Calcolo i vettori semantici dei testi','calcolare i vettori semantici dei testi','compute text embeddings'];
+        case 'download_file': return ['Scarico il file nella cartella di lavoro','scaricare il file nella cartella di lavoro','download the file into the workspace'];
         case 'export_asset': return ['Salvo il file generato nel progetto','salvare il file generato nel progetto','save the generated file in the project'];
         case 'studio_assets': return ['Consulto gli asset della chat','consultare gli asset della chat','inspect chat assets'];
         case 'studio_manifest': return ['Consulto i file del progetto iniziale','consultare i file del progetto iniziale','inspect starter project files'];
@@ -182,6 +183,7 @@ export function actionExplanation(action: ChatMessageAction, info: ReturnType<ty
         case 'awaiting_approval': return (en ? 'I need approval to ' + english : 'Attendo conferma per ' + infinitive) + '.';
         case 'proposed': case 'pending': case 'dispatched': return (en ? 'I plan to ' + english : 'Mi preparo a ' + infinitive) + '.';
         case 'denied': return (en ? 'The request to ' + english + ' was denied' : 'La richiesta di ' + infinitive + ' è stata rifiutata') + '.';
+        case 'expired': return (en ? 'The approval to ' + english + ' expired' : 'È scaduta la richiesta di conferma per ' + infinitive) + '.';
         case 'failed': case 'cancelled': case 'uncertain': case 'reconciled': case '':
             return (en ? 'The goal was to ' + english : 'L’obiettivo era ' + infinitive) + '.';
         default: return (en ? 'I’ll ' + english : present) + '.';
