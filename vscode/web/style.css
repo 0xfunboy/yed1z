@@ -7998,6 +7998,10 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
   .composer > #attachments-preview:not([hidden]) { --attachment-row-size:38px; }
 }
 
+/* The short-lived local echo is plain text until the saved turn takes its place. */
+.messages [data-outgoing] .message-body { white-space: pre-wrap; }
+.messages [data-outgoing] .message-attachments { display: flex; flex-wrap: wrap; gap: 6px; }
+
 .control-room-shell .composer-commands {
   max-height: min(32dvh, 180px);
   overflow-y: auto;
@@ -9130,11 +9134,12 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 .quota-group[data-selected=true] .quota-models { background: var(--room-selection); }
 .quota-details + .status-toolbar { margin: 0; padding-block-start: var(--room-group-gap); border-block-start: 1px solid var(--room-divider); }
 
-.wb-explorer-page:has(> .wb-native-explorer) {
+.wb-explorer-page:has(> .wb-native-explorer),
+.wb-terminal-page:has(> .wb-native-terminal) {
   overflow: auto;
   padding: clamp(12px, 4vw, 32px);
 }
-.wb-native-explorer {
+.wb-native-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
@@ -9147,10 +9152,10 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
   text-align: center;
   overflow-wrap: anywhere;
 }
-.wb-native-explorer > .icon { inline-size: 34px; block-size: 34px; color: var(--accent); }
-.wb-native-explorer h2 { margin: 0; font-size: clamp(16px, 4vw, 20px); font-weight: 600; line-height: 1.35; }
-.wb-native-explorer p { margin: 0; color: var(--muted); line-height: 1.55; text-wrap: pretty; }
-.wb-native-explorer .wb-button {
+.wb-native-card > .icon { inline-size: 34px; block-size: 34px; color: var(--accent); }
+.wb-native-card h2 { margin: 0; font-size: clamp(16px, 4vw, 20px); font-weight: 600; line-height: 1.35; }
+.wb-native-card p { margin: 0; color: var(--muted); line-height: 1.55; text-wrap: pretty; }
+.wb-native-card .wb-button {
   margin-block-start: var(--room-gap);
   padding: 8px 14px;
   min-block-size: var(--room-control);

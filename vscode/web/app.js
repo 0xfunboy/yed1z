@@ -3853,6 +3853,10 @@
       chooseEditorFolder: () => hostRequest({ type: "chooseEditorFolder" }),
       chooseDesktopWorkspace: (action) => hostRequest({ type: "chooseDesktopWorkspace", action }),
       openDesktopTerminal: (target) => hostRequest({ type: "openDesktopTerminal", target }),
+      openServerTerminal: (target) => hostRequest({ type: "openServerTerminal", target }),
+      cancelTerminalHandoff: () => {
+        host.postMessage({ type: "cancelTerminalHandoff" });
+      },
       desktopPty: (target, request) => hostRequest({ ...request, type: "desktopPty", target }),
       onDesktopTerminal(handler) {
         terminalEvents.add(handler);
@@ -8090,7 +8094,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       keywords: "terminale shell PTY sessioni scorciatoie tasti rapidi tab escape Ctrl+C ssh PowerShell Bash zsh Windows run_command protezione cartelle protette enableFolderGuard protectedFolders requireIsolatedCommands",
       summary: c("Il terminale di YED1Z apre una sessione interattiva nella cartella selezionata sul server o sul PC locale in VS Code.", "The YED1Z terminal opens an interactive session in the selected folder on a server or on your local PC in VS Code."),
       steps: [
-        c("Apri Terminale dalla barra a sinistra. Controlla server e percorso, poi scegli Apri. In Esplora file puoi usare Apri terminale qui sulla cartella desiderata.", "Open Terminal from the activity bar. Check the server and path, then choose Open. In Explorer you can use Open terminal here on the folder you want."),
+        c("Su Questo PC o sullo stesso server verificato di VS Code, scegli Terminale per aprire o richiamare la sessione nativa nella cartella indicata.", "On This PC or the same verified VS Code host, select Terminal to open or return to the native session for the displayed folder."),
+        c("Sul Web e sulle altre macchine usa il terminale di YED1Z. Controlla server e percorso. Per partire da una sottocartella usa Apri terminale qui in Esplora file.", "On the web and for other machines, use the YED1Z terminal. Check the server and path. To start in a subfolder, use Open terminal here in Explorer."),
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again."),
         c("Su Questo PC la chat pu\xF2 eseguire comandi locali. In Manuale conferma ogni comando nativo in chat e in VS Code. Per automatizzare i comandi ordinari scegli Approvazioni \u2192 Automatica. Leggi l\u2019avviso e premi Attiva. I comandi riconosciuti come installazioni di sistema richiedono conferma. I processi nativi possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.", "On This PC, chat can run local commands. In Manual mode, confirm each native command in chat and in VS Code. To automate ordinary commands, choose Approvals \u2192 Automatic, read the warning and choose Enable. Recognized system installers still require approval. Native processes can access the network and files outside the folder with your permissions."),
@@ -8544,7 +8549,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Accanto al messaggio scegli Approvazioni \u2192 Automatica. Controlla macchina e cartella, leggi l\u2019avviso e premi Attiva. Se chiudi la finestra o premi Annulla, mantieni la modalit\xE0 precedente.", "Next to the message box, choose Approvals \u2192 Automatic. Check the machine and folder, read the warning and choose Enable. Recognized system installers still require approval. Closing the dialog or choosing Cancel keeps the previous mode."),
         c("La scelta vale solo per te, per questa chat e per la destinazione confermata. La ritrovi alla riapertura nello stesso browser o in VS Code sullo stesso dispositivo. Browser ed estensione salvano la scelta separatamente. Per disattivarla scegli Approvazioni \u2192 Manuale. Il cambio vale per i prossimi invii.", "Your choice applies only to you, this chat and the confirmed destination. Reopen the chat in the same browser or in VS Code on the same device to use it again. The browser and extension save separate preferences. Choose Approvals \u2192 Manual to turn it off for future messages."),
-        c("Se sei amministratore, nella tua chat puoi scegliere Full Access. Su Questo PC seleziona prima la cartella del progetto. Verifica server e cartella, scegli la durata e conferma. La durata proposta \xE8 un\u2019ora. Con Sempre, Full Access resta attivo anche dopo un riavvio. Per disattivarlo scegli Revoca o Manuale. La revoca vale anche per le azioni successive del turno in corso. In VS Code i comandi locali hanno i tuoi permessi e possono accedere alla rete.", "As an administrator you can choose Full Access in your own chat. On This PC, select the project folder first. Review the server and folder, select the duration and confirm. The default duration is one hour. Always keeps Full Access active across restarts. Choose Revoke or Manual to revoke access, including for upcoming actions in the current turn. Local VS Code commands run with your permissions and can access the network."),
+        c("Se sei amministratore, nella tua chat puoi scegliere Full Access. Su Questo PC seleziona prima la cartella del progetto. Verifica server e cartella, scegli la durata e conferma. La durata proposta \xE8 un\u2019ora. Con Sempre, Full Access resta attivo anche dopo un riavvio. Il selettore arancione indica che \xE8 attivo. Passa sul selettore per vedere la durata. Scegli Manuale per revocarlo. La revoca vale anche per le azioni successive del turno in corso. In VS Code i comandi locali hanno i tuoi permessi e possono accedere alla rete.", "As an administrator you can choose Full Access in your own chat. On This PC, select the project folder first. Review the server and folder, select the duration and confirm. The default duration is one hour. Always keeps Full Access active across restarts. The orange selector indicates active access. Hover over it to see the duration. Choose Manual to revoke access, including for upcoming actions in the current turn. Local VS Code commands run with your permissions and can access the network."),
         c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
         c("Per la prossima missione apri Autonomia e limiti dai tre puntini della chat e imposta permessi e budget. Le autorizzazioni personalizzate valgono per un solo invio. Poi ritrovi la modalit\xE0 della chat.", "For the next mission, open Autonomy and limits from the three dots in chat and set permissions and budget. Custom permissions apply to one message. The chat then returns to your saved mode."),
         c("Avvia la missione. Se compare una richiesta di approvazione, controlla azione, destinazione e contesto. Approva o rifiuta, poi verifica l\u2019esito in Attivit\xE0.", "Start the mission. If an approval request appears, check the action, destination and context. Approve or deny the request, then check the result in Activity.")
@@ -13287,6 +13292,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     });
     return {
       element,
+      setHandoff(card) {
+        if (card && element.firstElementChild !== card) element.replaceChildren(card);
+        else if (!card && element.firstElementChild !== header) element.replaceChildren(header, statusBanner, viewport);
+      },
       renderSidebar(container, server, canOpenTerminal, activePath) {
         sidebarContainer = el("div", "wb-terminal-sidebar");
         sidebarKey = "";
@@ -13424,7 +13433,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function renderNativeExplorer() {
       const language = doc.documentElement.lang;
       if (explorerView.querySelector(".wb-native-explorer")?.getAttribute("lang") === language) return;
-      const card = el("section", void 0, "wb-native-explorer");
+      const card = el("section", void 0, "wb-native-card wb-native-explorer");
       card.lang = language;
       const title = el("h2", t("Esplora file in VS Code", "Explore files in VS Code"));
       const description = el("p", t(
@@ -13449,7 +13458,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (saved.activity === "search") layout.activity = "explorer";
     } catch {
     }
-    if (api.native && api.openIdeSurface && layout.activity === "explorer") layout.activity = "conversations";
+    if (api.native && api.openIdeSurface && (layout.activity === "explorer" || layout.activity === "terminal")) layout.activity = "conversations";
     let lastChromeKey = "";
     const chromeKey = () => JSON.stringify([identity2, data?.user.name, project2?.id, project2?.name, data?.version, shell.hasAttribute("data-awaiting-chat"), doc.documentElement.lang]);
     const saveLayout = () => {
@@ -13562,13 +13571,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       showFile(void 0);
       return options.navigate(view);
     };
+    const nativeTerminal = () => nativeExplorer && (fileServer ? !!api.openServerTerminal && !!fileServer.targetId && !!serverRoot && canUseTerminal() : !!desktopTerminal && !!api.openDesktopTerminal);
+    const awaitingTerminalHost = () => api.native && !!api.onHost && !!api.openServerTerminal && !options.host?.();
     const terminal = createTerminalController({
       api,
       doc,
       t,
       copy,
       serverName: (id) => names2.registration(id),
-      desktopTarget: () => desktopTerminal,
+      desktopTarget: () => nativeTerminal() ? void 0 : desktopTerminal,
       openTerminalView: () => {
         layout.activity = "terminal";
         saveLayout();
@@ -13576,6 +13587,63 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         renderActivity();
       }
     });
+    let terminalCard;
+    function clearTerminalCard() {
+      if (!terminalCard) return;
+      if (terminalCard.hasAttribute("aria-busy")) api.cancelTerminalHandoff?.();
+      terminalCard = void 0;
+      terminal.setHandoff();
+    }
+    async function openNativeTerminal() {
+      const card = terminalCard;
+      if (!card || card.hasAttribute("aria-busy") || !nativeTerminal() || currentView !== "terminal" || !data) return;
+      const launch = card.querySelector("button");
+      launch.disabled = true;
+      card.setAttribute("aria-busy", "true");
+      card.querySelector(".wb-error")?.remove();
+      try {
+        if (desktopTerminal) await api.openDesktopTerminal(desktopTerminal);
+        else if (fileServer?.targetId && serverRoot) {
+          const scope = data.conversations.find((chat) => chat.id === currentConversationId)?.serverScope;
+          const proof = [scope, project2?.serverDirectory, fileServer.observation].find((item) => item?.path === serverRoot);
+          await api.openServerTerminal({
+            userId: data.user.id,
+            serverId: fileServer.id,
+            targetId: fileServer.targetId,
+            path: serverRoot,
+            directoryIdentity: proof?.directoryIdentity
+          });
+        }
+      } catch (reason) {
+        if (card === terminalCard) error(card, reason);
+      } finally {
+        card.removeAttribute("aria-busy");
+        launch.disabled = false;
+      }
+    }
+    function renderNativeTerminal() {
+      if (!nativeTerminal() || currentView !== "terminal") {
+        clearTerminalCard();
+        return;
+      }
+      if (terminalCard?.lang === doc.documentElement.lang) return;
+      clearTerminalCard();
+      const card = terminalCard = el("section", void 0, "wb-native-card wb-native-terminal");
+      card.lang = doc.documentElement.lang;
+      const open = button(t("Apri terminale di VS Code", "Open VS Code terminal"), () => void openNativeTerminal(), "terminal");
+      open.classList.add("primary");
+      card.append(
+        svg("terminal"),
+        el("h2", t("Terminale di VS Code", "VS Code terminal")),
+        el("p", t(
+          "La macchina selezionata \xE8 quella di questa finestra. Usa il terminale integrato di VS Code per lavorare nella cartella di avvio.",
+          "This window is on the selected machine. Use the VS Code terminal to work in the starting folder."
+        )),
+        el("code", desktopTerminal?.path ?? serverRoot),
+        open
+      );
+      terminal.setHandoff(card);
+    }
     const contextMenu = (anchor, actions, x2, y2) => {
       contextMenuState?.close();
       const menu = el("div", void 0, "wb-context-menu");
@@ -13705,7 +13773,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (!("id" in target) || canUseTerminal(target)) {
         result2.push({ icon: "terminal", group: "open", label: t("Apri terminale qui", "Open terminal here"), action: () => {
-          if ("id" in target) void terminal.openSession(target.id, path, target.label);
+          if (nativeTerminal()) {
+            if ("id" in target ? target.id === fileServer?.id && path === serverRoot : target === desktopTerminal) activate("terminal");
+          } else if ("id" in target) void terminal.openSession(target.id, path, target.label);
           else if (target === desktopTerminal) void terminal.openSession("desktop", target.path, void 0, relativePath(path, target.path) || ".");
         } });
       }
@@ -13713,15 +13783,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const activate = (activity) => {
       if (activityDisabledReason(activity)) return;
-      const handoff = activity === "explorer" && nativeExplorer;
+      const handoff = activity === "explorer" && nativeExplorer || activity === "terminal" && nativeTerminal();
       const revision = paneRevision;
       const destination = activity === "git" ? "workspace" : activity === "conversations" ? "control" : activity;
-      if ((activity !== "explorer" || currentView !== "explorer") && !navigate(destination)) return;
+      if ((currentView !== destination || activity !== "explorer" && !handoff) && !navigate(destination)) return;
       layout.activity = activity;
       saveLayout();
       setPanelOpen("sidebar", !handoff);
       if (revision === paneRevision || !panel.childNodes.length) renderActivity();
-      if (handoff) openNativeExplorer();
+      if (handoff && activity === "terminal") void openNativeTerminal();
+      else if (handoff) openNativeExplorer();
     };
     let lastUserId = "";
     const serverRegistry = el("section", void 0, "wb-server-registry");
@@ -13910,6 +13981,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const label2 = currentFile ? t("Anteprima \xB7 sola lettura", "Preview \xB7 read only") : currentView === "explorer" ? activityLabel("explorer") : currentView === "workspace" ? "Git" : currentView === "terminal" ? activityLabel("terminal") : t("Chat", "Chat");
       statusBar.append(button(label2, () => {
         if (currentFile || currentView === "control") showFile(void 0);
+        else if (currentView === "terminal" && nativeTerminal()) void openNativeTerminal();
         else if (currentView === "explorer" || currentView === "workspace" || currentView === "terminal") setPanelOpen("sidebar", true);
         else navigate("control");
       }));
@@ -14024,7 +14096,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const handoff = layout.activity === "explorer" && nativeExplorer;
       if (handoff) renderNativeExplorer();
-      const isNavigation = layout.activity === "conversations" || handoff;
+      renderNativeTerminal();
+      const isNavigation = layout.activity === "conversations" || handoff || layout.activity === "terminal" && nativeTerminal();
       q2("#wb-context-title").textContent = isNavigation ? serverMode() ? t("Server", "Servers") : t("Server e progetti", "Servers and projects") : activityLabel(layout.activity);
       q2("#new-project").hidden = !isNavigation || serverMode();
       q2("#wb-conversations").hidden = !isNavigation;
@@ -16065,6 +16138,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     };
     function clearContext(preserve = false) {
+      clearTerminalCard();
       ++epoch;
       ++paneRevision;
       if (!preserve) {
@@ -16125,7 +16199,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         await Promise.allSettled([
           preloadExplorer(),
           fileServer?.canBrowse ? scanRepositories(fileServer) : desktopGit?.ready,
-          terminalPreparation ??= terminal.prepare()
+          nativeTerminal() || awaitingTerminalHost() && currentView !== "terminal" ? void 0 : terminalPreparation ??= terminal.prepare()
         ]);
       },
       resetLayout() {
@@ -16176,14 +16250,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const nextIdentity = JSON.stringify([nextNative, grants, desktopRoot, nativeTarget, nativeFolder, serverAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
         const nextScope = selectedServer?.canBrowse && rootPath && !restrictedServerPath(selectedServer, rootPath) ? JSON.stringify([next.user.id, next.user.role, grants, serverAccess, rootPath]) : "";
         if (identity2 && identity2 !== nextIdentity) {
-          if (nativeExplorer !== nextNative) treePages.clear();
+          if (nativeExplorer !== nextNative) {
+            treePages.clear();
+            terminalPreparation = void 0;
+          }
           clearContext(!!nextScope && folderScope === nextScope);
         }
         nativeExplorer = nextNative;
         folderScope = nextScope;
         if (identity2 !== nextIdentity) desktopTerminal = nativeTarget;
         const changed = identity2 !== nextIdentity || project2?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
-        preparationKey = !next.workbenchFeatures?.serverConversations ? "" : nextScope ? JSON.stringify([nextScope, nextNative]) : nativeTarget ? JSON.stringify([next.user.role, nativeTarget, nativeFolder]) : "";
+        preparationKey = !next.workbenchFeatures?.serverConversations ? "" : nextScope ? JSON.stringify([nextScope, nextNative, awaitingTerminalHost()]) : nativeTarget ? JSON.stringify([next.user.role, nativeTarget, nativeFolder]) : "";
         identity2 = nextIdentity;
         desktopGit = nextDesktopGit;
         const previousView = currentView;
@@ -16209,12 +16286,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (areaChanged) layout.activity = area;
         if (previousView !== currentView || currentConversationId !== conversationId) {
           closeFileChoices?.();
-          if (currentConversationId !== conversationId) resolvedLinks.clear();
+          if (currentConversationId !== conversationId) {
+            resolvedLinks.clear();
+            clearTerminalCard();
+          }
           if (currentFile) showFile(void 0);
           else ++previewRequest;
         }
         currentConversationId = conversationId;
-        terminal.syncVisible(view === "terminal", fileServer, canUseTerminal(), serverRoot ?? fileServer?.defaultPath ?? fileServer?.rootPath);
+        renderNativeTerminal();
+        if (nativeTerminal()) terminal.syncVisible(false);
+        else terminal.syncVisible(view === "terminal", fileServer, canUseTerminal(), serverRoot ?? fileServer?.defaultPath ?? fileServer?.rootPath);
         if (lastChromeKey !== chromeKey()) renderChrome();
         else {
           updatePanelToggles();
@@ -16248,6 +16330,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           item.setAttribute("aria-pressed", String(item.title === path));
       },
       async openTerminal(serverId, path) {
+        if (nativeTerminal()) {
+          if ((!serverId || serverId === (fileServer?.id ?? "desktop")) && (!path || path === (serverRoot ?? desktopTerminal?.path))) activate("terminal");
+          return;
+        }
         const targetId = serverId ?? fileServer?.id ?? (desktopTerminal && api.desktopPty ? "desktop" : void 0);
         if (!targetId) {
           activate("terminal");
@@ -17610,6 +17696,93 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
+  // web/chat/outgoing-turn.ts
+  var OutgoingTurn = class {
+    scope;
+    text;
+    files;
+    previouslyVisible;
+    request;
+    status;
+    english;
+    ui;
+    answer;
+    body;
+    run;
+    nextDraftStarted = false;
+    delivered = false;
+    failed = false;
+    constructor(scope, chat, text, files, author, ui) {
+      this.scope = scope;
+      this.text = text;
+      this.files = files;
+      this.previouslyVisible = new Set(chat?.messages.map((message) => message.id));
+      this.ui = ui;
+      this.english = ui.document.documentElement.lang === "en";
+      this.status = ui.el("span", "message-role", this.english ? "Sending\u2026" : "Invio in corso\u2026");
+      this.status.setAttribute("role", "status");
+      this.request = this.bubble("user", author, this.status);
+      this.request.append(ui.el("div", "message-body message-content message-section", text));
+      if (files.length) {
+        const row = ui.el("div", "message-attachments message-section");
+        for (const file of files) row.append(attachmentButton(file, ui, ui.openAttachment));
+        this.request.append(row);
+      }
+    }
+    bubble(role, label2, status) {
+      const ui = this.ui, article2 = ui.el("article", "message " + role);
+      article2.dataset.outgoing = role;
+      const head = ui.el("header", "message-header");
+      const meta = ui.el("div", "message-meta");
+      const avatar = ui.el("span", "message-avatar");
+      avatar.append(role === "user" ? ui.icon("person") : ui.el("span", "product-logo"));
+      avatar.setAttribute("aria-hidden", "true");
+      const name = ui.el("div", "message-identity record-fields");
+      name.append(ui.el("strong", "message-author", label2));
+      if (status) name.append(status);
+      const time = (/* @__PURE__ */ new Date()).toISOString();
+      const stamp = ui.el("time", "timestamp", ui.time(time));
+      stamp.dateTime = time;
+      meta.append(avatar, name, stamp);
+      head.append(meta);
+      article2.append(head);
+      return article2;
+    }
+    matches(scope) {
+      return this.scope.ownerId === scope.ownerId && this.scope.projectId === scope.projectId && this.scope.thread === scope.thread && this.scope.workspace === scope.workspace && this.scope.revision === scope.revision;
+    }
+    saved(chat) {
+      return chat?.messages.some((m) => m.role === "user" && (this.run ? m.runId === this.run.id || m.id === this.run.sourceMessageId : !this.previouslyVisible.has(m.id) && m.text.trim() === this.text.trim() && (m.attachmentIds ?? []).join("/") === this.files.map((file) => file.id).join("/")));
+    }
+    accept(run, queued) {
+      this.delivered = true;
+      if (run?.id && run.ownerId === this.scope.ownerId && run.projectId === this.scope.projectId && run.conversationId === this.scope.thread) this.run = run;
+      this.status.textContent = queued ? this.english ? "Queued" : "In coda" : this.english ? "Sent" : "Inviato";
+    }
+    recover(action) {
+      this.failed = true;
+      this.status.textContent = this.english ? "Delivery unconfirmed" : "Invio non confermato";
+      this.request.append(this.ui.button(this.english ? "Recover draft" : "Recupera bozza", action, { className: "button small subtle" }));
+    }
+    elements(chat, preview) {
+      const elements = this.saved(chat) ? [] : [this.request];
+      const run = this.run;
+      if (run?.mode !== "chat" || !run.sourceMessageId || chat?.messages.some((m) => m.role === "assistant" && m.runId === run.id)) return elements;
+      const text = preview || (run.status === "succeeded" && run.intent === "service" ? run.summary : void 0);
+      if (!text && ["failed", "interrupted", "cancelled", "succeeded"].includes(run.status)) return elements;
+      if (!this.answer) {
+        this.answer = this.bubble("assistant", "YED1Z");
+        this.body = this.ui.el("div", "message-body message-content message-section");
+        this.answer.append(this.body);
+      }
+      const value = text || (this.english ? "Waiting for a reply\u2026" : "In attesa della risposta\u2026");
+      if (this.body.textContent !== value) this.body.textContent = value;
+      this.answer.classList.toggle("pending", !text);
+      elements.push(this.answer);
+      return elements;
+    }
+  };
+
   // web/chat/live-answer.ts
   function append(message, frame, previews) {
     const { offset: offset2, delta, data } = frame;
@@ -17695,6 +17868,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       entry.size += delta.length;
       this.waiting.set(messageId, entry);
       if (!pending) return "refresh";
+    }
+    /** Read an early stream only after the POST confirmed this exact turn.
+     * Keep the frames for normal reconciliation, including overlap and withdrawal. */
+    preview(run) {
+      if (!run.sourceMessageId || run.mode !== "chat") return;
+      for (const [id, entry] of this.waiting) {
+        if (entry.runId !== run.id || entry.projectId !== run.projectId || Date.now() - entry.since > 6e4) continue;
+        const message = { id, role: "assistant", runId: run.id, text: "", status: "streaming", createdAt: run.createdAt };
+        for (const frame of [...entry.frames].sort((a, b) => a.offset - b.offset)) {
+          if (append(message, frame, this.previews) === "gap") break;
+        }
+        return message.text;
+      }
     }
     reconcile(state) {
       for (const [id, pending] of this.waiting) {
@@ -21299,6 +21485,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     loginDialog;
     disposed = false;
     sending = false;
+    outgoing;
     connected;
     searchQuery = "";
     searchResults;
@@ -22141,7 +22328,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return run && !activeRunStatuses.has(run.status) ? run : void 0;
     }
     get stopTarget() {
-      const run = this.openChat ?? this.activeMission;
+      const accepted = this.currentOutgoing()?.run;
+      const run = this.openChat ?? this.activeMission ?? (accepted && activeRunStatuses.has(accepted.status) && !this.data?.runs.some((item) => item.id === accepted.id) ? accepted : void 0);
       return run?.mode === "chat" && !activeRunStatuses.has(run.status) ? void 0 : run;
     }
     get currentRun() {
@@ -22286,7 +22474,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         durations.push({ value: "always", label: this.english ? "Always" : "Sempre" });
       const duration = this.select(durations, "60");
       duration.name = "durationMinutes";
-      const note = this.el("p", "fine-print", this.english ? "No expiry. Access stays active after you restart. Choose Revoke to turn it off." : "Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Revoca.");
+      const note = this.el("p", "fine-print", this.english ? "No expiry. Access stays active after you restart. Choose Manual to turn it off." : "Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Manuale.");
       note.id = "full-access-duration-note";
       note.hidden = true;
       duration.setAttribute("aria-describedby", note.id);
@@ -22357,7 +22545,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     renderFullAccess(paused) {
       const previous = this.accessWatch, grant = this.fullAccessGrant, key = this.approvalStorageKey();
       const status = this.q("#full-access-status");
-      status.hidden = !grant;
+      status.hidden = !grant || !paused;
       if (previous && (previous.key !== key || previous.id !== grant?.id || previous.expiresAt !== grant?.expiresAt)) {
         clearTimeout(previous.timer);
         this.accessWatch = void 0;
@@ -22365,20 +22553,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (!grant) {
         status.querySelector("span").textContent = "";
-        return;
+        return "";
       }
       if (!this.accessWatch) {
         if (this.chatAutomatic) this.saveChatApproval(key);
         const timer = grant.expiresAt === null ? void 0 : setTimeout(() => this.updateComposer(), Math.max(1, Date.parse(grant.expiresAt) - Date.now() + 1));
         this.accessWatch = { key, id: grant.id, expiresAt: grant.expiresAt, timer };
       }
-      const duration = grant.expiresAt === null ? this.english ? "Full Access \xB7 Always" : "Full Access \xB7 Sempre" : (this.english ? "Full Access until " : "Full Access fino al ") + this.dateTime(grant.expiresAt);
-      const text = duration + (paused ? this.english ? " \xB7 Paused for the next turn" : " \xB7 Sospeso per il prossimo turno" : "");
+      const duration = grant.expiresAt === null ? this.english ? "Full Access until revoked" : "Full Access fino a revoca" : (this.english ? "Full Access until " : "Full Access fino al ") + this.dateTime(grant.expiresAt);
+      const text = paused ? this.english ? "Full Access \xB7 Paused for the next turn" : "Full Access \xB7 Sospeso per il prossimo turno" : "";
       const label2 = status.querySelector("span");
       if (label2.textContent !== text) label2.textContent = text;
       const revoke = this.q("#revoke-full-access");
       revoke.disabled = this.changingAccess.has(this.conversationId);
-      revoke.textContent = this.english ? "Revoke" : "Revoca";
+      revoke.textContent = paused ? this.english ? "Revoke" : "Revoca" : "";
+      return duration + (this.english ? ". Choose Manual to revoke." : ". Scegli Manuale per revocare.");
     }
     get currentApproval() {
       const choice = this.nextApproval;
@@ -22626,7 +22815,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const pending = this.pendingReply;
         this.pendingReply = void 0;
         if (this.view === "control") {
-          if (pending) this.renderMessages(pending === "full" ? void 0 : pending);
+          if (pending === "outgoing") this.paintOutgoing();
+          else if (pending) this.renderMessages(pending === "full" ? void 0 : pending);
           if (this.taskId) this.renderTaskDetail();
         } else if (this.view === "journey" && this.journeyEventId === void 0) {
           const detail = this.root.querySelector("#journey-active-task");
@@ -23718,6 +23908,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (event.type === "message.delta" && event.data && this.data) {
         const result2 = this.liveAnswers.receive(this.data, event);
+        if (event.runId && this.outgoing?.run?.id === event.runId && (!result2 || result2 === "refresh"))
+          this.paintStream("outgoing");
         if (result2 === "refresh") {
           const id = event.data.messageId, epoch = this.identityEpoch;
           if (this.loading && typeof id === "string") {
@@ -25015,6 +25207,32 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       messages2.scrollTop = messages2.scrollHeight;
       this.threadOpening = false;
     }
+    outgoingScope() {
+      return {
+        ownerId: this.data?.user.id ?? "",
+        projectId: this.projectId,
+        thread: this.conversationId,
+        workspace: this.turnWorkspace(),
+        revision: this.conversation?.historyRevision ?? 0
+      };
+    }
+    currentOutgoing() {
+      if (!this.outgoing || this.readingSharedChat || this.choosingHome || !this.canWrite || !this.outgoing.matches(this.outgoingScope())) return;
+      return this.outgoing;
+    }
+    // Bypass the history diff in the input handler and during the first streamed
+    // frames. The canonical page replaces both elements in one transcript diff.
+    paintOutgoing(forceScroll = false) {
+      const turn = this.currentOutgoing();
+      if (!turn || this.view !== "control") return;
+      const log = this.q("#messages");
+      const follow = forceScroll || log.scrollHeight - log.scrollTop - log.clientHeight < 100;
+      const nodes = turn.elements(this.conversation, turn.run && this.liveAnswers.preview(turn.run));
+      if (nodes.length) log.querySelector(":scope > .welcome")?.remove();
+      if (forceScroll) for (const node of log.querySelectorAll(":scope > [data-outgoing]")) node.remove();
+      for (const node of nodes) if (node.parentElement !== log) log.append(node);
+      if (follow) log.scrollTop = log.scrollHeight;
+    }
     updateWorkStatus;
     renderMessages(reply) {
       this.updateWorkStatus?.();
@@ -25265,6 +25483,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const notice = this.el("div", "media-error", this.t("Stato delle generazioni non disponibile."));
         notice.append(this.button(this.t("Riprova"), () => this.media.refresh(), { className: "text-button" }));
         next.push(notice);
+      }
+      const outgoing = this.currentOutgoing();
+      if (outgoing) {
+        const nodes = outgoing.elements(conversation, outgoing.run && this.liveAnswers.preview(outgoing.run));
+        if (nodes.length) {
+          const welcome = next.findIndex((element) => element.classList.contains("welcome"));
+          if (welcome >= 0) next.splice(welcome, 1);
+          next.push(...nodes);
+        } else if (outgoing.delivered) this.outgoing = void 0;
       }
       const retained = new Set(next);
       for (const child of Array.from(messages2.children)) if (!retained.has(child)) child.remove();
@@ -25963,6 +26190,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     terminalIntent;
     composerInput() {
+      const turn = this.currentOutgoing();
+      if (turn && !turn.delivered) turn.nextDraftStarted = true;
       const intent = this.requestIntent();
       if (intent.terminal?.kind !== this.terminalIntent || this.q("#mode-select").value === "steer") {
         this.updateComposer();
@@ -26076,10 +26305,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       custom.textContent = this.t("Personalizzata");
       custom.hidden = approveManually || approveAutomatically;
       approvalMode.value = trash || approveManually ? "manual" : approval.fullAccessGrantId ? "full" : approveAutomatically ? "automatic" : "custom";
-      this.renderFullAccess(approvalMode.value !== "full");
-      approvalMode.title = trash ? this.english ? "Approval for moving to trash" : "Approvazione per lo spostamento nel cestino" : intent.terminal?.kind === "recipe" ? this.english ? "Approval for this command" : "Approvazione per questo comando" : this.english ? "Approvals for this chat" : "Approvazioni per questa chat";
+      const accessHint = this.renderFullAccess(approvalMode.value !== "full");
+      approvalMode.title = approvalMode.value === "full" ? accessHint : trash ? this.english ? "Approval for moving to trash" : "Approvazione per lo spostamento nel cestino" : intent.terminal?.kind === "recipe" ? this.english ? "Approval for this command" : "Approvazione per questo comando" : this.english ? "Approvals for this chat" : "Approvazioni per questa chat";
       this.q("#approval-label").textContent = this.t("Approvazioni");
-      this.q("#approval-mode-hint").textContent = trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? approval?.permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approval.fullAccessGrantId ? this.english ? "Full Access is active for this chat and folder." : "Full Access attivo per questa chat e cartella." : approveAutomatically ? this.english ? "Automatic approvals are on for this chat until you select Manual." : "Approvazioni automatiche attive per questa chat finch\xE9 non scegli Manuale." : this.english ? "This request uses your custom permissions." : "La richiesta usa le autorizzazioni personalizzate.";
+      this.q("#approval-mode-hint").textContent = approvalMode.value === "full" ? accessHint : trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? approval?.permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.english ? "Automatic approvals are on for this chat until you select Manual." : "Approvazioni automatiche attive per questa chat finch\xE9 non scegli Manuale." : this.english ? "This request uses your custom permissions." : "La richiesta usa le autorizzazioni personalizzate.";
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       const routing = this.routing;
@@ -26128,7 +26357,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       this.q("#send").hidden = false;
       this.q("#stop").hidden = !active;
-      this.q("#stop").disabled = this.sending;
+      this.q("#stop").disabled = this.sending && !this.outgoing?.delivered;
       this.q("#attach-file").disabled = !this.project || !this.canWrite;
       this.updateSendControls(input, intent, guide);
       this.composerShortcuts.sync();
@@ -30778,6 +31007,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         clearTimeout(this.refreshTimer);
         this.refreshTimer = void 0;
       }
+      this.outgoing = void 0;
       this.loading = void 0;
       this.data = void 0;
       this.serverNameCache = void 0;
@@ -33317,7 +33547,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
       const viewing = () => !this.disposed && epoch === this.identityEpoch && this.projectId === projectId && this.conversationId === thread;
       let thread = originalThread;
+      const echo = new OutgoingTurn(
+        this.outgoingScope(),
+        this.conversation,
+        text,
+        this.selectedAttachments,
+        this.data.user.name,
+        this.viewControls()
+      );
+      this.outgoing = echo;
       this.sending = true;
+      input.value = "";
+      this.selectedAttachments = [];
+      this.paintOutgoing(true);
+      this.renderAttachments();
       this.updateComposer();
       try {
         let run;
@@ -33341,6 +33584,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!viewing()) return;
             this.conversationId = conversation.id;
             thread = conversation.id;
+            echo.scope.thread = thread;
             if (temporaryPolicy && this.nextRouting.get(projectId + "/new") === temporaryPolicy) {
               this.nextRouting.delete(projectId + "/new");
               this.nextRouting.set(this.routingKey, temporaryPolicy);
@@ -33370,6 +33614,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else run = await this.api.request("POST", path, request);
         }
         if (epoch !== this.identityEpoch) return;
+        echo.accept(run, !!submission);
+        if (viewing()) this.paintOutgoing();
         if ((run || submission) && this.nextApproval === approval) this.nextApproval = void 0;
         if (this.mediaChoice === media) this.mediaChoice = void 0;
         if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = void 0;
@@ -33380,7 +33626,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const turnKey = projectId + "/" + (thread || "new");
         if ((run || submission) && this.nextRouting.get(turnKey) === temporaryPolicy && !steer) this.nextRouting.delete(turnKey);
         const draft = this.drafts.get(draftKey);
-        if (draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) {
+        const keepDraft = echo.nextDraftStarted && originalThread === thread;
+        if (!keepDraft && draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) {
           this.drafts.delete(draftKey);
           this.draftEfforts.delete(draftKey);
         }
@@ -33392,28 +33639,47 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!originalThread && thread && sentDraft.reasoningEffort !== void 0) {
           this.drafts.set(projectId + "/" + thread, { ...sentDraft, text: "", attachmentIds: [] });
         }
-        void this.draftSync?.consume(draftKey, sentDraft);
+        if (!keepDraft) void this.draftSync?.consume(draftKey, sentDraft);
         submission?.clear();
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (viewing()) {
-          if (input.value === sentDraft.text && this.routeId === sentDraft.routeId && this.selectedAttachments.map((item) => item.id).join("/") === attachmentIds.join("/")) {
-            input.value = "";
-            this.selectedAttachments = [];
-          }
           this.saveDraft();
           this.renderAttachments();
+          this.updateComposer();
           if (steer) this.toast(this.t("Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare."));
           this.savePosition();
         }
         await this.refreshThreads(run && viewing() ? thread : void 0);
       } catch (error) {
-        if (epoch === this.identityEpoch) {
+        if (epoch === this.identityEpoch && !this.disposed) {
+          if (!echo.delivered && viewing() && this.currentOutgoing() === echo && !echo.saved(this.conversation)) {
+            const recover = () => {
+              if (this.currentOutgoing() !== echo || !viewing()) return;
+              if (input.value || this.composerAttachmentCount) {
+                this.showBanner(this.english ? "Save your current draft before recovering this message." : "Conserva la bozza corrente prima di recuperare il messaggio.", true);
+                return;
+              }
+              this.outgoing = void 0;
+              input.value = text;
+              this.restoreAttachments(attachmentIds);
+              this.saveDraft();
+              this.renderAttachments();
+              this.renderMessages();
+              this.updateComposer();
+            };
+            if (!input.value && !this.composerAttachmentCount) recover();
+            else echo.recover(recover);
+          }
           if (error instanceof ApiError && error.code === "WORKSPACE_CHANGED") await this.refresh();
           if (viewing()) this.showBanner(this.errorMessage(error), true);
         }
       } finally {
         if (!this.disposed && epoch === this.identityEpoch) {
           this.sending = false;
+          if (this.outgoing === echo && !echo.failed && (!viewing() || !echo.run || echo.saved(this.conversation))) {
+            this.outgoing = void 0;
+            if (viewing() && this.q("#messages").querySelector("[data-outgoing]")) this.renderMessages();
+          }
           this.updateComposer();
         }
       }
@@ -33568,6 +33834,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const key = `${this.projectId}/${this.conversationId || "new"}`;
       const text = this.q("#message-input").value;
       const previous = this.drafts.get(key);
+      if (!text && !this.composerAttachmentCount && this.outgoing && !this.outgoing.delivered && !this.outgoing.failed && !this.outgoing.nextDraftStarted && this.currentOutgoing() && previous?.text === this.outgoing.text) return;
       if (!text && !this.composerAttachmentCount && !previous?.text && !previous?.attachmentIds.length && !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === void 0 && !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
       const expectedWorkspace = text || this.composerAttachmentCount ? previous?.expectedWorkspace ?? this.turnWorkspace() : void 0;
       if (previous?.routeId && previous.reasoningEffort !== void 0 && (previous.routeId !== this.routeId || this.automaticModel)) {
@@ -33636,8 +33903,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (picker && picker.dataset.draftKey !== key) picker.close();
       if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
       if (this.requestedSelection?.key !== key) this.requestedSelection = void 0;
-      this.q("#message-input").value = draft?.text ?? "";
-      this.restoreAttachments(draft?.attachmentIds);
+      const pending = this.currentOutgoing();
+      const inFlight = pending && !pending.delivered && !pending.failed && !pending.nextDraftStarted && draft?.text === pending.text && draft.attachmentIds.join("/") === pending.files.map((file) => file.id).join("/");
+      this.q("#message-input").value = inFlight ? "" : draft?.text ?? "";
+      this.restoreAttachments(inFlight ? [] : draft?.attachmentIds);
       this.renderAttachments();
       if (this.shortcutProvider) {
         this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has("route"));

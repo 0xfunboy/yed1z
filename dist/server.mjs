@@ -2187,6 +2187,13 @@ function conversationDestination(project, chat) {
   ]);
 }
 
+// src/execution/workspace.ts
+import path2 from "node:path";
+
+// src/output-file.ts
+import path from "node:path";
+import { Buffer as Buffer2 } from "node:buffer";
+
 // src/util.ts
 import { createHash, randomUUID } from "node:crypto";
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
@@ -2239,6 +2246,322 @@ function textList(value2, max = 50) {
 }
 function timeoutSignal(ms, signal) {
   return signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+}
+
+// src/output-file.ts
+var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
+var MAX_DELIVERY_FILES = 256;
+var binaryTypes = {
+  ".pdf": "application/pdf",
+  ".zip": "application/zip",
+  ".gz": "application/gzip",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".wasm": "application/wasm",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4"
+};
+var textTypes = {
+  ".csv": "text/csv",
+  ".md": "text/markdown",
+  ".html": "text/html",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".xml": "application/xml",
+  ".css": "text/css"
+};
+function outputMime(name, binary) {
+  const ext = path.extname(name).toLowerCase();
+  return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
+}
+function describeOutput(name, bytes, sha2562) {
+  const extension = path.extname(name).toLowerCase();
+  const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
+  if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
+  }
+  if (!binaryTypes[extension]) {
+    let text3;
+    try {
+      text3 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+    }
+    if (text3 !== void 0 && !/[\u0000-\u0008\u000e-\u001f]/u.test(text3)) return { path: name, sha256: sha2562, content: text3 };
+  }
+  return { path: name, sha256: sha2562, content: bytes.toString("base64"), encoding: "base64" };
+}
+function decodeOutput(content2, encoding) {
+  if (encoding === "base64" && (content2.length > 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) || content2.length % 4)) {
+    throw new AppError(413, "DELIVERY_LIMIT", "Il file supera il limite per documento oppure contiene dati incompleti.");
+  }
+  const bytes = Buffer2.from(content2, encoding ?? "utf8");
+  if (bytes.length > MAX_OUTPUT_BYTES) throw new AppError(413, "DELIVERY_LIMIT", "Il limite per documento \xE8 8 MiB.");
+  if (encoding === "base64" && bytes.toString("base64") !== content2) throw new AppError(409, "DELIVERY_INTEGRITY", "Rappresentazione binaria del documento non valida.");
+  return bytes;
+}
+
+// src/execution/workspace.ts
+import { constants } from "node:fs";
+import { createHash as createHash2 } from "node:crypto";
+import { lstat, mkdir, open, readdir, readlink, realpath } from "node:fs/promises";
+var MAX_FILE_BYTES = 5e5;
+var WORKTREE_DIRECTORY = "yed1z-worktrees";
+var WORKBENCH_TRASH = ".yed1z-trash";
+var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
+var sha256 = (value2) => createHash2("sha256").update(value2).digest("hex");
+function protectedPath(relative2) {
+  return relative2.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
+}
+function relativePath(value2, label3 = "path") {
+  return checkedPath(value2, label3, true);
+}
+function checkedPath(value2, label3, excludeProtected) {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path2.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || excludeProtected && protectedPath(value2)) {
+    throw new Error(`Invalid ${label3}: it must stay inside the configured workspace and cannot include protected credentials.`);
+  }
+  return value2;
+}
+async function workspaceRoot(configuredRoot, workspace2 = ".") {
+  if (!path2.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
+  const root = await realpath(configuredRoot), target2 = path2.resolve(root, workspace2);
+  if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace2)) {
+    if (path2.isAbsolute(workspace2) || workspace2.includes("\\") || workspace2.split("/").includes("..") || !target2.startsWith(root.endsWith(path2.sep) ? root : root + path2.sep)) throw new Error("Managed worktree is outside the configured root.");
+    if (await realpath(target2) !== target2) throw new Error("Managed worktree must not use a symlink.");
+  } else {
+    relativePath(workspace2, "workspace");
+    const check3 = new Workspace(root, new AbortController().signal);
+    await check3.resolve(workspace2);
+  }
+  if (!(await lstat(target2)).isDirectory()) throw new Error("Configured workspace is not a directory.");
+  return target2;
+}
+var WorkspaceReader = class {
+  root;
+  signal;
+  previewAllowed;
+  constructor(root, signal, previewAllowed) {
+    this.root = root;
+    this.signal = signal;
+    this.previewAllowed = previewAllowed;
+  }
+  async resolve(relative2, missing2 = false) {
+    this.signal.throwIfAborted();
+    checkedPath(relative2, "path", !this.previewAllowed);
+    const root = await realpath(this.root), target2 = path2.resolve(root, relative2);
+    if (target2 !== root && !target2.startsWith(root.endsWith(path2.sep) ? root : root + path2.sep)) throw new Error("Path escapes the workspace.");
+    let cursor = root;
+    for (const part of path2.relative(root, target2).split(path2.sep).filter(Boolean)) {
+      cursor = path2.join(cursor, part);
+      try {
+        if ((await lstat(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
+      } catch (error) {
+        if (missing2 && error.code === "ENOENT") break;
+        throw error;
+      }
+    }
+    return target2;
+  }
+  async readOutput(relative2) {
+    return this.readBytes(relative2, MAX_OUTPUT_BYTES, "8 MiB");
+  }
+  /** One byte reader for context, patches and delivery: same identity boundary,
+   * different explicit size ceilings. Validate before allocating or decoding. */
+  async readBytes(relative2, maximum, limit) {
+    if (this.previewAllowed && !this.previewAllowed(relative2)) throw new Error("Invalid preview path.");
+    const target2 = await this.resolve(relative2);
+    const handle = await open(target2, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat4 = await handle.stat();
+      if (!stat4.isFile() || stat4.nlink !== 1 || stat4.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
+      const bytes = Buffer.alloc(stat4.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) throw new Error("File changed during delivery.");
+        offset += bytesRead;
+      }
+      const after = await lstat(await this.resolve(relative2));
+      if (after.dev !== stat4.dev || after.ino !== stat4.ino || after.size !== stat4.size || after.ctimeMs !== stat4.ctimeMs || after.nlink !== 1) throw new Error("File changed during delivery.");
+      return bytes;
+    } finally {
+      await handle.close();
+    }
+  }
+  async read(relative2) {
+    const bytes = await this.readBytes(relative2, MAX_FILE_BYTES, "500 KB");
+    if (bytes.includes(0)) throw new Error("Binary files are not text context.");
+    try {
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      throw new Error("Workspace text must be valid UTF-8.");
+    }
+  }
+};
+var Workspace = class extends WorkspaceReader {
+  constructor(root, signal) {
+    super(root, signal);
+  }
+  async list(directory2 = ".", exclude = protectedPath) {
+    const start3 = await this.resolve(directory2), files2 = [];
+    let directories = 0, truncated = false;
+    const visit = async (folder, depth) => {
+      this.signal.throwIfAborted();
+      if (depth > 12 || directories++ >= 2e3 || files2.length >= 500) {
+        truncated = true;
+        return;
+      }
+      for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (files2.length >= 500) {
+          truncated = true;
+          break;
+        }
+        const absolute = path2.join(folder, entry.name), relative2 = path2.relative(this.root, absolute).split(path2.sep).join("/");
+        if (entry.isSymbolicLink() || exclude(relative2)) continue;
+        if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
+        else if (entry.isFile()) files2.push(relative2);
+      }
+    };
+    await visit(start3, 0);
+    return { files: files2, truncated };
+  }
+  async write(relative2, after, expectedBefore) {
+    if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
+    const target2 = await this.resolve(relative2, true);
+    let before;
+    try {
+      before = await this.read(relative2);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
+    await mkdir(path2.dirname(target2), { recursive: true });
+    await this.resolve(relative2, true);
+    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
+    const handle = await open(target2, flags, 384);
+    try {
+      const stat4 = await handle.stat();
+      if (!stat4.isFile() || stat4.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
+      if (before !== void 0 && (stat4.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
+      const bytes = Buffer.from(after);
+      let offset = 0;
+      while (offset < bytes.length) {
+        this.signal.throwIfAborted();
+        const written = await handle.write(bytes, offset, bytes.length - offset, offset);
+        if (!written.bytesWritten) throw new Error("Incomplete write.");
+        offset += written.bytesWritten;
+      }
+      await handle.truncate(bytes.length);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  }
+};
+async function workspaceDigest(workspace2, files2, options = {}) {
+  const exclude = options.exclude ?? protectedPath;
+  const manifest = createHash2("sha256");
+  let entries3 = 0;
+  let bytes = 0;
+  async function visit(directory2, depth) {
+    workspace2.signal.throwIfAborted();
+    if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
+    await workspace2.resolve(path2.relative(workspace2.root, directory2).split(path2.sep).join("/") || ".");
+    const children2 = (await readdir(directory2)).sort();
+    for (const name of children2) {
+      const absolute = path2.join(directory2, name);
+      const relative2 = path2.relative(workspace2.root, absolute).split(path2.sep).join("/");
+      if (exclude(relative2)) continue;
+      workspace2.signal.throwIfAborted();
+      if (++entries3 > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
+      const info = await lstat(absolute);
+      if (info.isDirectory()) {
+        manifest.update(JSON.stringify(["directory", relative2, info.mode & 511]));
+        await visit(absolute, depth + 1);
+        continue;
+      }
+      if (info.isSymbolicLink()) {
+        manifest.update(JSON.stringify(["symlink", relative2, await readlink(absolute)]));
+        continue;
+      }
+      if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
+      bytes += info.size;
+      if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
+      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const opened = await file.stat();
+        if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
+        const content2 = createHash2("sha256");
+        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative2, info.size) ? [] : void 0;
+        if (info.size > 0) {
+          const stream = file.createReadStream({ autoClose: false, signal: workspace2.signal, end: info.size - 1 });
+          for await (const chunk of stream) {
+            content2.update(chunk);
+            preview3?.push(chunk);
+          }
+        }
+        const after = await lstat(absolute);
+        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+          throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
+        }
+        const digest6 = content2.digest("hex");
+        files2?.set(relative2, digest6);
+        if (preview3) options.rememberText?.(relative2, Buffer.concat(preview3));
+        manifest.update(JSON.stringify(["file", relative2, info.mode & 511, digest6]));
+      } finally {
+        await file.close();
+      }
+    }
+  }
+  await visit(workspace2.root, 0);
+  return manifest.digest("hex");
+}
+
+// src/execution/workbench-protection.ts
+function workbenchProtectedPath(value2) {
+  return protectedPath(value2.toLowerCase()) || value2.split(/[\\/]/u).some((part) => [".local", ".config", ".cache", ".gemini", ".antigravity", ".vscode-server", ".npm", ".docker", ".kube", ".copilot", ".claude", ".codeium", ".cursor", ".cursor-server", ".continue", ".aws", ".azure"].includes(part.toLowerCase()) || /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) || /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
+}
+function directoryIdentity(entry) {
+  return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
+}
+var outputAndDependencyFolders = /* @__PURE__ */ new Set(["build", "dist", ".next", "node_modules", "venv", ".venv"]);
+function adminPreviewAllowed(relative2) {
+  const parts = relative2.toLowerCase().split(/[\\/]/u).filter((part) => part && part !== ".");
+  return parts.length > 0 && parts.every((name, i) => i < parts.length - 1 && outputAndDependencyFolders.has(name) || !workbenchProtectedPath(name));
+}
+
+// src/execution/project-git.ts
+function relativeProjectFolder(value2) {
+  if (!value2 || value2.length > 4096 || workbenchProtectedPath(value2)) return false;
+  return value2.replace(/[\\/]$/u, "").split(/[\\/]/u).every((part) => part === "." || /^[\p{L}\p{N}_.@][\p{L}\p{N}_.@+ -]*$/u.test(part) && !/[. ]$/u.test(part));
+}
+function projectGit(args2) {
+  let index = 0;
+  const folders = [];
+  while (index < args2.length) {
+    const option = args2[index];
+    if (option === "--no-pager" || option === "--no-optional-locks" || option === "--literal-pathspecs") {
+      index++;
+      continue;
+    }
+    if (option !== "-C") break;
+    const folder = args2[index + 1];
+    if (!folder || !relativeProjectFolder(folder)) return;
+    folders.push(folder);
+    index += 2;
+  }
+  const verb = args2[index];
+  if (!verb || verb.startsWith("-")) return;
+  return { verb, tail: args2.slice(index + 1), directory: folders.join("/") };
 }
 
 // src/full-access.ts
@@ -2325,19 +2648,23 @@ function fullAccessActive(store, run2) {
 function assertFullAccess(store, run2) {
   assert(fullAccessActive(store, run2), 403, "FULL_ACCESS_INVALID", expired);
 }
-function projectCommand(input) {
+function projectCommand(input, gitDirectoryVerified = false) {
   if (typeof input.executable !== "string" || !/^[a-z0-9._+-]+(?:\.exe)?$/i.test(input.executable)) return false;
   const exe = input.executable.replace(/\.exe$/i, "").toLowerCase();
   const args2 = input.args ?? [];
   if (!Array.isArray(args2) || args2.some((arg) => typeof arg !== "string" || /[\x00-\x1f\x7f]/.test(arg))) return false;
   const relative2 = (part) => /^[a-z0-9_.@][a-z0-9_.@+\-/]*$/i.test(part) && !part.split("/").some((s) => s === ".." || s.startsWith(".git") || s === ".ssh");
-  if (input.cwd !== void 0 && (typeof input.cwd !== "string" || !relative2(input.cwd))) return false;
-  const [verb, ...tail] = args2;
+  if (input.cwd !== void 0 && (typeof input.cwd !== "string" || !relativeProjectFolder(input.cwd))) return false;
   if (exe === "git") {
-    if (["status", "log", "diff", "show", "ls-files", "rev-parse"].includes(verb)) return tail.every((arg) => ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check"].includes(arg) || /^-(?:\d{1,3}|n\d{1,3})$/.test(arg) || relative2(arg));
-    if (verb === "add") return tail.length > 0 && tail.every((arg) => arg === "--" || relative2(arg));
-    return verb === "commit" && tail.length === 2 && tail[0] === "-m" && !!tail[1].trim();
+    const git4 = projectGit(args2);
+    if (!git4 || git4.directory && !gitDirectoryVerified) return false;
+    const { verb: verb2, tail: tail2 } = git4;
+    if (verb2 === "branch") return tail2.length === 1 && tail2[0] === "--show-current";
+    if (["status", "log", "diff", "show", "ls-files", "rev-parse"].includes(verb2)) return tail2.every((arg) => ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check"].includes(arg) || verb2 === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2"].includes(arg) || verb2 === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/.test(arg) || relative2(arg));
+    if (verb2 === "add") return tail2.length > 0 && tail2.every((arg) => arg === "--" || relative2(arg));
+    return verb2 === "commit" && tail2.length === 2 && tail2[0] === "-m" && !!tail2[1].trim();
   }
+  const [verb, ...tail] = args2;
   if (["npm", "pnpm", "yarn", "bun"].includes(exe)) {
     if (["install", "ci", "add", "i"].includes(verb)) return tail.every((arg) => ["-D", "--save-dev", "--frozen-lockfile", "--ignore-scripts", "--no-fund", "--no-audit", "--offline", "--prefer-offline"].includes(arg) || /^(?:@[a-z\d_.-]+\/)?[a-z\d][a-z\d_.-]*(?:@[~^]?\d[\d.a-z-]*)?$/i.test(arg));
     const script = verb === "run" ? tail.shift() : verb;
@@ -3207,302 +3534,6 @@ import { constants as constants2 } from "node:fs";
 import { lstat as lstat4, open as open2, realpath as realpath4 } from "node:fs/promises";
 import path5 from "node:path";
 import { isDeepStrictEqual } from "node:util";
-
-// src/execution/workspace.ts
-import path2 from "node:path";
-
-// src/output-file.ts
-import path from "node:path";
-import { Buffer as Buffer2 } from "node:buffer";
-var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
-var MAX_DELIVERY_FILES = 256;
-var binaryTypes = {
-  ".pdf": "application/pdf",
-  ".zip": "application/zip",
-  ".gz": "application/gzip",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  ".odt": "application/vnd.oasis.opendocument.text",
-  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".wasm": "application/wasm",
-  ".mp3": "audio/mpeg",
-  ".mp4": "video/mp4"
-};
-var textTypes = {
-  ".csv": "text/csv",
-  ".md": "text/markdown",
-  ".html": "text/html",
-  ".json": "application/json",
-  ".svg": "image/svg+xml",
-  ".xml": "application/xml",
-  ".css": "text/css"
-};
-function outputMime(name, binary) {
-  const ext = path.extname(name).toLowerCase();
-  return binary ? binaryTypes[ext] ?? "application/octet-stream" : (textTypes[ext] ?? "text/plain") + "; charset=utf-8";
-}
-function describeOutput(name, bytes, sha2562) {
-  const extension = path.extname(name).toLowerCase();
-  const zipDocument = [".docx", ".xlsx", ".pptx", ".odt", ".ods"].includes(extension);
-  if (extension === ".pdf" && !bytes.subarray(0, 1024).includes("%PDF-") || zipDocument && !bytes.subarray(0, 4).equals(Buffer2.from([80, 75, 3, 4])) || extension === ".png" && !bytes.subarray(0, 8).equals(Buffer2.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
-    throw new AppError(409, "DELIVERY_FORMAT", "Il contenuto non ha la firma del formato richiesto: " + name);
-  }
-  if (!binaryTypes[extension]) {
-    let text3;
-    try {
-      text3 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-    }
-    if (text3 !== void 0 && !/[\u0000-\u0008\u000e-\u001f]/u.test(text3)) return { path: name, sha256: sha2562, content: text3 };
-  }
-  return { path: name, sha256: sha2562, content: bytes.toString("base64"), encoding: "base64" };
-}
-function decodeOutput(content2, encoding) {
-  if (encoding === "base64" && (content2.length > 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) || content2.length % 4)) {
-    throw new AppError(413, "DELIVERY_LIMIT", "Il file supera il limite per documento oppure contiene dati incompleti.");
-  }
-  const bytes = Buffer2.from(content2, encoding ?? "utf8");
-  if (bytes.length > MAX_OUTPUT_BYTES) throw new AppError(413, "DELIVERY_LIMIT", "Il limite per documento \xE8 8 MiB.");
-  if (encoding === "base64" && bytes.toString("base64") !== content2) throw new AppError(409, "DELIVERY_INTEGRITY", "Rappresentazione binaria del documento non valida.");
-  return bytes;
-}
-
-// src/execution/workspace.ts
-import { constants } from "node:fs";
-import { createHash as createHash2 } from "node:crypto";
-import { lstat, mkdir, open, readdir, readlink, realpath } from "node:fs/promises";
-var MAX_FILE_BYTES = 5e5;
-var WORKTREE_DIRECTORY = "yed1z-worktrees";
-var WORKBENCH_TRASH = ".yed1z-trash";
-var EXCLUDED = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".next", "dist", "build", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKBENCH_TRASH, WORKTREE_DIRECTORY]);
-var sha256 = (value2) => createHash2("sha256").update(value2).digest("hex");
-function protectedPath(relative2) {
-  return relative2.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
-}
-function relativePath(value2, label3 = "path") {
-  return checkedPath(value2, label3, true);
-}
-function checkedPath(value2, label3, excludeProtected) {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || path2.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || excludeProtected && protectedPath(value2)) {
-    throw new Error(`Invalid ${label3}: it must stay inside the configured workspace and cannot include protected credentials.`);
-  }
-  return value2;
-}
-async function workspaceRoot(configuredRoot, workspace2 = ".") {
-  if (!path2.isAbsolute(configuredRoot)) throw new Error("The operator must configure an absolute workspace root.");
-  const root = await realpath(configuredRoot), target2 = path2.resolve(root, workspace2);
-  if (/(?:^|\/)\.git\/yed1z-worktrees\/run_[a-f0-9]{32}$/u.test(workspace2)) {
-    if (path2.isAbsolute(workspace2) || workspace2.includes("\\") || workspace2.split("/").includes("..") || !target2.startsWith(root.endsWith(path2.sep) ? root : root + path2.sep)) throw new Error("Managed worktree is outside the configured root.");
-    if (await realpath(target2) !== target2) throw new Error("Managed worktree must not use a symlink.");
-  } else {
-    relativePath(workspace2, "workspace");
-    const check3 = new Workspace(root, new AbortController().signal);
-    await check3.resolve(workspace2);
-  }
-  if (!(await lstat(target2)).isDirectory()) throw new Error("Configured workspace is not a directory.");
-  return target2;
-}
-var WorkspaceReader = class {
-  root;
-  signal;
-  previewAllowed;
-  constructor(root, signal, previewAllowed) {
-    this.root = root;
-    this.signal = signal;
-    this.previewAllowed = previewAllowed;
-  }
-  async resolve(relative2, missing2 = false) {
-    this.signal.throwIfAborted();
-    checkedPath(relative2, "path", !this.previewAllowed);
-    const root = await realpath(this.root), target2 = path2.resolve(root, relative2);
-    if (target2 !== root && !target2.startsWith(root.endsWith(path2.sep) ? root : root + path2.sep)) throw new Error("Path escapes the workspace.");
-    let cursor = root;
-    for (const part of path2.relative(root, target2).split(path2.sep).filter(Boolean)) {
-      cursor = path2.join(cursor, part);
-      try {
-        if ((await lstat(cursor)).isSymbolicLink()) throw new Error("Symlinks are not allowed in workspace tools.");
-      } catch (error) {
-        if (missing2 && error.code === "ENOENT") break;
-        throw error;
-      }
-    }
-    return target2;
-  }
-  async readOutput(relative2) {
-    return this.readBytes(relative2, MAX_OUTPUT_BYTES, "8 MiB");
-  }
-  /** One byte reader for context, patches and delivery: same identity boundary,
-   * different explicit size ceilings. Validate before allocating or decoding. */
-  async readBytes(relative2, maximum, limit) {
-    if (this.previewAllowed && !this.previewAllowed(relative2)) throw new Error("Invalid preview path.");
-    const target2 = await this.resolve(relative2);
-    const handle = await open(target2, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const stat4 = await handle.stat();
-      if (!stat4.isFile() || stat4.nlink !== 1 || stat4.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
-      const bytes = Buffer.alloc(stat4.size);
-      let offset = 0;
-      while (offset < bytes.length) {
-        this.signal.throwIfAborted();
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
-        if (!bytesRead) throw new Error("File changed during delivery.");
-        offset += bytesRead;
-      }
-      const after = await lstat(await this.resolve(relative2));
-      if (after.dev !== stat4.dev || after.ino !== stat4.ino || after.size !== stat4.size || after.ctimeMs !== stat4.ctimeMs || after.nlink !== 1) throw new Error("File changed during delivery.");
-      return bytes;
-    } finally {
-      await handle.close();
-    }
-  }
-  async read(relative2) {
-    const bytes = await this.readBytes(relative2, MAX_FILE_BYTES, "500 KB");
-    if (bytes.includes(0)) throw new Error("Binary files are not text context.");
-    try {
-      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-      throw new Error("Workspace text must be valid UTF-8.");
-    }
-  }
-};
-var Workspace = class extends WorkspaceReader {
-  constructor(root, signal) {
-    super(root, signal);
-  }
-  async list(directory2 = ".", exclude = protectedPath) {
-    const start3 = await this.resolve(directory2), files2 = [];
-    let directories = 0, truncated = false;
-    const visit = async (folder, depth) => {
-      this.signal.throwIfAborted();
-      if (depth > 12 || directories++ >= 2e3 || files2.length >= 500) {
-        truncated = true;
-        return;
-      }
-      for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-        if (files2.length >= 500) {
-          truncated = true;
-          break;
-        }
-        const absolute = path2.join(folder, entry.name), relative2 = path2.relative(this.root, absolute).split(path2.sep).join("/");
-        if (entry.isSymbolicLink() || exclude(relative2)) continue;
-        if (entry.isDirectory() && !entry.name.startsWith(".")) await visit(absolute, depth + 1);
-        else if (entry.isFile()) files2.push(relative2);
-      }
-    };
-    await visit(start3, 0);
-    return { files: files2, truncated };
-  }
-  async write(relative2, after, expectedBefore) {
-    if (typeof after !== "string" || after.includes("\0") || Buffer.byteLength(after) > MAX_FILE_BYTES) throw new Error("Invalid text content or file too large.");
-    const target2 = await this.resolve(relative2, true);
-    let before;
-    try {
-      before = await this.read(relative2);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
-    await mkdir(path2.dirname(target2), { recursive: true });
-    await this.resolve(relative2, true);
-    const flags = constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (before === void 0 ? constants.O_CREAT | constants.O_EXCL : 0);
-    const handle = await open(target2, flags, 384);
-    try {
-      const stat4 = await handle.stat();
-      if (!stat4.isFile() || stat4.nlink > 1) throw new Error("Writing non-regular or hard-linked files is not allowed.");
-      if (before !== void 0 && (stat4.size > MAX_FILE_BYTES || await handle.readFile("utf8") !== before)) throw new Error("File changed before the write.");
-      const bytes = Buffer.from(after);
-      let offset = 0;
-      while (offset < bytes.length) {
-        this.signal.throwIfAborted();
-        const written = await handle.write(bytes, offset, bytes.length - offset, offset);
-        if (!written.bytesWritten) throw new Error("Incomplete write.");
-        offset += written.bytesWritten;
-      }
-      await handle.truncate(bytes.length);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
-};
-async function workspaceDigest(workspace2, files2, options = {}) {
-  const exclude = options.exclude ?? protectedPath;
-  const manifest = createHash2("sha256");
-  let entries3 = 0;
-  let bytes = 0;
-  async function visit(directory2, depth) {
-    workspace2.signal.throwIfAborted();
-    if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
-    await workspace2.resolve(path2.relative(workspace2.root, directory2).split(path2.sep).join("/") || ".");
-    const children2 = (await readdir(directory2)).sort();
-    for (const name of children2) {
-      const absolute = path2.join(directory2, name);
-      const relative2 = path2.relative(workspace2.root, absolute).split(path2.sep).join("/");
-      if (exclude(relative2)) continue;
-      workspace2.signal.throwIfAborted();
-      if (++entries3 > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
-      const info = await lstat(absolute);
-      if (info.isDirectory()) {
-        manifest.update(JSON.stringify(["directory", relative2, info.mode & 511]));
-        await visit(absolute, depth + 1);
-        continue;
-      }
-      if (info.isSymbolicLink()) {
-        manifest.update(JSON.stringify(["symlink", relative2, await readlink(absolute)]));
-        continue;
-      }
-      if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
-      bytes += info.size;
-      if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
-      const file = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-      try {
-        const opened = await file.stat();
-        if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
-        const content2 = createHash2("sha256");
-        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative2, info.size) ? [] : void 0;
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace2.signal, end: info.size - 1 });
-          for await (const chunk of stream) {
-            content2.update(chunk);
-            preview3?.push(chunk);
-          }
-        }
-        const after = await lstat(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
-          throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
-        }
-        const digest6 = content2.digest("hex");
-        files2?.set(relative2, digest6);
-        if (preview3) options.rememberText?.(relative2, Buffer.concat(preview3));
-        manifest.update(JSON.stringify(["file", relative2, info.mode & 511, digest6]));
-      } finally {
-        await file.close();
-      }
-    }
-  }
-  await visit(workspace2.root, 0);
-  return manifest.digest("hex");
-}
-
-// src/execution/workbench-protection.ts
-function workbenchProtectedPath(value2) {
-  return protectedPath(value2.toLowerCase()) || value2.split(/[\\/]/u).some((part) => [".local", ".config", ".cache", ".gemini", ".antigravity", ".vscode-server", ".npm", ".docker", ".kube", ".copilot", ".claude", ".codeium", ".cursor", ".cursor-server", ".continue", ".aws", ".azure"].includes(part.toLowerCase()) || /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) || /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
-}
-function directoryIdentity(entry) {
-  return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
-}
-var outputAndDependencyFolders = /* @__PURE__ */ new Set(["build", "dist", ".next", "node_modules", "venv", ".venv"]);
-function adminPreviewAllowed(relative2) {
-  const parts = relative2.toLowerCase().split(/[\\/]/u).filter((part) => part && part !== ".");
-  return parts.length > 0 && parts.every((name, i) => i < parts.length - 1 && outputAndDependencyFolders.has(name) || !workbenchProtectedPath(name));
-}
 
 // src/shared/attachment-formats.ts
 var MAX_TEXT_ATTACHMENT_BYTES = 1024 * 1024;
@@ -26719,7 +26750,7 @@ var EditorWorkspaces = class {
   }
   async execute(projectId, session, request2, folder) {
     const operation = request2.operation;
-    const automatic = operation.kind === "process" ? request2.automaticTurn : void 0;
+    let automatic;
     assert(editorOperation(operation) && (request2.workspace || ".") === (folder?.workspace ?? "."), 403, "EDITOR_OPERATION", "Strumento non disponibile per la cartella dell\u2019editor.");
     const verifyCommand = operation.kind === "process" ? () => {
       const channel = this.channels.get(projectId);
@@ -26853,6 +26884,7 @@ var EditorWorkspaces = class {
       "L\u2019editor ha restituito un\u2019approvazione non valida."
     );
     if (!await request2.approve(prepared.approval)) return prepared.result;
+    if (operation.kind === "process") automatic = request2.automaticTurn?.();
     await request2.assertWritable?.();
     return (await dispatch(prepared.approval.digest)).result;
   }
@@ -43558,7 +43590,7 @@ ${role.instructions}`);
         instructions.push("Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.");
       if (toolReadOnly) instructions.push(generator ? "The workspace is read-only. Requested media can be generated privately in chat." : "Read-only task; do not propose tool side effects.");
       else if (run2.fullAccess && fullAccessActive(this.store, run2)) {
-        instructions.push("The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.");
+        instructions.push("The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. Set cwd to the repository path relative to the chat folder and start Git arguments with the subcommand. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.");
       } else if (automaticEditor && !run2.fullAccess && tools.some((tool) => tool.name === "run_command")) {
         instructions.push("Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.");
       } else if (nativeCommands) {
@@ -45218,7 +45250,7 @@ ${m.content}`).join("\n\n");
                 observeChanges: workspaceActions,
                 operationId: operation?.id,
                 downloadScope: call3.name === "download_file" ? sha256(JSON.stringify([run2.ownerId, run2.projectId, run2.conversationId])) : void 0,
-                automaticTurn: automaticEditor && !install && call3.name === "run_command" && (!run2.fullAccess || projectCommand(args2) && fullAccessActive(this.store, run2)) ? this.editorCommandTurn(run2) : void 0,
+                automaticTurn: automaticEditor && !install && call3.name === "run_command" ? () => !run2.fullAccess || operation?.fullAccessApproved ? this.editorCommandTurn(run2) : void 0 : void 0,
                 assertReadable: () => {
                   assertRoundAuthorized(round);
                   assertHostReads();
@@ -48340,7 +48372,7 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
       try {
         const args2 = JSON.parse(call3.arguments);
         explicitCommand = typeof args2.executable === "string";
-        scopedCommand = explicitCommand && !!run2.fullAccess && projectCommand(args2);
+        scopedCommand = explicitCommand && !!run2.fullAccess && projectCommand(args2, sandbox === "linux-bwrap-v1" || a.verifiedGitDirectory === true);
       } catch {
         return false;
       }
@@ -53218,6 +53250,24 @@ async function workbenchRoutes(context, req, res, user, url2) {
     if (parts[4] === "verify" && method === "POST") {
       const input = await body(req);
       json(res, 200, await context.workbench.verify(user, serverId, input.path === void 0 ? void 0 : str(input.path, "Cartella", 4096), signal));
+      return true;
+    }
+    if (parts[4] === "terminal-context" && method === "POST") {
+      const input = await body(req);
+      assert(Object.keys(input).every((key3) => key3 === "path"), 400, "TERMINAL_INPUT", "Indica solo la cartella di avvio.");
+      const path45 = str(input.path, "Cartella", 4096);
+      const { target: target2, cwd } = context.workbench.terminalTarget(user, serverId, path45);
+      const proof = await context.workbench.verify(user, serverId, cwd, signal);
+      const current = context.workbench.terminalTarget(user, serverId, cwd);
+      assert(current.target === target2 && current.cwd === cwd && proof.path === cwd, 409, "SERVER_CHANGED", "Destinazione del terminale cambiata.");
+      json(res, 200, {
+        userId: user.id,
+        serverId,
+        targetId: target2.id,
+        path: cwd,
+        machineIdentity: proof.machineIdentity,
+        directoryIdentity: proof.directoryIdentity
+      });
       return true;
     }
     if (parts[4] === "terminals" && method === "POST") {

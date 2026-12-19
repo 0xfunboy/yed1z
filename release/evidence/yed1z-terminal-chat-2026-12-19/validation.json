@@ -1,0 +1,711 @@
+{
+  "terminalChatChecks": {
+    "checkedAt": "2026-12-19T18:48:44.713Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "sidebar": "primary",
+        "distinctMachinesAtSamePath": true,
+        "nativeTerminalOnThisPC": true,
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 22,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 29,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "sidebar": "secondary",
+        "distinctMachinesAtSamePath": true,
+        "nativeTerminalOnThisPC": true,
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 20,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 27,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 28,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 70,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 30,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 224,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      }
+    ],
+    "localCoordinator": {
+      "sameMachine": true,
+      "nativeBeforeChat": true,
+      "nativeAfterChat": true,
+      "confirmedRequests": 2,
+      "integratedRequests": 0,
+      "draftPreserved": true,
+      "externalModelsInvoked": 0
+    },
+    "scope": "Isolated VS Code and Chromium, synthetic administrator, temporary SQLite, one loopback model stream per send. Times are observations during these checks only."
+  },
+  "explorerChecks": {
+    "checkedAt": "2026-12-19T18:48:44.350Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "verifiedServerResponses": 3,
+        "sidebar": "primary",
+        "distinctMachinesAtSamePath": true,
+        "localNativeBeforeAndAfter": true,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "verifiedServerResponses": 3,
+        "sidebar": "secondary",
+        "distinctMachinesAtSamePath": true,
+        "localNativeBeforeAndAfter": true,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "verifiedServerResponses": 3,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "verifiedServerResponses": 3,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      }
+    ],
+    "localCoordinator": {
+      "sameMachine": true,
+      "nativeBeforeAndAfterChat": true,
+      "draftPreserved": true,
+      "modelCalls": 0
+    }
+  },
+  "attachmentChecks": {
+    "checkedAt": "2026-12-19T18:48:45.547Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "verification": "focus-bootstrap",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "verification": "focus-bootstrap",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "verification": "page-reload",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "verification": "page-reload",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      }
+    ]
+  },
+  "interactionChecks": {
+    "checkedAt": "2026-12-19T18:49:42.837Z",
+    "cases": [
+      {
+        "client": "desktop",
+        "scenario": "pc",
+        "width": 298,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "desktop",
+        "scenario": "mounted",
+        "width": 298,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "local",
+        "width": 1380,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "mobile",
+        "width": 375,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "ssh",
+        "width": 1380,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      }
+    ]
+  },
+  "remoteChecks": {
+    "checkedAt": "2026-12-19T18:48:31.760Z",
+    "realHosts": 4,
+    "verifiedSshTargets": 6,
+    "readOnlyLookups": 8,
+    "runnerHashesMatched": true,
+    "configurationHashesUnchanged": true,
+    "journalGenerationsUnchanged": true
+  },
+  "previousDirectDeployment": {
+    "sourceRevision": "3b8d8a54991398a4f937389683f7afc8b6d73c95",
+    "artifactDigest": "31502d5451b756a8292b12556f454caf51fe3a0af80eac125ba74fad82cb59ea",
+    "vsixSha256": "2a6a3722c6db4df05a86364dbf7f06556462aad4d6a3a261ae7acb941a93ea85"
+  },
+  "scope": "terminal-chat",
+  "qualifiedAt": "2026-12-19T18:50:27.113Z",
+  "sourceRevision": "6f2fa49da6b94c383f251411e90c601610a09533",
+  "sourceTree": "eb20699e5c200cc170b3f2efa0e12ad16e46eb6b",
+  "sourceTests": {
+    "tests": 2329,
+    "pass": 2329,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "31502d5451b756a8292b12556f454caf51fe3a0af80eac125ba74fad82cb59ea",
+  "declaredLimits": [
+    "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
+    "Le verifiche in sola lettura sui quattro host SSH reali confrontano gli hash del runner e della configurazione, i sei collegamenti e lo stato dei registri. Controllano anche la presenza e l’assenza di percorsi campione. Le prove dell’Explorer e degli allegati usano file di prova in ambiente isolato.",
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. La distribuzione diretta precedente è registrata separatamente."
+  ],
+  "runner": {
+    "sha256": "312789374839f52f601513f2594286752aba91057061173143ea5adeb575791e",
+    "previousSha256": "312789374839f52f601513f2594286752aba91057061173143ea5adeb575791e",
+    "changed": false,
+    "scope": "Built SSH runner in the qualified candidate"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "549730cd67281f704011c2e82341342553cad689b4f87884b94ad8d66c0d21e7",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2064115,
+  "vsixSha256": "a8467c9b5d771669e1c92065bf16b0b8b7b51739c966d9e6c10ad7a8483f38b4",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "31502d5451b756a8292b12556f454caf51fe3a0af80eac125ba74fad82cb59ea",
+    "runtimeArtifactDigest": "549730cd67281f704011c2e82341342553cad689b4f87884b94ad8d66c0d21e7",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "Explorer drops previous root results on changes of server, user grants or restricted access",
+    "Full Access Always is explicit, survives refresh without a deadline and can still be revoked",
+    "Full Access expires on screen without a refresh and switches to Manual",
+    "Full Access recognizes Windows Git options only inside verified project folders",
+    "Full Access verifies nested Git status and history without additional PC prompts",
+    "Linux desktop recognizes a coordinator registration only while its machine proof matches",
+    "PC guard protects nested Git working directories before consent",
+    "Remote SSH on another server browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Remote SSH recognizes a coordinator registration only while its machine proof matches",
+    "Remote SSH routes a chat link to the far server on the matching Explorer surface",
+    "Remote SSH routes a chat link to the near server on the matching Explorer surface",
+    "Remote SSH without identity browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Remote SSH without workspace trust browses a registered server and previews its files inside YED1Z before opening a chat",
+    "This PC uses the native terminal for the selected Windows chat folder without preparing an embedded PTY",
+    "VS Code blocks incomplete submissions, rechecks missing files and preserves the draft on failure",
+    "VS Code clipboard images are scoped draft attachments",
+    "VS Code keeps uploads when a new chat and its file both beat the catalog refresh",
+    "VS Code loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "VS Code opens library, draft, sent and edit attachments independently of removing or submitting",
+    "VS Code outside the SSH workspace host browses a registered server and previews its files inside YED1Z before opening a chat",
+    "VS Code reconciles early frames, preview withdrawal and the verified answer",
+    "VS Code scopes the picker, draft restoration and submitted attachments to the current chat",
+    "VS Code uses only native Explorer from both activity bars and for Windows chat links",
+    "VS Code uses the embedded terminal for another server even with the same folder and hostname",
+    "Web blocks incomplete submissions, rechecks missing files and preserves the draft on failure",
+    "Web clipboard images are scoped draft attachments",
+    "Web keeps uploads when a new chat and its file both beat the catalog refresh",
+    "Web loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "Web opens library, draft, sent and edit attachments independently of removing or submitting",
+    "Web reconciles early frames, preview withdrawal and the verified answer",
+    "Web scopes the picker, draft restoration and submitted attachments to the current chat",
+    "a late VS Code host message avoids preparing a duplicate shell when restoring an SSH conversation",
+    "a local echo survives refresh only in the sending conversation and never overwrites a repeated draft",
+    "a pending native terminal handoff is canceled on navigation without a fallback shell",
+    "admin Explorer browses read-only paths, never offers mutations and clears previews on a role change",
+    "attachment ACL, integrity and shared-byte deletion preserve other owners’ files",
+    "attachment-only edits are persisted without requiring text input, including removal",
+    "chat previews only the current message’s image attachments and retains downloads in VS Code",
+    "chat previews only the current message’s image attachments and retains downloads in Web",
+    "delivery failure protects the sent draft and subsequent input (typing: false)",
+    "delivery failure protects the sent draft and subsequent input (typing: true)",
+    "editing only the attachments sends the replacement list over HTTP and keeps an unrelated draft",
+    "editor native command binds nested Git directories to the proposal and excludes symlinks",
+    "explicit model uses smart management while respecting manual pins and prior rules in VS Code",
+    "explicit model uses smart management while respecting manual pins and prior rules in Web",
+    "local VS Code browses a registered server and previews its files inside YED1Z before opening a chat",
+    "native Explorer handoff keeps the active icon, a retry button and the original draft when the host fails",
+    "native SSH terminal reuses its verified session and rejects stale, canceled and foreign targets",
+    "native large draft, message and attachment bodies use scoped transport limits",
+    "native terminal context checks the same grants and protected paths as the server PTY without opening a shell",
+    "native terminal opens the current SSH folder only on click and returns to the embedded terminal on a different host",
+    "successive image pastes retain all files in order as private chat attachments over HTTP"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-19T18:50:22.017Z",
+    "modelCalls": 0,
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "189c6dd33a6c3949130d226789bf03174c0a7e0c38850f7628a7135e07877ad1",
+      "style.css": "42247fc31c0f22404b4b6394460654b92b278d1c6ceb02cde2af9a980d0ca454",
+      "index.html": "52260b09189d259f9cbe599860300aa8e870e078de0ef35e3b1036dee2371dee"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "a8467c9b5d771669e1c92065bf16b0b8b7b51739c966d9e6c10ad7a8483f38b4",
+    "artifactDigest": "549730cd67281f704011c2e82341342553cad689b4f87884b94ad8d66c0d21e7",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}
