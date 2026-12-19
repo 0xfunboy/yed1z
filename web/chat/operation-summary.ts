@@ -36,6 +36,8 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const failures = new Set<string>();
     const shown = new Set<string>();
     let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    const expiredIds = new Set<string>();
+    const downloads = new Map<string,string>();
     const expiredOperations = new Set(actions.filter(a=>a.status==='expired').map(a=>a.id));
     let hasActivity = false, reconciled = false;
     function observe(status: string | undefined, evidenceId: string | undefined, key: string, terminal?: ChatMessageAction['terminal']) {
@@ -66,13 +68,19 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         if (action.kind === 'status') return;
         const operation = action.id ? byId.get(action.id) : undefined;
         const key = action.evidenceId ?? action.id ?? 'saved-terminal-' + index;
+        if (action.status==='expired') expiredIds.add(action.id ?? key);
+        if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind==='tool')
+            downloads.set(action.id,action.evidenceId && proofs.get(action.evidenceId)?.ok!==false ? action.status ?? '' : '');
         const result = observe(action.status,action.evidenceId,key,action.terminal);
         if (!result || shown.has(key)) return;
         shown.add(key);
         steps.push({ordinal:index,action,operation,proof:action.evidenceId ? proofs.get(action.evidenceId) : undefined,failed:result === 'failed'});
     });
-    for (const operation of operations) observe(operation.state==='denied' && (operation.approvalExpired || expiredOperations.has(operation.id)) ?
-        'expired' : operation.state, operation.evidenceId, operation.id);
+    for (const operation of operations) {
+        const timedOut=operation.state==='denied' && (operation.approvalExpired || expiredOperations.has(operation.id));
+        if (timedOut) expiredIds.add(operation.id);
+        observe(timedOut ? 'expired' : operation.state, operation.evidenceId, operation.id);
+    }
     const requestedQuery = run?.webQuery;
     const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch
         : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : undefined;
@@ -99,7 +107,13 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? 'In progress' : 'In corso');
     if (reconciled && !uncertain) parts.push(english ? 'Outcome verified' : 'Esito verificato');
     if (denied) parts.push(english ? 'Proposal denied' : 'Proposta rifiutata');
-    if (expired) parts.push(english ? 'Approval expired' : 'Approvazione scaduta');
+    if (downloads.size>1) {
+        const done=[...downloads.values()].filter(status=>status==='succeeded' || status==='completed').length;
+        parts.push(english ? `${done}/${downloads.size} downloads completed` : `Download completati ${done}/${downloads.size}`);
+    }
+    if (expired) parts.push(expiredIds.size>1
+        ? english ? `${expiredIds.size} approvals expired` : `${expiredIds.size} approvazioni scadute`
+        : english ? 'Approval expired' : 'Approvazione scaduta');
     if (rejected) parts.push(english ? 'Call rejected' : 'Chiamata rifiutata');
     const other = failures.size - attempts.size;
     if (other) parts.push(english ? `${other} failed ${other === 1 ? 'operation' : 'operations'}`

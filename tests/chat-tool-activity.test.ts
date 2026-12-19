@@ -817,3 +817,21 @@ test('read retries require matching coordinator arguments, tool and workspace', 
   assert.equal(root.querySelector('.attempt-reference')?.textContent?.trim(),'Recovered in step 5');
   assert.match(root.querySelector('.message-operation-summary')!.textContent!,/Turn completed.*4 successful actions/);
 });
+
+test('download summary distinguishes verified receipts and expired proposals from unrelated actions in either language',async()=>{
+  const {operationSummary}=await import('../web/chat/operation-summary.ts');
+  const run=runFixture();
+  const msg=new FixtureApi().state.conversations[0]!.messages[1]!;
+  msg.runId=run.id;
+  msg.status='streaming';
+  const actions=['succeeded','succeeded','expired','expired','running','succeeded'].map((status,i)=>({
+    id:'a'+i,title:(i===5?'create_directory':'download_file')+' · weights/'+i,kind:'tool' as const,status,
+    ...(status==='succeeded' && {evidenceId:'receipt'+i}),
+  }));
+  const it=operationSummary(msg,run,[],false,actions);
+  assert.match(it.text,/Download completati 2\/5 · 2 approvazioni scadute/u);
+  const en=operationSummary(msg,run,[],true,actions);
+  assert.match(en.text,/2\/5 downloads completed · 2 approvals expired/u);
+  delete actions[1]!.evidenceId;
+  assert.match(operationSummary(msg,run,[],false,actions).text,/Download completati 1\/5/u);
+});

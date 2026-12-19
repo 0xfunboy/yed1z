@@ -91,6 +91,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
     let buffer='', stderr='', settled=false, done:ExecutionResult|undefined, stopping=false,dispatched=false,negotiated=false;
     const pending=new Set<string>();
     let downloadApproved:boolean|undefined;
+    let downloadGrantSent=false;
     let restartApproved:boolean|undefined;
     const safeCodes=new Set(['RUNNER_REQUEST','RUNNER_GENERATION','RUNNER_FENCED','RUNNER_ID_CONFLICT','RESOURCE_QUARANTINED','RUNNER_PROTOCOL_REQUIRED','RUNNER_RECONCILIATION','RUNNER_STILL_RUNNING','RUNNER_RECEIPT_STATE','RUNNER_NOT_FOUND','WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED']);
     if (infrastructure) safeCodes.add('INFRA_POLICY');
@@ -202,6 +203,9 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         }finally{pending.delete(value.id);}
         if(!settled&&!done&&!draining){
           if(allowed && request.operation.kind==='download'){
+            // Once the write is attempted we cannot prove the runner did
+            // not receive the grant, even if the SSH pipe immediately fails.
+            downloadGrantSent=true;
             // Long transfers use the runner's deadline plus a receipt grace period.
             clearTimeout(timer);
             timer=setTimeout(expire,DOWNLOAD_DURATION_MS+60_000);
@@ -230,7 +234,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         if (inspection) validateFileInspection(request,inspection,result);
         if (download && result.ok) {
           const saved=result.data as {sha256?:string;bytes?:number;beforeSha256?:unknown};
-          if (!downloadApproved || !isDeepStrictEqual(result.changedFiles,[download.path]) ||
+          if (!downloadGrantSent || !downloadApproved || !isDeepStrictEqual(result.changedFiles,[download.path]) ||
               saved?.beforeSha256!==null || !Number.isSafeInteger(saved.bytes) || !(saved.bytes!>0) ||
               !/^[a-f0-9]{64}$/u.test(saved.sha256??'') || download.sha256 && saved.sha256!==download.sha256 ||
               !result.evidence.some(e=>e.kind==='download' && e.targetId===request.target.id && e.workspace===request.workspace))
@@ -254,7 +258,17 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
     });
     child.stderr.on('data',(chunk:Buffer)=>{if (!gitOperation && !infrastructure) stderr=(stderr+chunk.toString('utf8')).slice(-3000);});
     child.stdin.on('error',()=>{});child.on('error',fail);
-    child.on('close',code=>{if(settled)return;settled=true;cleanup();if(done&&code===0)resolve(done);else reject(uncertain(new Error(`SSH runner exited ${code ?? 'without status'}${stderr?': '+stderr:''}. Verify target state before retrying.`)));});
+    child.on('close',code=>{
+      if(settled)return;
+      settled=true;
+      cleanup();
+      if(done && code===0) return resolve(done);
+      // A download can only perform its GET and publish after this exact
+      // channel grants it. This includes automatic workspace approvals.
+      if(download && dispatched && !done && !downloadGrantSent)
+        return resolve({ok:false,output:'Collegamento SSH interrotto prima della conferma al server. Download non avviato.',evidence:[]});
+      reject(uncertain(new Error(`SSH runner exited ${code ?? 'without status'}${stderr?': '+stderr:''}. Verify target state before retrying.`)));
+    });
     request.signal.addEventListener('abort',onAbort,{once:true});
     child.stdin.write(JSON.stringify({type:'hello',protocol:2,generation,infrastructureBinding})+'\n');
     if(request.signal.aborted)onAbort();

@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { constants } from 'node:fs';
 import { link, lstat, open, statfs, unlink, type FileHandle } from 'node:fs/promises';
-import { setTimeout as wait } from 'node:timers/promises';
+import timers from 'node:timers/promises';
 import { pinnedFetch } from '../adapters/vendor/providers/transport.ts';
 import { publicDocumentUrl, isPublicDocumentAddress } from '../public-web-fetch.ts';
 import type { ExecutionRequest, ExecutionResult, ExecutionTarget, ToolDefinition } from './types.ts';
@@ -30,6 +30,9 @@ export const downloadTool:ToolDefinition = {
 export const DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
 export const DOWNLOAD_DURATION_MS = 7 * 24 * 3600_000;
 const reserve = 4 * 1024 ** 3;
+const MiB=1024**2;
+const consecutiveRetries=6, maxRetries=128;
+const temporaryStatuses=new Set([408,429,500,502,503,504]);
 const hex = /^[a-f0-9]{64}$/u;
 class DownloadError extends Error {}
 function check(ok:unknown, message:string):asserts ok { if (!ok) throw new DownloadError(message); }
@@ -72,29 +75,52 @@ async function resolvePublic(host:string) {
     return addresses;
 }
 
+async function available(folder:string) {
+    const disk=await statfs(folder).catch(()=>{throw new DownloadError('Impossibile verificare lo spazio disponibile.');});
+    return disk.bavail*disk.bsize-reserve;
+}
+
+function retryDelay(response:Response|undefined, failures:number) {
+    const backoff=1000*2**(failures-1);
+    if (!response || !temporaryStatuses.has(response.status)) return backoff;
+    const after=response.headers.get('retry-after');
+    if (!after) return backoff;
+    const delay=/^\d+$/u.test(after) ? Number(after)*1000 : Date.parse(after)-Date.now();
+    if (Number.isNaN(delay)) return backoff;
+    check(delay<=DOWNLOAD_DURATION_MS,'La fonte richiede di attendere oltre la durata massima del download. Nessun file pubblicato.');
+    return Math.max(backoff,delay);
+}
+
 async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:FileHandle, folder:string, send:typeof pinnedFetch) {
     const hash=createHash('sha256');
-    const deadline=AbortSignal.timeout(DOWNLOAD_DURATION_MS);
+    const lifetime=AbortSignal.any([request.signal,AbortSignal.timeout(DOWNLOAD_DURATION_MS)]);
+    const progress=(message:string)=>request.onEvent?.({type:'execution',targetId:request.target.id,kind:'download',message});
     // Coalesce small TLS frames while keeping a fixed memory bound. Retain the
     // pending tail across a validated range retry, just like the running hash.
     const buffer=Buffer.allocUnsafe(512*1024);
     let used=0;
     const flush=async()=>{
         if (!used) return;
-        await handle.writeFile(buffer.subarray(0,used)).catch(()=>{throw new DownloadError('Scrittura sul disco non riuscita.');});
+        const block=buffer.subarray(0,used);
+        await handle.writeFile(block).catch(()=>{throw new DownloadError('Scrittura sul disco non riuscita.');});
+        hash.update(block);
         used=0;
     };
-    let bytes=0, expected=op.sha256, total:number|undefined, validator:string|undefined, lastEvent=0;
-    for(let attempt=0;;attempt++) {
+    let bytes=0, expected=op.sha256, total:number|undefined, lastEvent=0;
+    let validator:{url:string;etag:string}|undefined;
+    let retries=0, failures=0, checkpoint=0, segments=0, lastBytes=0;
+    for(;;) {
+        lifetime.throwIfAborted();
         const idle=new AbortController();
-        const signal=AbortSignal.any([request.signal,deadline,idle.signal]);
+        const signal=AbortSignal.any([lifetime,idle.signal]);
         const timer=setTimeout(()=>idle.abort(),90_000);
         let response:Response|undefined;
+        let delay:number;
         try {
             let url=checkDownload(request.target,op);
             for (let hop=0;;hop++) {
                 response=await send(url,{signal,redirect:'manual',headers:{'User-Agent':'YED1Z-workspace',
-                    ...(bytes ? {Range:'bytes='+bytes+'-',...(validator && {'If-Range':validator})} : {})}},{resolve:resolvePublic,boundedBody:true});
+                    ...(bytes ? {Range:'bytes='+bytes+'-',...(validator?.url===url.href && {'If-Range':validator.etag})} : {})}},{resolve:resolvePublic,boundedBody:true});
                 timer.refresh();
                 if (![301,302,303,307,308].includes(response.status)) break;
                 const location=response.headers.get('location');
@@ -108,24 +134,30 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                 await response.body?.cancel();
                 url=source(request.target,new URL(location,url).href,true);
             }
-            if ([408,429,500,502,503,504].includes(response.status) && attempt<2) throw new Error('Temporary service error');
+            if (temporaryStatuses.has(response.status)) throw new Error('Temporary service error');
             check(response.status===(bytes ? 206 : 200) && response.body,'Download non riuscito (HTTP '+response.status+').');
             const length=response.headers.get('content-length');
+            check(length===null || /^\d+$/u.test(length),'Dimensione del download non valida.');
             const etag=response.headers.get('etag');
+            let end:number|undefined;
             if (bytes) {
                 const range=/^bytes (\d+)-(\d+)\/(\d+)$/u.exec(response.headers.get('content-range')??'');
-                check(range && Number(range[1])===bytes && Number(range[2])+1===Number(range[3]) &&
-                    (!total || total===Number(range[3])) && (!validator || validator===etag),'La fonte è cambiata durante la ripresa.');
+                // ETags are scoped to one resource. A fresh signed URL needs a pinned digest.
+                check(range && Number(range[1])===bytes && (total===undefined || total===Number(range[3])) &&
+                    (!validator || validator.etag===etag && (validator.url===url.href || expected)),
+                    'La fonte è cambiata durante la ripresa.');
                 total=Number(range[3]);
+                end=Number(range[2])+1;
+                check(end>bytes && end<=total && (length===null || Number(length)===end-bytes),
+                    'Intervallo di ripresa non valido. Nessun file pubblicato.');
             } else {
-                total=length===null ? undefined : Number(length);
-                validator=etag && /^"[^"]+"$/u.test(etag) ? etag : undefined;
+                end=total=length===null ? undefined : Number(length);
+                validator=etag && /^"[^"]+"$/u.test(etag) ? {url:url.href,etag} : undefined;
             }
-            const disk=await statfs(folder);
-            const limit=Math.min(DOWNLOAD_MAX_BYTES,bytes+disk.bavail*disk.bsize-reserve);
+            const limit=Math.min(DOWNLOAD_MAX_BYTES,bytes-used+await available(folder));
             check(limit>bytes && (total===undefined || Number.isSafeInteger(total) && total>0 && total<=limit),
                 'File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi.');
-            let nextSpaceCheck=bytes+64*1024**2;
+            let nextSpaceCheck=bytes+64*MiB;
             const reader=response.body.getReader();
             try {
                 for (;;) {
@@ -133,12 +165,11 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                     if (done) break;
                     timer.refresh();
                     signal.throwIfAborted();
-                    check(bytes+chunk.byteLength<=(total ?? limit),'La risposta supera la dimensione consentita.');
+                    check(bytes+chunk.byteLength<=(end ?? limit),'La risposta supera la dimensione consentita.');
                     if (bytes>=nextSpaceCheck) {
-                        const space=await statfs(folder);
-                        const pending=used+Math.min((total ?? limit)-bytes,64*1024**2);
-                        check(space.bavail*space.bsize>=reserve+pending,'Spazio insufficiente. Sono riservati 4 GiB liberi.');
-                        nextSpaceCheck=bytes+64*1024**2;
+                        const pending=used+Math.min((total ?? limit)-bytes,64*MiB);
+                        check(await available(folder)>=pending,'Spazio insufficiente. Sono riservati 4 GiB liberi.');
+                        nextSpaceCheck=bytes+64*MiB;
                     }
                     for (let offset=0;offset<chunk.byteLength;) {
                         const length=Math.min(chunk.byteLength-offset,buffer.length-used);
@@ -147,31 +178,45 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                         offset+=length;
                         if (used===buffer.length) await flush();
                     }
-                    hash.update(chunk);
                     bytes+=chunk.byteLength;
-                    if (Date.now()-lastEvent>=15_000) {
-                        lastEvent=Date.now();
-                        request.onEvent?.({type:'execution',targetId:request.target.id,kind:'download',
-                            message:'Download '+op.path+' · '+(bytes/1024**2).toFixed(1)+' MiB'+
-                                (total ? ' / '+(total/1024**2).toFixed(1)+' MiB · '+(100*bytes/total).toFixed(1)+'%' : '')});
+                    const now=Date.now();
+                    if (now-lastEvent>=15_000) {
+                        const rate=lastEvent ? (bytes-lastBytes)*1000/(now-lastEvent)/MiB : 0;
+                        progress('Download '+op.path+' · '+(bytes/MiB).toFixed(1)+' MiB'+
+                            (total ? ' / '+(total/MiB).toFixed(1)+' MiB · '+(100*bytes/total).toFixed(1)+'%' : '')+
+                            (rate ? ' · '+rate.toFixed(2)+' MiB/s' : ''));
+                        lastEvent=now;
+                        lastBytes=bytes;
                     }
                 }
             } finally { reader.releaseLock(); }
-            if (total && bytes!==total) throw new Error('Incomplete body');
+            if (end!==undefined && bytes!==end) throw new Error('Incomplete body');
+            if (total && bytes<total) {
+                // A CDN can cap a valid 206. Bound tiny segments independently of outages.
+                check(++segments<=128+Math.floor(bytes/MiB),'La fonte restituisce intervalli troppo piccoli. Nessun file pubblicato.');
+                continue;
+            }
+            lifetime.throwIfAborted();
             await flush();
             const digest=hash.digest('hex');
             check(bytes>0 && (!expected || digest===expected),'File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.');
             return {bytes,sha256:digest,verified:!!expected,beforeSha256:null};
         } catch(error) {
             if(error instanceof DownloadError) throw error;
-            request.signal.throwIfAborted();
-            check(attempt<2 && !deadline.aborted && (!bytes || validator || expected),
-                'Trasferimento interrotto. Nessun file pubblicato.');
-            await wait(1000*(attempt+1),undefined,{signal:request.signal});
+            lifetime.throwIfAborted();
+            check(!bytes || validator || expected,'Trasferimento interrotto senza una versione verificabile. Nessun file pubblicato.');
+            // A short outage hours later should not consume the same consecutive budget.
+            if (bytes-checkpoint>=MiB) { failures=0; checkpoint=bytes; }
+            check(++failures<=consecutiveRetries && ++retries<=maxRetries,
+                'Trasferimento interrotto'+(response && temporaryStatuses.has(response.status) ? ' (HTTP '+response.status+')' : '')+
+                '. Tentativi di ripresa esauriti. Nessun file pubblicato.');
+            delay=retryDelay(response,failures);
         } finally {
             clearTimeout(timer);
             await response?.body?.cancel().catch(()=>{});
         }
+        progress('Download '+op.path+' · nuovo tentativo tra '+Math.ceil(delay/1000)+' s · '+bytes+' byte ricevuti');
+        await timers.setTimeout(delay,undefined,{signal:lifetime});
     }
 }
 

@@ -75,6 +75,7 @@ import { catalogOrder, catalogTitles, creativeGroups } from './catalog-groups.ts
 import { catalogInventory, capabilityLabel, mediaRows, routeTerms } from './catalog-inventory.ts';
 import { showStudio } from './chat/studio.ts';
 import { ModelQuotaIndicator } from './chat/model-quota.ts';
+import { downloadGroups, downloadReviewButton, pendingDownload } from './chat/download-approvals.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
 import { changedFilePreview } from './chat/file-preview.ts';
 import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, updateMediaProgress, type StepMedia } from './chat/media.ts';
@@ -205,6 +206,7 @@ export class ControlRoom {
   private nextApproval?: { key: string; destination: string; automatic: boolean; permissions: Run['permissions'] };
   private readonly temporaryApprovals = new Map<string, string>();
   private inlineApprovalKey = '';
+  private readonly decidingApprovals = new Set<string>();
   private composerBlockerKey = '';
   private readonly changingTurns = new Map<string, 'resume' | 'cancel'>();
   private nextWorkspaceIsolation?: 'shared' | 'git-worktree';
@@ -4467,10 +4469,35 @@ export class ControlRoom {
     const panel = this.q('#inline-approvals');
     const approvals = this.data?.approvals.filter(item => this.canApproveInComposer(item)) ?? [];
     panel.hidden = !approvals.length;
-    const key = JSON.stringify([this.identityEpoch, this.english, approvals.map(item => item.id)]);
+    const epoch = this.identityEpoch, chat = this.conversationId;
+    const runFor = (item:Approval) => this.data?.runs.find(run => run.id === item.runId);
+    const groups = downloadGroups(approvals.flatMap(a => a.download ? pendingDownload(a,runFor(a)) ?? [] : []));
+    const key = JSON.stringify([epoch, chat, this.english, approvals.map(item => item.id), groups]);
     if (key === this.inlineApprovalKey) return;
     this.inlineApprovalKey = key;
-    panel.replaceChildren(...approvals.map(approval => this.approvalElement(approval, true)));
+    const active = () => !this.disposed && epoch === this.identityEpoch && chat === this.conversationId;
+    const reviews = groups.map(files => downloadReviewButton({
+      root:this.root, ui:this.viewControls(), files, server:this.serverLabels.target(files[0].targetId) ?? files[0].targetId,
+      current:id => {
+        const a = this.data?.approvals.find(item => item.id === id);
+        return active() && a && this.canApproveInComposer(a) ? pendingDownload(a,runFor(a)) : undefined;
+      },
+      approve:id => this.decideApproval(id,true),
+      refresh:async message => {
+        if (!active()) return;
+        if (message) this.toast(message);
+        await this.refresh();
+      },
+    }));
+    panel.replaceChildren(...reviews,...approvals.map(approval => this.approvalElement(approval, true)));
+  }
+
+  private async decideApproval(id:string, approved:boolean):Promise<Approval | undefined> {
+    if (this.decidingApprovals.has(id)) return;
+    this.decidingApprovals.add(id);
+    try {
+      return await this.api.request<Approval>('POST', '/api/approvals/'+encodeURIComponent(id), { approved });
+    } finally { this.decidingApprovals.delete(id); }
   }
 
   private canApproveInComposer(approval: Approval): boolean {
@@ -4494,7 +4521,10 @@ export class ControlRoom {
   private approvalElement(approval: Approval, inline = false): HTMLElement {
     const card = this.el('div', inline ? 'approval-card inline-approval' : 'approval-card'); card.dataset.approvalId = approval.id;
     if (!inline && this.canApproveInComposer(approval)) card.dataset.inComposer = 'true';
-    const workspace = this.observedRunWorkspace(this.data?.runs.find(run => run.id === approval.runId));
+    const run = this.data?.runs.find(run => run.id === approval.runId);
+    const file = approval.download && pendingDownload(approval,run);
+    const workspace = file ? (this.serverLabels.target(file.targetId) ?? file.targetId)+' · '+file.destination
+      : this.observedRunWorkspace(run);
     const detail = this.el('pre', 'tool-code', approval.detail);
     if (inline) {
       const heading = this.el('div', 'inline-approval-heading');
@@ -4517,7 +4547,7 @@ export class ControlRoom {
     const buttons = this.el('div', inline ? 'inline-approval-actions' : 'row');
     for (const approved of [false, true]) {
       buttons.append(this.button(approved ? this.t('Approva') : this.t('Nega'), async () => {
-        await this.api.request('POST', `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
+        await this.decideApproval(approval.id,approved);
         await this.refresh();
       }, { className: `button small ${approved ? 'primary' : 'subtle'}`, disabled: !this.canWrite || (approval.kind === 'release' && !this.operator) }));
     }

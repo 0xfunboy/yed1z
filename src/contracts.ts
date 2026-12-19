@@ -525,7 +525,9 @@ export interface RunOperation {
     remoteOperationId?: string;
     executionWorkspace?: string;
     /** Approved public, query-free source. Internal only, for receipt verification. */
-    download?: { workspace: string; request: import('./execution/download.ts').DownloadOperation };
+    download?: { workspace: string; request: import('./execution/download.ts').DownloadOperation;
+        /** No consent has been sent to an executor yet, even if the user has accepted. */
+        queued?: true };
     steps?: import('./execution/types.ts').ExecutionStepReceipt[];
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
@@ -726,6 +728,8 @@ export interface RunEvent {
     createdAt: string;
 }
 export interface Approval {
+    /** Public, query-free source and exact target for reviewing pinned downloads. */
+    download?: {targetId:string;workspace:string;path:string;url:string;sha256:string};
     /** Bound to the exact operation and consumed only when the runner proposes it again. */
     parkedOperationDigest?: string;
     consumedByOperationId?: string;

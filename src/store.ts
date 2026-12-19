@@ -541,6 +541,12 @@ export class Store {
                         if (evidence && !interrupted) {
                             operation.state = evidence.ok ? 'succeeded' : evidence.details?.denied ? 'denied' : 'failed';
                             operation.evidenceId = evidence.id;
+                        } else if (operation.kind === 'write' && operation.download?.queued && operation.state !== 'running') {
+                            // Consent was never handed to a runner. Never quarantine a queued file or replay an old approval.
+                            operation.state = operation.state === 'awaiting_approval' ? 'denied' : 'failed';
+                            const action=task?.actions?.find(item=>item.id===operation.id);
+                            if (action) action.status='cancelled';
+                            delete operation.download.queued;
                         } else if (operation.kind !== 'native' && operation.state === 'awaiting_approval' && !operation.approvalIds?.some(key => this.get<Approval>('approval', key)?.status === 'approved')) {
                             operation.state = 'denied';
                         } else {

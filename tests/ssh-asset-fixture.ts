@@ -6,7 +6,7 @@ import type { ExecutionTarget } from '../src/execution/types.ts';
 
 // Run the real node entry point and SQLite journal. The transport shim never
 // contacts an SSH server. It can drop a capability or damage an in-flight chunk.
-export async function sshAssetHost(t:test.TestContext,workspaceDownloadHosts?:string[]) {
+export async function sshAssetHost(t:test.TestContext,workspaceDownloadHosts?:string[], localDownloads=false) {
     const dir=await mkdtemp(path.join(tmpdir(),'yed1z-ssh-export-'));
     const root=path.join(dir,'workspace'),log=path.join(dir,'frames');
     const target:ExecutionTarget={id:'gpu',kind:'ssh',sshHost:'fixture',nodeId:'strix01',workspaceRoot:root,
@@ -18,13 +18,17 @@ export async function sshAssetHost(t:test.TestContext,workspaceDownloadHosts?:st
     await writeFile(path.join(dir,'ssh'),`#!${process.execPath}
 const fs=require('node:fs'), rl=require('node:readline'), cp=require('node:child_process');
 const log=${JSON.stringify(log)};
-const child=cp.spawn(process.execPath,[${JSON.stringify(runner)},'--config',${JSON.stringify(config)},'--target','gpu'],{stdio:['pipe','pipe','inherit']});
-let directoryOnly=false;
+const localDownloads=${localDownloads};
+const preload=localDownloads?['--import',${JSON.stringify(path.join(import.meta.dirname,'fixtures/download-local.ts'))}]:[];
+process.env.RELEASE_DOWNLOADS=log+'.release';
+const child=cp.spawn(process.execPath,[...preload,${JSON.stringify(runner)},'--config',${JSON.stringify(config)},'--target','gpu'],{stdio:['pipe','pipe','inherit']});
+let allowed=false,download;
 rl.createInterface({input:process.stdin}).on('line',line=>{
     const f=JSON.parse(line);
-    // Only the directory fixture may perform an approved write. Never contact an external site.
-    if(f.type==='start') directoryOnly=f.operation.kind==='create-directory';
-    if(f.type==='approval' && f.approved===true && !directoryOnly) process.exit(19);
+    // Only fixtures with the offline transport can accept downloads.
+    if(f.type==='start') allowed=f.operation.kind==='create-directory' || localDownloads && f.operation.kind==='download';
+    if(f.type==='start' && f.operation.kind==='download') download=f.operation.path;
+    if(f.type==='approval' && f.approved===true && !allowed) process.exit(19);
     if(f.type==='start' && (line.includes('Private prompt') || line.includes('base64')))process.exit(17);
     if(f.type==='asset-chunk' && f.offset===0 && fs.existsSync(log+'.corrupt')) f.base64='AAAA'+f.base64.slice(4);
     fs.appendFileSync(log,f.type+' '+line.length+'\\n');
@@ -32,8 +36,11 @@ rl.createInterface({input:process.stdin}).on('line',line=>{
 }).on('close',()=>child.stdin.end());
 rl.createInterface({input:child.stdout}).on('line',line=>{
     const f=JSON.parse(line);
+    if(f.type==='approval' && localDownloads && download && fs.existsSync(log+'.drop') &&
+        download===fs.readFileSync(log+'.drop','utf8'))process.exit(19);
     if(f.type==='hello' && fs.existsSync(log+'.legacy'))f.capabilities=f.capabilities.filter(c=>c!=='asset-export-v1');
     if(f.type==='hello' && fs.existsSync(log+'.legacyHash'))f.capabilities=f.capabilities.filter(c=>c!=='inspect-file-sha256-v1');
+    if(f.type==='result' && localDownloads && download && fs.existsSync(log+'.dropAfter'))process.exit(19);
     if(f.type==='result' && fs.existsSync(log+'.badHash'))f.result.data.content='unexpected payload';
     if(f.type==='hello' && fs.existsSync(log+'.legacyApproval'))f.capabilities=f.capabilities.filter(c=>c!=='approval-window-v1');
     process.stdout.write(JSON.stringify(f)+'\\n');

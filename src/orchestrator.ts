@@ -1595,8 +1595,8 @@ export class Orchestrator {
             if (attempt?.status === 'running') this.finishAttempt(run, task, attempt, status, reason);
         }
     }
-    beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string, prefix: 'op' | 'trash' = 'op', resource?:RunOperation['resource']): RunOperation {
-        const operation: RunOperation = { id: id(prefix), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: structuredClone(resource ?? task.worktree?.resource ?? run.spec?.resource), state: 'dispatched', startedAt: now() };
+    beginOperation(run: Run, task: AgentTask, kind: RunOperation['kind'], label: string, digest: string, workspaceDigest?: string, prefix: 'op' | 'trash' = 'op', resource?:RunOperation['resource'], download?:RunOperation['download']): RunOperation {
+        const operation: RunOperation = { id: id(prefix), taskId: task.id, attemptId: task.attempts?.at(-1)?.id, kind, label, digest, workspaceDigest, resource: structuredClone(resource ?? task.worktree?.resource ?? run.spec?.resource), download, state: 'dispatched', startedAt: now() };
         const targetId = run.spec?.targetId ?? this.store.get<Project>('project', run.projectId)?.targetId;
         if (['write', 'command', 'verify', 'deploy','promotion','cleanup'].includes(kind) && this.config.targets.some(target => target.id === targetId && target.kind === 'ssh')) operation.remoteOperationId = operation.id;
         (run.operations ??= []).push(operation);
@@ -1606,14 +1606,15 @@ export class Orchestrator {
     }
     updateOperation(run: Run, operation: RunOperation, state: RunOperation['state']): void {
         operation.state = state;
-        if (run.mode === 'chat' && (state === 'awaiting_approval' || state === 'running')) {
+        if (run.mode === 'chat' && (state === 'awaiting_approval' || state === 'running' || state === 'dispatched')) {
             const action = run.tasks.find(task => task.id === operation.taskId)?.actions?.find(item => item.id === operation.id);
-            if (action) action.status = state;
+            if (action) action.status = state === 'dispatched' && operation.download?.queued ? 'pending' : state;
         }
         this.store.put('run', run);
         this.emit(run, 'operation.updated', operation.label, { operationId: operation.id, attemptId: operation.attemptId, state, evidenceId: operation.evidenceId }, operation.taskId);
     }
     finishOperation(run: Run, operation: RunOperation, state: RunOperation['state'], evidenceId?: string): void {
+        if (operation.download?.queued) delete operation.download.queued;
         operation.finishedAt = now();
         operation.evidenceId = evidenceId;
         this.updateOperation(run, operation, state);
@@ -1844,6 +1845,10 @@ export class Orchestrator {
         // Leave time for the runner to return a no-effect receipt before the turn stops.
         const expires = Math.max(start, Math.min(start + window, (active?.deadlineAt ?? Infinity) - 1000));
         const a: Approval = { id: id('apr'), ownerId: run.ownerId, projectId: run.projectId, runId: run.id, taskId: task.id, kind, title, detail, status: 'pending', createdAt: new Date(start).toISOString(), expiresAt: new Date(expires).toISOString(), operationId: operation?.id, digest };
+        if (kind==='write' && operation?.download?.request.sha256 && run.spec?.targetId) {
+            const {workspace,request:{url,path,sha256}}=operation.download;
+            a.download={targetId:run.spec.targetId,workspace,url,path,sha256};
+        }
         this.store.put('approval', a);
         if (operation) {
             (operation.approvalIds ??= []).push(a.id);
@@ -1865,7 +1870,7 @@ export class Orchestrator {
                         {approvalId:a.id,operationId:operation?.id},task.id);
                 }
                 const allowed = approved && current.status === 'approved' && !decision.aborted;
-                if (allowed && operation) this.updateOperation(run, operation, 'running');
+                if (allowed && operation) this.updateOperation(run, operation, operation.download?.queued ? 'dispatched' : 'running');
                 resolve(allowed);
             };
             const abort = () => done(false);

@@ -2,12 +2,15 @@ import type { Message } from '../adapters/types.ts';
 import type { PreparedAction } from './action-kernel.ts';
 import { conflicts, toolFootprint, type ToolFootprint } from './tool-concurrency.ts';
 
-type Execute<T> = (action:PreparedAction, signal:AbortSignal, reply:(message:Message)=>void)=>Promise<T|undefined>;
+type AdmitDownload = (decision:Promise<boolean>)=>Promise<boolean>;
+type Execute<T> = (action:PreparedAction, signal:AbortSignal, reply:(message:Message)=>void, admitDownload?:AdmitDownload)=>Promise<T|undefined>;
 interface Job {
     action: PreparedAction;
     scope: ToolFootprint;
     background: boolean;
-    state: 'waiting'|'active'|'done';
+    state: 'waiting'|'active'|'approving'|'done';
+    preparing: boolean;
+    resume?: ()=>void;
     done: Promise<void>;
     start: ()=>void;
     cancel: ()=>void;
@@ -21,6 +24,8 @@ interface Options {
     /** A durable mission may park for approval. Keep effects at a checkpoint. */
     parkable?: boolean;
     remote?: boolean;
+    /** Interactive SSH downloads may collect consent before opening an SSH transfer. */
+    prepareDownload?: (action:PreparedAction)=>boolean;
     /** Older SSH executors can reserve an entire workspace for a single write. */
     wholeWorkspaceWrites?: boolean;
 }
@@ -50,13 +55,29 @@ export class ToolPipeline {
         for (const job of waiting) {
             if (active.length>=maxActive) break;
             const kind=job.scope.kind;
-            if (active.filter(j=>j.scope.kind===kind).length>=(capacities[kind]??maxActive)) continue;
+            if (active.filter(j=>j.scope.kind===kind && j.preparing===job.preparing).length>=(capacities[kind]??maxActive)) continue;
             const index=this.jobs.indexOf(job);
             if (this.jobs.some((prior,i)=>i<index && prior.state!=='done' &&
                 (prior.action.digest===job.action.digest || conflicts(prior.scope,job.scope)))) continue;
             active.push(job);
             job.start();
         }
+    }
+
+    /** Waiting for the human keeps all dependency edges but occupies no worker.
+     * The bounded preflight and the transfer each need their own admission.
+     * No SSH runner or approval channel is left waiting for a free transfer. */
+    private async admitDownload(job:Job,decision:Promise<boolean>) {
+        job.state='approving';
+        job.preparing=false;
+        queueMicrotask(()=>this.pump());
+        if (!await decision || this.signal.aborted) return false;
+        await new Promise<void>(resolve=>{
+            job.resume=resolve;
+            job.state='waiting';
+            this.pump();
+        });
+        return !this.signal.aborted;
     }
 
     async batch<T>(actions:PreparedAction[],messages:Message[],options:Options,execute:Execute<T>):Promise<T|undefined> {
@@ -91,11 +112,23 @@ export class ToolPipeline {
             // Duplicate effects in the same envelope refer to one operation.
             // A read, however, must see any intervening changes in the batch.
             const effect=action.effect || scope.kind==='asset';
-            const duplicate=effect ? earlier.get(action.digest) : undefined;
-            const job:Job={action,scope,background,state:'waiting',done:promise,
-                cancel:()=>{job.state='done';resolve();},
+            let duplicate=effect ? earlier.get(action.digest) : undefined;
+            // A second digest of a multi-GB file can take minutes. Share only
+            // an outstanding identical inspection, never a cached answer or
+            // a read made before a potential mutation of the target.
+            if (scope.kind==='hash') {
+                const prior=this.jobs.findLast(j=>j.action.digest===action.digest || conflicts(j.scope,scope));
+                if (prior?.scope.kind==='hash' && prior.state!=='done' && prior.action.digest===action.digest) duplicate=prior;
+            }
+            const preparing=scope.kind==='download' && !duplicate && options.prepareDownload?.(action)===true;
+            const job:Job={action,scope,background,state:'waiting',done:promise,preparing,
+                cancel:()=>{
+                    if (job.resume) {job.state='active';job.resume();return;}
+                    job.state='done';resolve();
+                },
                 start:()=>{
                     job.state='active';
+                    if (job.resume) {job.resume();return;}
                     const work=async()=>{
                         this.signal.throwIfAborted();
                         if (duplicate) {
@@ -106,7 +139,7 @@ export class ToolPipeline {
                                 if (message.role!=='tool' || message.toolCallId!==callId || job.result!==undefined)
                                     throw new Error('Risposta dello strumento non associata alla chiamata.');
                                 job.result=message.content;
-                            });
+                            },preparing ? decision=>this.admitDownload(job,decision) : undefined);
                             if (value!==undefined) direct=value;
                         }
                         if (job.result===undefined && direct===undefined) throw new Error('Ricevuta dello strumento mancante.');
@@ -139,7 +172,8 @@ export class ToolPipeline {
 
     /** Replace pending results only between requests. Never mutate a prompt
      * that is in flight, nor append an orphan result after context compaction. */
-    async collect(messages:Message[],mode:'ready'|'all') {
+    async collect(messages:Message[],mode:'ready'|'next'|'all') {
+        if (mode==='next' && this.jobs.length) await Promise.race(this.jobs.map(job=>job.done));
         if (mode==='all') await Promise.all(this.jobs.map(job=>job.done));
         this.signal.throwIfAborted();
         for (const job of [...this.jobs]) {

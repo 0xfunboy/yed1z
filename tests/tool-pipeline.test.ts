@@ -160,3 +160,74 @@ test('model hashes share two slots, fence transfers at the same path and release
     await pipeline.collect(messages,'all');
     assert.deepEqual(messages,actions.map(completed));
 });
+
+test('repeated pending inspections share a single binary read up to the next write, with separate reply IDs',async()=>{
+    const pipeline=new ToolPipeline(new AbortController().signal);
+    const messages:Message[]=[], started:string[]=[];
+    const gateFirst=gate(),gateLast=gate();
+    const file={path:'weights/part.gguf',destination:'models'};
+    const inspect=(id:string)=>action(id,'inspect_file',{...file,sha256:'b'.repeat(64)});
+    const batch=pipeline.batch([inspect('first'),inspect('echo'),action('mutate','download_file',file),inspect('after')],
+        messages,{background:true},async (a,_signal,respond)=>{
+            started.push(a.call.id);
+            if (a.call.id==='first') await gateFirst.wait;
+            if (a.call.id==='after') await gateLast.wait;
+            respond(completed(a));
+        });
+    await tick();
+    const receipt=pipeline.collect(messages,'next');
+    assert.deepEqual(started,['first']);
+    gateFirst.release();
+    await receipt;
+    await tick();
+    assert.deepEqual(started,['first','mutate','after']);
+    gateLast.release();
+    await batch;
+    assert.deepEqual(messages.map(m=>[m.toolCallId,JSON.parse(m.content).id]),
+        [['first','first'],['echo','first'],['mutate','mutate'],['after','after']]);
+    // A later inspection must read the host again.
+    await pipeline.batch([inspect('fresh')],messages,{background:true},async(a,_,send)=>{started.push(a.call.id);send(completed(a));});
+    assert.equal(started.at(-1),'fresh');
+    await pipeline.collect(messages,'next');
+});
+
+test('queued download approvals keep dependencies and release worker slots, including on cancellation',async()=>{
+    const pipeline=new ToolPipeline(new AbortController().signal);
+    const started:string[]=[],asked:string[]=[],settled:string[]=[];
+    const actions=[...Array.from({length:8},(_,i)=>action(String(i),'download_file',{path:'parts/'+i})),
+        action('echo','download_file',{path:'parts/3'}),action('conflict','download_file',{path:'parts/3',url:'other'}),
+        action('read','read_file',{path:'parts/3'}),action('unrelated','read_file',{path:'README.md'})];
+    const batch=pipeline.batch(actions,[],{background:false,prepareDownload:()=>true},async (a,signal,reply,admit)=>{
+        if (admit) {
+            asked.push(a.call.id);
+            if (await admit(Promise.resolve(true))) {
+                started.push(a.call.id);
+                await new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}));
+            }
+        } else started.push(a.call.id);
+        settled.push(a.call.id);
+        reply(completed(a));
+    });
+    await tick();
+    assert.deepEqual(asked,['0','1','2','3','4','5','6','7']);
+    assert.deepEqual(started.sort(),['0','1','unrelated']);
+    await pipeline.close();
+    await assert.rejects(batch,{name:'AbortError'});
+    assert.deepEqual(settled.sort(),[...asked,'unrelated']);
+});
+
+test('download decisions are scoped to one destination and partial counts reflect receipts after compaction',async()=>{
+    const { refusedTransfer,transferOutcomes }=await import('../src/orchestration/download-outcomes.ts');
+    const original=action('dl','download_file',{path:'part.bin',sha256:'a'.repeat(64)});
+    const denied={id:'op1',taskId:'task',kind:'write' as const,digest:original.digest,state:'denied' as const,
+        label:'download_file',startedAt:'2026-01-01',approvalExpired:true as const,
+        download:{workspace:'engine',request:{kind:'download' as const,url:'https://example.org/part.bin',path:'part.bin',policyDigest:'policy'}}};
+    const echo=action('echo','download_file',{path:'part.bin',destination:'workspace',sha256:'A'.repeat(64)});
+    assert.equal(refusedTransfer([denied],'task',echo,'engine'),denied);
+    assert.equal(refusedTransfer([denied],'task',echo,'MODELS'),undefined);
+    assert.equal(refusedTransfer([denied],'another',echo,'engine'),undefined);
+    const success={...denied,id:'op2',state:'succeeded' as const,approvalExpired:undefined,evidenceId:'receipt'};
+    const counts=transferOutcomes([denied,success,{...success,id:'op3',evidenceId:undefined},{...denied,taskId:'another'}],'task');
+    assert.match(counts,/"expired":1,"succeeded":1,"unverified":1/u);
+    assert.doesNotMatch(counts,/part.bin|example.org/u);
+});
