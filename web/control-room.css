@@ -12,14 +12,12 @@
 @container routing-editor (max-width: 470px) {
   .routing-editor .routing-strategy .routing-choice-grid { grid-template-columns: minmax(0,1fr); }
 }
-.picker-activity, .model-options .picker-policy-link {
+.picker-activity {
   flex: none; padding: 9px 12px; color: var(--muted); font-size: 12px;
   min-inline-size: 0; text-align: start; white-space: normal; line-height: 1.5;
   border: 1px solid var(--room-divider); background: var(--panel); overflow-wrap: anywhere;
 }
-.model-options .picker-policy-link { display: flex; align-items: center; gap: var(--room-gap); }
-.model-options .picker-policy-link:hover, .picker-activity > summary { color: var(--text); }
-.picker-activity > summary { font-size: 13px; font-weight: 600; }
+.picker-activity > summary { color: var(--text); font-size: 13px; font-weight: 600; }
 .turn-orchestration { display: grid; min-inline-size: 0; gap: var(--room-gap); font-size: 13px; overflow-wrap: anywhere; }
 .turn-orchestration > div { display: grid; gap: 4px; padding-block-start: 8px; border-block-start: 1px solid var(--room-divider); }
 .turn-orchestration strong { color: var(--text); font-weight: 600; }
@@ -2078,4 +2076,46 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 @container trace-action (max-width: 18rem) {
   .trace-event-detail { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .trace-event-detail dt:not(:first-child) { margin-block-start: 5px; }
+}
+
+/* Each attachment has a named preview target and an independent file action. */
+:root[data-theme] .attachment-chip {
+  min-inline-size:0; max-inline-size:100%; gap:0; padding:0; color:var(--text); background:var(--panel);
+}
+:root[data-theme] .attachment-chip .attachment-open,
+:root[data-theme] .message-image-name {
+  display:inline-flex; align-items:center; min-inline-size:0; gap:6px; min-block-size:30px;
+  padding:4px 8px; border:0; background:transparent; color:var(--text); font-size:12px; text-align:start;
+}
+:root[data-theme] .attachment-chip .icon-button {
+  flex:none; inline-size:30px; block-size:30px; border-inline-start:1px solid var(--room-divider);
+}
+.attachment-chip .attachment-open .icon { flex:none; }
+:root[data-theme] .attachment-chip .attachment-open:hover,
+:root[data-theme] .message-image-name:enabled:hover { background:var(--hover); color:var(--accent); }
+:root[data-theme] .message-image-name { padding-inline:0; flex:1; }
+.attachment-library-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px; }
+.attachment-library-row > button { overflow-wrap:anywhere; min-inline-size:0; }
+#app .attachment-preview-dialog:not(.message-image-dialog)[open] { inline-size:min(850px,calc(100dvw - 24px)); }
+.attachment-preview-dialog .dialog-header h2 { overflow-wrap:anywhere; max-block-size:20dvh; overflow-y:auto; }
+.attachment-preview-content { min-inline-size:0; overflow-wrap:anywhere; }
+.attachment-preview-content > pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; font-size:13px; line-height:1.55; }
+.attachment-preview-content > .message-body { margin:0; padding:0; }
+.attachment-preview-content > img { display:block; inline-size:100%; max-block-size:max(90px,calc(100dvh - 200px)); object-fit:contain; }
+.message-image-dialog .attachment-preview-content:has(> p) { padding:var(--dialog-gutter); }
+.attachment-preview-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--room-gap); }
+.attachment-preview-footer .fine-print { margin:0; }
+@media (pointer:coarse) {
+  :root[data-theme] .attachment-chip .attachment-open { min-block-size:36px; }
+  :root[data-theme] .attachment-chip .icon-button { inline-size:36px; block-size:36px; }
+}
+.composer > #attachments-preview:not([hidden]) {
+  --attachment-row-size:32px;
+  min-block-size:calc(var(--attachment-row-size) + 8px);
+  max-block-size:max(calc(var(--attachment-row-size) + 8px),min(20dvh,9rem));
+  align-content:start; overflow-y:auto; overscroll-behavior-y:contain;
+  padding:8px var(--room-composer-inset) 0;
+}
+@media (pointer:coarse) {
+  .composer > #attachments-preview:not([hidden]) { --attachment-row-size:38px; }
 }

@@ -1,3 +1,4 @@
+import { attachmentButton } from './attachment-preview.ts';
 import { deliveryLabel, executionNotice } from './work-status.ts';
 import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
@@ -33,6 +34,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   previousAttempt?: boolean;
   labels: Record<string, string>;
   downloadArtifact(artifact: Artifact): Promise<void>;
+  openAttachment?(artifact: Artifact): void;
   readArtifact?(id: string): Promise<Artifact & {content: string}>;
   saveInlineImage?(name: string, content: string, mime: string): Promise<void>;
   openArtifact(id: string, diff?: boolean): Promise<void>;
@@ -399,11 +401,14 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       if (images.has(id)) continue;
       const artifact = ui.artifacts.find(item => item.id === id);
       if (!artifact) { files.append(ui.el('span', 'fine-print', ui.t('File non più disponibile'))); continue; }
-      if (message.role === 'assistant') {
-        files.append(ui.button(ui.t`Scarica ${artifact.name}`, () => ui.downloadArtifact(artifact), { className: 'context-chip', icon: 'download', title: `${artifact.bytes} B · SHA-256 ${artifact.sha256}` }));
-      } else {
-        files.append(ui.button(artifact.name, () => ui.openArtifact(id), { className: 'context-chip', icon: 'file' }));
-      }
+      const chip = ui.el('span','attachment-chip');
+      const open = ui.openAttachment ? attachmentButton(artifact,ui,ui.openAttachment) :
+        ui.button(artifact.name,()=>ui.openArtifact(id),{icon:'file'});
+      open.classList.add('context-chip');
+      chip.append(open,ui.button('',()=>ui.downloadArtifact(artifact),{
+        className:'icon-button attachment-download',icon:'download',title:ui.t`Scarica ${artifact.name}`
+      }));
+      files.append(chip);
     }
     const gallery = images.gallery();
     if (gallery) attachments.append(gallery);

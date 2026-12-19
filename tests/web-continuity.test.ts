@@ -147,7 +147,7 @@ test('attachment-only edits are persisted without requiring text input, includin
   click('#attach-file'); buttonText('Metodo.md', root.querySelector('dialog')!).click();
   const path = '/api/projects/p1/drafts/c1';
   await until(() => api.drafts.get(path)?.attachmentIds.includes('doc1'), 'Attaching an existing document must save its draft');
-  click('#attachments-preview button');
+  click('#attachments-preview .attachment-remove');
   await until(() => api.drafts.get(path)?.attachmentIds.length === 0, 'Removing the document must save its draft');
 });
 
@@ -169,7 +169,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} scopes t
     text:'Richiesta nella seconda chat', attachmentIds:['first','pending','legacy','orphan','doc1'], routeId:'qwen', revision:1
   });
   const {root,click,buttonText,dom,flush} = await setup(t, api);
-  const options = () => [...root.querySelectorAll('.attachment-dialog[open] .attachment-library button')].map(button => button.textContent?.trim()).sort();
+  const options = () => [...root.querySelectorAll('.attachment-dialog[open] .attachment-library button:not(.attachment-open)')].map(button => button.textContent?.trim()).sort();
   click('#attach-file');
   assert.deepEqual(options(), ['Esistente.md','Metodo.md','Prima.md']);
   assert.deepEqual([...root.querySelectorAll('.attachment-library summary')].map(item => item.textContent), ['File di questa chat','File del progetto']);
@@ -218,7 +218,7 @@ for (const native of [false,true]) test(`${native?'VS Code':'Web'} clipboard ima
     projectId:'p1',name:'image.png',content:pixel,kind:'attachment',conversationId:'c1',encoding:'base64'
   }]);
   assert.equal(root.querySelector('#attachments-preview .attachment-chip')?.textContent,'image.png');
-  click('#attachments-preview button');
+  click('#attachments-preview .attachment-remove');
   assert.equal(root.querySelector('#attachments-preview .attachment-chip'),null);
   assert.equal(paste(input,[screenshot()]),true);
   await until(()=>!send.disabled,'Second upload did not finish');
@@ -876,4 +876,89 @@ test('one multi-file selection refreshes the current chat just once',async t=>{
   assert.equal(api.calls.filter(c=>c.path==='/api/artifacts').length,5);
   assert.equal(api.calls.filter(c=>c.path==='/api/bootstrap').length,1);
   assert.equal(api.calls.filter(c=>c.path.endsWith('/deliveries')).length,1);
+});
+
+for (const native of [false,true]) test((native?'VS Code':'Web')+' keeps uploads when a new chat and its file both beat the catalog refresh',async t=>{
+  const gate = deferred();
+  t.after(gate.resolve);
+  class SnapshotApi extends DraftApi {
+    pending = false;
+    override async request<T>(method:string,path:string,body?:any):Promise<T> {
+      const result = await super.request<T>(method,path,body);
+      if (path === '/api/conversations' && method === 'POST') this.state.chatArchive!.ids.push('c2');
+      if (path === '/api/bootstrap' && this.state.chatArchive!.ids.includes('c2') && !this.pending) {
+        this.pending = true;
+        await gate.promise; // This immutable index predates the POST /artifacts.
+      }
+      return result;
+    }
+  }
+  const api = new SnapshotApi();
+  api.native = native;
+  api.state.chatArchive = {ids:['c1'],totals:{p1:1}};
+  const {root,click,dom,app,flush} = await setup(t,api);
+  click('#new-conversation');
+  await until(()=>api.pending,'New chat not ready');
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value = 'Controlla questo file';
+  input.dispatchEvent(new dom.window.Event('input'));
+  assert.ok(paste(input,[screenshot()]));
+  await until(()=>api.drafts.has('/api/projects/p1/drafts/c2'),'Upload should save immediately, independently of refresh');
+  const button = () => root.querySelector<HTMLButtonElement>('#attachments-preview .attachment-open');
+  assert.equal(button()?.textContent,'image.png');
+  assert.deepEqual(api.drafts.get('/api/projects/p1/drafts/c2')?.attachmentIds,['doc2']);
+  const chip = button()!;
+  chip.focus();
+  gate.resolve();
+  await app.refresh();
+  await flush();
+  assert.ok(chip === button(), 'The older snapshot must not replace the attachment control');
+  assert.equal(root.querySelector('.attachment-unavailable'),null);
+  assert.equal(input.value,'Controlla questo file');
+  assert.equal(api.drafts.get('/api/projects/p1/drafts/c1')?.attachmentIds.length ?? 0,0);
+  assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
+  click('#send'); await flush();
+  assert.deepEqual(api.calls.find(c=>c.path==='/api/conversations/c2/messages')?.body.attachmentIds,['doc2']);
+  assert.equal(button(),null);
+});
+
+for (const native of [false,true]) test((native?'VS Code':'Web')+' blocks incomplete submissions, rechecks missing files and preserves the draft on failure',async t=>{
+  const api = new DraftApi();
+  api.native = native;
+  const {root,click,buttonText,app,flush,dom} = await setup(t,api);
+  const input = root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const send = root.querySelector<HTMLButtonElement>('#send')!;
+  const target = '/api/conversations/c1/messages';
+  const chip = () => root.querySelector<HTMLButtonElement>('#attachments-preview .attachment-open');
+  input.value='Controlla i dati';
+  input.dispatchEvent(new dom.window.Event('input'));
+  click('#attach-file'); buttonText('Metodo.md',root.querySelector('dialog')!).click();
+  const original = chip()!;
+  original.focus();
+  await app.refresh();
+  assert.ok(original === chip() && dom.window.document.activeElement === original);
+  const available = api.state.artifacts;
+  api.state.artifacts = [];
+  await app.refresh();
+  assert.ok(send.disabled && root.querySelector('.attachment-unavailable'));
+  assert.equal(chip(),null);
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  assert.ok(!api.calls.some(c=>c.path===target));
+  input.value += ' più recenti';
+  input.dispatchEvent(new dom.window.Event('input'));
+  api.state.artifacts = available;
+  buttonText('Riprova',root.querySelector('#composer-next')!).click();
+  await until(()=>!!chip(),'Missing file was not restored');
+  assert.ok(!send.disabled);
+  api.fault=(_method,path)=>path===target ? new Error('Offline') : undefined;
+  click('#send'); await flush();
+  assert.equal(input.value,'Controlla i dati più recenti');
+  assert.equal(chip()?.textContent,'Metodo.md');
+  assert.deepEqual(api.calls.find(c=>c.path===target)?.body.attachmentIds,['doc1']);
+  api.state.artifacts = [];
+  await app.refresh();
+  click('.attachment-unavailable .attachment-remove');
+  assert.equal(send.disabled,false);
+  await flush();
+  assert.deepEqual(api.drafts.get('/api/projects/p1/drafts/c1')?.attachmentIds,[]);
 });

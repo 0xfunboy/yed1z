@@ -50,8 +50,10 @@ for (const native of [false, true]) test(`explicit model uses smart management w
     if (choice === 'reset') api.state.projects[0]!.routing = {strategy:'auto', intentRouting:true, fallbackRouteIds:['qwen'], maxWaitMs:0};
     const {root,click,dom,flush} = await setup(t,api);
     click('#model-picker');
+    const catalogue = root.querySelector<HTMLElement>('.model-picker-catalogue')!;
+    assert.equal(catalogue.querySelector('.picker-policy-link'),null);
     click('.model-picker-tabs [aria-controls$="-pane-1"]');
-    const selected = root.querySelector<HTMLInputElement>('.routing-strategy input:checked')!;
+    const selected = root.querySelector<HTMLInputElement>('.model-picker-policy:not([hidden]) .routing-strategy input:checked')!;
     assert.equal(selected.value, initial, choice);
     if (selection !== initial) click(`.routing-strategy input[value="${selection}"]`);
     click('.model-picker-tabs [aria-controls$="-pane-0"]');

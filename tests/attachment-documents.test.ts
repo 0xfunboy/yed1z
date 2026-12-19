@@ -179,6 +179,49 @@ test('document uploads preserve original bytes and put extracted PDF and DOCX te
     assert.match(prompt, /Word attachment start[\s\S]*Word attachment end/);
 });
 
+test('private PDF and DOCX previews expose extracted text only to their owner and keep the original artifact intact', async t => {
+    const { owner, colleague, project, conversation, post, get, origin } = await attachmentFixture(t);
+    const lines = Array.from({ length: 240 }, (_, i) => `Un caffè, riga ${i}.`);
+    const documents = [
+        { name: 'review.pdf', bytes: pdf('BT /F1 12 Tf 72 710 Td (Private PDF draft) Tj ET'), text: 'Private PDF draft' },
+        { name: 'notes.docx', bytes: compressedWord(word(lines.map(paragraph).join(''))), text: lines.join('\n') },
+    ];
+    for (const { name, bytes, text } of documents) {
+        const upload = await post('/api/artifacts', { kind: 'attachment', projectId: project.id, conversationId: conversation.id,
+            name, encoding: 'base64', content: bytes.toString('base64') });
+        assert.equal(upload.status, 201);
+        const artifact = await upload.json() as Artifact;
+        const path = '/api/artifacts/' + artifact.id;
+        assert.equal((await get(path + '/text', colleague.token)).status, 404);
+        const preview = await get(path + '/text');
+        assert.equal(preview.status, 200);
+        assert.equal(preview.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(await preview.json(), { ...artifact, representation: 'extracted', content: text });
+        assert.equal((await get(path + '/text/extra')).status, 404);
+        const remove = (suffix: string) => fetch(origin + path + suffix, { method: 'DELETE', headers: { Authorization: 'Bearer ' + owner.token } });
+        assert.equal((await remove('/text')).status, 404);
+        assert.deepEqual(await (await get(path)).json(), { ...artifact, content: bytes.toString('base64') });
+        assert.equal((await remove('')).status, 200);
+        assert.equal((await get(path + '/text')).status, 404);
+    }
+});
+
+test('the extracted text route never returns original bytes for scans, images or plain text attachments', async t => {
+    const { project, post, get, upload } = await attachmentFixture(t);
+    const files = [
+        await upload('scan.pdf', pdf('0 0 100 100 re S')),
+        await upload('image.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=', 'base64')),
+        await post('/api/artifacts', { projectId: project.id, name: 'sample.txt', content: 'Private notes' }),
+    ];
+    for (const upload of files) {
+        assert.equal(upload.status, 201);
+        const artifact = await upload.json() as Artifact;
+        const preview = await get('/api/artifacts/' + artifact.id + '/text');
+        assert.equal(preview.status, 415);
+        assert.equal(Object.hasOwn(await preview.json(), 'content'), false);
+    }
+});
+
 test('image attachments reach the vision model unchanged and text-only models do not receive a request', async t => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=';
     const bytes = Buffer.from(png, 'base64');

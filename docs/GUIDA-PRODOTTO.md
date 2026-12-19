@@ -110,6 +110,8 @@ Il pannello rilegge lo stato del coordinatore ogni cinque secondi mentre è visi
 
 ## Chiedere, ispezionare e proseguire
 
+- **Controllare gli allegati.** Fai clic sul nome di un allegato nella bozza, nella richiesta inviata o durante la modifica. Nella libreria della graffetta usa l’occhio per aprirlo senza aggiungerlo. Puoi controllare immagini, testo, Markdown e il testo estratto da PDF e DOCX. **Scarica** conserva l’originale, anche quando il documento è una scansione senza testo. Se un file della bozza diventa indisponibile, premi **Riprova** o rimuovilo con la croce prima di inviare.
+
 - **Correggere gli allegati.** Premi la matita su una tua richiesta. Usa la croce per rimuovere un file dal messaggio o **Allega file** per aggiungerne altri. Puoi usare **Salva e reinvia** anche senza cambiare il testo. La conversazione riparte da quel messaggio. Le modifiche ai file già effettuate restano in vigore. Con **Annulla** conservi il messaggio iniziale e la bozza nel campo principale.
 
 - **File del server.** Chiedi l’elenco, la lettura o la ricerca nella conversazione. Chiedi «quali strumenti hai qui?» per vedere l’inventario effettivo. «Dove si trova rpc_clients.py?» cerca per nome. Per distinguere due file omonimi usa il percorso relativo restituito dal runner. Se ci sono altre voci chiedi la pagina successiva. Un comando mostrato in un blocco di codice è testo. L’attività collegata al turno documenta la sua eventuale esecuzione.

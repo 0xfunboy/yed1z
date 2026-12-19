@@ -10,6 +10,22 @@ type PreviewControls = Pick<ImageControls,'document'|'el'|'button'|'formatNumber
 type Picture = { name: string; bytes: number } & ({ file: Artifact } | { data: string; mime: string } |
   { read(): Promise<string>; download?: () => Promise<void>; mime: string });
 
+export function isAttachmentImage(file: Artifact): boolean {
+  return file.encoding === 'base64' && file.mime.startsWith('image/') && binaryAttachmentMime(file.name) === file.mime;
+}
+
+export function sameAttachment(file: Artifact, result: Artifact): boolean {
+  return result.id === file.id && result.projectId === file.projectId && result.ownerId === file.ownerId &&
+    result.sha256 === file.sha256 && result.mime === file.mime && result.bytes === file.bytes && result.encoding === file.encoding;
+}
+
+/** Never navigate to an attachment URL. Only a checked raster may become an image source. */
+export function attachmentImageSource(file: Artifact, result: Artifact & {content:string}): string | undefined {
+  if (!isAttachmentImage(file) || !sameAttachment(file,result) ||
+      rasterBytes(result.content,file.mime,8 * 1024 * 1024) !== file.bytes) return;
+  return 'data:' + file.mime + ';base64,' + result.content;
+}
+
 /** Recorded images share the same lazy loading, zoom and dismissal as attachments. */
 export function mediaThumbnail(name: string, bytes: number, read: () => Promise<string>, download: (() => Promise<void>) | undefined, ui: PreviewControls, mime = 'image/png') {
   return thumbnail({ name, bytes, read, download, mime }, '', ui);
@@ -21,7 +37,7 @@ export function messageImages(message: ChatMessage, ui: ImageControls) {
   const files = new Map<string, Artifact>();
   if (ui.readArtifact) for (const id of message.attachmentIds ?? []) {
     const file = ui.artifacts.find(item => item.id === id);
-    if (file?.encoding === 'base64' && file.mime.startsWith('image/') && binaryAttachmentMime(file.name) === file.mime)
+    if (file && isAttachmentImage(file))
       files.set(id, file);
   }
   const placed = new Set<string>();
@@ -93,7 +109,12 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
   const download = ui.button('', save, { className: 'icon-button message-image-download', icon: 'download',
     title: (en ? 'Download ' : 'Scarica ') + name });
   const canDownload = !('read' in picture) || !!picture.download;
-  caption.append(title);
+  const show = ui.el('button','message-image-name');
+  show.type = 'button';
+  show.setAttribute('aria-haspopup','dialog');
+  show.append(title);
+  show.addEventListener('click',()=>open.click());
+  caption.append(show);
   if (canDownload) caption.append(download);
   if ('file' in picture && ui.removeAttachment) caption.append(ui.removeAttachment(picture.file));
   card.append(open, caption);
@@ -106,6 +127,8 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
       : (en ? 'Preview unavailable · Retry' : 'Anteprima non disponibile · Riprova');
     open.title = (status.textContent || (en ? 'Enlarge image' : 'Ingrandisci immagine')) + ' · ' + image.alt;
     open.setAttribute('aria-label', open.title);
+    show.disabled = open.disabled;
+    show.setAttribute('aria-label',value === 'ready' ? (en ? 'Open ' : 'Apri ')+name : open.title);
   }
   async function load() {
     if (!card.isConnected) return;
@@ -124,13 +147,9 @@ function thumbnail(picture: Picture, alt: string, ui: PreviewControls & Partial<
       const {file} = picture;
       const result = await ui.readArtifact!(file.id);
       if (!card.isConnected) return;
-      if (result.id !== file.id || result.projectId !== file.projectId || result.ownerId !== file.ownerId ||
-        result.sha256 !== file.sha256 || result.mime !== file.mime || result.encoding !== 'base64' ||
-        result.bytes !== file.bytes || rasterBytes(result.content, file.mime, 8 * 1024 * 1024) !== file.bytes) {
-        state('error');
-        return;
-      }
-      image.src = 'data:' + file.mime + ';base64,' + result.content;
+      const src = attachmentImageSource(file,result);
+      if (!src) { state('error'); return; }
+      image.src = src;
     } catch { state('error'); }
   }
   image.addEventListener('load', () => state('ready'));

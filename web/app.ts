@@ -70,7 +70,8 @@ import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workb
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
-import { messageImages, preserveMessageImages } from './chat/image-preview.ts';
+import { attachmentButton, previewAttachment } from './chat/attachment-preview.ts';
+import { messageImages, preserveMessageImages, sameAttachment } from './chat/image-preview.ts';
 import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, resumeButton, resumeHint, resumeWithModelButton, updateStreamingAnswer } from './chat/message-view.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
@@ -180,6 +181,11 @@ export class ControlRoom {
   private knowledgeTab: 'memories' | 'files' | 'search' = 'memories';
   private taskTab: TaskDetailTab = 'output';
   private selectedAttachments: Artifact[] = [];
+  private unavailableAttachments: string[] = [];
+  private attachmentRenderKey = '';
+  // Only successful writes concurrent with the current bootstrap may fill gaps
+  // in its older snapshot. Never carry cached metadata across later reads.
+  private readonly concurrentUploads = new Map<string,Artifact>();
   private requestedSelection?: { id: string; key: string; epoch: number; edit?: MessageAttachmentEdit };
   private attachmentEdit?: MessageAttachmentEdit;
   private readonly attachmentUploads = new Map<string | MessageAttachmentEdit, Promise<void>>();
@@ -616,8 +622,9 @@ export class ControlRoom {
     return select;
   }
 
-  private viewControls(): ViewControls {
+  private viewControls(): ViewControls & { openAttachment(file: Artifact): void } {
     return {
+      openAttachment: this.openAttachment.bind(this),
       document: this.document, t: this.t, el: this.el.bind(this), button: this.button.bind(this), icon: this.icon.bind(this),
       pill: this.pill.bind(this), progress: this.progress.bind(this), time: this.time.bind(this), dateTime: this.dateTime.bind(this),
       value: this.value.bind(this), formatNumber: this.formatNumber.bind(this),
@@ -1783,6 +1790,11 @@ export class ControlRoom {
           data.conversations = [...new Map([...previousThreads.filter(chat => incomingIds.has(chat.id)), ...data.conversations].map(chat => [chat.id, chat])).values()];
           for (const page of this.conversationPages.values()) page.items = page.items.filter(chat => incomingIds.has(chat.id));
         }
+        for (const file of this.concurrentUploads.values()) {
+          if (file.ownerId === data.user.id && allowedProjects.has(file.projectId) &&
+              (!file.conversationId || file.conversationId === 'new' || incomingIds.has(file.conversationId)) &&
+              !data.artifacts.some(item => item.id === file.id)) data.artifacts.push(file);
+        }
         this.data = data;
         this.gitIdentity.update(data.user.id,this.operator ? data.gitIdentity : undefined,gitSnapshot);
         const lostToolChat = removedSelection && this.serverConversationMode() && isFolderTool(this.view) && !this.teamRun;
@@ -1854,8 +1866,8 @@ export class ControlRoom {
         if(this.disposed || epoch!==this.identityEpoch)return;
         this.liveAnswers.reconcile(data);
         if (!this.choosingHome && (previousUser !== data.user.id || (previousDraft !== this.routingKey && !removedSelection))) this.restoreDraft();
-        if (this.selectedAttachments.length && !this.sending) {
-          this.selectedAttachments = this.draftAttachments(this.selectedAttachments.map(item => item.id));
+        if (this.composerAttachmentCount && !this.sending) {
+          this.restoreAttachments(this.composerAttachmentIds(), true);
         }
         if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some(route => route.id === this.routeId)) this.routeId = '';
         // The draft and picker settings belong to this conversation, including after a
@@ -1898,7 +1910,7 @@ export class ControlRoom {
           const retry=this.button(this.t('Riprova'),()=>this.refresh(),{className:'button small subtle',icon:'refresh'});
           retry.classList.add('retry-refresh'); this.q('#banner').append(retry);
         }
-      } finally { if (epoch === this.identityEpoch) this.loading = undefined; }
+      } finally { if (epoch === this.identityEpoch) { this.loading = undefined; this.concurrentUploads.clear(); } }
     })();
     return this.loading;
   }
@@ -3146,7 +3158,7 @@ export class ControlRoom {
   private forgetConversation(conversation: Conversation): void {
     this.saveChatApproval(this.approvalStorageKey(conversation.projectId, conversation.id));
     if (this.conversationId === conversation.id) {
-      this.selectedAttachments = [];
+      this.restoreAttachments([]);
       this.requestedSelection = undefined;
       this.q<HTMLTextAreaElement>('#message-input').value = '';
       this.renderAttachments();
@@ -4108,9 +4120,8 @@ export class ControlRoom {
     for (const file of files) {
       if (images.has(file.id)) continue;
       const chip = this.el('span','attachment-chip');
-      chip.append(this.button(file.name,()=>this.openArtifact(file.id),{
-        className:'text-button truncate',icon:file.encoding==='base64' ? 'download' : 'file',title:file.name
-      }),removeAttachment(file));
+      const ui = this.viewControls();
+      chip.append(attachmentButton(file,ui,ui.openAttachment),removeAttachment(file));
       chips.append(chip);
     }
     const gallery = images.gallery();
@@ -4141,13 +4152,13 @@ export class ControlRoom {
         const recovered = original.text.trim().replace(/[?!.]+$/u, '') === query ? directive : directive + '\n\n' + original.text;
         if (webSearchQuery(recovered) === query) input.value = recovered;
       }
-      this.selectedAttachments = continuation ? [] : this.draftAttachments(original.attachmentIds);
+      this.restoreAttachments(continuation ? [] : original.attachmentIds);
       input.dispatchEvent(new this.document.defaultView!.Event('input', { bubbles: true }));
       this.renderAttachments();
       if (continuation || recoverInComposer(run?.errorCode)) input.focus();
       else this.modelDialog();
     };
-    if (input.value.trim() || this.selectedAttachments.length) {
+    if (input.value.trim() || this.composerAttachmentCount) {
       const {dialog,body}=continuation
         ? this.modal(this.english ? 'Draft a continuation' : 'Prepara continuazione',this.english ? 'Replace the current draft with a continuation?' : 'Vuoi sostituire la bozza aperta con una richiesta di continuazione?')
         : this.modal(this.t('Recupera domanda'),this.t('Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente.'));
@@ -4631,6 +4642,10 @@ export class ControlRoom {
   private composerBlocker(intent: ReturnType<typeof classifyRequest>, guide: boolean, text = this.q<HTMLTextAreaElement>('#message-input').value, editing = false): ComposerNotice | undefined {
     if (this.choosingHome) return { text:this.t('Scegli un server e una conversazione.'), label:'' };
     if (this.changingAccess.has(this.conversationId)) return {text:this.english ? 'Updating approvals…' : 'Aggiornamento delle approvazioni…',label:''};
+    if (!editing && this.unavailableAttachments.length) return {
+      text:this.english ? 'Check the unavailable attachment or remove it before sending.' : 'Verifica l’allegato non disponibile o rimuovilo prima di inviare.',
+      label:this.t('Riprova'), action:()=>this.refreshThreads()
+    };
     if (!editing && this.uploadingDraft) return { text:this.english ? 'Adding files…' : 'Aggiunta file in corso…', label:'' };
     if (!this.project && this.serverConversationMode()) return { text:this.t('Scegli un server e una conversazione.'), label:this.t('Scegli un server'), action:()=>this.openHome() };
     if (!this.project) return { text: this.t('Scegli un server e crea un progetto per iniziare.'), label: this.t('Crea progetto'), action: this.canWrite ? () => this.projectDialog() : undefined };
@@ -7271,7 +7286,13 @@ export class ControlRoom {
         if (artifact.textAvailability === 'unavailable') info.append(this.el('p', 'fine-print', this.t('Testo non disponibile. Puoi scaricare l’originale.')));
         if (artifact.encoding !== 'base64') actions.append(this.button('', () => this.openArtifact(artifact.id), { className: 'icon-button', icon: 'file', title: this.t('Apri documento') }));
         actions.append(this.button('', () => this.downloadArtifact(artifact), { className: 'icon-button', icon: 'download', title: this.t('Scarica documento') }));
-        if (artifact.kind === 'attachment') actions.append(this.button('', () => this.confirm(this.t('Dimentica questo allegato?'), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => { await this.api.request('DELETE', `/api/artifacts/${encodeURIComponent(artifact.id)}`); this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); await this.refresh(); }), { className: 'icon-button', icon: 'trash', title: this.t('Elimina documento'), disabled: !this.canWrite }));
+        if (artifact.kind === 'attachment') actions.append(this.button('', () => this.confirm(this.t('Dimentica questo allegato?'), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => { await this.api.request('DELETE', `/api/artifacts/${encodeURIComponent(artifact.id)}`); this.concurrentUploads.delete(artifact.id);
+          if (this.composerAttachmentIds().includes(artifact.id)) {
+            this.selectedAttachments = this.selectedAttachments.filter(item=>item.id !== artifact.id);
+            this.unavailableAttachments = this.unavailableAttachments.filter(id=>id !== artifact.id);
+            this.saveDraft(); this.renderAttachments(); this.updateComposer();
+          }
+          await this.refreshThreads(); }), { className: 'icon-button', icon: 'trash', title: this.t('Elimina documento'), disabled: !this.canWrite }));
         card.append(this.el('div', 'file-icon', artifact.name.split('.').pop()?.slice(0, 4).toUpperCase() ?? 'TXT'), info, actions); panel.append(card);
       }
       if (!artifacts.length) panel.append(this.el('p', 'empty', this.t('Nessun file caricato.')));
@@ -8496,7 +8517,7 @@ export class ControlRoom {
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
     this.loading = undefined; this.data = undefined; this.serverNameCache = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
-    this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
+    this.view = 'control'; this.events = []; this.restoreAttachments([]); this.attachmentRenderKey = ''; this.concurrentUploads.clear(); this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
     this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.draftEfforts.clear(); this.routingOverrides.clear(); this.nextRouting.clear();
@@ -9588,13 +9609,6 @@ export class ControlRoom {
           list.append(this.el('p','fine-print model-policy-summary', this.english
             ? 'The current account is fixed. Select a compatible model to use smart management.'
             : 'Il profilo attuale usa un account fisso. Scegli un modello compatibile per usare la gestione intelligente.'));
-        } else if (pendingPolicy.intelligent) {
-          const policy = pendingPolicy.intelligent;
-          const note = policy.preference === 'local-only' ? this.english ? 'Only local models can be used.' : 'Sono ammessi solo modelli locali.'
-            : policy.switchModel ? this.english ? 'If unavailable, the selected model can be replaced by an authorized alternative.'
-              : 'Se il modello scelto è occupato, YED1Z può usare un’alternativa autorizzata.'
-              : this.english ? 'The selected model stays fixed.' : 'Il modello selezionato resta fisso.';
-          list.append(this.button(note,()=>showPane(1,true),{className:'picker-policy-link',icon:'sliders'}));
         }
       }
       if (!subject && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
@@ -10498,7 +10512,7 @@ export class ControlRoom {
   }
 
   private statusRequest(text:string) {
-    if (this.selectedAttachments.length || this.readingSharedChat || !asksForWorkStatus(text) ||
+    if (this.composerAttachmentCount || this.readingSharedChat || !asksForWorkStatus(text) ||
         !['auto','chat'].includes(this.q<HTMLSelectElement>('#mode-select').value)) return;
     const run=this.openChat ?? this.activeMission ?? this.latestRun();
     if (run?.ownerId===this.data?.user.id && run && (run.tasks.some(t=>t.actions?.length) || run.delivery || activeRunStatuses.has(run.status))) return run;
@@ -10529,7 +10543,7 @@ export class ControlRoom {
           : 'Rivedi solo questi percorsi con autorizzazione di download scaduta. Verifica manifest originale, destinazione, spazio e SHA-256. Per i file ancora mancanti proponi nuove autorizzazioni. Escludi i file rifiutati, in corso o già verificati. Non avviare download senza una nuova conferma.')
           +'\n'+JSON.stringify(paths);
         const input=this.q<HTMLTextAreaElement>('#message-input');
-        if(input.value.trim() || this.selectedAttachments.length || this.uploadingDraft || this.sending || text.length>STANDARD_MESSAGE_CHARS) {
+        if(input.value.trim() || this.composerAttachmentCount || this.uploadingDraft || this.sending || text.length>STANDARD_MESSAGE_CHARS) {
           const preview=this.el('textarea','full');
           preview.value=text; preview.rows=6;
           const note=this.english?'Your draft is unchanged. Edit and copy this request when ready.':'La bozza è invariata. Modifica e copia la richiesta quando vuoi.';
@@ -10704,7 +10718,11 @@ export class ControlRoom {
         if (draft.routing) this.routingOverrides.set(key,structuredClone(draft.routing));
         else this.routingOverrides.delete(key);
       }
-      if (key === this.routingKey) { this.restoreDraft(false); this.updateComposer(); }
+      if (key === this.routingKey) {
+        this.restoreDraft(false); this.updateComposer();
+        // Another window may have attached a file after our initial index.
+        if (this.unavailableAttachments.length) void this.refreshThreads();
+      }
     }, key => {
       if (epoch === this.identityEpoch && !this.disposed && key === this.routingKey) this.renderDraftConflict();
     }, this.data?.workbenchFeatures?.personalPicker === true);
@@ -10796,16 +10814,16 @@ export class ControlRoom {
     const previous = this.drafts.get(key);
     // Visiting a chat displays an inherited model. Navigation alone must not
     // turn it into a personal preference competing with another window.
-    if (!text && !this.selectedAttachments.length && !previous?.text && !previous?.attachmentIds.length &&
+    if (!text && !this.composerAttachmentCount && !previous?.text && !previous?.attachmentIds.length &&
         !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === undefined &&
         !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
-    const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : undefined;
+    const expectedWorkspace = text || this.composerAttachmentCount ? previous?.expectedWorkspace ?? this.turnWorkspace() : undefined;
     if (previous?.routeId && previous.reasoningEffort !== undefined && (previous.routeId !== this.routeId || this.automaticModel)) {
       const efforts = this.draftEfforts.get(key) ?? new Map<string, string | null>();
       efforts.set(previous.routeId, previous.reasoningEffort);
       this.draftEfforts.set(key, efforts);
     }
-    const draft = { text, attachmentIds: this.selectedAttachments.map(item => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
+    const draft = { text, attachmentIds: this.composerAttachmentIds(), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
     this.drafts.set(key, draft); this.draftSync?.change(key, draft);
     this.renderDraftConflict();
     if (this.drafts.size > 100) {
@@ -10813,6 +10831,14 @@ export class ControlRoom {
       if (oldest) { this.drafts.delete(oldest); this.draftEfforts.delete(oldest); }
     }
     if (this.draftTimer) { clearTimeout(this.draftTimer); if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey); }
+    // Attachment selection is a discrete action. Start the CAS write now,
+    // even if the user reloads the webview without typing another character.
+    if (draft.attachmentIds.length !== (previous?.attachmentIds.length ?? 0) ||
+        draft.attachmentIds.some((id,i)=>id !== previous?.attachmentIds[i])) {
+      this.draftTimer = undefined;
+      void this.draftSync?.save(key);
+      return;
+    }
     this.draftTimerKey = key;
     // Save each captured conversation even when navigation moves to another RC.
     this.draftTimer = setTimeout(() => { this.draftTimer = undefined; void this.draftSync?.save(key); }, 500);
@@ -10831,6 +10857,27 @@ export class ControlRoom {
     const available = new Map(this.chatFiles().map(file => [file.id,file]));
     return [...new Set(ids)].flatMap(id => available.get(id) ?? []);
   }
+  private get composerAttachmentCount(): number {
+    return this.selectedAttachments.length + this.unavailableAttachments.length;
+  }
+  private composerAttachmentIds(): string[] {
+    return [...this.selectedAttachments.map(file=>file.id), ...this.unavailableAttachments];
+  }
+  private restoreAttachments(ids: string[] = [], recheck = false): void {
+    this.selectedAttachments = this.draftAttachments(ids);
+    this.unavailableAttachments = [];
+    if (!ids.length || this.readingSharedChat) return;
+    // Ignore out-of-scope references from imported drafts. An actual selection
+    // that disappears on refresh must never turn into a partial submission.
+    const available = new Set(this.selectedAttachments.map(file=>file.id));
+    this.unavailableAttachments = [...new Set(ids)].filter(id=>!available.has(id) &&
+      (recheck || !this.data?.artifacts.some(file=>file.id === id)));
+  }
+  private registerUpload(file: Artifact): void {
+    if (!this.data || this.data.artifacts.some(item=>item.id === file.id)) return;
+    this.data.artifacts.push(file);
+    if (this.loading) this.concurrentUploads.set(file.id,file);
+  }
   private restoreDraft(loadRemote = true): void {
     const key = `${this.projectId}/${this.conversationId || 'new'}`, draft = this.drafts.get(key);
     const picker = this.root.querySelector<HTMLDialogElement>('.attachment-dialog[open][data-draft-key]');
@@ -10838,7 +10885,7 @@ export class ControlRoom {
     if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
     if (this.requestedSelection?.key !== key) this.requestedSelection = undefined;
     this.q<HTMLTextAreaElement>('#message-input').value = draft?.text ?? '';
-    this.selectedAttachments = this.draftAttachments(draft?.attachmentIds);
+    this.restoreAttachments(draft?.attachmentIds);
     this.renderAttachments();
     if (this.shortcutProvider) {
       this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has('route'));
@@ -10877,7 +10924,7 @@ export class ControlRoom {
       scope.attach ? '' : this.t('I file restano privati. Puoi usarli nelle tue chat di quest’area di lavoro.'), 'attachment-dialog');
     if (scope.attach) dialog.dataset.draftKey = key;
     const actions = this.el('div', 'attachment-actions');
-    const full = scope.attach && selectedFiles().length >= 12;
+    const full = scope.attach && this.attachmentCount(scope) >= 12;
     actions.append(this.button(this.t('Scegli file…'), () => {
       dialog.close();
       if (!valid()) return;
@@ -10918,6 +10965,7 @@ export class ControlRoom {
     body.append(actions, formats);
     if (!scope.attach) return;
     if (full) body.append(this.el('p', 'fine-print', this.t('Puoi allegare fino a 12 file a un messaggio.')));
+    const ui = this.viewControls();
     const files = this.chatFiles().sort((a,b) => b.createdAt.localeCompare(a.createdAt));
     for (const project of [false,true]) {
       const group = files.filter(file => (file.attachmentScope === 'project') === project && file.conversationId !== 'new');
@@ -10932,15 +10980,18 @@ export class ControlRoom {
         seen.add(identity);
         const selected = () => selectedFiles().some(item => item.id === file.id ||
           (!file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256));
-        list.append(this.button(file.name, () => {
-          if (!valid() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
+        const row = this.el('div','attachment-library-row');
+        row.append(this.button(file.name, () => {
+          if (!valid() || !dialog.open || this.attachmentCount(scope) >= 12 || selected()) return;
           const current = this.draftAttachments([file.id])[0];
           if (!current) { dialog.close(); return; }
           selectedFiles().push(current);
           if (edit) { edit.problem(''); edit.render(); }
-          else { this.saveDraft(); this.renderAttachments(); }
+          else { this.saveDraft(); this.renderAttachments(); this.updateComposer(); }
           dialog.close();
         }, { className: 'button full', icon: 'file', title: file.name + ' · ' + this.time(file.createdAt), disabled: full || selected() }));
+        row.append(attachmentButton(file,ui,ui.openAttachment,true));
+        list.append(row);
       }
       existing.append(list);
       body.append(existing);
@@ -10994,12 +11045,12 @@ export class ControlRoom {
 
   private attachmentCount(scope: ReturnType<ControlRoom['uploadScope']>): number {
     if (scope.edit) return scope.edit.files.length;
-    return this.routingKey === scope.key ? this.selectedAttachments.length : this.drafts.get(scope.key)?.attachmentIds.length ?? 0;
+    return this.routingKey === scope.key ? this.composerAttachmentCount : this.drafts.get(scope.key)?.attachmentIds.length ?? 0;
   }
 
   private async uploadFiles(files: File[], scope: ReturnType<ControlRoom['uploadScope']>, pasted = false): Promise<void> {
     if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
-    if ((scope.edit || pasted) && this.attachmentCount(scope) + files.length > 12) {
+    if (scope.attach && this.attachmentCount(scope) + files.length > 12) {
       this.uploadProblem(scope,new Error(this.t('Puoi allegare fino a 12 file a un messaggio.')));
       return;
     }
@@ -11030,7 +11081,7 @@ export class ControlRoom {
       } catch (error) { this.uploadProblem(scope,error); }
     }
     if(!uploaded.length || scope.epoch!==this.identityEpoch || this.disposed) return;
-    await this.refresh();
+    if (!scope.attach) await this.refreshThreads();
     if(scope.epoch!==this.identityEpoch || this.disposed || scope.attach && scope.key!==this.routingKey) return;
     const added=uploaded.length===1 ? this.t`File aggiunto: ${uploaded[0].name}` :
       (this.english?'Files added':'File aggiunti')+' · '+uploaded.length+'/'+files.length;
@@ -11057,16 +11108,20 @@ export class ControlRoom {
           scope.edit && (!artifact.attachmentScope || !scope.conversationId) ||
           (artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== 'chat' || artifact.conversationId !== destination.conversationId
             : artifact.attachmentScope !== 'project'))) throw new Error(this.t('Conversazione non disponibile.'));
-      if (!this.data.artifacts.some(item => item.id === artifact.id)) this.data.artifacts.push(artifact);
-      const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some(chat => chat.id === scope.conversationId));
+      // A just-created chat is already authorized by POST, while its paged
+      // index can still be one refresh behind. Also accept off-page chats.
+      const exists = !scope.conversationId || this.data.conversations.some(chat => chat.id === scope.conversationId &&
+        chat.projectId === scope.projectId && chat.ownerId === artifact.ownerId) || this.data.chatArchive?.ids.includes(scope.conversationId);
+      if (scope.attach && !exists) return;
+      this.registerUpload(artifact);
       if (scope.edit) {
-        if (!exists || !selected()) return;
+        if (!selected()) return;
         if (count() >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
         if (!scope.edit.files.some(item=>item.id===artifact.id)) scope.edit.files.push(artifact);
         if (artifact.textAvailability === 'unavailable') scope.edit.problem(this.t('Testo non disponibile. Puoi scaricare l’originale.'));
         return;
       }
-      if (scope.attach && exists) {
+      if (scope.attach) {
         if (count() >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
         if (selected()) {
           if (!this.selectedAttachments.some(item => item.id === artifact.id)) this.selectedAttachments.push(artifact);
@@ -11080,7 +11135,7 @@ export class ControlRoom {
         }
       }
       if(uploaded) {uploaded.push(artifact); return;}
-      await this.refresh();
+      if (!scope.attach) await this.refreshThreads();
       if (scope.epoch === this.identityEpoch && !this.disposed && (!scope.attach || (exists && selected()))) {
         const added = this.t`File aggiunto: ${artifact.name}`;
         this.toast(artifact.textAvailability === 'unavailable' ? `${added}. ${this.t('Testo non disponibile. Puoi scaricare l’originale.')}` : added);
@@ -11088,20 +11143,60 @@ export class ControlRoom {
     } catch (error) { this.uploadProblem(scope,error); }
   }
 
-  private renderAttachments(): void { const container = this.q('#attachments-preview'); container.replaceChildren(); container.hidden = !this.selectedAttachments.length; for (const artifact of this.selectedAttachments) { const chip = this.el('span', 'attachment-chip'); chip.append(this.icon('file'), this.el('span', 'truncate', artifact.name), this.button('', () => { this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id); this.saveDraft(); this.renderAttachments(); }, { className: 'icon-button', icon: 'close', title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` })); container.append(chip); } }
+  private renderAttachments(): void {
+    const container = this.q('#attachments-preview');
+    const key = JSON.stringify([this.identityEpoch,this.routingKey,this.english,this.selectedAttachments,this.unavailableAttachments]);
+    if (this.attachmentRenderKey === key) return;
+    this.attachmentRenderKey = key;
+    container.replaceChildren();
+    container.hidden = !this.composerAttachmentCount;
+    const ui = this.viewControls();
+    for (const artifact of this.selectedAttachments) {
+      const chip = this.el('span','attachment-chip');
+      const remove = this.button('',()=>{
+        this.selectedAttachments = this.selectedAttachments.filter(item => item.id !== artifact.id);
+        this.saveDraft(); this.renderAttachments(); this.updateComposer();
+        this.q('#attach-file').focus();
+      },{className:'icon-button attachment-remove',icon:'close',title:this.t`Rimuovi ${artifact.name} dal prossimo messaggio`});
+      chip.append(attachmentButton(artifact,ui,ui.openAttachment),remove);
+      container.append(chip);
+    }
+    for (const id of this.unavailableAttachments) {
+      const chip = this.el('span','attachment-chip attachment-unavailable');
+      const name = this.t('Allegato non disponibile');
+      chip.append(this.el('span','truncate',name), this.button('',()=>{
+        this.unavailableAttachments = this.unavailableAttachments.filter(item=>item !== id);
+        this.saveDraft(); this.renderAttachments(); this.updateComposer();
+        this.q('#attach-file').focus();
+      },{className:'icon-button attachment-remove',icon:'close',title:this.t`Rimuovi ${name} dal prossimo messaggio`}));
+      container.append(chip);
+    }
+  }
+
+  private openAttachment(file: Artifact): void {
+    const key = this.routingKey, epoch = this.identityEpoch;
+    const current = () => !this.disposed && key === this.routingKey && epoch === this.identityEpoch &&
+      !!this.data?.artifacts.some(item=>sameAttachment(file,item));
+    if (!current()) { this.toast(this.t('File non più disponibile')); return; }
+    previewAttachment(this.root,this.viewControls(),file,{
+      current, download:()=>this.downloadArtifact(file),
+      read:extracted=>this.api.request<Artifact & {content:string}>('GET',
+        '/api/artifacts/'+encodeURIComponent(file.id)+(extracted ? '/text' : '')),
+    });
+  }
   private async attachDiffSelection(selection: import('../src/shared/diff-lines.ts').DiffSelection, attached?:()=>void): Promise<void> {
     const chat = this.conversation, epoch = this.identityEpoch;
     if (!chat || this.readingSharedChat || !this.canWrite) return;
     try {
-      if (this.selectedAttachments.length >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
+      if (this.composerAttachmentCount >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
       const artifact = await this.api.request<Artifact>('POST',`/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`,selection);
       if (this.disposed || epoch !== this.identityEpoch || chat.id !== this.conversationId || !this.data) return;
-      if (!this.data.artifacts.some(item=>item.id===artifact.id)) this.data.artifacts.push(artifact);
+      this.registerUpload(artifact);
       if (!this.selectedAttachments.some(item=>item.id===artifact.id)) {
-        if (this.selectedAttachments.length >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
+        if (this.composerAttachmentCount >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
         this.selectedAttachments.push(artifact);
       }
-      this.saveDraft(); this.renderAttachments();
+      this.saveDraft(); this.renderAttachments(); this.updateComposer();
       attached?.(); this.q('#message-input').focus();
     } catch (error) {
       if (epoch===this.identityEpoch && chat.id===this.conversationId) this.showBanner(this.errorMessage(error),true);

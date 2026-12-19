@@ -1574,6 +1574,26 @@ test('editor opens Control Room, classic hardware and fleet at their distinct ga
   assert.deepEqual(h.external,['https://portal.test/control','https://portal.test/','https://portal.test/cockpit']);
 });
 
+test('VS Code requests extracted attachment text through the authenticated JSON bridge without saving a file', async t => {
+  const h = await host(t);
+  const path = '/api/artifacts/art_doc/text';
+  const preview = { id: 'art_doc', name: 'review.pdf', mime: 'application/pdf', encoding: 'base64',
+    textAvailability: 'extracted', representation: 'extracted', content: 'Contenuto leggibile\nCaffè' };
+  const observed: string[] = [];
+  h.connect(await server(t, (req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer host-private-key');
+    observed.push(req.method + ' ' + req.url);
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(preview));
+  }));
+  const result = await h.send({ type: 'api', id: 'preview', method: 'GET', path });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data, preview);
+  assert.equal((await h.send({ type: 'downloadFile', id: 'save-text', path, name: 'review.pdf' })).ok, false);
+  assert.deepEqual(observed, ['GET ' + path]);
+  assert.deepEqual(h.writtenBytes, []);
+  assert.doesNotMatch(JSON.stringify(h.posts), /host-private-key/);
+});
+
 test('native downloads keep opaque file bytes and credentials in the extension host and reject stale bundles', async t => {
   const h = await host(t);
   const pdf = Buffer.from([0x25,0x50,0x44,0x46,0x00,0xc3,0x80,0xff]);

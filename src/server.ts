@@ -30,7 +30,7 @@ import { acquireWorkspace,execute } from './execution/index.ts';
 import { machineFingerprint } from './execution/workbench-fs.ts';
 import { Knowledge } from './knowledge.ts';
 import { binaryAttachment } from './attachment-upload.ts';
-import { binaryAttachmentMime, MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
+import { ATTACHMENT_BINARY_MIME, binaryAttachmentMime, MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
@@ -1652,7 +1652,18 @@ export class Application {
             return;
         }
 
-        if (segments[1] === 'artifacts' && method === 'GET') {
+        if (segments[1] === 'artifacts' && segments.length === 4 && segments[3] === 'text' && method === 'GET') {
+            const { artifact, content } = this.knowledge.artifact(user, key);
+            assert(artifact.kind === 'attachment' && artifact.textAvailability === 'extracted' &&
+                (artifact.mime === ATTACHMENT_BINARY_MIME.pdf || artifact.mime === ATTACHMENT_BINARY_MIME.docx),
+                415, 'ATTACHMENT_TEXT', 'Testo estratto non disponibile per questo allegato.');
+            // Older gateways returned the original base64 payload for unknown suffixes.
+            json(res, 200, { ...artifact, representation: 'extracted', content });
+            return;
+        }
+
+        if (segments[1] === 'artifacts' && method === 'GET' &&
+            (segments.length === 3 || (segments.length === 4 && segments[3] === 'download'))) {
             const { artifact, bytes } = this.knowledge.artifactBytes(user, key);
             if (segments[3] === 'download') {
                 res.writeHead(200, { 'Content-Type': artifact.mime, 'Content-Length': bytes.length, 'Content-Disposition': `attachment; filename="${artifact.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -1663,7 +1674,7 @@ export class Application {
             return;
         }
 
-        if (segments[1] === 'artifacts' && method === 'DELETE') {
+        if (segments[1] === 'artifacts' && segments.length === 3 && method === 'DELETE') {
             const active = this.store.all<Run>('run').some(r => r.ownerId === user.id && !closed.has(r.status));
             assert(!active, 409, 'ACTIVE_RUN', 'Concludi i task aperti prima di eliminare allegati.');
             this.knowledge.removeArtifact(user, key);
