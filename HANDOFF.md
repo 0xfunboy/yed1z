@@ -6,6 +6,8 @@ Sorgenti `99e34d8eb064`, runtime `295ec5bf60ee`, VSIX `35a670251320`. Il [verbal
 
 **Manuale** resta la scelta iniziale. Il menu della durata di Full Access propone un’ora e aggiunge **Sempre** dopo le 24 ore. Solo la selezione esplicita di Sempre confermata dall’amministratore genera una concessione senza scadenza per quella chat e quella cartella. Il coordinatore la conserva anche dopo un riavvio e ricontrolla i permessi a ogni azione. **Revoca** o **Manuale** disattivano la concessione per le azioni successive. Le autorizzazioni temporanee esistenti conservano la scadenza.
 
+Il runtime pubblicato in `d540645fc570` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Windows e macOS. Su Linux la prima esecuzione ha visto quattro delle cinque approvazioni attese nel test dei download SSH simulati. La verifica è passata ripetendola sullo stesso commit. Anche tre prove locali mirate sono passate. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Modalità di approvazione**
