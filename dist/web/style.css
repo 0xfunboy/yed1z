@@ -5989,6 +5989,28 @@ body:has(.control-room-interface) { padding: 0; }
 .record-details-list dd { border-inline-start: 1px solid var(--line); }
 .record-details-list code { padding: 0; background: transparent; color: inherit; white-space: normal; }
 .record-details-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+.conversation-details-dialog { inline-size: min(500px, calc(100vw - 24px)); }
+.conversation-details-dialog .dialog-header h2, .conversation-details-dialog dt {
+  display: flex; align-items: center; gap: var(--room-gap);
+}
+.conversation-details-dialog .dialog-header h2 .icon { flex: none; inline-size: 1em; block-size: 1em; color: var(--accent); }
+.conversation-details-dialog .dialog-body { container: conversation-details / inline-size; }
+.conversation-details-dialog .record-details-list {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  font-size: 13px;
+}
+.conversation-details-dialog .record-details-list > * { padding: var(--room-group-gap); }
+.conversation-details-dialog dt .icon { flex: none; inline-size: 16px; block-size: 16px; }
+.conversation-details-dialog dd { display: grid; align-content: center; border: 0; font-weight: 550; text-align: end; }
+@container conversation-details (max-width: 390px) {
+  .conversation-details-dialog .record-details-list { grid-template-columns: minmax(0, 1fr); }
+  .conversation-details-dialog .record-details-list > dt {
+    font-size: 12px; padding-block-end: 3px; border-block-end: 0;
+  }
+  .conversation-details-dialog .record-details-list > dd {
+    padding-block-start: 0; padding-inline-start: calc(var(--room-group-gap) + 16px + var(--room-gap)); text-align: start;
+  }
+}
 /* Keep path metadata independent of the webview's inline code theme. */
 #app code:is(.server-root-path, .project-location-path, .native-binding-path, .wb-server-path),
 #app .native-binding-feedback code, #app .wb-terminal-location > code {
@@ -6402,6 +6424,18 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .composer-choice:has(#approval-mode option[value="automatic"]:checked) select {
   border-color: var(--accent); background: var(--room-selection);
 }
+:root[data-theme] .control-room-shell .composer-choice:has(#approval-mode option[value="full"]:checked) select {
+  border-color: var(--amber); color: var(--amber);
+}
+#full-access-status:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--room-gap);
+  padding: 4px var(--room-composer-inset); border-block-end: 1px solid var(--room-divider);
+  border-inline-start: 2px solid var(--amber); background: var(--raised); font-size: 12px;
+}
+#full-access-status > span { flex: 1 1 12em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#full-access-status > button { margin-inline-start: auto; }
+.full-access-dialog .form-field { margin-block-start: var(--room-group-gap); }
+.message-operation-summary .turn-access { color: var(--amber); }
 :root[data-theme] .control-room-shell .composer-tools #draft-conflict {
   color: var(--amber); border: 1px solid var(--room-divider);
 }
@@ -9056,6 +9090,33 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 .quota-group[data-selected=true] .quota-models { background: var(--room-selection); }
 .quota-details + .status-toolbar { margin: 0; padding-block-start: var(--room-group-gap); border-block-start: 1px solid var(--room-divider); }
 
+.wb-explorer-page:has(> .wb-native-explorer) {
+  overflow: auto;
+  padding: clamp(12px, 4vw, 32px);
+}
+.wb-native-explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--room-group-gap);
+  margin: auto;
+  inline-size: min(100%, 460px);
+  padding: clamp(16px, 5vw, 28px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.wb-native-explorer > .icon { inline-size: 34px; block-size: 34px; color: var(--accent); }
+.wb-native-explorer h2 { margin: 0; font-size: clamp(16px, 4vw, 20px); font-weight: 600; line-height: 1.35; }
+.wb-native-explorer p { margin: 0; color: var(--muted); line-height: 1.55; text-wrap: pretty; }
+.wb-native-explorer .wb-button {
+  margin-block-start: var(--room-gap);
+  padding: 8px 14px;
+  min-block-size: var(--room-control);
+  white-space: normal;
+  font-size: inherit;
+}
 .wb-folder-view {
   flex: 1;
   display: flex;

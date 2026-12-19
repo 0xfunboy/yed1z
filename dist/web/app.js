@@ -3430,6 +3430,12 @@
     Personalizzata: "Custom",
     "Approvazioni per la prossima missione": "Approvals for the next mission",
     Approvazioni: "Approvals",
+    "Full Access richiede un amministratore e una chat personale con una cartella selezionata.": "Full Access requires an administrator and a personal chat with a selected folder.",
+    "Full Access \xE8 scaduto, \xE8 stato revocato o la destinazione \xE8 cambiata. Verifica le approvazioni della chat.": "Full Access expired, was revoked, or the workspace changed. Review chat approvals.",
+    "Full Access \xE8 cambiato. Riprendi in Manuale o avvia un nuovo turno.": "Full Access changed. Resume in Manual mode or start a new turn.",
+    "Controlla la cartella della chat e riprova.": "Check the chat folder and try again.",
+    "Conferma la destinazione e la durata di Full Access.": "Confirm the workspace and duration for Full Access.",
+    "Il rilascio richiede una conferma separata.": "Releases require separate confirmation.",
     "Scrittura approvata in automatico.": "File changes are approved automatically.",
     "Ti chieder\xF2 conferma prima di scrivere.": "I\u2019ll ask before changing files.",
     "Modifiche con {0}": "Changes with {0}",
@@ -4369,6 +4375,7 @@
     down: "m6 9 6 6 6-6",
     download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5",
     edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2",
     explorer: "M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10",
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
     eyeOff: "M3 3l18 18 M10 5.2c6-1.6 12 6.8 12 6.8s-1.1 2-3.1 3.8 M6.2 6.5A25 25 0 0 0 2 12s4 7 10 7a11 11 0 0 0 4.6-1.2 M9.5 10.1a3 3 0 0 0 4.4 4.4",
@@ -8505,11 +8512,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       title: c("Autonomia e approvazioni", "Autonomy and approvals"),
       destination: "control",
       action: c("Apri la missione", "Open the mission"),
-      keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom download sha256",
+      keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom download sha256 full access",
       summary: c("Ogni nuova chat parte in Manuale. Un operatore pu\xF2 attivare le approvazioni automatiche per le modifiche consentite e le ricette autorizzate.", "Each new chat starts in Manual mode. Operators can enable automatic approval for permitted edits and authorized recipes."),
       steps: [
         c("Accanto al messaggio scegli Approvazioni \u2192 Automatica. Controlla macchina e cartella, leggi l\u2019avviso e premi Attiva. Se chiudi la finestra o premi Annulla, mantieni la modalit\xE0 precedente.", "Next to the message box, choose Approvals \u2192 Automatic. Check the machine and folder, read the warning and choose Enable. Recognized system installers still require approval. Closing the dialog or choosing Cancel keeps the previous mode."),
         c("La scelta vale solo per te, per questa chat e per la destinazione confermata. La ritrovi alla riapertura nello stesso browser o in VS Code sullo stesso dispositivo. Browser ed estensione salvano la scelta separatamente. Per disattivarla scegli Approvazioni \u2192 Manuale. Il cambio vale per i prossimi invii.", "Your choice applies only to you, this chat and the confirmed destination. Reopen the chat in the same browser or in VS Code on the same device to use it again. The browser and extension save separate preferences. Choose Approvals \u2192 Manual to turn it off for future messages."),
+        c("Se sei amministratore, nella tua chat puoi scegliere Full Access. Su Questo PC seleziona prima la cartella del progetto. Verifica server e cartella, scegli la durata e conferma. Per revocarlo scegli Manuale. La revoca vale anche per le azioni successive del turno in corso. In VS Code i comandi locali hanno i tuoi permessi e possono accedere alla rete.", "As an administrator you can choose Full Access in your own chat. On This PC, select the project folder first. Review the server and folder, select the duration and confirm. Choose Manual to revoke access, including for upcoming actions in the current turn. Local VS Code commands run with your permissions and can access the network."),
         c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
         c("Per la prossima missione apri Autonomia e limiti dai tre puntini della chat e imposta permessi e budget. Le autorizzazioni personalizzate valgono per un solo invio. Poi ritrovi la modalit\xE0 della chat.", "For the next mission, open Autonomy and limits from the three dots in chat and set permissions and budget. Custom permissions apply to one message. The chat then returns to your saved mode."),
         c("Avvia la missione. Se compare una richiesta di approvazione, controlla azione, destinazione e contesto. Approva o rifiuta, poi verifica l\u2019esito in Attivit\xE0.", "Start the mission. If an approval request appears, check the action, destination and context. Approve or deny the request, then check the result in Activity.")
@@ -11288,9 +11296,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       <main class="workspace"><header class="topbar"><div class="row topbar-context"><button type="button" class="icon-button" id="view-back" disabled></button><button type="button" class="icon-button" id="open-home" data-open-home aria-label="Home" title="Home"></button><div class="topbar-heading">${workspaceContext}<span class="topbar-context-divider" aria-hidden="true"></span><h1 id="page-title" tabindex="-1">Conversazione</h1></div></div><div class="topbar-actions"><button type="button" class="icon-button" id="chat-shared-discussion" hidden></button><button type="button" class="text-button chat-folder-scope" id="chat-folder-scope" hidden></button><button class="button primary" id="guest-login-btn" aria-label="Accedi" hidden><span>Accedi</span></button>${folderMenu}<button type="button" id="chat-options" aria-label="Impostazioni chat" title="Impostazioni chat" aria-haspopup="dialog" hidden></button></div></header>
       <div id="preview-location" class="preview-location" hidden></div><div class="banner" id="banner" role="status" hidden><span></span><button class="icon-button" id="close-banner" aria-label="Chiudi avviso"></button></div>
       <div class="content" id="content"><section class="control-home" id="native-start" aria-labelledby="native-start-title" hidden></section><section class="control-room" id="control-view" aria-label="Control room"><section class="conversation" aria-label="Orchestratore e conversazione"><div id="wb-document-tabs" class="wb-document-tabs" role="tablist" aria-label="Chat e file aperti" hidden></div><section id="wb-file-editor" class="wb-file-editor" aria-label="Anteprima file" hidden></section>
-      <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><aside id="followup-queue" class="followup-queue" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
+      <div id="chat-branch-origin" hidden></div><div id="messages" class="messages" role="log" aria-label="Messaggi" aria-live="off"></div><p id="shared-chat-note" class="shared-chat-note" hidden></p><div class="composer-wrap"><aside class="inline-approvals" id="inline-approvals" aria-label="Decisioni in attesa" aria-live="polite" hidden></aside><aside id="followup-queue" class="followup-queue" aria-live="polite" hidden></aside><div id="composer-next" class="composer-next" hidden></div><form id="composer" class="composer"><div id="full-access-status" hidden><span role="status"></span><button type="button" class="button small subtle" id="revoke-full-access"></button></div><div id="attachments-preview" class="attachments-preview" hidden></div><div id="composer-commands" class="composer-commands" role="listbox" aria-label="Comandi della chat" hidden></div><label class="sr-only" for="message-input">Parla con il tuo orchestratore</label><textarea id="message-input" aria-autocomplete="list" aria-controls="composer-commands" rows="3" maxlength="${messageLimit}" placeholder="Scrivi un messaggio, oppure / per i comandi\u2026" required></textarea><div class="composer-tools">
       <div class="composer-models"><button id="attach-file" class="icon-button" type="button" aria-label="Allega file" title="Allega file"></button><button id="model-picker" class="model-button" type="button" aria-haspopup="dialog"><span id="model-label">Seleziona modello</span></button><button type="button" class="composer-context-meter" id="model-quota" aria-haspopup="dialog" hidden></button><span id="active-mission-model" class="active-mission-model" hidden></span><button type="button" class="composer-context-meter" id="composer-context" aria-haspopup="dialog"><span id="context-meter-label">Contesto</span> <span id="context-meter-value">\u2014</span></button></div>
-      <div class="composer-options"><select id="mode-select" hidden aria-label="Modalit\xE0"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
+      <div class="composer-options"><select id="mode-select" hidden aria-label="Modalit\xE0"><option value="auto">Auto</option><option value="chat">Chat diretta</option><option value="mission">Squadra</option></select><div class="composer-choice" id="approval-control" hidden><label id="approval-label" for="approval-mode">Approvazioni</label><select id="approval-mode" aria-describedby="approval-mode-hint"><option value="manual">Manuale</option><option value="automatic">Automatica</option><option value="full" hidden disabled>Full Access</option><option value="custom" disabled hidden>Personalizzata</option></select><span id="approval-mode-hint" class="sr-only"></span></div><div class="composer-choice" id="effort-control" hidden><label for="reasoning-effort">Ragionamento</label><select id="reasoning-effort"></select></div></div>
       <div class="composer-submit"><button id="stop" class="send stop" type="button" aria-label="Interrompi attivit\xE0" hidden></button><button id="send" class="send" type="submit" aria-label="Invia all'orchestratore"></button></div>
       </div></form></div></section>
       <div id="team-backdrop" class="team-backdrop" aria-hidden="true"></div><aside id="agent-drawer" class="team-panel" aria-label="Missione"><div id="wb-inspector-sash" class="wb-sash wb-inspector-sash" role="separator" aria-label="Larghezza pannello agenti" aria-orientation="vertical" tabindex="0"></div><header class="team-header"><div class="row spread"><h2 class="row" id="team-title">Missione</h2><button class="icon-button close-team" id="close-team" aria-label="Chiudi pannello missione"></button></div></header>
@@ -13367,6 +13375,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (contextMenuState?.anchor.closest(".sidebar")) contextMenuState.close();
     };
     const nativeExplorer = () => api.native && !!api.openIdeSurface;
+    const openNativeExplorer = () => {
+      void api.openIdeSurface("explorer").catch((reason) => options.onExplorerError?.(reason));
+    };
+    function renderNativeExplorer() {
+      const language = doc.documentElement.lang;
+      if (explorerView.querySelector(".wb-native-explorer")?.getAttribute("lang") === language) return;
+      const card = el("section", void 0, "wb-native-explorer");
+      card.lang = language;
+      const title = el("h2", t("Esplora file in VS Code", "Explore files in VS Code"));
+      const description = el("p", t(
+        "Stai usando YED1Z in VS Code. Puoi esplorare le cartelle, creare e modificare i file del workspace direttamente nell\u2019Explorer dell\u2019editor.",
+        "You\u2019re using YED1Z in VS Code. Browse folders, create files and edit your workspace directly in the editor\u2019s Explorer."
+      ));
+      const open = button(t("Apri Explorer di VS Code", "Open VS Code Explorer"), openNativeExplorer, "explorer");
+      open.classList.add("primary");
+      card.append(svg("folder"), title, description, open);
+      explorerView.replaceChildren(card);
+    }
     const layout = { sidebar: 260, inspector: 300, activity: "conversations" };
     const setPanelOpen = options.setPanelOpen ?? ((name, open) => {
       shell.classList.toggle(`${name}-open`, open);
@@ -13644,17 +13670,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const activate = (activity) => {
       if (activityDisabledReason(activity)) return;
-      if (activity === "explorer" && nativeExplorer()) {
-        void api.openIdeSurface("explorer").catch((reason) => options.onExplorerError?.(reason));
-        return;
-      }
+      const handoff = activity === "explorer" && nativeExplorer();
       const revision = paneRevision;
       const destination = activity === "git" ? "workspace" : activity === "conversations" ? "control" : activity;
       if ((activity !== "explorer" || currentView !== "explorer") && !navigate(destination)) return;
       layout.activity = activity;
       saveLayout();
-      setPanelOpen("sidebar", true);
+      setPanelOpen("sidebar", !handoff);
       if (revision === paneRevision || !panel.childNodes.length) renderActivity();
+      if (handoff) openNativeExplorer();
     };
     let lastUserId = "";
     const serverRegistry = el("section", void 0, "wb-server-registry");
@@ -13955,7 +13979,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const node of root.querySelectorAll("button[data-activity]")) {
         node.setAttribute("aria-pressed", String(!node.disabled && node.dataset.activity === layout.activity));
       }
-      const isNavigation = layout.activity === "conversations";
+      const handoff = layout.activity === "explorer" && nativeExplorer();
+      if (handoff) renderNativeExplorer();
+      const isNavigation = layout.activity === "conversations" || handoff;
       q2("#wb-context-title").textContent = isNavigation ? serverMode() ? t("Server", "Servers") : t("Server e progetti", "Servers and projects") : activityLabel(layout.activity);
       q2("#new-project").hidden = !isNavigation || serverMode();
       q2("#wb-conversations").hidden = !isNavigation;
@@ -14065,6 +14091,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     async function renderProjectFiles() {
+      if (nativeExplorer()) return;
       const captured = epoch, revision = paneRevision, request = ++fileRequest;
       resumeExplorerSearch = void 0;
       const source = explorerSource();
@@ -16107,10 +16134,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         preparationKey = next.workbenchFeatures?.serverConversations ? nextScope || (nativeTarget ? JSON.stringify([next.user.role, nativeTarget, nativeFolder]) : "") : "";
         identity2 = nextIdentity;
         desktopGit = nextDesktopGit;
-        if (nativeExplorer()) {
-          if (view === "explorer") view = "control";
-          if (layout.activity === "explorer") layout.activity = "conversations";
-        }
         const previousView = currentView;
         if (data !== next) names2 = serverNames(next, doc.documentElement.lang);
         data = next;
@@ -16127,7 +16150,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const projectSection = ["agents", "journey", "knowledge", "releases"].includes(view);
         const area = view === "workspace" ? "git" : view === "terminal" || view === "explorer" ? view : projectSection || view === "control" ? "conversations" : void 0;
         const areaChanged = (previousView !== view || currentConversationId !== conversationId) && area !== void 0 && layout.activity !== area;
-        if (view === "explorer") {
+        if (view === "explorer" && !nativeExplorer()) {
           if (tabs.parentNode !== explorerView) explorerView.prepend(tabs, editor);
           folders.setAttribute("aria-label", activityLabel("explorer"));
         } else if (tabs.parentNode === explorerView) q2(".conversation").prepend(tabs, editor);
@@ -16462,6 +16485,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const calls = (progress.actions ?? []).map((action, ordinal) => ({ action, ordinal })).filter(({ action }) => action.kind !== "status");
     const live = !!progress.liveStatus;
     const groups2 = /* @__PURE__ */ new Map();
+    const approvedIds = new Set(progress.authorized?.map((op) => op.id));
+    const approvedReceipts = new Set(progress.authorized?.map((op) => op.evidenceId));
     const newGroup = () => {
       const group = ui.el("li", "progress-item");
       group.value = list.childElementCount + 1;
@@ -16521,6 +16546,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
       const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
+      if (action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId))
+        group.querySelector(".progress-step")?.append(ui.el("small", "fine-print", en ? "Approved with Full Access" : "Approvazione con Full Access"));
       const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
         group.dataset.phase = waitingForSlot ? "pending" : info.state;
@@ -16650,6 +16677,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     row.append(label2, ui.el("small", "trace-operation-meta", [
       run.tasks.find((task) => task.id === operation.taskId)?.label,
       operation.resource?.path,
+      operation.fullAccessApproved && "Full Access",
       ui.time(operation.startedAt)
     ].filter(Boolean).join(" \xB7 ")));
     if (!operation.evidenceId) {
@@ -17048,6 +17076,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else if (!result2.actionId || !live) unlinked.push(result2);
       }
     }
+    const authorized = assistant && !revoked ? currentRun?.operations?.filter((op) => op.fullAccessApproved) : void 0;
     const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
       summary,
       actions: recorded,
@@ -17055,6 +17084,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       media,
       runId: message.runId,
       taskId: chatTask?.id,
+      authorized,
       timeline: revoked ? void 0 : chatTask?.timeline,
       finished: message.status === "complete" || currentRun?.status === "failed",
       liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
@@ -17120,6 +17150,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (message.status === "error" || message.status === "cancelled") {
         description.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
       }
+      if (authorized?.length) description.append(ui.el("span", "turn-access", english ? `${authorized.length} ${authorized.length === 1 ? "action" : "actions"} approved with Full Access` : `${authorized.length} ${authorized.length === 1 ? "azione autorizzata" : "azioni autorizzate"} con Full Access`));
       const delivery = currentRun && !revoked ? deliveryLabel(currentRun, english) : void 0;
       if (delivery) {
         description.append(ui.el("strong", "work-verdict", delivery));
@@ -17321,6 +17352,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         actions: task.actions,
         timeline: task.timeline,
         finished: closedRunStatuses.has(run.status),
+        authorized: run.operations?.filter((op) => op.taskId === task.id && op.fullAccessApproved),
         liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
       if (panel) {
@@ -21119,6 +21151,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     evidencePages = /* @__PURE__ */ new Map();
     autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 };
     nextApproval;
+    changingAccess = /* @__PURE__ */ new Set();
+    accessWatch;
     temporaryApprovals = /* @__PURE__ */ new Map();
     inlineApprovalKey = "";
     decidingApprovals = /* @__PURE__ */ new Set();
@@ -21245,6 +21279,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.preparation.reset();
         this.clearDesktopGit();
         clearTimeout(this.approvalExpiry);
+        clearTimeout(this.accessWatch?.timer);
       });
       root.replaceChildren(this.boot, this.interface, this.preparation.indicator);
       this.approvalAlerts = new ApprovalAlerts(this.win, this.api, (text) => this.toast(text));
@@ -21750,8 +21785,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.updateComposer();
         if (!this.operator || !this.project || this.readingSharedChat || approvalMode.disabled) return;
         if (selected === "automatic") this.confirmAutomaticApproval();
-        else if (selected === "manual") this.setChatApproval(false);
+        else if (selected === "full") this.confirmFullAccess();
+        else if (selected === "manual") {
+          if (this.fullAccessGrant) void this.changeFullAccess().catch((error) => this.showBanner(this.errorMessage(error), true));
+          else this.setChatApproval(false);
+        }
       });
+      this.q("#revoke-full-access").onclick = () => void this.changeFullAccess().catch((error) => this.showBanner(this.errorMessage(error), true));
       const approvalChanged = (event) => {
         if (this.data && (!event.key || event.key === this.approvalStorageKey())) this.updateComposer();
       };
@@ -22007,6 +22047,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       this.updateComposer();
     }
+    approvalDetails(dialog, body, warning) {
+      const identity2 = this.el("div", "conversation-identity");
+      const title = this.el("p", "", shortConversationTitle(this.conversation?.title ?? "") || this.t("Nuova conversazione"));
+      title.prepend(this.icon("conversations"));
+      identity2.append(title);
+      const location = this.chatWorkspace() ?? this.workspaceDestination(this.project, this.usesEditorWorkspace);
+      const path = this.conversation?.serverScope?.path ?? this.conversation?.editorChatFolder?.path ?? this.project?.serverDirectory?.path ?? location.path;
+      if (path && location.kind !== "missing") identity2.append(this.conversationLocation(location, path));
+      const detail = this.el("p", "", warning);
+      const description = dialog.getAttribute("aria-describedby");
+      identity2.id = description + "-chat";
+      detail.id = description + "-warning";
+      dialog.setAttribute("aria-describedby", [description, identity2.id, detail.id].join(" "));
+      body.append(identity2, detail);
+    }
     confirmAutomaticApproval() {
       const epoch = this.identityEpoch, key = this.approvalStorageKey(), destination = this.approvalDestination;
       const { dialog, body } = this.modal(
@@ -22015,18 +22070,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         "automatic-approval-dialog"
       );
       const warning = this.usesEditorWorkspace ? this.english ? "Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions. Recognized system installers still require approval." : "I comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi. I comandi riconosciuti come installazioni di sistema richiedono conferma." : this.english ? "File changes and approved command recipes run without further confirmation. Releases require separate approval." : "Le modifiche ai file e le ricette di comando autorizzate partono senza altre conferme. I rilasci richiedono un\u2019approvazione separata.";
-      const identity2 = this.el("div", "conversation-identity");
-      const title = this.el("p", "", shortConversationTitle(this.conversation?.title ?? "") || this.t("Nuova conversazione"));
-      title.prepend(this.icon("conversations"));
-      identity2.append(title);
-      const location = this.chatWorkspace() ?? this.workspaceDestination(this.project, this.usesEditorWorkspace);
-      const path = this.conversation?.editorChatFolder?.path ?? location.path;
-      if (path && location.kind !== "missing") identity2.append(this.conversationLocation(location, path));
-      const detail = this.el("p", "", warning);
-      const description = dialog.getAttribute("aria-describedby");
-      identity2.id = description + "-chat";
-      detail.id = description + "-warning";
-      dialog.setAttribute("aria-describedby", [description, identity2.id, detail.id].join(" "));
+      this.approvalDetails(dialog, body, warning);
+      if (this.fullAccessGrant) body.append(this.el("p", "fine-print", this.english ? "This revokes Full Access for the chat." : "La scelta revoca Full Access per questa chat."));
       const actions = this.el("div", "dialog-actions");
       actions.append(
         this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }),
@@ -22034,22 +22079,150 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (!dialog.open) return;
           dialog.close();
           if (this.disposed || epoch !== this.identityEpoch || !this.operator || this.readingSharedChat || key !== this.approvalStorageKey() || destination !== this.approvalDestination || this.sending) return;
+          if (this.fullAccessGrant) return this.changeFullAccess(void 0, true);
           this.setChatApproval(true);
         }, { className: "button primary" })
       );
-      body.append(identity2, detail, actions);
+      body.append(actions);
+    }
+    get fullAccessWorkspace() {
+      const project2 = this.project, chat = this.conversation;
+      if (!project2 || !chat || chat.projectId !== project2.id || this.readingSharedChat || this.choosingHome || this.data?.user.role !== "admin" || !this.data.workbenchFeatures?.fullAccess) return;
+      if (this.usesEditorWorkspace) {
+        if (!this.host?.trusted || project2.targetId || !project2.editorFolder || project2.ownerId !== chat.ownerId || project2.editorFolder.deviceRoot && (!chat.editorChatFolder || project2.editorFolder.device !== this.host.localDevice)) return;
+      } else if (!project2.targetId) return;
+      const location = this.chatWorkspace() ?? this.workspaceDestination(project2, this.usesEditorWorkspace);
+      if (location.kind === "missing" || !location.path || !location.machine) return;
+      return conversationDestination(project2, chat);
+    }
+    get fullAccessGrant() {
+      const workspace = this.fullAccessWorkspace;
+      return workspace ? this.data?.fullAccessGrants?.find((grant) => grant.conversationId === this.conversationId && grant.expectedWorkspace === workspace && Date.parse(grant.expiresAt) > Date.now()) : void 0;
+    }
+    confirmFullAccess() {
+      const workspace = this.fullAccessWorkspace;
+      if (!workspace) return;
+      if (this.fullAccessGrant) {
+        this.nextApproval = void 0;
+        this.updateComposer();
+        return;
+      }
+      const key = this.approvalStorageKey(), destination = this.approvalDestination, epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(
+        this.english ? "Enable Full Access?" : "Attivare Full Access?",
+        this.english ? "Only for this chat and folder. You can revoke access at any time." : "Solo per questa chat e questa cartella. Puoi revocare l\u2019accesso in qualsiasi momento.",
+        "automatic-approval-dialog full-access-dialog"
+      );
+      this.approvalDetails(dialog, body, this.english ? "YED1Z can change files, download assets and run allowed commands, including dependency installs, without asking each time." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire i comandi consentiti, incluse le installazioni di dipendenze, senza chiederti ogni volta.");
+      body.append(this.el("p", "fine-print", this.english ? "High-impact actions and releases still require confirmation. Protected files stay protected." : "Le operazioni ad alto impatto e i rilasci richiedono ancora conferma. I file riservati restano protetti."));
+      if (this.usesEditorWorkspace) body.append(this.el("p", "fine-print", this.english ? "Local commands run with your permissions and can access the network and files outside the folder." : "I comandi locali usano i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella."));
+      const duration = this.select([15, 60, 240, 480, 1440].map((minutes, i) => ({
+        value: String(minutes),
+        label: (this.english ? ["15 minutes", "1 hour", "4 hours", "8 hours", "24 hours"] : ["15 minuti", "1 ora", "4 ore", "8 ore", "24 ore"])[i]
+      })), "60");
+      duration.name = "durationMinutes";
+      const actions = this.el("div", "dialog-actions");
+      actions.append(
+        this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }),
+        this.button(this.english ? "Enable Full Access" : "Attiva Full Access", async () => {
+          if (!dialog.open || this.disposed || epoch !== this.identityEpoch) return;
+          if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination || this.sending || this.fullAccessGrant) throw new Error(this.english ? "The chat or its permissions changed. Review the current workspace." : "La chat o i permessi sono cambiati. Verifica la cartella attuale.");
+          duration.disabled = true;
+          try {
+            await this.changeFullAccess(Number(duration.value));
+            dialog.close();
+          } finally {
+            duration.disabled = false;
+          }
+        }, { className: "button primary" })
+      );
+      body.append(this.field(this.english ? "Duration" : "Durata", duration), actions);
+    }
+    async changeFullAccess(durationMinutes, automatic = false) {
+      const id = this.conversationId, scope = this.fullAccessWorkspace, grant = this.fullAccessGrant;
+      const key = this.approvalStorageKey(), epoch = this.identityEpoch, destination = this.approvalDestination;
+      if (!scope || this.changingAccess.has(id) || (grant ? durationMinutes !== void 0 : durationMinutes === void 0)) return;
+      const url = "/api/conversations/" + encodeURIComponent(id) + "/full-access";
+      const valid3 = () => !this.disposed && epoch === this.identityEpoch;
+      this.changingAccess.add(id);
+      this.updateComposer();
+      try {
+        let confirmed;
+        if (grant) {
+          const result2 = await this.api.request("DELETE", url, { grantId: grant.id });
+          if (!result2.ok) throw new Error(this.english ? "Revocation was not confirmed." : "Revoca non confermata.");
+        } else {
+          const result2 = await this.api.request(
+            "POST",
+            url,
+            { expectedWorkspace: scope, durationMinutes, confirm: true }
+          );
+          if (!result2.grant?.id || result2.grant.conversationId !== id || result2.grant.expectedWorkspace !== scope || !(Date.parse(result2.grant.expiresAt) > Date.now()))
+            throw new Error(this.english ? "Activation was not confirmed." : "Attivazione non confermata.");
+          confirmed = result2.grant;
+        }
+        if (!valid3() || !this.data) return;
+        this.saveChatApproval(key, automatic ? destination : void 0);
+        this.data.fullAccessGrants = (this.data.fullAccessGrants ?? []).filter((item) => item.conversationId !== id);
+        if (confirmed) this.data.fullAccessGrants.push(confirmed);
+        if (key === this.approvalStorageKey()) this.nextApproval = void 0;
+        this.updateComposer();
+      } finally {
+        if (valid3()) {
+          try {
+            await this.refreshThreads();
+          } finally {
+            if (valid3()) {
+              this.changingAccess.delete(id);
+              this.updateComposer();
+            }
+          }
+        }
+      }
+    }
+    renderFullAccess(paused) {
+      const previous = this.accessWatch, grant = this.fullAccessGrant, key = this.approvalStorageKey();
+      const status = this.q("#full-access-status");
+      status.hidden = !grant;
+      if (previous && (previous.key !== key || previous.id !== grant?.id || previous.expiresAt !== grant?.expiresAt)) {
+        clearTimeout(previous.timer);
+        this.accessWatch = void 0;
+        if (previous.key === key && !grant) this.toast(Date.parse(previous.expiresAt) <= Date.now() ? this.english ? "Full Access expired." : "Full Access scaduto." : this.english ? "Full Access is no longer active." : "Full Access non \xE8 pi\xF9 attivo.");
+      }
+      if (!grant) {
+        status.querySelector("span").textContent = "";
+        return;
+      }
+      if (!this.accessWatch) {
+        if (this.chatAutomatic) this.saveChatApproval(key);
+        const timer = setTimeout(() => this.updateComposer(), Math.max(1, Date.parse(grant.expiresAt) - Date.now() + 1));
+        this.accessWatch = { key, id: grant.id, expiresAt: grant.expiresAt, timer };
+      }
+      const text = (this.english ? "Full Access until " : "Full Access fino al ") + this.dateTime(grant.expiresAt) + (paused ? this.english ? " \xB7 Paused for the next turn" : " \xB7 Sospeso per il prossimo turno" : "");
+      const label2 = status.querySelector("span");
+      if (label2.textContent !== text) label2.textContent = text;
+      const revoke = this.q("#revoke-full-access");
+      revoke.disabled = this.changingAccess.has(this.conversationId);
+      revoke.textContent = this.english ? "Revoke" : "Revoca";
     }
     get currentApproval() {
       const choice = this.nextApproval;
       if (this.operator && choice?.key === this.routingKey && choice.destination === this.approvalDestination) return choice;
-      if (this.chatAutomatic) return { key: this.routingKey, destination: this.approvalDestination, automatic: true, permissions: { write: true, commands: true, deploy: false } };
+      const full = this.fullAccessGrant;
+      if (full || this.chatAutomatic) return {
+        key: this.routingKey,
+        destination: this.approvalDestination,
+        automatic: true,
+        fullAccessGrantId: full?.id,
+        permissions: { write: true, commands: true, deploy: false }
+      };
     }
     get approvalPermissions() {
       return this.currentApproval?.permissions ?? { write: false, commands: false, deploy: false };
     }
-    automaticEditorFolder(terminal) {
+    automaticEditorFolder(automatic, terminal) {
       const editor = this.project?.editorFolder;
-      if (!this.currentApproval?.automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId || terminal?.kind === "trash" || this.nextBackground?.key === this.routingKey) return;
+      if (!automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId || terminal?.kind === "trash" || this.nextBackground?.key === this.routingKey) return;
       const folder = this.conversation?.editorChatFolder;
       if (folder?.path && folder.directoryIdentity) return { path: folder.path, directoryIdentity: folder.directoryIdentity };
       if (!folder && !editor.deviceRoot && editor.path) return { path: editor.path };
@@ -22908,7 +23081,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const requestedView = hash.get("view");
       if (views.some((view) => view === requestedView)) this.view = requestedView;
-      if (this.api.native && this.view === "explorer") this.view = "control";
     }
     shortcutRoutes(provider) {
       if (!this.canWrite) return [];
@@ -22920,7 +23092,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     applyShortcut() {
       const hash = new URLSearchParams(this.win.location.hash.slice(1));
-      const view = this.api.native && hash.get("view") === "explorer" ? "control" : hash.get("view"), provider = hash.get("provider") ?? "";
+      const view = hash.get("view"), provider = hash.get("provider") ?? "";
       if (view === "home" || this.win.location.hash === "#home") {
         const projectId = hash.get("project");
         if (this.serverConversationMode()) {
@@ -24089,11 +24261,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     conversationDetails(chat) {
       const dialog = this.recordDetails(shortConversationTitle(chat.title), this.t("Dettagli della conversazione"), [
-        [this.t("Server"), this.historyMachine(chat)],
-        [this.t("Autore"), this.conversationAuthor(chat)],
-        [this.t("Visibilit\xE0"), this.conversationVisibilityLabel(chat)],
-        [this.t("Ultimo aggiornamento"), this.dateTime(chat.updatedAt)]
+        [this.t("Server"), this.historyMachine(chat), void 0, "server"],
+        [this.t("Autore"), this.conversationAuthor(chat), void 0, "person"],
+        [this.t("Visibilit\xE0"), this.conversationVisibilityLabel(chat), void 0, "eye"],
+        [this.t("Ultimo aggiornamento"), this.dateTime(chat.updatedAt), void 0, "clock"]
       ]);
+      dialog.classList.add("conversation-details-dialog");
+      dialog.querySelector("h2").prepend(this.icon("conversations"));
       dialog.dataset.managedConversation = chat.id;
     }
     bindHistorySearch(input) {
@@ -24784,7 +24958,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const turnReceipts = run && evidenceByRun.get(run.id);
           const media = message.role === "assistant" && message.runId && lastTurnByRun.get(message.runId) === message.id ? results.get(message.runId) : void 0;
           const activityKey = run && (message.role === "assistant" || run.mode === "mission") ? [
-            run.operations?.map((op) => [op.id, op.taskId, op.kind, op.digest, op.state, op.evidenceId, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
+            run.operations?.map((op) => [op.id, op.taskId, op.kind, op.digest, op.state, op.evidenceId, op.fullAccessApproved, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
             run.worktree?.reviewArtifactId,
             run.worktree?.changedFiles,
             run.tasks.map((task) => [
@@ -24806,6 +24980,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             run.webQuery,
             run.webResearch,
             run.phase,
+            run.fullAccess?.expiresAt,
             turnReceipts?.map((proof) => proof.id)
           ] : void 0;
           const currentTask = run?.mode === "chat" ? run.tasks.at(-1) : void 0;
@@ -25400,13 +25575,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const epoch = this.identityEpoch;
       const signedIn = () => !this.disposed && epoch === this.identityEpoch;
       const editor = this.api.native && !!current2.spec?.editorWorkspace?.sessionId;
-      const approval = this.approvalPermissions;
-      const permissions = { write: current2.permissions.write && approval.write, commands: current2.permissions.commands && approval.commands };
-      const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(current2.spec?.terminal) : void 0;
+      const choice = this.currentApproval;
+      const changed = current2.fullAccess?.grantId !== choice?.fullAccessGrantId;
+      const fullAccessGrantId = changed ? void 0 : choice?.fullAccessGrantId;
+      const permissions = {
+        write: !changed && current2.permissions.write && !!choice?.permissions.write,
+        commands: !changed && current2.permissions.commands && !!choice?.permissions.commands
+      };
+      const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(!!choice?.automatic, current2.spec?.terminal) : void 0;
       const body = action === "cancel" ? this.controlRevision(current2) : {
         expectedUpdatedAt: current2.updatedAt,
         permissions,
         ...routeId ? { routeId } : {},
+        ...fullAccessGrantId && current2.spec?.terminal?.kind !== "trash" ? { fullAccessGrantId } : {},
         ...editor ? {
           editorScope: null,
           editorProjectId: current2.projectId,
@@ -25422,6 +25603,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           for (const task of current2.tasks) this.taskProgress.delete(task.id);
         }
         await this.api.request("POST", "/api/runs/" + encodeURIComponent(current2.id) + "/" + action, body);
+        if (signedIn() && changed && action === "resume" && this.conversationId === chat.id) this.toast(this.english ? "Full Access changed. This turn resumed with manual approvals." : "Full Access \xE8 cambiato. Turno ripreso con approvazioni manuali.");
         if (signedIn()) await this.refreshThreads(chat.id);
       } catch (error) {
         if (signedIn()) await this.refreshThreads(chat.id);
@@ -25707,15 +25889,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const approveManually = !approval;
       const approveAutomatically = approval?.automatic === true;
       this.q("#approval-control").hidden = !this.operator || !this.project || this.readingSharedChat || guide;
-      approvalMode.disabled = this.sending || trash;
+      approvalMode.disabled = this.sending || trash || this.changingAccess.has(this.conversationId);
       approvalMode.options[0].textContent = this.t("Manuale");
       approvalMode.options[1].textContent = this.t("Automatica");
-      approvalMode.options[2].textContent = this.t("Personalizzata");
-      approvalMode.options[2].hidden = approveManually || approveAutomatically;
-      approvalMode.value = trash || approveManually ? "manual" : approveAutomatically ? "automatic" : "custom";
+      const full = approvalMode.querySelector("option[value=full]");
+      full.hidden = full.disabled = !this.fullAccessWorkspace;
+      const custom = approvalMode.querySelector("option[value=custom]");
+      custom.textContent = this.t("Personalizzata");
+      custom.hidden = approveManually || approveAutomatically;
+      approvalMode.value = trash || approveManually ? "manual" : approval.fullAccessGrantId ? "full" : approveAutomatically ? "automatic" : "custom";
+      this.renderFullAccess(approvalMode.value !== "full");
       approvalMode.title = trash ? this.english ? "Approval for moving to trash" : "Approvazione per lo spostamento nel cestino" : intent.terminal?.kind === "recipe" ? this.english ? "Approval for this command" : "Approvazione per questo comando" : this.english ? "Approvals for this chat" : "Approvazioni per questa chat";
       this.q("#approval-label").textContent = this.t("Approvazioni");
-      this.q("#approval-mode-hint").textContent = trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? approval?.permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.english ? "Automatic approvals are on for this chat until you select Manual." : "Approvazioni automatiche attive per questa chat finch\xE9 non scegli Manuale." : this.english ? "This request uses your custom permissions." : "La richiesta usa le autorizzazioni personalizzate.";
+      this.q("#approval-mode-hint").textContent = trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? approval?.permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approval.fullAccessGrantId ? this.english ? "Full Access is active for this chat and folder." : "Full Access attivo per questa chat e cartella." : approveAutomatically ? this.english ? "Automatic approvals are on for this chat until you select Manual." : "Approvazioni automatiche attive per questa chat finch\xE9 non scegli Manuale." : this.english ? "This request uses your custom permissions." : "La richiesta usa le autorizzazioni personalizzate.";
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
       const routing = this.routing;
@@ -25843,6 +26029,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     composerBlocker(intent, guide, text = this.q("#message-input").value, editing = false) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
+      if (this.changingAccess.has(this.conversationId)) return { text: this.english ? "Updating approvals\u2026" : "Aggiornamento delle approvazioni\u2026", label: "" };
       if (!editing && this.uploadingDraft) return { text: this.english ? "Adding files\u2026" : "Aggiunta file in corso\u2026", label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
@@ -26436,10 +26623,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else this.openHome();
     }
     setView(view, savePosition = true, remember = true) {
-      if (view === "explorer" && this.api.native && this.api.openIdeSurface) {
-        void this.api.openIdeSurface("explorer").catch((error) => this.toast(this.errorMessage(error), true));
-        return;
-      }
       if (view !== "control" && projectViews.has(view) && !this.project && !(view === "workspace" && this.choosingHome && this.homeServerId)) return;
       if (view !== this.view && remember && this.data) {
         this.viewTrail.push({
@@ -30272,10 +30455,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     recordDetails(title, description, fields, note) {
       const { dialog, body } = this.modal(title, description, "record-details-dialog");
       const list = this.el("dl", "record-details-list");
-      for (const [label2, value, className] of fields) {
+      for (const [label2, value, className, icon] of fields) {
+        const term = this.el("dt", "", label2);
+        if (icon) term.prepend(this.icon(icon));
         const detail = this.el("dd", className);
         detail.append(value);
-        list.append(this.el("dt", "", label2), detail);
+        list.append(term, detail);
       }
       body.append(list);
       if (note) body.append(this.el("p", "record-details-note", note));
@@ -30455,6 +30640,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 };
       this.nextApproval = void 0;
       this.temporaryApprovals.clear();
+      clearTimeout(this.accessWatch?.timer);
+      this.accessWatch = void 0;
+      this.changingAccess.clear();
+      this.q("#full-access-status").hidden = true;
       this.nextWorkspaceIsolation = void 0;
       this.nextBackground = void 0;
       this.customParallel = false;
@@ -32804,17 +32993,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const reasoningEffort = route && this.reasoningPreference(route);
       const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
       const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : void 0;
-      const editorAutomatic = this.automaticEditorFolder(intent.terminal);
+      const choice = this.currentApproval, fullAccessGrantId = choice?.fullAccessGrantId;
+      const approval = choice?.permissions ?? { write: false, commands: false, deploy: false };
+      const editorAutomatic = this.automaticEditorFolder(!!choice?.automatic, intent.terminal);
       const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : void 0;
       return {
         expectedWorkspace: this.turnWorkspace(),
+        ...fullAccessGrantId && intent.terminal?.kind !== "trash" ? { fullAccessGrantId } : {},
         routeId: auto ? "" : this.routeId,
         ...mission && route && (this.q("#mode-select").value !== "mission" || background && this.workspaceTextTools(route)) ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
         routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.intelligent || routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
-        permissions: mission ? this.approvalPermissions : {
-          write: !intent.terminal && this.approvalPermissions.write,
-          commands: !!editorAutomatic || (!intent.terminal || intent.terminal.kind === "recipe") && this.approvalPermissions.commands,
+        permissions: mission ? approval : {
+          write: !intent.terminal && approval.write,
+          commands: !!editorAutomatic || (!intent.terminal || intent.terminal.kind === "recipe") && approval.commands,
           deploy: false
         },
         maxIterations: autonomy.maxIterations,

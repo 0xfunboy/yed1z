@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Modalità di approvazione**
+
+Sorgenti `609a4ffb8118`, runtime `368b05508822`, VSIX `5b631f9f5ed2`. Il [verbale di verifica](release/evidence/yed1z-full-access-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+**Manuale** resta la scelta iniziale. **Automatica** conserva le regole del singolo dispositivo. Gli amministratori possono attivare **Full Access** per una propria chat e la cartella confermata. La concessione ha una scadenza, è revocabile durante il turno e viene verificata sul coordinatore. In VS Code i comandi locali girano con i permessi dell’utente. Le azioni già avviate non vengono annullate.
+
+Nell’estensione **Esplora file** seleziona la pagina informativa e apre Explorer di VS Code. Se le due viste condividono la barra principale, si alternano. Il sito mantiene il proprio albero. Il popup dei dettagli della conversazione dispone etichette e valori su righe separate negli spazi stretti.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Esplora file per ruolo**
 
 Sorgenti `de2e7b2018f7`, runtime `4cb1279a4ee5`, VSIX `a7657dbc0a3e`. Il [verbale di verifica](release/evidence/yed1z-admin-explorer-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli sui quattro host SSH.
@@ -11,8 +21,6 @@ Gli operatori conservano i lucchetti. Il coordinatore verifica il ruolo a ogni r
 La prova di riavvio del coordinatore attende l’approvazione del download e la registrazione dei primi byte nel journal prima di simulare l’arresto. La prova passa anche con un ritardo di avvio simulato di 11 secondi. Il runtime e il VSIX sono identici a quelli installati.
 
 Il runtime pubblicato in `c181331d715d` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I quattro nodi SSH usano il runner con `admin-explorer-read-v1`. I controlli CI su Linux, Windows e macOS sono superati. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Scelta del modello e scaletta unica**
 

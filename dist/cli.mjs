@@ -16145,6 +16145,8 @@ var Store = class {
   put(kind, value2) {
     this.checkProjectScope(kind === "project" ? value2.id : value2.projectId);
     this.db.prepare("INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated").run(value2.id, kind, value2.ownerId ?? null, value2.projectId ?? null, JSON.stringify(value2), now());
+    if (kind === "user" && value2.role !== "admin")
+      this.db.prepare("DELETE FROM entities WHERE kind='full-access-grant' AND owner=?").run(value2.id);
     if (kind === "run") this.db.prepare("DELETE FROM entities WHERE kind='task-progress' AND json_extract(data,'$.runId')=?").run(value2.id);
     return structuredClone(value2);
   }
@@ -16208,6 +16210,9 @@ var Store = class {
       return kind === "run" ? this.hydrateRun(value2) : value2;
     });
   }
+  revokeChatAccess(conversationId) {
+    this.db.prepare("DELETE FROM entities WHERE kind='full-access-grant' AND json_extract(data,'$.conversationId')=?").run(conversationId);
+  }
   remove(kind, key2) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind, key2);
   }
@@ -16234,6 +16239,7 @@ var Store = class {
       this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
       purgeJourneyThread(this, conversation.projectId, conversationId);
+      this.revokeChatAccess(conversationId);
       this.remove("conversation", conversationId);
     });
   }
