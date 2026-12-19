@@ -8,6 +8,8 @@ I link abbreviati verificano il percorso completo prima di offrire una scelta. P
 
 Dopo una quota esaurita si può usare **Riprendi con altro modello**. La scelta vale per il turno corrente. Il coordinatore verifica l’accesso e il workspace prima di proseguire con le ricevute già registrate. Restano le protezioni per le operazioni dall’esito incerto.
 
+Il runtime pubblicato in `5732f204c023` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il controllo dei percorsi è attivo sui quattro nodi SSH. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Continuità del lavoro e attività parallele**
