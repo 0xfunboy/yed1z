@@ -452,5 +452,103 @@
     "isolatedPassingDownloadTests": 16,
     "restartAfterInjectedStartupDelayMs": 11000,
     "repeatedFullSuite": true
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "a7657dbc0a3ec14748c60c8b75278ee241235fc4e74b5866b68a648de334ac63",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.151.0",
+      "1.151.1"
+    ],
+    "checkedAt": "2026-12-19T15:15:30.482133+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/c181331d715d55830263b73c1133613ff6fb20e7/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "a7657dbc0a3ec14748c60c8b75278ee241235fc4e74b5866b68a648de334ac63",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-19T14:58:49+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+    "publicHealthDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+    "apiHealthDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+    "inferenceHealthDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configChangeScoped": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "312789374839f52f601513f2594286752aba91057061173143ea5adeb575791e",
+    "updatedHosts": 4,
+    "refreshedSshTargets": 6,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-19T15:15:21+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-19T15:15:28.252Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1"
+  },
+  "ci": {
+    "status": "success",
+    "commit": "c181331d715d55830263b73c1133613ff6fb20e7",
+    "observedAt": "2026-12-19T15:20:59+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50503640637"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 155832240683,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 155832240941,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 155832241050,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "ciRetry": {
+    "job": "verify",
+    "initialFailure": "tests/durable-download.test.ts · No confirmed partial",
+    "initialPublication": "b8cabcc84502180acc65acb591139ccc97aa446f",
+    "initialFailures": 2,
+    "verifiedPublication": "c181331d715d55830263b73c1133613ff6fb20e7",
+    "isolatedPassingRuns": 3,
+    "checksPerRun": 16,
+    "sameTransferCheckDuration": true,
+    "waitForApprovalSeparately": true
+  },
+  "publicLoginCheck": {
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "clientErrors": 0,
+    "overflow": false,
+    "assetsMatched": [
+      "app.js",
+      "style.css"
+    ]
   }
 }

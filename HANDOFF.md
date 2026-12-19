@@ -10,6 +10,8 @@ Gli operatori conservano i lucchetti. Il coordinatore verifica il ruolo a ogni r
 
 La prova di riavvio del coordinatore attende l’approvazione del download e la registrazione dei primi byte nel journal prima di simulare l’arresto. La prova passa anche con un ritardo di avvio simulato di 11 secondi. Il runtime e il VSIX sono identici a quelli installati.
 
+Il runtime pubblicato in `c181331d715d` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I quattro nodi SSH usano il runner con `admin-explorer-read-v1`. I controlli CI su Linux, Windows e macOS sono superati. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Scelta del modello e scaletta unica**
