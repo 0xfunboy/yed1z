@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Full Access fino a revoca**
+
+Sorgenti `99e34d8eb064`, runtime `295ec5bf60ee`, VSIX `35a670251320`. Il [verbale di verifica](release/evidence/yed1z-full-access-always-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+**Manuale** resta la scelta iniziale. Il menu della durata di Full Access propone un’ora e aggiunge **Sempre** dopo le 24 ore. Solo la selezione esplicita di Sempre confermata dall’amministratore genera una concessione senza scadenza per quella chat e quella cartella. Il coordinatore la conserva anche dopo un riavvio e ricontrolla i permessi a ogni azione. **Revoca** o **Manuale** disattivano la concessione per le azioni successive. Le autorizzazioni temporanee esistenti conservano la scadenza.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Modalità di approvazione**
 
 Sorgenti `609a4ffb8118`, runtime `368b05508822`, VSIX `5b631f9f5ed2`. Il [verbale di verifica](release/evidence/yed1z-full-access-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -9,8 +17,6 @@ Sorgenti `609a4ffb8118`, runtime `368b05508822`, VSIX `5b631f9f5ed2`. Il [verbal
 Nell’estensione **Esplora file** seleziona la pagina informativa e apre Explorer di VS Code. Se le due viste condividono la barra principale, si alternano. Il sito mantiene il proprio albero. Il popup dei dettagli della conversazione dispone etichette e valori su righe separate negli spazi stretti.
 
 Il runtime pubblicato in `8a5da3c37b80` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Esplora file per ruolo**
 

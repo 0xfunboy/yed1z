@@ -2159,6 +2159,15 @@ var require_saxes = __commonJS({
   }
 });
 
+// src/shared/full-access.ts
+var fullAccessMinutes = [15, 60, 240, 480, 1440];
+function isFullAccessDuration(value2) {
+  return value2 === "always" || fullAccessMinutes.some((minutes) => value2 === minutes);
+}
+function fullAccessCurrent(expiresAt) {
+  return expiresAt === null || typeof expiresAt === "string" && Date.parse(expiresAt) > Date.now();
+}
+
 // src/shared/conversation-destination.ts
 function conversationDestination(project, chat) {
   const scope3 = chat?.serverScope;
@@ -2237,7 +2246,7 @@ var kind = "full-access-grant";
 var denied = "Full Access richiede un amministratore e una chat personale con una cartella selezionata.";
 var expired = "Full Access \xE8 scaduto, \xE8 stato revocato o la destinazione \xE8 cambiata. Verifica le approvazioni della chat.";
 function matches(grant2, user, project, chat) {
-  return user.role === "admin" && user.id === grant2.ownerId && user.id === chat.ownerId && chat.id === grant2.conversationId && chat.projectId === grant2.projectId && project.id === grant2.projectId && Date.parse(grant2.expiresAt) > Date.now() && grant2.expectedWorkspace === conversationDestination(project, chat);
+  return user.role === "admin" && user.id === grant2.ownerId && user.id === chat.ownerId && chat.id === grant2.conversationId && chat.projectId === grant2.projectId && project.id === grant2.projectId && fullAccessCurrent(grant2.expiresAt) && grant2.expectedWorkspace === conversationDestination(project, chat);
 }
 function changeFullAccess(workbench, user, chatId, revoke, input) {
   const store = workbench.store;
@@ -2257,7 +2266,7 @@ function changeFullAccess(workbench, user, chatId, revoke, input) {
     assert(input.expectedWorkspace === expectedWorkspace, 409, "WORKSPACE_CHANGED", "Controlla la cartella della chat e riprova.");
     const duration2 = input.durationMinutes;
     assert(
-      input.confirm === true && typeof duration2 === "number" && [15, 60, 240, 480, 1440].includes(duration2),
+      input.confirm === true && isFullAccessDuration(duration2),
       400,
       "FULL_ACCESS_CONFIRM",
       "Conferma la destinazione e la durata di Full Access."
@@ -2283,7 +2292,7 @@ function changeFullAccess(workbench, user, chatId, revoke, input) {
       projectId: project.id,
       expectedWorkspace,
       createdAt: now(),
-      expiresAt: new Date(Date.now() + duration2 * 6e4).toISOString()
+      expiresAt: duration2 === "always" ? null : new Date(Date.now() + duration2 * 6e4).toISOString()
     };
     store.put(kind, grant2);
     return { projectId: project.id, response: { grant: grant2 } };
@@ -2292,7 +2301,7 @@ function changeFullAccess(workbench, user, chatId, revoke, input) {
 function fullAccessGrants(store, user) {
   if (user.role !== "admin") return [];
   return store.all(kind).filter((grant2) => {
-    if (grant2.ownerId !== user.id || Date.parse(grant2.expiresAt) <= Date.now()) return false;
+    if (grant2.ownerId !== user.id || !fullAccessCurrent(grant2.expiresAt)) return false;
     const chat = store.get("conversation", grant2.conversationId);
     const project = store.get("project", grant2.projectId);
     return !!chat && !!project && matches(grant2, user, project, chat);
@@ -2306,7 +2315,7 @@ function bindFullAccess(store, user, chat, project, key3) {
 }
 function fullAccessActive(store, run2) {
   const ref = run2.fullAccess;
-  if (!ref || Date.parse(ref.expiresAt) <= Date.now()) return false;
+  if (!ref || !fullAccessCurrent(ref.expiresAt)) return false;
   const grant2 = store.get(kind, ref.grantId);
   if (!grant2 || grant2.ownerId !== run2.ownerId || grant2.conversationId !== run2.conversationId || grant2.projectId !== run2.projectId || ref.expiresAt !== grant2.expiresAt) return false;
   const actor = store.get("user", run2.ownerId), project = store.get("project", run2.projectId);
@@ -43549,7 +43558,7 @@ ${role.instructions}`);
         instructions.push("Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.");
       if (toolReadOnly) instructions.push(generator ? "The workspace is read-only. Requested media can be generated privately in chat." : "Read-only task; do not propose tool side effects.");
       else if (run2.fullAccess && fullAccessActive(this.store, run2)) {
-        instructions.push("The administrator confirmed temporary Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.");
+        instructions.push("The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.");
       } else if (automaticEditor && !run2.fullAccess && tools.some((tool) => tool.name === "run_command")) {
         instructions.push("Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.");
       } else if (nativeCommands) {
@@ -55736,7 +55745,7 @@ var Application = class {
       ...this.media && { mediaModels: this.media.models(user) },
       gitIdentity: personalGitIdentity(this.store, user),
       fullAccessGrants: fullAccessGrants(this.store, user),
-      workbenchFeatures: { fullAccess: true, turnWorkspaceBinding: true, contextCompaction: true, automaticCompactionPercent: AUTO_COMPACTION_PERCENT, serverExplorer: true, serverConversations: true, editorWorkspace: true, editorSessions: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
+      workbenchFeatures: { fullAccess: true, fullAccessAlways: true, turnWorkspaceBinding: true, contextCompaction: true, automaticCompactionPercent: AUTO_COMPACTION_PERCENT, serverExplorer: true, serverConversations: true, editorWorkspace: true, editorSessions: true, conversationPaging: true, conversationVisibility: true, teamProfiles: true, taskMailbox: true, runGrants: true, teamModelGuidance: true, releaseCandidates: true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ["admin", "operator"].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ["admin", "operator"].includes(user.role), catalogRefresh: user.role !== "viewer", conversationRename: user.role !== "viewer", messageEditing: user.role !== "viewer" },
       user,
       registeredServers: this.workbench.list(user).servers,
       editorArchiveDevices: this.workbench.editorArchiveDevices(user, projects),

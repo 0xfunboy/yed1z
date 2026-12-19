@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-19T15:52:00+00:00",
-  "revision": "609a4ffb8118775aefb2b940e3dba474656ce2a8",
-  "qualificationRevision": "609a4ffb8118775aefb2b940e3dba474656ce2a8",
-  "sourceRevision": "609a4ffb8118775aefb2b940e3dba474656ce2a8",
-  "sourceTree": "07bd1b53fc4abad61b4e093223ea7ef84be5316a",
+  "generatedAt": "2026-12-19T16:08:13.132Z",
+  "revision": "99e34d8eb0642446e2390c78d036c5d5bcd4f59c",
+  "qualificationRevision": "99e34d8eb0642446e2390c78d036c5d5bcd4f59c",
+  "sourceRevision": "99e34d8eb0642446e2390c78d036c5d5bcd4f59c",
+  "sourceTree": "fcd6a4193e66d5259fc4a5bc3704e74ea91cbaef",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "368b05508822f8f184834140b118b2119ad23c5bca701b72ba753d9f94708896",
+  "runtimeArtifactDigest": "295ec5bf60ee146f3fc20a4e58d410d7df31eb7b10345ba6957ccd50549e1532",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "5b631f9f5ed291ecc04c2b0b59090a86d55e8189a515074067066fa637ea47e1",
-  "vsixBytes": 2055312,
+  "vsixSha256": "35a6702513202c8f37f5cfb3c6d7f8c119f7940ceed25bafe67e65a602f283e6",
+  "vsixBytes": 2055749,
   "validation": {
     "tests": {
-      "tests": 2282,
-      "pass": 2282,
+      "tests": 2285,
+      "pass": 2285,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,36 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-full-access-2026-12-19/validation.json"
+    "detail": "release/evidence/yed1z-full-access-always-2026-12-19/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
-    "verificationRecordedAfterPublication": true,
-    "previousLiveDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00"
+    "status": "qualified",
+    "previousDigest": "368b05508822f8f184834140b118b2119ad23c5bca701b72ba753d9f94708896",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "609a4ffb8118775aefb2b940e3dba474656ce2a8",
+    "head": "99e34d8eb0642446e2390c78d036c5d5bcd4f59c",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-full-access-2026-12-19/validation.json"
+    "release/evidence/yed1z-full-access-always-2026-12-19/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-full-access-2026-12-19",
-  "operationalIncrement": "Full Access per chat, Explorer di VS Code e dettagli conversazione",
+  "evidenceDirectory": "release/evidence/yed1z-full-access-always-2026-12-19",
+  "operationalIncrement": "Full Access con durata Sempre",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-full-access-2026-12-19/validation.json",
+  "verification": "release/evidence/yed1z-full-access-always-2026-12-19/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
-    "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
-    "vsixSha256": "a7657dbc0a3ec14748c60c8b75278ee241235fc4e74b5866b68a648de334ac63",
-    "evidence": "release/evidence/yed1z-admin-explorer-2026-12-19/validation.json"
+    "sourceRevision": "609a4ffb8118775aefb2b940e3dba474656ce2a8",
+    "runtimeArtifactDigest": "368b05508822f8f184834140b118b2119ad23c5bca701b72ba753d9f94708896",
+    "vsixSha256": "5b631f9f5ed291ecc04c2b0b59090a86d55e8189a515074067066fa637ea47e1",
+    "evidence": "release/evidence/yed1z-full-access-2026-12-19/validation.json"
   },
   "limits": [
     "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
@@ -121,18 +120,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "609a4ffb8118775aefb2b940e3dba474656ce2a8",
+    "sourceCommit": "99e34d8eb0642446e2390c78d036c5d5bcd4f59c",
     "status": "qualified",
-    "runtimeArtifactDigest": "368b05508822f8f184834140b118b2119ad23c5bca701b72ba753d9f94708896",
-    "commit": "8a5da3c37b80298cd4205b43872be94b943ba0e3"
+    "runtimeArtifactDigest": "295ec5bf60ee146f3fc20a4e58d410d7df31eb7b10345ba6957ccd50549e1532"
   },
   "ci": {
-    "status": "success",
-    "commit": "8a5da3c37b80298cd4205b43872be94b943ba0e3",
-    "observedAt": "2026-12-19T15:52:00+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50506840658"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "full-access-approvals",
+  "qualificationScope": "full-access-always",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

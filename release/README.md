@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Durata Sempre](evidence/yed1z-full-access-always-2026-12-19/validation.json) | Full Access fino a revoca per la chat e la cartella confermate, con le durate temporanee esistenti. |
 | [Modalità di approvazione](evidence/yed1z-full-access-2026-12-19/validation.json) | Full Access temporaneo per gli amministratori, Explorer nativo in VS Code e dettagli conversazione adattivi. |
 | [Esplora file per ruolo](evidence/yed1z-admin-explorer-2026-12-19/validation.json) | Navigazione in sola lettura per gli amministratori, anteprime delle build e restrizioni conservate per gli operatori. |
 | [Modelli e passaggi](evidence/yed1z-intelligent-2026-12-19/validation.json) | Scelta automatica, risparmio delle quote cloud, cambio con ricevute e cronologia unica dei tentativi. |
