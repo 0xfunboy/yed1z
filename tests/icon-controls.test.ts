@@ -99,7 +99,7 @@ test('a command entered in chat uses the chat approval setting without starting 
   const approval = root.querySelector<HTMLSelectElement>('#approval-mode')!;
   input.value = 'Esegui npm test nel terminale';
   input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  assert.match(approval.title, /Livello 1 · Manuale.*approvare il comando/);
+  assert.match(approval.title, /^Manuale\. .*approvare il comando/);
   approval.value = 'automatic';
   approval.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   click('.automatic-approval-dialog[open] .button.primary');

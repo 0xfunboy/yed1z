@@ -38,11 +38,11 @@ Quando premi **Invia**, la richiesta e gli allegati appaiono subito in chat. Puo
 
 **Approvazioni** offre tre livelli, uguali sul Web e nell’estensione.
 
-| Livello | Quando intervieni |
+| Modalità | Quando intervieni |
 | --- | --- |
-| 1 · Manuale | Confermi le modifiche e i comandi proposti. È la scelta iniziale. |
-| 2 · Automatica | YED1Z esegue le modifiche, le ricette e i comandi ordinari autorizzati nel turno. Su Questo PC verifica la sessione e la cartella di VS Code. |
-| 3 · Full Access | Include tutto il livello 2 e consente anche comandi diretti e script del progetto sui server con isolamento verificato. Un amministratore lo attiva per una propria chat e per la cartella confermata. |
+| Manuale | Confermi le modifiche e i comandi proposti. È la scelta iniziale. |
+| Automatica | YED1Z esegue le modifiche, le ricette e i comandi ordinari autorizzati nel turno. Su Questo PC verifica la sessione e la cartella di VS Code. |
+| Full Access | Include i permessi di Automatica e consente anche comandi diretti e script del progetto sui server con isolamento verificato. Un amministratore lo attiva per una propria chat e per la cartella confermata. |
 
 Il selettore arancione indica che **Full Access** è attivo. Passa il puntatore sul selettore per vedere la durata. Per revocarlo scegli **Manuale** oppure conferma il passaggio ad **Automatica**. Se il consenso scade, le azioni successive tornano in Manuale. Riprendere un turno può solo conservare o ridurre i permessi originali.
 

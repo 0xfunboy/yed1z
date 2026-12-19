@@ -7,7 +7,7 @@ import { ApprovalAlerts } from './chat/approval-alerts.ts';
 import { ServerPreparation } from './workbench/loading.ts';
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
-import { approvalLevel, fullAccessCurrent, fullAccessMinutes, isFullAccessDuration, type FullAccessDuration } from '../src/shared/full-access.ts';
+import { type approvalLevel, fullAccessCurrent, fullAccessMinutes, isFullAccessDuration, type FullAccessDuration } from '../src/shared/full-access.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { chatCanResume } from '../src/shared/chat-resume.ts';
 import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
@@ -1001,8 +1001,8 @@ export class ControlRoom {
     const epoch = this.identityEpoch, key = this.approvalStorageKey(), destination = this.approvalDestination;
     const grantId = this.fullAccessGrant?.id;
     const { dialog, body } = this.modal(this.english ? 'Enable automatic approvals?' : 'Attivare le approvazioni automatiche?',
-      this.english ? `Level ${approvalLevel.automatic} · Only for this chat and folder on this device.`
-        : `Livello ${approvalLevel.automatic} · Solo per questa chat e cartella su questo dispositivo.`,
+      this.english ? 'Only for this chat and folder on this device.'
+        : 'Solo per questa chat e cartella su questo dispositivo.',
       'automatic-approval-dialog');
     const warning = this.usesEditorWorkspace
       ? this.english ? 'Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions. Recognized system installers still require approval.'
@@ -1060,8 +1060,8 @@ export class ControlRoom {
     }
     const key = this.approvalStorageKey(), destination = this.approvalDestination, epoch = this.identityEpoch;
     const {dialog,body} = this.modal(this.english ? 'Enable Full Access?' : 'Attivare Full Access?',
-      this.english ? `Level ${approvalLevel.full} · Maximum permissions for this chat and folder. You can revoke access at any time.`
-        : `Livello ${approvalLevel.full} · Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.`,
+      this.english ? 'Maximum permissions for this chat and folder. You can revoke access at any time.'
+        : 'Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.',
       'automatic-approval-dialog full-access-dialog');
     this.approvalDetails(dialog,body,this.english
       ? 'YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts.'
@@ -1192,17 +1192,14 @@ export class ControlRoom {
     this.q('#approval-control').hidden = !this.operator || !this.project || this.readingSharedChat || guide;
     this.q('#approval-label').textContent = this.t('Approvazioni');
     select.disabled = this.sending || trash || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId);
-    const prefix = en ? 'Level ' : 'Livello ';
-    const levelOption = (value:keyof typeof approvalLevel, name:string) => {
+    const modeOption = (value:keyof typeof approvalLevel, label:string) => {
       const option=select.querySelector<HTMLOptionElement>('option[value='+value+']')!;
-      const label=approvalLevel[value]+' · '+name;
       if (option.textContent !== label) option.textContent=label;
-      if (option.getAttribute('aria-label') !== prefix + label) option.setAttribute('aria-label',prefix + label);
       return option;
     };
-    levelOption('manual',this.t('Manuale'));
-    levelOption('automatic',this.t('Automatica')).disabled = !this.canChooseAutomatic;
-    const full = levelOption('full','Full Access');
+    modeOption('manual',this.t('Manuale'));
+    modeOption('automatic',this.t('Automatica')).disabled = !this.canChooseAutomatic;
+    const full = modeOption('full','Full Access');
     full.hidden = full.disabled = !this.fullAccessWorkspace;
     const custom = select.querySelector<HTMLOptionElement>('option[value=custom]')!;
     custom.textContent = this.t('Personalizzata');
@@ -1221,8 +1218,8 @@ export class ControlRoom {
       : this.usesEditorWorkspace
         ? en ? 'File edits and ordinary local commands run automatically.' : 'Modifiche ai file e comandi locali ordinari partono automaticamente.'
         : en ? 'File edits and authorized recipes run automatically.' : 'Modifiche ai file e ricette autorizzate partono automaticamente.';
-    const level = select.selectedOptions[0]?.getAttribute('aria-label');
-    select.title = level ? level + '. ' + hint : hint;
+    const name = select.selectedOptions[0]?.label;
+    select.title = name && mode !== 'custom' ? name + '. ' + hint : hint;
     this.q('#approval-mode-hint').textContent = select.title;
   }
   private get canChooseAutomatic(): boolean {
