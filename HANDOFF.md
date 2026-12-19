@@ -6,6 +6,8 @@ Sorgenti `3b8d8a549913`, runtime `31502d5451b7`, VSIX `2a6a3722c6db`. Il [verbal
 
 Sul sito e nell’estensione VS Code, **Esplora file** segue la macchina selezionata in YED1Z. Quando cambi macchina, la navigazione passa alla cartella di lavoro della nuova destinazione.
 
+Il runtime pubblicato in `ffb8f5af715d` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Allegati in chat**
