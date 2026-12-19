@@ -54,9 +54,9 @@ export function apiPath(raw:unknown):string{
           field === 'root' && value.startsWith('/') && value.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value) && !value.split('/').includes('..');
       });
     const fileSearch = /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+)\/files\/find$/.test(url.pathname)
-      && uniqueKeys && !!params.get('q') && fields.every(field => field === 'q' && params.get(field)!.length <= 500 && !/[\x00-\x1f\x7f]/.test(params.get(field)!) ||
+      && uniqueKeys && !!params.get('q') && fields.every(field => field === 'q' && params.get(field)!.length <= (params.get('locate') === 'exact' ? 4096 : 500) && !/[\x00-\x1f\x7f]/.test(params.get(field)!) ||
         field === 'view' && params.get(field) === 'explorer' ||
-        field === 'locate' && params.get(field) === '1' && params.get('view') === 'explorer' ||
+        field === 'locate' && ['1','exact'].includes(params.get(field)!) && params.get('view') === 'explorer' ||
         field === 'path' && url.pathname.startsWith('/api/workbench/servers/') && params.get(field)!.length <= 4096 &&
         !/[\\\x00-\x1f\x7f]/.test(params.get(field)!) && !params.get(field)!.split('/').includes('..'));
     const conversationPage = (url.pathname === '/api/conversations' || serverThreads) && uniqueKeys && fields.every(field => {

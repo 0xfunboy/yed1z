@@ -449,7 +449,7 @@ test('web opens the complete spaced path directly without searching for a shorte
   assert.equal(root.querySelector('.wb-code mark')?.textContent,'second');
 });
 
-test('abbreviated build links find only the visible directory and reauthorize the full path', async () => {
+test('abbreviated build links require a verified leaf and reauthorize the full path', async () => {
   const calls:string[] = [];
   await visitChatDestination({path:'Artifacts/build/game.exe'},'C:\\Repos',{
     current:()=>true,t:it=>it,
@@ -458,13 +458,39 @@ test('abbreviated build links find only the visible directory and reauthorize th
       if (path==='Artifacts/build/game.exe') throw new ApiError('Missing',404,'chat_file_missing');
     },
     find:async query=>{
-      assert.equal(query,'Artifacts');
+      assert.equal(query,'Artifacts/build/game.exe');
       return {rootPath:'C:\\Repos',truncated:true,entries:[
-        {kind:'directory',path:'C:\\Repos\\Game\\Artifacts',name:'Artifacts'},
+        {kind:'directory',path:'C:\\Repos\\Other\\Artifacts',name:'Artifacts'},
+        {kind:'file',path:'C:\\Repos\\Game\\Artifacts\\build\\game.exe',name:'game.exe'},
         {kind:'directory',path:'C:\\Repos\\Denied\\Artifacts',name:'Artifacts',restriction:'protected'},
       ]};
     },
     choose:async()=>assert.fail('Only one visible candidate'),
   });
   assert.deepEqual(calls,['Artifacts/build/game.exe','Game/Artifacts/build/game.exe']);
+});
+
+test('Windows links with doubled separators stay inside the selected drive and keep their line',()=>{
+  const root=String.raw`C:\Users\Work\Repos`;
+  assert.deepEqual(fileReference(String.raw`C:\\Users\\Work\\Repos\\game\\city.gd:22`,root,'code'),{path:'game/city.gd',line:22,exact:true});
+  assert.deepEqual(fileReference(String.raw`Artifacts\\build\\Game.exe`,root,'code'),{path:'Artifacts/build/Game.exe'});
+  for(const raw of [String.raw`\\host\\game\\x.exe`,String.raw`D:\\team\\x.exe`,String.raw`path\\..\\x.exe`])
+    assert.equal(fileReference(raw,root,'code'),undefined);
+});
+
+test('a generated filename introduced by a folder can find the verified output under a project root',async()=>{
+  const opened:string[]=[];
+  await visitChatDestination({path:'game.exe',suggestedPath:'Artifacts/build/game.exe'},'/work',{
+    current:()=>true,t:it=>it,
+    open:async path=>{
+      if(!path.startsWith('App/'))throw new ApiError('Missing',404,'PATH_NOT_FOUND');
+      opened.push(path);
+    },
+    find:async query=>{
+      assert.equal(query,'Artifacts/build/game.exe');
+      return {rootPath:'/work',truncated:false,entries:[{kind:'file',name:'game.exe',path:'/work/App/'+query}]};
+    },
+    choose:async()=>assert.fail('Only one file'),
+  });
+  assert.deepEqual(opened,['App/Artifacts/build/game.exe']);
 });

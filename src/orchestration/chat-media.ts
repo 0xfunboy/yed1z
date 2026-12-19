@@ -16,6 +16,14 @@ export function mediaInputs(images: ReadonlyMap<string,Artifact>) {
     return [...images.values()].filter(image => ['image/png','image/jpeg','image/webp'].includes(image.mime)).map(image => image.id);
 }
 
+/** A text route can relay opaque image ids only to an authorized generator. */
+export function canRelayImages(run:Run, images:ReadonlyMap<string,Artifact>, mediaModels:()=>readonly MediaModel[]) {
+    return !!(run.spec?.mediaRequest || run.spec?.mediaModelId) && images.size > 0 &&
+        mediaInputs(images).length === images.size && mediaModels().some(model =>
+            (!run.spec?.mediaModelId || model.id === run.spec.mediaModelId) &&
+            model.types.some(type=>['image.edit','mesh.from_image','video.generate'].includes(type)));
+}
+
 export function mediaTools(models: readonly Pick<MediaModel,'id'|'types'>[], selected: string | undefined, attachments: string[], allowPlacement=false): ToolDefinition[] {
     const allowed = selected ? models.filter(model => model.id === selected) : models;
     const types = [...new Set(allowed.flatMap(model => model.types))];

@@ -623,7 +623,7 @@ export interface RunWorktree {
 }
 export interface AgentTask {
     /** Internal boundary between attempts of one chat turn. Never an executable proposal. */
-    chatResume?: {at:string;actionCount:number;evidenceCount:number;partialText?:string;reason?:string};
+    chatResume?: {at:string;actionCount:number;evidenceCount:number;partialText?:string;reason?:string;modelChanged?:true};
     roleId?: string;
     roleVersion?: number;
     roleDefinition?: import('./team-contracts.ts').RoleDefinition;

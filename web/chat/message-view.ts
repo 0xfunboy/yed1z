@@ -52,6 +52,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   recover?: () => void;
   privateTurn?: boolean;
   resumeTurn?: 'editor' | (() => Promise<void>);
+  resumeWithModel?: () => void;
   verifyAccount?: () => Promise<void>;
 }
 
@@ -85,6 +86,13 @@ export function resumeHint(run: Run, english: boolean, editor = false): string {
 export function resumeButton(ui: Pick<ViewControls, 'button'>, english: boolean, action: () => Promise<void>) {
   return ui.button(english ? 'Resume turn' : 'Riprendi turno', action,
     {className:'button small primary chat-turn-resume', icon:'play'});
+}
+
+export function resumeWithModelButton(ui: Pick<ViewControls, 'button'>, english: boolean, action: () => void) {
+  const button = ui.button(english ? 'Resume with another model' : 'Riprendi con altro modello', action,
+    {className:'button small chat-turn-switch', icon:'chip'});
+  button.setAttribute('aria-haspopup','dialog');
+  return button;
 }
 
 export function recoverInComposer(code?:string): boolean {
@@ -313,6 +321,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const limit = reachedChatLimit(ui.run);
     const notice = ui.el('div', 'chat-failure');
     const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
+      : ui.run?.errorCode === 'QUOTA' || ui.run?.errorCode === 'QUOTA_RESERVE' ? (english ? 'Model quota limit reached' : 'Limite di quota del modello raggiunto')
       : limit ? (english ? 'Turn limit reached' : 'Limite del turno raggiunto')
       : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
       : ui.run?.errorCode === 'MODEL_STREAM_INCOMPLETE' ? (english ? 'Incomplete model response' : 'Risposta incompleta del modello')
@@ -346,7 +355,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       next.append(link);
     }
     if (ui.resumeTurn) {
-      if (ui.resumeTurn !== 'editor') next.append(resumeButton(ui,english,ui.resumeTurn));
+      if (ui.resumeTurn !== 'editor') {
+        next.append(resumeButton(ui,english,ui.resumeTurn));
+        if (ui.resumeWithModel) next.append(resumeWithModelButton(ui,english,ui.resumeWithModel));
+      }
     } else if (ui.recover && limit) {
       next.append(ui.button(english ? 'Draft a continuation' : 'Prepara continuazione',ui.recover,{className:'button small',icon:'edit'}));
     } else if (ui.recover && !partial) {

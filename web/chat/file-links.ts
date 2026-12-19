@@ -38,6 +38,10 @@ export function fileReference(raw: string, root: string, kind: 'text'|'code'|'li
     try { path = decodeURIComponent(path); } catch { return; }
   }
   if (/[\p{Cc}\p{Cf}<>|?*"\x23]/u.test(path) || path.trim() !== path) return;
+  // Some providers print Windows paths with JSON-escaped separators.
+  // Keep UNC, device paths and mixed separators outside this normalization.
+  if (!uri && /^[a-z]:[\\/]/i.test(root) && /^[^\\/]+(?:\\\\[^\\/]+)+([\\]{2})?$/u.test(path))
+    path = path.replaceAll('\\\\','\\');
   path = path.replaceAll('\\','/');
   const base = root.replaceAll('\\','/').replace(/\/+$/,'') + '/';
   if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);

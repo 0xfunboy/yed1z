@@ -107,6 +107,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
   if (asset) requiredCapabilities.push(ASSET_TRANSFER);
   if (request.operation.kind === 'process') requiredCapabilities.push('controlled-process-v1');
   if (request.operation.kind === 'command-capability') requiredCapabilities.push('command-capability-v1');
+  if (request.operation.kind === 'scan-workbench' && 'destination' in request.operation && request.operation.destination) requiredCapabilities.push('chat-destination-v1');
   if (request.operation.kind === 'scan-workbench' && request.operation.path) requiredCapabilities.push('workbench-scan-path-v1');
   if (request.operation.kind === 'inspect-terminal') requiredCapabilities.push('terminal-inspection-v1');
   if (infrastructure) requiredCapabilities.push('infrastructure-v1');

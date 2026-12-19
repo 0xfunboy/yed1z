@@ -589,6 +589,13 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
       return;
     }
     const requested=url.searchParams.get('path')!;
+    if (url.pathname==='/api/workbench/servers/configured%3Aalpha/files/find') {
+      assert.equal(url.searchParams.get('locate'),'exact');
+      assert.equal(requested,root);
+      const entries=url.searchParams.get('q')==='Artifacts/build/game.exe'
+        ? [{name:'game.exe',path:root+'/Artifacts/build/game.exe',kind:'file'}] : [];
+      return res.end(JSON.stringify({rootPath:root,entries,truncated:false}));
+    }
     if(url.pathname==='/api/workbench/servers/configured%3Aalpha/tree') {
       assert.equal(url.searchParams.get('view'),'explorer');
       if(requested===root+'/binary') {
@@ -660,7 +667,8 @@ test('chat file links open authorized server snapshots or a verified Remote SSH 
   assert.equal((await open('reports',true)).ok,true);
   assert.equal(editors.opened.at(-1)?.content,root+'/reports/\n\ntest.md');
   assert.equal((await open('Artifacts/build/game.exe')).ok,true);
-  assert.match(editors.opened.at(-1)!.content!,/build\n\nCartella protetta/);
+  assert.match(editors.opened.at(-1)!.content!,/build\/game\.exe\n\nCartella protetta/);
+  assert.equal(((await open('Artifacts/build/absent.exe')).data as {code:string}).code,'chat_file_missing');
   assert.equal((await open('demo.exe')).ok,true);
   assert.match(editors.opened.at(-1)!.content!,/demo\.exe\n\nAnteprima/);
   for (const name of ['large.gif','binary']) {

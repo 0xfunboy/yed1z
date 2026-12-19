@@ -1,7 +1,7 @@
 import { createIcon, type IconName } from './ui/icons.ts';
 import type { FileReference } from './chat/file-links.ts';
-import { binaryFile } from '../src/shared/chat-destination.ts';
-import { buildDirectory, visitChatDestination } from './workbench/chat-destination.ts';
+import { binaryFile, buildDirectory } from '../src/shared/chat-destination.ts';
+import { visitChatDestination } from './workbench/chat-destination.ts';
 import { ApiError, type ChatFileTarget, type ClientApi, type DesktopTerminalTarget } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
@@ -722,7 +722,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (!data || restrictedServerPath(server,rootPath) || (server && !server.canBrowse) ||
         !target && (serverMode() || !selected?.targetId || !(projectExecution()?.configured || selected.workspace))) return;
     const base = desktop ? '' : server ? `/api/workbench/servers/${encodeURIComponent(server.id)}` : `/api/projects/${encodeURIComponent(selected!.id)}/files`;
-    const readDesktop = async (target: DesktopTerminalTarget, action: 'list' | 'find' | 'locate' | 'locatePath', path: string, cursor?: string) => {
+    const readDesktop = async (target: DesktopTerminalTarget, action: 'list' | 'find' | 'locate' | 'locatePath' | 'locateOutput', path: string, cursor?: string) => {
       const result = await api.desktopFiles!(target,action,path,cursor);
       if (!result || result.rootPath !== target.path)
         throw new Error(t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
@@ -735,12 +735,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (server && (result.serverId !== server.id || rootPath && result.path !== path)) throw new Error(t('La destinazione è cambiata. Riapri il server.','The destination changed. Reopen the server.'));
       return rootPath && server ? {...result,rootPath} : result;
     };
-    const find = async (query: string, locate = false): Promise<WorkbenchScan> => {
+    const find = async (query: string, locate: boolean|'exact' = false): Promise<WorkbenchScan> => {
       if (desktop) {
-        const result = await readDesktop(desktop,locate ? (query.includes('/') ? 'locatePath' : 'locate') : 'find',query);
+        const result = await readDesktop(desktop,locate ? (buildDirectory.test(query) ? 'locateOutput' : query.includes('/') ? 'locatePath' : 'locate') : 'find',query);
         return {...result,truncated:'truncated' in result && result.truncated === true};
       }
-      return api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,view:'explorer',...(locate ? {locate:'1'} : {}),...(server && rootPath ? {path:rootPath} : {})}));
+      return api.request<WorkbenchScan>('GET',base+(server ? '/files/find?' : '/find?')+new URLSearchParams({q:query,view:'explorer',...(locate ? {locate:locate==='exact'?'exact':'1'} : {}),...(server && rootPath ? {path:rootPath} : {})}));
     };
     return {selected, server, desktop, target, rootPath, base, fetchPage, find};
   }
@@ -1270,6 +1270,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       // Generated build directories can be visible but protected. Select
       // the directory entry without traversing it or fetching an executable.
       const blocked = parts.findIndex(part=>buildDirectory.test(part));
+      if (blocked >= 0) {
+        const verified = await source.find(path,'exact');
+        if (!current()) return false;
+        if (target.path.startsWith('/') && verified.rootPath !== target.path.replace(/\/$/,'')) throw new Error(t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
+        if (!verified.entries.some(entry=>!entry.restriction && entry.path===verified.rootPath.replace(/\/$/,'')+'/'+path &&
+          entry.kind===(ref.directory?'directory':'file'))) throw new ApiError(t('Percorso non trovato','Path not found'),404,'PATH_NOT_FOUND');
+      }
       const key = parts.slice(0,blocked >= 0 ? blocked : ref.directory ? parts.length : -1).join('/');
       const select = blocked >= 0 ? parts[blocked] : ref.directory ? undefined : parts.at(-1);
       treePages.invalidate(key);
@@ -1287,7 +1294,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (!current()) return false;
       if (!found) throw new ApiError(t('Percorso non trovato','Path not found'),404,'PATH_NOT_FOUND');
       fileLocation = select ? {name:select,path:absolute(path),notice:blocked >= 0
-        ? t('Cartella protetta. Percorso indicato nella chat','Protected folder. Path shown in chat')
+        ? t('Percorso verificato nella cartella protetta','Verified path in protected folder')
         : t('File senza anteprima','File without a preview')} : undefined;
       return show(key,select ? [key,select].filter(Boolean).join('/') : undefined);
     };

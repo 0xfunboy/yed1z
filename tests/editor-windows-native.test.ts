@@ -111,3 +111,42 @@ if (process.platform !== 'win32') {
         assert.match(terminal?.output ?? '', /chat-ok · città · 東京/);
     });
 }
+
+test('native build links match the complete file across projects, including Windows case and real collisions', async t=>{
+    const windows=process.platform==='win32';
+    const root=await realpath(await mkdtemp(path.join(windows ? homedir() : tmpdir(),'YED1Z outputs ')));
+    t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+    const file='DominoCityMap.exe';
+    const game='game demo/Artifacts/build/'+file;
+    const unrelated='other/'+(windows?'artifacts':'Artifacts')+'/build/'+file;
+    for (const relative of [game,unrelated]) await mkdir(path.dirname(path.join(root,relative)),{recursive:true});
+    await writeFile(path.join(root,game),'test fixture');
+    const ref=fileReference((windows?'ARTIFACTS\\Build\\':'Artifacts\\build\\')+file,root,'code')!;
+    const seen:string[][]=[];
+    let opened='';
+    const context:Parameters<typeof visitChatDestination>[2]={
+        t:it=>it,current:()=>true,
+        async open(relative) {
+            try { opened=await realpath(path.join(root,relative)); }
+            catch { throw new ApiError('Missing',404,'chat_file_missing'); }
+        },
+        async find(query) {
+            const result=await desktopFiles(root,'locateOutput',query);
+            assert.ok(result);
+            return {...result,truncated:!!result.truncated};
+        },
+        async choose(paths){seen.push(paths);return paths.find(p=>p.startsWith('game demo/'));}
+    };
+    await visitChatDestination(ref,root,context);
+    assert.equal(opened,path.join(root,game));
+    assert.deepEqual(seen,[]);
+    await writeFile(path.join(root,unrelated),'second');
+    await visitChatDestination(ref,root,context);
+    assert.deepEqual(seen,[[game,unrelated]]);
+    await rm(path.join(root,game));
+    await visitChatDestination(ref,root,{...context,previous:game});
+    assert.equal(opened,path.join(root,unrelated));
+    await rm(path.join(root,unrelated));
+    await assert.rejects(visitChatDestination(ref,root,context),/Percorso non trovato/);
+    assert.equal(seen.length,1);
+});

@@ -87,7 +87,7 @@ export type Operation =
   | { kind: 'attest-workspace'; path?: string }
   | { kind: 'inspect-file'; path: string }
   | { kind: 'inspect-workbench-entry'; path: string }
-  | { kind: 'scan-workbench'; repositories: true; path?: string; cursor?: string } | { kind: 'scan-workbench'; query: string; path?: string; view?: 'explorer' }
+  | { kind: 'scan-workbench'; repositories: true; path?: string; cursor?: string } | { kind: 'scan-workbench'; query: string; path?: string; view?: 'explorer'; destination?: 'exact'|'suffix' }
   | { kind: 'trash-workbench-entry'; path: string; identity: string }
   | { kind: 'prepare'; parentIdentity?: string }
   | { kind: 'snapshot' }

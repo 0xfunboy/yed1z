@@ -19,7 +19,7 @@ import { generationLimit, smallerProposal, toolResponseAllowance } from './gener
 import { chatContinuation, recordedRead, resumeEvidenceTool } from './chat-continuation.ts';
 import { chatModelDirectory, chatModelPrompt, modelListTool } from './chat-models.ts';
 import { modelDestination, modelStoragePrompt, storageAction, withModelDestination } from './model-storage.ts';
-import { generateChatAsset, mediaInputs, mediaInstructions, mediaProposal, mediaTools } from './chat-media.ts';
+import { canRelayImages, generateChatAsset, mediaInputs, mediaInstructions, mediaProposal, mediaTools } from './chat-media.ts';
 import { executableUnavailable, hostLimitation, missingProgramMessage, needsInstallationApproval, recoveryFeedback, recoveryPolicy, unavailableToolHint } from './tool-recovery.ts';
 import { hostToolInstructions, infrastructureInventory, infrastructureTools, isInfrastructureTool, requestedDiagnostics } from './infrastructure-tools.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget } from '../shared/context-budget.ts';
@@ -90,6 +90,14 @@ function localToolProtocol(provider: Provider): boolean {
 const capacityWait = new Set(['QUEUE_TIMEOUT','MODEL_CAPACITY','EXTERNAL_BUSY','LOAD_UNAVAILABLE','LIFECYCLE_BUSY','RESIDENCY_WAIT']);
 const quotaWait = new Set(['QUOTA','QUOTA_RESERVE']);
 
+function quotaNotice(quota?:QuotaObservation) {
+    const wait=quota?.retryAfterMs;
+    const reset=wait && wait>0 && wait<=365*86400_000 ? new Date(Date.now()+wait).toISOString()
+        : [quota?.requestResetAt,quota?.tokenResetAt,quota?.projectTokenResetAt].filter((s):s is string=>!!s && Date.parse(s)>Date.now()).sort()[0];
+    const when=reset ? ' Ripristino indicato dal provider il '+new Date(reset).toLocaleString('it-IT',
+        {timeZone:'UTC',dateStyle:'short',timeStyle:'medium'})+' UTC.' : ' Orario di ripristino non comunicato dal provider.';
+    return {reset,when,advice:when+' Puoi riprendere con un altro modello o attendere il ripristino.'};
+}
 
 export async function executeAgent(this: Orchestrator, user: User, project: Project, run: Run, task: AgentTask, readOnly: boolean, signal: AbortSignal, onText?: (delta: string) => void, afterResearch?: () => Promise<void>): Promise<{
     text: string;
@@ -149,10 +157,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const mediaAttachments = mediaInputs(images);
         const mediaModels = () => run.mode === 'chat' && this.catalog.media
             ? this.catalog.media.models(this.store.require<User>('user',user.id)) : [];
-        const canReferenceImages = !!(run.spec?.mediaRequest || run.spec?.mediaModelId) && images.size > 0 &&
-            mediaAttachments.length === images.size && mediaModels().some(model =>
-                (!run.spec?.mediaModelId || model.id === run.spec.mediaModelId) &&
-                model.types.some(type=>['image.edit','mesh.from_image','video.generate'].includes(type)));
+        const canReferenceImages = canRelayImages(run,images,mediaModels);
         let imageTokens = images.size * ATTACHMENT_IMAGE_TOKENS;
         assert([...images.values()].reduce((total, file) => total + file.bytes, 0) <= MAX_BINARY_ATTACHMENT_BYTES,
             413, 'ATTACHMENT_IMAGE_SIZE', 'Le immagini del turno superano complessivamente 5 MiB. Riduci il numero o la dimensione delle immagini.');
@@ -1475,14 +1480,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         ['succeeded','failed','denied'].includes(op.state) && task.evidenceIds.includes(op.evidenceId));
                 if (!checkpoint && (round!==firstInferenceRound || sawNonTextOutput || mutatingToolCompleted)) throw failure;
                 if(checkpoint) {
-                    const quota=observation?.quota;
-                    const wait=quota?.retryAfterMs;
-                    const reset=wait && wait>0 && wait<=365*86400_000 ? new Date(Date.now()+wait).toISOString()
-                        : [quota?.requestResetAt,quota?.tokenResetAt,quota?.projectTokenResetAt].filter((s):s is string=>!!s && Date.parse(s)>Date.now()).sort()[0];
-                    failure=new AppError(409,'INFERENCE_INTERRUPTED','Quota esaurita dopo '+task.evidenceIds.length+' ricevute. Risultati conservati.'+
-                        (reset?' Ripristino indicato dal provider '+reset+'.':' Orario di ripristino non comunicato dal provider.')+
-                        ' Puoi riprendere da questo punto quando il modello è disponibile.');
-                    this.emit(run,'route.quota_checkpoint','Quota esaurita. Risultati salvati.'+(reset?' Ripristino indicato dal provider '+reset+'.':''),
+                    const {reset,when,advice}=quotaNotice(observation?.quota);
+                    const receipts=task.evidenceIds.length===1 ? 'una ricevuta' : task.evidenceIds.length+' ricevute';
+                    failure=new AppError(409,'INFERENCE_INTERRUPTED','Quota esaurita dopo '+receipts+'. Risultati conservati.'+advice);
+                    this.emit(run,'route.quota_checkpoint','Quota esaurita. Risultati salvati.'+when,
                         {routeId:route.id,resetAt:reset,receipts:task.evidenceIds.length},task.id);
                 }
                 if ((task.accountSelection ?? run.routing?.accountSelection)==='pinned' || (!family && run.routing?.strategy !== 'auto') ||
@@ -2367,6 +2368,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         preview?.stop(true);
         let error = caught;
         let code = String((caught as { code?: string })?.code);
+        // HTTP may carry only a status, ACP a separate RPC number. Preserve
+        // a stable, resumable reason when quota runs out before the first token.
+        const upstream=caught as {status?:number;quota?:QuotaObservation};
+        if (run.mode==='chat' && !(caught instanceof AppError) && upstream?.status===429 &&
+            (code==='undefined' || /^-?\d+$/u.test(code))) {
+            code='QUOTA';
+            error=new AppError(429,code,'Il provider ha raggiunto il limite di utilizzo.'+quotaNotice(upstream.quota).advice);
+        }
         if (code === 'WORKSPACE_READ_REVOKED') {
             // The authorized evidence stays in its own store. Do not retain a
             // display copy on a task whose reads could not be published.
@@ -2398,7 +2407,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !reportedToolError && !failedBeforeDispatch && !settledLimit && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {
-            error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(caught));
+            error = new AppError(409, 'INFERENCE_INTERRUPTED', 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' + safeError(error));
         }
         task.status = parked || signal.aborted || uncertainCodes.has(String((error as { code?: string })?.code)) ? 'blocked' : 'failed';
         task.error = safeError(error);

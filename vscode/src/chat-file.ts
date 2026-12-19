@@ -4,9 +4,10 @@ import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import type { ChatFileContext, DirectoryListing, WorkspaceFile } from '../../src/contracts.ts';
+import type { WorkbenchScan } from '../../src/workbench-types.ts';
 import { directoryIdentity, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
 import { MAX_FILE_BYTES, Workspace, sha256 } from '../../src/execution/workspace.ts';
-import { binaryFile } from '../../src/shared/chat-destination.ts';
+import { binaryFile, buildDirectory } from '../../src/shared/chat-destination.ts';
 import { explorerImageBytes, explorerImageMime, MAX_PREVIEW_BYTES } from '../../src/shared/explorer-image.ts';
 import type { ChatFileTarget } from '../../web/api.ts';
 import { boundedJson, secureEditorEndpoint, type GatewayClient } from './client.ts';
@@ -59,10 +60,8 @@ type Destination = NativeTarget | {remote:Preview};
 // the same name exists. Never descend into protected build or dist folders.
 async function serverLocation(root:string, relativePath:string, directory:boolean, serverId:string|undefined,
     readPage:(relative:string,cursor?:string)=>Promise<DirectoryListing|undefined>) {
-    const parts = relativePath.split('/');
-    const blocked = parts.findIndex(part=>/^(?:build|dist)$/i.test(part));
-    const location = blocked >= 0 ? parts.slice(0,blocked+1).join('/') : relativePath;
-    const listChildren = directory && blocked < 0;
+    const location = relativePath;
+    const listChildren = directory;
     const parent = listChildren ? location : path.posix.dirname(location);
     const absolute = path.posix.join(root,location);
     let cursor: string | undefined;
@@ -79,11 +78,9 @@ async function serverLocation(root:string, relativePath:string, directory:boolea
         }
         const entry = listing.entries.find(e=>e.path === absolute && e.name === path.posix.basename(location));
         if (entry) {
-            if (blocked >= 0 ? entry.kind !== 'directory' || entry.restriction !== 'protected' : entry.kind !== 'file' || entry.restriction)
+            if (entry.kind !== 'file' || entry.restriction)
                 throw new FileProblem('chat_file_access');
-            return {location,kind:entry.kind,content:absolute+'\n\n'+(blocked >= 0
-                ? 'Cartella protetta. Il contenuto non è stato letto.'
-                : 'Anteprima non disponibile per questo file sul server.')};
+            return {location,kind:entry.kind,content:absolute+'\n\nAnteprima non disponibile per questo file sul server.'};
         }
         if (!listing.nextCursor) throw new FileProblem('chat_file_missing');
         cursor = listing.nextCursor;
@@ -115,9 +112,11 @@ async function serverDestination(client: GatewayClient, data: ChatFileContext,
         throw new FileProblem('chat_file_access');
     const base = server ? '/api/workbench/servers/'+encodeURIComponent(server.id) : '/api/projects/'+project.id;
     const signal = AbortSignal.timeout(35_000);
-    async function read<T>(operation:'tree'|'files'|'file', relative:string, cursor?:string):Promise<T|undefined> {
+    async function read<T>(operation:'tree'|'files'|'file'|'files/find', relative:string, cursor?:string):Promise<T|undefined> {
         check();
-        const params = new URLSearchParams({path:server ? path.posix.join(target.path,relative) : relative,
+        const params = operation === 'files/find'
+            ? new URLSearchParams({q:relative,view:'explorer',locate:'exact',...(server && {path:target.path})})
+            : new URLSearchParams({path:server ? path.posix.join(target.path,relative) : relative,
             ...(operation !== 'file' && {view:'explorer'}),...(cursor && {cursor})});
         const response = await client.request('GET',base+'/'+operation+'?'+params,undefined,signal);
         const value = await boundedJson(response) as T & {code?:string};
@@ -141,6 +140,17 @@ async function serverDestination(client: GatewayClient, data: ChatFileContext,
         const folder = editorFolderForFile(absolute);
         return folder && identity && identity === await editorMachineIdentity().catch(()=>undefined) ? folder : undefined;
     };
+    if (buildDirectory.test(relativePath)) {
+        const match = await read<WorkbenchScan>('files/find',relativePath);
+        const absolute = path.posix.join(root,relativePath);
+        if (match?.rootPath !== root || !Array.isArray(match.entries)) throw new FileProblem('chat_file_access');
+        const kind = directory ? 'directory' : 'file';
+        if (!match.entries.some(entry=>entry.path === absolute && entry.kind === kind && !entry.restriction))
+            throw new FileProblem('chat_file_missing');
+        const mounted = await mountedAt(absolute);
+        if (mounted) return {root,relativePath,identity:proof?.directoryIdentity,server:{mounted,kind}};
+        return {remote:{path:absolute+'.txt',content:absolute+'\n\nCartella protetta. Percorso verificato senza leggere il contenuto.'}};
+    }
     const file = directory || !portablePath(relativePath) || binaryFile.test(relativePath)
         ? undefined : await read<WorkspaceFile>('file',relativePath);
     if (!file) {

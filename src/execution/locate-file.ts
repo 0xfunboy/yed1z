@@ -2,14 +2,18 @@ import { lstat, opendir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { WorkbenchScan } from '../workbench-types.ts';
 import { assert } from '../util.ts';
-import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
+import { directoryIdentity, workbenchProtectedPath } from './workbench-protection.ts';
+import { buildDirectory } from '../shared/chat-destination.ts';
 import { Workspace } from './workspace.ts';
 
-export function locationParts(query: string) {
+export function locationParts(query: string, exact = false) {
     const parts = typeof query === 'string' ? query.split('/') : [];
-    assert(parts.length > 0 && parts.length <= 32 && query.length <= 500 && parts.at(-1)!.length >= 2 && parts.at(-1)!.length <= 120 &&
+    assert(parts.length > 0 && parts.length <= (exact ? 256 : 32) && query.length <= (exact ? 4096 : 500) &&
+        (exact || parts.at(-1)!.length >= 2 && parts.at(-1)!.length <= 255) &&
         parts.every(part=>part && part !== '.' && part !== '..' && part.trim() === part &&
-            !/[:\\\p{Cc}]/u.test(part) && !workbenchProtectedPath(part)),
+            !/[:\\<>|?"*\p{Cc}\p{Cf}]/u.test(part) && !part.endsWith('.') &&
+            (process.platform !== 'win32' || !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)) &&
+            (buildDirectory.test(part) || !workbenchProtectedPath(part))),
         400,'FILE_QUERY','Indica il nome o il percorso relativo del file o della cartella.');
     return parts;
 }
@@ -18,9 +22,9 @@ export function locationParts(query: string) {
  * metadata pass includes Artifacts. The caller must authorize the selected
  * path separately before opening any bytes. */
 export async function locateFile(root: string, name: string, signal: AbortSignal,
-    reserved: (absolute: string) => boolean = () => false): Promise<WorkbenchScan> {
+    reserved: (absolute: string) => boolean = () => false, mode: 'suffix'|'exact' = 'suffix'): Promise<WorkbenchScan> {
     signal.throwIfAborted();
-    const parts = locationParts(name);
+    const parts = locationParts(name,mode === 'exact');
     assert(path.isAbsolute(root) && !workbenchProtectedPath(root) && !reserved(root) && await realpath(root) === root,
         403, 'PATH_BOUNDARY', 'Cartella non accessibile.');
     const before = await lstat(root);
@@ -33,29 +37,41 @@ export async function locateFile(root: string, name: string, signal: AbortSignal
     // When the link already gives a directory, probe its remaining components
     // directly. Do not spend the traversal budget on unrelated siblings first.
     let probes = 0;
-    async function probe(directory: string) {
+    // Only stat the named components. Generated directories remain excluded
+    // from traversal, content reads, previews and ordinary Explorer queries.
+    async function probe(relative: string) {
         if (++probes > directoryLimit) { truncated = true; return; }
-        let file = directory;
-        for (const part of parts.slice(1)) {
-            signal.throwIfAborted();
-            file = path.join(file,part);
-            if (reserved(file) || file.length > 4096) return;
-        }
-        const relative = path.relative(root,file).split(path.sep).join('/');
+        let file = root;
         try {
-            const resolved = await workspace.resolve(relative);
-            if (resolved !== file) return;
-            const stat = await lstat(resolved);
-            if (stat.isSymbolicLink() || !stat.isDirectory() && !stat.isFile()) return;
-            if (entries.length >= 100) { truncated = true; return; }
-            entries.push({name:path.basename(file),path:file,kind:stat.isDirectory()?'directory':'file'});
+            const segments = relative.split('/');
+            for (const [index,part] of segments.entries()) {
+                signal.throwIfAborted();
+                file = path.join(file,part);
+                if (reserved(file) || file.length > 4096) return;
+                const stat = await lstat(file);
+                if (stat.isSymbolicLink() || !stat.isDirectory() && (!stat.isFile() || stat.nlink !== 1)) {
+                    assert(mode !== 'exact',403,'PATH_BOUNDARY','Percorso non accessibile.');
+                    return;
+                }
+                if (index + 1 < segments.length) {
+                    if (!stat.isDirectory()) return;
+                    continue;
+                }
+                const canonical = await realpath(file);
+                if (path.relative(file,canonical) !== '' || reserved(canonical)) return;
+                if (entries.length >= 100) { truncated = true; return; }
+                entries.push({name:path.basename(canonical),path:canonical,kind:stat.isDirectory()?'directory':'file'});
+            }
         } catch (reason) {
             signal.throwIfAborted();
-            if (!['ENOENT','ENOTDIR'].includes((reason as NodeJS.ErrnoException).code ?? '')) truncated = true;
+            if (['ENOENT','ENOTDIR'].includes((reason as NodeJS.ErrnoException).code ?? '')) return;
+            if (mode === 'exact') throw reason;
+            truncated = true;
         }
     }
     let examined = 0, visited = 0, truncated = false;
-    const pending = [{relative:'.',depth:0,priority:0}];
+    const pending = mode === 'exact' ? [] : [{relative:'.',depth:0,priority:0}];
+    if (mode === 'exact') await probe(name);
     const full = () => examined >= 12_000 || entries.length >= 100;
     const visit = async ({relative,depth,priority}:typeof pending[number]) => {
         signal.throwIfAborted();
@@ -70,14 +86,15 @@ export async function locateFile(root: string, name: string, signal: AbortSignal
             if (full()) { truncated = true; return; }
             ++examined;
             if (item.isSymbolicLink() || !(item.isFile() || item.isDirectory()) ||
-                item.name.includes('\\') || workbenchProtectedPath(item.name)) continue;
+                item.name.includes('\\')) continue;
+            const requested = key(item.name) === expected;
+            const protectedEntry = workbenchProtectedPath(item.name);
+            if (protectedEntry && !(requested && buildDirectory.test(item.name))) continue;
             const absolute = path.join(folder,item.name);
             if (reserved(absolute)) continue;
-            if (key(item.name) === expected) {
-                if (parts.length === 1) entries.push({name:item.name,path:absolute,kind:item.isDirectory()?'directory':'file'});
-                else if (item.isDirectory()) await probe(absolute);
-            }
-            if (!item.isDirectory()) continue;
+            if (requested && (parts.length === 1 || item.isDirectory()))
+                await probe(path.posix.join(relative,item.name,...parts.slice(1)));
+            if (protectedEntry || !item.isDirectory()) continue;
             // Spend the same bounded effort as Explorer on project files,
             // including generated images that the generic index skips.
             if (depth >= 8 || children >= directoryLimit - visited || absolute.length > 4096 ||

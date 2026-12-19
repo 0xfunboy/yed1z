@@ -666,6 +666,11 @@ test('server and project chat lookup include Artifacts in one exact name query w
         await mkdir(path.join(f.root,dir),{recursive:true});
         await writeFile(path.join(f.root,dir,'hero.png'),'example');
     }
+    const output='project/Artifacts/build/sample.exe';
+    const binary=path.join(f.root,'repo',output);
+    await mkdir(path.dirname(binary),{recursive:true});
+    await mkdir(path.join(f.root,'repo','other/Artifacts/build'),{recursive:true});
+    await writeFile(binary,'sample');
     await writeFile(path.join(f.root,'repo','hero.png.bak'),'extra');
     const p=f.project();
     f.store.put('project',{...p,targetId:'local',workspace:'repo'});
@@ -678,6 +683,12 @@ test('server and project chat lookup include Artifacts in one exact name query w
         assert.deepEqual(exact.data.entries,data.entries);
         const other=await f.api<WorkbenchScan>(f.owner.token,address.replace('q=hero.png','q=portrait%2Fhero.png'));
         assert.deepEqual(other.data.entries,[]);
+        const generated=address.replace('q=hero.png','q=Artifacts%2Fbuild%2Fsample.exe');
+        const lookup=async (url:string)=>(await f.api<WorkbenchScan>(f.owner.token,url)).data.entries;
+        assert.deepEqual((await lookup(generated)).map(e=>e.path),[binary]);
+        assert.deepEqual(await lookup(generated.replace('locate=1','locate=exact')),[]);
+        assert.deepEqual((await lookup(generated.replace('locate=1','locate=exact').replace('q=','q=project%2F'))).map(e=>e.path),[binary]);
+        assert.equal((await f.api(f.owner.token,generated.replace('sample.exe','.env'))).status,400);
         assert.equal((await f.api(f.owner.token,address.replace('q=hero.png','q=..%2Fhero.png'))).status,400);
     }
     assert.equal((await f.api(f.other.token,url+encodeURIComponent(f.root))).status,404);
@@ -716,6 +727,13 @@ test('SSH chat links distinguish a missing path from denied access, unsupported 
     const match=await f.api<WorkbenchScan>(f.owner.token,base+'/files/find?view=explorer&locate=1&q=shots%2Fhero.gif');
     assert.deepEqual(match.data.entries.map(entry=>entry.path),[image]);
     assert.equal((await request('/file?path=game/Artifacts/shots/hero.gif')).data.imageMime,'image/gif');
+    const generated=path.join(f.root,'repo','game','Artifacts','dist','bundle.js');
+    await mkdir(path.dirname(generated),{recursive:true});
+    await mkdir(path.join(f.root,'repo','other','Artifacts','dist'),{recursive:true});
+    await writeFile(generated,'sample');
+    const query=base+'/files/find?view=explorer&locate=1&q=Artifacts%2Fdist%2Fbundle.js';
+    assert.deepEqual((await f.api<WorkbenchScan>(f.owner.token,query)).data.entries.map(e=>e.path),[generated]);
+    await failure('/file?path=game/Artifacts/dist/bundle.js',403,'PROTECTED_PATH');
     const scene='game/scenes/maps/city/blocks/park/actors/main/player.gd';
     const absolute=path.join(f.root,'repo','team',scene);
     await mkdir(path.dirname(absolute),{recursive:true});

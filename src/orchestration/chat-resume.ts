@@ -1,4 +1,7 @@
-import type { Conversation, Evidence, Run, User } from '../contracts.ts';
+import type { Artifact, Conversation, Evidence, Run, User } from '../contracts.ts';
+import { ATTACHMENT_IMAGE_TOKENS, estimateTokens } from '../context.ts';
+import { RouteRouter } from '../routing.ts';
+import { canRelayImages } from './chat-media.ts';
 import type { EditorWorkspaces } from '../editor-workspaces.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import { chatCanResume, chatResumeNeedsBudget } from '../shared/chat-resume.ts';
@@ -12,6 +15,28 @@ import { priorRunnerInstalls } from '../workbench-provision.ts';
 export interface ResumeOptions {
     permissions?: Record<string,unknown>;
     editorProof?: Record<string,unknown>;
+    routeId?: string;
+}
+
+/** Check the new route before touching the interrupted turn. Admission still
+ * rechecks the full policy after the queue and before every provider call. */
+function assertResumeRoute(app:Orchestrator, actor:User, run:Run, routeId:string, files:Artifact[]) {
+    const route=app.catalog.models(actor).find(model=>model.id===routeId);
+    assert(route,404,'NOT_FOUND','Modello non disponibile.');
+    const task=run.tasks.at(-1), spec=run.spec!;
+    assert(route.id!==(task?.routeId ?? run.routeId),409,'ROUTING','Scegli un modello diverso o riprendi con quello attuale.');
+    const images=new Map(files.filter(file=>file.kind==='attachment' && file.encoding && file.mime.startsWith('image/')).map(file=>[file.id,file]));
+    const needVision=images.size>0 && !canRelayImages(run,images,()=>app.catalog.media?.models(actor) ?? []);
+    const tokens=estimateTokens(task?.instruction ?? run.goal);
+    const [report]=new RouteRouter(app.catalog).availability(actor,{
+        purpose:'chat',accessUse:'interactive',isolatedChat:true,
+        nativeAllowed:!spec.editorWorkspace?.windowRoot && !spec.serverScope && !spec.serverId &&
+            ['admin','operator'].includes(actor.role) && app.config.targets.some(t=>t.id===spec.targetId && t.kind==='local'),
+        minimumQualityTier:run.routing?.minimumQualityTier,imageAttachments:needVision,creditTokens:Math.max(1,tokens),
+        minimumContextTokens:tokens+1500+(needVision ? images.size*ATTACHMENT_IMAGE_TOKENS : 0)
+    },[route]);
+    assert(['available','busy','unknown'].includes(report.status),report.quotaLimited ? 429 : 409,
+        report.quotaLimited ? 'QUOTA' : 'ROUTING',report.reason);
 }
 
 export function recordedTerminal(app:Orchestrator, run:Run) {
@@ -38,7 +63,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     const thread=store.own<Conversation>(actor,'conversation',run.conversationId);
     const last=thread.messages.at(-1);
     const source=thread.messages.findLast(m=>m.role==='user');
-    const task=run.tasks.at(-1);
+    let task=run.tasks.at(-1);
     assert(thread.projectId===run.projectId && source && source.id===run.sourceMessageId && source.runId===run.id &&
         last?.runId===run.id && (last===source || last.role==='assistant' && last.status==='error' && task?.role==='primary'),
         409,'CONVERSATION_CHANGED','Puoi riprendere solo l’ultimo turno interrotto della conversazione.');
@@ -87,6 +112,25 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     }
     app.effectiveProject(actor,run);
     if (task?.context) app.assertCurrentInputs(actor,thread,task.context,run);
+    const replacement=options?.routeId;
+    const previousRouteId=task?.routeId ?? run.routeId;
+    if(replacement!==undefined) {
+        assertResumeRoute(app,actor,run,replacement,files);
+        // A stop while waiting for the initial workspace lease has no task yet.
+        if(!task) {
+            assert(!run.operations?.length,409,'CHAT_RESUME','Manca il punto di ripresa delle operazioni registrate.');
+            task=app.task(run,'Orchestratore','primary',run.goal,replacement,[]);
+            run.tasks.push(task);
+        }
+        // Pin only this turn. The source message, attempt history and saved
+        // conversation preference still identify the original selection.
+        run.routeId=task.routeId=replacement;
+        run.routing={...run.routing,strategy:'pinned',accountSelection:undefined,intentRouting:false,fallbackRouteIds:[]};
+        task.accountSelection='pinned';
+        delete task.routing;
+        delete task.quotaFallbackFrom;
+        delete run.reasoningEffort;
+    }
     if(options) {
         run.permissions.write &&= options.permissions?.write===true;
         run.permissions.commands &&= options.permissions?.commands===true && (!old?.sessionId || !!automatic);
@@ -102,7 +146,8 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
             : undefined;
         const text=partial && partial!==run.error ? partial : undefined;
         task.chatResume={at,actionCount:task.actions?.length ?? 0,evidenceCount:task.evidenceIds.length,
-            partialText:text || task.chatResume?.partialText,reason:run.errorCode};
+            partialText:text || task.chatResume?.partialText,reason:run.errorCode,
+            ...(replacement!==undefined || task.chatResume?.modelChanged ? {modelChanged:true} : {})};
         if(spec.terminal && (run.operations?.length || task.actions?.length)) {
             assert(recordedTerminal(app,run),409,'TERMINAL_ALREADY_DISPATCHED',
                 'Il comando è già stato proposto ma manca una ricevuta verificata. Controlla l’esito prima di continuare.');
@@ -113,6 +158,10 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
             previous.text='';
             previous.source='model';
             previous.actions=task.actions;
+            if(replacement!==undefined) {
+                previous.routeId=replacement;
+                delete previous.reasoningEffort;
+            }
             delete previous.inference;
             delete previous.routingNotice;
             delete previous.metrics;
@@ -146,6 +195,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     }
     app.emit(run,'run.updated',run.phase,{status:run.status});
     app.emit(run,'chat.resumed',run.phase,{actorId:actor.id,afterActions:task?.chatResume?.actionCount ?? 0,
+        ...(replacement!==undefined && {previousRouteId,routeId:replacement}),
         ...(previousDefinitionDigest && {previousDefinitionDigest,definitionDigest:spec.definitionDigest}),
         budgetRenewed:renew,previousBudget:previous},task?.id);
     app.launch(actor,run);

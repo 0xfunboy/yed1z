@@ -1,8 +1,7 @@
+import { buildDirectory } from '../../src/shared/chat-destination.ts';
 import { ApiError } from '../api.ts';
 import { fileReference, type FileReference } from '../chat/file-links.ts';
 import type { WorkbenchScan } from '../../src/workbench-types.ts';
-
-export const buildDirectory = /(?:^|\/)(?:build|dist)(?:\/|$)/i;
 
 type Destination = {
   current(): boolean;
@@ -51,34 +50,31 @@ export async function visitChatDestination(ref: FileReference, root: string, con
 
   const name = ref.path.split('/').at(-1)!;
   const unavailable = () => new Error(t('Percorso non trovato nella cartella della chat','Path not found in the chat folder')+' · '+ref.path);
-  if (ref.exact || name.length < 2 || name.length > 120 || !current()) throw unavailable();
-  // A protected build directory is never a search root. Find its visible
-  // parent, then authorize the original destination on the chosen host.
-  const parts = ref.path.split('/');
-  const blocked = parts.findIndex(part=>buildDirectory.test(part));
-  const visible = blocked < 0 ? ref.path : parts.slice(0,blocked).join('/');
-  if (!visible || visible.split('/').at(-1)!.length < 2) throw unavailable();
-  const result = await find(visible.length <= 500 && visible.split('/').length <= 32
-    ? visible : visible.split('/').at(-1)!);
+  if (ref.exact || name.length < 2 || name.length > 255 || !current()) throw unavailable();
+  // Ask the selected host for complete matches. A visible ancestor alone
+  // says nothing about the existence of an output under build/ or dist/.
+  const generated = [ref.suggestedPath,ref.fallbackPath].find(path=>path && buildDirectory.test(path) && path.endsWith('/'+ref.path));
+  const query = !ref.path.includes('/') && generated ? generated : ref.path;
+  const result = await find(query.length <= 500 && query.split('/').length <= 32 ? query : name);
   if (!current()) return;
   const windows = /^[a-z]:[\\/]/i.test(root);
   const normalize = (s:string) => windows ? s.replaceAll('\\','/').toLowerCase() : s;
   if ((windows || root.startsWith('/')) && normalize(result.rootPath) !== normalize(root))
     throw new Error(t('La cartella è cambiata. Aggiorna la vista.','The folder changed. Refresh the view.'));
   const prefix = normalize(result.rootPath).replace(/\/$/,'')+'/';
-  const suffix = '/'+normalize(visible);
-  const matches = new Set<string>();
+  const suffix = '/'+normalize(query);
+  const matches = new Map<string,string>();
   for (const entry of result.entries) {
-    if (entry.restriction || entry.kind !== (blocked >= 0 || ref.directory ? 'directory' : 'file') ||
+    if (entry.restriction || entry.kind !== (ref.directory ? 'directory' : 'file') ||
         !normalize(entry.path).startsWith(prefix) || !normalize(entry.path).endsWith(suffix)) continue;
-    const relative = entry.path.slice(prefix.length).replaceAll('\\','/') + ref.path.slice(visible.length);
-    if (!attempts.has(relative) && fileReference(relative,root,'record')?.path === relative) matches.add(relative);
+    const relative = entry.path.slice(prefix.length).replaceAll('\\','/');
+    if (!attempts.has(relative) && fileReference(relative,root,'record')?.path === relative) matches.set(normalize(relative),relative);
   }
   if (!matches.size && result.truncated) throw new Error(t(
     'Ricerca incompleta. Indica il percorso relativo alla cartella della chat.',
     'Search incomplete. Use the full path relative to the chat folder.'));
   if (matches.size) {
-    const paths = [...matches].sort();
+    const paths = [...matches.values()].sort();
     const path = paths.length === 1 ? paths[0] : await choose(paths,result.truncated);
     if (!path || !current() || await attempt(path)) return;
   }

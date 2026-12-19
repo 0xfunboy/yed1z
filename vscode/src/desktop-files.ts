@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { validFolderName } from '../../src/shared/folder-name.ts';
 import { executeWorkbenchRead, workbenchProtectedPath } from '../../src/execution/workbench-fs.ts';
+import { buildDirectory } from '../../src/shared/chat-destination.ts';
 import { locateFile } from '../../src/execution/locate-file.ts';
 import { sha256, Workspace } from '../../src/execution/workspace.ts';
 import { explorerImageMime } from '../../src/shared/explorer-image.ts';
@@ -65,6 +66,10 @@ export async function desktopFiles(root: string, action: unknown, relativePath: 
     if (typeof relativePath !== 'string' || (cursor !== undefined &&
         (action !== 'list' || typeof cursor !== 'string' || !/^[a-zA-Z0-9_-]{1,2048}$/u.test(cursor))))
         throw new Error('Richiesta Explorer non valida.');
+    if (action === 'locateOutput' && buildDirectory.test(relativePath)) {
+        await assertDesktopRoot(root);
+        return {...await locateFile(root,relativePath,AbortSignal.timeout(15_000)),path:root,omitted:0};
+    }
     if (action !== 'find' && !(action === 'list' && (relativePath === '' || relativePath === '.')) && !portablePath(relativePath))
         throw new Error('Percorso non consentito per questa cartella.');
     await assertDesktopRoot(root);

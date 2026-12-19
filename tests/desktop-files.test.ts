@@ -199,3 +199,21 @@ test('local Explorer pagination rejects a stale directory snapshot', async t => 
     await desktopFiles(root,'file','new.txt');
     await assert.rejects(desktopFiles(root,'list','',page.nextCursor),/cambiata/);
 });
+
+test('explicit generated output lookup cannot enumerate protected files, links or journals',async t=>{
+    const root=await localFolder(t);
+    const dist=join(root,'app','dist');
+    await mkdir(dist,{recursive:true});
+    await writeFile(join(dist,'main.js'),'one');
+    await symlink(dist,join(root,'dist'));
+    await link(join(dist,'main.js'),join(dist,'copy.js'));
+    assert.deepEqual((await desktopFiles(root,'locateOutput','dist/main.js'))?.entries,[]);
+    await rm(join(dist,'copy.js'));
+    assert.deepEqual((await desktopFiles(root,'locateOutput','dist/main.js'))?.entries.map(x=>x.path),[join(dist,'main.js')]);
+    assert.deepEqual((await desktopFiles(root,'locate','main.js'))?.entries,[]);
+    assert.deepEqual((await locateFile(root,'dist/main.js',AbortSignal.timeout(2000),p=>p===dist)).entries,[]);
+    await assert.rejects(locateFile(root,'dist/main.js',AbortSignal.timeout(2000),()=>false,'exact'),{code:'PATH_BOUNDARY'});
+    for (const name of ['dist/../id_rsa','dist/.ssh/id_rsa','dist/.env','build/private.key','build//main.js','dist/main.js:stream','dist/*']) {
+        await assert.rejects(desktopFiles(root,'locateOutput',name));
+    }
+});

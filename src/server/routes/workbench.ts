@@ -24,7 +24,8 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     // Folder pickers and callers on the original contract keep actionable entries only.
     const view = url.searchParams.get('view') === 'explorer' ? 'explorer' : undefined;
     if(parts[0]!=='api') return false;
-    const locate = view === 'explorer' && url.searchParams.get('locate') === '1';
+    const lookup = url.searchParams.get('locate');
+    const locate = view === 'explorer' && (lookup === 'exact' ? 'exact' : lookup === '1');
     const previewSha256 = url.searchParams.get('previewSha256') ?? undefined;
     if (previewSha256 !== undefined) {
         const server = parts[1] === 'workbench' && parts[2] === 'servers' && parts.length === 5;
@@ -57,7 +58,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
             if(method==='POST' && parts.length===5) {json(res,200,await files.trash(user,projectId,await body(req),signal));context.changed(user,projectId);return true;}
         }
         if(method==='GET' && parts.length===5 && parts[3]==='files' && parts[4]==='find') {
-            json(res,200,await context.workbench.findFiles(user,projectId,str(url.searchParams.get('q'),'Nome file',locate ? 500 : 120),signal,view,locate));return true;
+            json(res,200,await context.workbench.findFiles(user,projectId,str(url.searchParams.get('q'),'Nome file',locate === 'exact' ? 4096 : locate ? 500 : 120),signal,view,locate));return true;
         }
         if(method==='GET' && parts.length===4 && ['files','file'].includes(parts[3])) {
             json(res,200,await context.workbench.projectFiles(user,projectId,url.searchParams.get('path')||undefined,url.searchParams.get('cursor')||undefined,parts[3]==='file',signal,view,previewSha256));return true;
@@ -116,7 +117,7 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
     if(parts.length===4 && parts[3]==='import-coordinator' && method==='POST') {json(res,200,await context.workbench.importCoordinator(user,(await body(req)).aliases));registryChanged();return true;}
     const serverId=parts[3];
     if(parts.length===6 && parts[4]==='files' && parts[5]==='find' && method==='GET') {
-        json(res,200,await context.workbench.findServerFiles(user,serverId,url.searchParams.get('path') || undefined,str(url.searchParams.get('q'),'Nome file',locate ? 500 : 120),signal,view,locate));
+        json(res,200,await context.workbench.findServerFiles(user,serverId,url.searchParams.get('path') || undefined,str(url.searchParams.get('q'),'Nome file',locate === 'exact' ? 4096 : locate ? 500 : 120),signal,view,locate));
         return true;
     }
     if(parts.length===6 && parts[4]==='provision' && parts[5]==='preview' && method==='POST') {const input=await body(req);assert(Object.keys(input).every(k=>k==='rootPath'),400,'PROVISION_INPUT','Specifica soltanto la root proposta.');json(res,200,await context.workbench.provisionPreview(user,serverId,input.rootPath===undefined?undefined:str(input.rootPath,'Root',4096),AbortSignal.timeout(90000)));return true;}

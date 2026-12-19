@@ -1519,6 +1519,7 @@ export class Application {
                 const b = hasJsonBody(req) ? await body(req) : {};
                 const run=accessibleRun(this.store, user, key, 'steer');
                 assertRunRevision(run, user, b.expectedUpdatedAt);
+                if (b.routeId!==undefined) assert(action==='resume' && run.mode==='chat',400,'ROUTING','Il cambio di modello è disponibile alla ripresa della chat.');
                 if(action==='resume' && run.mode==='chat') {
                     assert(typeof b.expectedUpdatedAt==='string',409,'RUN_CHANGED','Aggiorna la chat prima di riprendere il turno.');
                     const permissions=b.permissions===undefined ? {} : object(b.permissions);
@@ -1527,7 +1528,8 @@ export class Application {
                     if(editorProof || run.spec?.editorWorkspace?.sessionId)
                         assert(!session && !isGuest,403,'EDITOR_ACCESS','Riprendi dalla finestra di VS Code collegata.');
                     if(editorProof) assert(b.editorConversationId===run.conversationId,409,'CONVERSATION_CHANGED','Riapri la conversazione da riprendere.');
-                    json(res,200,this.orchestrator.control(user,key,'resume',undefined,undefined,{permissions,editorProof}));
+                    const routeId=b.routeId===undefined ? undefined : str(b.routeId,'Modello');
+                    json(res,200,this.orchestrator.control(user,key,'resume',undefined,undefined,{permissions,editorProof,routeId}));
                     return;
                 }
                 json(res, 200, this.orchestrator.control(user, key, action as 'pause' | 'resume' | 'cancel'));

@@ -520,10 +520,15 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .composer-next.has-turn-actions > span {
   flex: 1 1 200px; max-height: none; overflow: visible;
 }
-.chat-turn-actions { display: flex; gap: 6px; max-inline-size: 100%; }
+.chat-turn-actions { display: flex; flex-wrap: wrap; gap: 6px; max-inline-size: 100%; }
 @container turn-control (max-width: 510px) {
   .chat-turn-actions { inline-size: 100%; }
-  .chat-turn-actions .button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .chat-turn-actions .button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; justify-content: center; }
+  .chat-turn-actions .chat-turn-switch { flex-grow: 1.65; }
+}
+
+@container turn-control (max-width: 390px) {
+  .chat-turn-actions .chat-turn-switch { flex-basis: 100%; order: 1; }
 }
 
 @container room-composer (max-width: 620px) {
@@ -1504,6 +1509,10 @@ fieldset.choice-panel {
   padding: 10px var(--dialog-gutter); border-block-start: 1px solid var(--picker-divider);
 }
 .model-choice-footer:empty { display: none; }
+.model-resume-selection { flex: 1 1 160px; min-inline-size: 0; overflow-wrap: anywhere; }
+@container model-catalogue (max-width: 380px) {
+  .model-choice-footer .confirm-turn-switch { inline-size: 100%; }
+}
 .model-choice-footer > :is(.default-checkbox-label, .advanced) { flex: 1; min-width: 0; }
 .model-choice-footer > p { flex: 1 0 100%; margin: 0; }
 .model-choice-footer .button {
@@ -1653,9 +1662,9 @@ fieldset.choice-panel {
   background: transparent;
 }
 .message-activity-panel > .chat-failure > :last-child { margin-block-end: 0; }
-.chat-failure-actions { container: recovery / inline-size; }
+.chat-failure-actions { container: recovery / inline-size; flex-wrap: wrap; }
 @container recovery (max-width: 430px) {
-  .chat-failure-actions .chat-turn-resume { inline-size: 100%; justify-content: center; }
+  .chat-failure-actions :is(.chat-turn-resume, .chat-turn-switch) { inline-size: 100%; justify-content: center; white-space: normal; overflow-wrap: anywhere; }
 }
 .messages .message > .message-attachments { margin-block-start: var(--message-section-gap); }
 .message-attachments > .response-metrics {

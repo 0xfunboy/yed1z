@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
+import { buildDirectory } from './shared/chat-destination.ts';
 import { locateFile, locationParts } from './execution/locate-file.ts';
 import { workspaceRoot } from './execution/workspace.ts';
 import type { Config } from './config.ts';
@@ -805,18 +806,39 @@ export class WorkbenchServers {
     }
     /** Exact-name lookup is used only after a short chat link misses. Ordinary
      * Explorer queries and agent scans retain their own pagination and filters. */
-    private async locate(user:User,target:ExecutionTarget,workspace:string,query:string,check:()=>void,signal:AbortSignal):Promise<WorkbenchScan> {
+    private async locate(user:User,target:ExecutionTarget,workspace:string,query:string,check:()=>void,signal:AbortSignal,exact:boolean):Promise<WorkbenchScan> {
         check();
-        const parts = locationParts(query), name = parts.at(-1)!;
+        const parts = locationParts(query,exact), name = parts.at(-1)!;
         const hidden = privateProjectFolders(this.store,this.config,this.actor(user),target);
-        if (target.kind === 'local') {
-            const root = await workspaceRoot(target.workspaceRoot,workspace);
-            const state = target.runnerStateDirectory;
-            const journal = state && await realpath(state).catch(()=>path.resolve(state));
-            const matches = await locateFile(root,query,signal,absolute=>
-                !!journal && includesFolder(journal,absolute) || folderHidden(hidden,absolute));
+        const destination = exact ? 'exact' : 'suffix';
+        try {
+            let result:WorkbenchScan;
+            if (target.kind === 'local') {
+                const root = await workspaceRoot(target.workspaceRoot,workspace);
+                const state = target.runnerStateDirectory;
+                const journal = state && await realpath(state).catch(()=>path.resolve(state));
+                result = await locateFile(root,query,signal,absolute=>
+                    !!journal && includesFolder(journal,absolute) || folderHidden(hidden,absolute),destination);
+            } else {
+                result = await this.run<WorkbenchScan>(target,workspace,
+                    {kind:'scan-workbench',query,view:'explorer',destination},check,signal);
+                assert(result.rootPath === path.posix.resolve(target.workspaceRoot,workspace),409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
+            }
             check();
-            return this.filterPrivateEntries(user,target,matches);
+            // The grant is for a specific suffix. Never expose a protected
+            // ancestor, another project's private tree or an unverified child.
+            const privateNow = privateProjectFolders(this.store,this.config,this.actor(user),target);
+            const entries = result.entries.filter(entry=>{
+                const file=entry.path;
+                if (entry.restriction || entry.name!==name || !file.endsWith('/'+query) ||
+                    !file.startsWith(result.rootPath.replace(/\/$/,'')+'/') || path.posix.normalize(file)!==file ||
+                    folderHidden(privateNow,file)) return false;
+                const parent=file.slice(0,-query.length-1);
+                return (!exact || parent===result.rootPath) && !workbenchProtectedPath(parent);
+            });
+            return {rootPath:result.rootPath,entries,truncated:result.truncated,coverageVerified:result.coverageVerified};
+        } catch (error) {
+            if (!(error instanceof AppError && error.code==='RUNNER_SCAN_REQUIRED') || exact || buildDirectory.test(query)) throw error;
         }
         // Older SSH runners omit Artifacts when scanning by name. Reuse
         // their scoped scans rather than walking directories from the client.
@@ -873,7 +895,7 @@ export class WorkbenchServers {
         }
         return this.filterPrivateEntries(user,target,result);
     }
-    async findServerFiles(user: User, serverId: string, proposed: string | undefined, query: string, signal: AbortSignal, view?: 'explorer', locate=false): Promise<WorkbenchScan> {
+    async findServerFiles(user: User, serverId: string, proposed: string | undefined, query: string, signal: AbortSignal, view?: 'explorer', locate:boolean|'exact'=false): Promise<WorkbenchScan> {
         const record = this.record(user,serverId), target = this.target(record), root = this.root(record,target).absolute;
         const directory = path.posix.resolve(root,relative(root,proposed ?? root));
         const workspace = relative(record.observation?.rootPath ?? target.workspaceRoot,directory);
@@ -883,7 +905,7 @@ export class WorkbenchServers {
             assert(current.version === record.version && this.target(current) === target,409,'SERVER_CHANGED','Accesso al server cambiato.');
             this.assertVisibleFolder(user,target,directory,false,current);
         };
-        if (locate && view) return this.locate(user,target,workspace,query,check,signal);
+        if (locate && view) return this.locate(user,target,workspace,query,check,signal,locate==='exact');
         const result = await this.run<WorkbenchScan>(target,workspace,{kind:'scan-workbench',query,view},check,signal);
         return this.filterPrivateEntries(user,target,result,view);
     }
@@ -897,7 +919,7 @@ export class WorkbenchServers {
             409,'WORKSPACE_CHANGED','La cartella del server è cambiata. Apri una nuova conversazione sulla radice attuale.');
         this.assertDestination(user,serverId,project.targetId,serverDirectory.path,false);
     }
-    async findFiles(user:User,projectId:string,query:string,signal:AbortSignal, view?: 'explorer',locate=false):Promise<WorkbenchScan> {
+    async findFiles(user:User,projectId:string,query:string,signal:AbortSignal, view?: 'explorer',locate:boolean|'exact'=false):Promise<WorkbenchScan> {
         const project = this.store.projectFor(this.actor(user),projectId);
         const target = this.config.targets.find(t => t.id===project.targetId);
         assert(target,409,'WORKSPACE_MISSING','Associa una cartella al progetto.');
@@ -913,7 +935,7 @@ export class WorkbenchServers {
             assert(current.targetId===project.targetId && current.workspace===project.workspace,409,'WORKSPACE_CHANGED','Il workspace è cambiato.');
         };
         const workspace = project.workspace || '.';
-        if (locate && view) return this.locate(user,target,workspace,query,check,signal);
+        if (locate && view) return this.locate(user,target,workspace,query,check,signal,locate==='exact');
         return this.run(target,workspace,{kind:'scan-workbench',query,view},check,signal);
     }
     async projectFiles(user:User,projectId:string,relativePath:string|undefined,cursor?:string,file=false,signal?:AbortSignal, view?: 'explorer',previewSha256?:string):Promise<DirectoryListing|WorkspaceFile> {

@@ -954,7 +954,7 @@ export class Orchestrator {
             }
         }, deferredTerminal);
         const result = trash ? {text:trash.output,metrics:undefined} : await respond().catch(async (error: unknown) => {
-            if (signal.aborted || message.text || !terminal && (task.actions?.length || run.operations?.length)) throw error;
+            if (signal.aborted || task.chatResume?.modelChanged || message.text || !terminal && (task.actions?.length || run.operations?.length)) throw error;
             const attempted = this.store.get<ModelRoute>('model', task.routeId);
             const provider = attempted && this.store.get<Provider>('provider', attempted.providerId);
             if (!attempted || !provider || !usesSubscriptionQuota(provider)) throw error;

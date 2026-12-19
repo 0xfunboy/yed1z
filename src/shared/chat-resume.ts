@@ -8,8 +8,12 @@ export function chatCanResume(run:Run):boolean {
     // A long tool history can fill a model's window. Resume can replace it
     // with an evidence index, but cannot shrink an oversized initial request.
     if (run.status === 'failed' && run.errorCode === 'CONTEXT') return !!run.tasks.at(-1)?.evidenceIds?.length;
-    return run.status === 'failed' && ['TOOL_LIMIT','BUDGET','MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT','OUTPUT_LIMIT','INFERENCE_INTERRUPTED']
-        .includes(run.errorCode ?? '');
+    if (run.status !== 'failed') return false;
+    // Older adapters saved only their fixed, public HTTP/CLI message. Never
+    // infer a quota from assistant text, command output or an arbitrary error.
+    if (!run.errorCode) return /^(?:(?:Codex|Claude Code) ha raggiunto un limite del provider\.|(?:Provider|Ollama) returned HTTP 429[.:])/u.test(run.error ?? '');
+    return ['TOOL_LIMIT','BUDGET','MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT','OUTPUT_LIMIT','INFERENCE_INTERRUPTED',
+        'QUOTA','QUOTA_RESERVE','429','INCLUDED_USAGE_ONLY','MODEL_CAPACITY','QUEUE_TIMEOUT'].includes(run.errorCode);
 }
 
 export function chatResumeNeedsBudget(run:Run):boolean {

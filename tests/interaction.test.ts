@@ -2303,3 +2303,140 @@ test('pinned chat reports known quota reset after a write without switching acco
     assert.match(run.tasks[0].error??'',/Quota esaurita.+Ripristino indicato/u);
     assert.equal(run.tasks[0].routeId,routeId);
 });
+
+test('chat resume switches from a depleted cloud route to local JSON without replaying a committed operation',async t=>{
+    let n=0;
+    const write={path:'proof.txt',content:'confirmed'};
+    const f=await fixture(t,{complete:async ()=>{
+        if(++n===1)return answer('',[{id:'before',name:'write_file',arguments:JSON.stringify(write)}]);
+        if(n===2)throw new AdapterError('Provider returned HTTP 429.',429,{state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60000});
+        if(n===3)return answer(JSON.stringify({tool:'write_file',arguments:write}));
+        return answer(JSON.stringify({answer:'File già salvato.'}));
+    }});
+    const old=f.routes['alternate-provider'], next=f.routes['primary-provider'];
+    f.app.store.put('model',{...old,supportedReasoningEfforts:['high']});
+    f.config.providers.find(p=>p.id===next.providerId)!.models![0].harnessToolTransport='json-proposals';
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId:old.id})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId:old.id,reasoningEffort:'high',permissions:{write:true,commands:false},
+        text:'Crea proof.txt nel progetto.',routing:{strategy:'pinned',fallbackRouteIds:[]}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data), task=run.tasks[0];
+    assert.equal(run.status,'interrupted',run.error);
+    assert.equal(run.operations?.length,1);
+    const before=f.app.store.require<Conversation>('conversation',chat.id);
+    // Losing access to the first model cannot require logging back into it.
+    f.app.store.put('provider',{...f.app.store.require<Provider>('provider',old.providerId),enabled:false});
+    const url='/api/runs/'+run.id+'/resume';
+    const body={expectedUpdatedAt:run.updatedAt,routeId:next.id,permissions:{write:true,commands:true}};
+    const resumed=await f.api(url,body);
+    assert.equal(resumed.status,200,resumed.data.error);
+    assert.equal((await f.api(url,body)).status,409);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.equal(done.id,run.id);
+    assert.equal(done.tasks.length,1);
+    assert.equal(done.tasks[0].id,task.id);
+    assert.equal(done.routeId,next.id);
+    assert.equal(done.tasks[0].routeId,next.id);
+    assert.equal(done.reasoningEffort,undefined);
+    assert.equal(done.permissions.commands,false);
+    assert.deepEqual(done.operations,run.operations);
+    assert.equal(done.tasks[0].evidenceIds[0],task.evidenceIds[0]);
+    assert.deepEqual(done.tasks[0].attempts?.map(a=>a.routeId),[old.id,next.id]);
+    assert.deepEqual(f.calls.map(call=>call.model.id),[old.model,old.model,next.model,next.model]);
+    assert.match(JSON.stringify(f.calls[2].messages),/proof\.txt/);
+    assert.match(JSON.stringify(f.calls[3].messages),/notRepeated/);
+    assert.equal(await readFile(path.join(f.workspace,'proof.txt'),'utf8'),'confirmed');
+    const after=f.app.store.require<Conversation>('conversation',chat.id);
+    assert.equal(after.routeId,before.routeId);
+    assert.deepEqual(after.messages.map(m=>m.id),before.messages.map(m=>m.id));
+    assert.deepEqual(after.messages[0],before.messages[0]);
+    assert.equal(after.messages.at(-1)?.text,'File già salvato.');
+    assert.equal(after.messages.at(-1)?.routeId,next.id);
+    assert.equal(after.messages.at(-1)?.reasoningEffort,undefined);
+});
+
+for (const partial of [false,true]) test('chat resume checks the new model atomically after '+(partial?'a partial response':'an initial 429'),async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        if(++n===1) {
+            if(partial)request.onText('Osservazione provvisoria.');
+            throw new AdapterError('Provider returned HTTP 429.',429);
+        }
+        return answer('Risposta finale.');
+    }});
+    const old=f.routes['primary-provider'],next=f.routes['alternate-provider'];
+    const chat=await f.conversation();
+    const accepted=await f.send(chat,{mode:'chat',routeId:old.id,text:'Spiega la compilazione incrementale.',routing:{strategy:'pinned',fallbackRouteIds:[]}});
+    const run=await f.done(accepted.data);
+    assert.equal(run.status,partial?'interrupted':'failed');
+    assert.equal(run.errorCode,partial?'INFERENCE_INTERRUPTED':'QUOTA');
+    const before=f.app.store.require<Conversation>('conversation',chat.id);
+    const url='/api/runs/'+run.id+'/resume',body={expectedUpdatedAt:run.updatedAt,routeId:next.id};
+    assert.equal((await f.api(url,{...body,routeId:null})).status,400);
+    assert.equal((await f.api(url,{...body,routeId:'missing-model'})).status,404);
+    assert.equal((await f.api(url,{...body,routeId:old.id})).status,409);
+    assert.equal((await f.api(url,{...body,expectedUpdatedAt:'stale'})).status,409);
+    for(const override of [{enabled:false},{capabilities:['embedding']},{contextWindow:128}]) {
+        f.app.store.put('model',{...next,...override});
+        assert.equal((await f.api(url,body)).status,409);
+    }
+    const rival=f.app.store.createUser('Altro operatore','operator');
+    assert.notEqual((await f.api(url,body,rival.token)).status,200);
+    assert.equal(n,1);
+    assert.deepEqual(await f.done(run),run);
+    assert.deepEqual(f.app.store.require<Conversation>('conversation',chat.id),before);
+    f.app.store.put('model',next);
+    const result=await f.api(url,body);
+    assert.equal(result.status,200,result.data.error);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.deepEqual(f.calls.map(c=>c.model.id),[old.model,next.model]);
+    const after=f.app.store.require<Conversation>('conversation',chat.id);
+    assert.equal(before.messages.at(-1)?.id,after.messages.at(-1)?.id);
+    assert.equal(after.messages.at(-1)?.text,'Risposta finale.');
+    if(partial) {
+        assert.match(JSON.stringify(f.calls[1].messages),/Osservazione provvisoria/);
+        assert.equal(after.messages.at(-1)?.interruptions?.[0].text,'Osservazione provvisoria.');
+    }
+});
+
+test('chat resume with a replacement model reattests the same VS Code workspace after a timeout',async t=>{
+    const {createHash}=await import('node:crypto');
+    const {selectedDirectory}=await import('../src/execution/editor-files.ts');
+    let n=0;
+    const f=await fixture(t,{complete:async ()=>{
+        if(++n===1)throw new AdapterError('Timeout',504,undefined,'timeout');
+        return answer('Risposta dopo il timeout.');
+    }});
+    const pc=path.join(f.root,'editor');
+    await mkdir(pc);
+    const key='a'.repeat(64),session='b'.repeat(32);
+    const editorMount={...await selectedDirectory(pc),host:'Editor fixture',platform:'linux',
+        device:'c'.repeat(64),keyDigest:createHash('sha256').update(key).digest('hex')};
+    const old=f.routes['primary-provider'],next=f.routes['alternate-provider'];
+    const project=await f.api('/api/projects',{name:'PC',routes:{primary:old.id},editorMount});
+    assert.equal(project.status,201,project.data.error);
+    const chat=(await f.api('/api/conversations',{projectId:project.data.id})).data;
+    const sessionApi='/api/editor-workspaces/'+project.data.id+'/poll';
+    assert.equal((await f.api(sessionApi,{key,session,wait:false})).status,200);
+    const proof={key,sessionId:session,path:pc,directoryIdentity:editorMount.directoryIdentity};
+    const accepted=await f.send(chat,{mode:'chat',routeId:old.id,text:'Spiega il linguaggio Rust.',editorScope:proof});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data);
+    assert.equal(run.errorCode,'MODEL_IDLE_TIMEOUT');
+    const url='/api/runs/'+run.id+'/resume',body={expectedUpdatedAt:run.updatedAt,routeId:next.id,
+        editorProjectId:project.data.id,editorConversationId:chat.id,editorScope:proof};
+    assert.equal((await f.api(url,{...body,editorScope:undefined})).data.code,'EDITOR_OFFLINE');
+    assert.equal((await f.api(url,{...body,editorScope:{...proof,path:f.workspace}})).data.code,'WORKSPACE_CHANGED');
+    assert.equal((await f.api(url,{...body,editorConversationId:'other'})).data.code,'CONVERSATION_CHANGED');
+    assert.deepEqual(await f.done(run),run);
+    const result=await f.api(url,body);
+    assert.equal(result.status,200,result.data.error);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.deepEqual(f.calls.map(c=>c.model.id),[old.model,next.model]);
+    assert.deepEqual(done.spec?.editorWorkspace,run.spec?.editorWorkspace);
+    assert.deepEqual(done.spec?.resource,run.spec?.resource);
+    assert.equal(done.permissions.commands,false);
+});

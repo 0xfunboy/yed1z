@@ -378,3 +378,78 @@ test('a failed command with a final result leaves the composer ready for a new d
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.body.queue, undefined);
 });
+
+for (const native of [false,true]) test('resume with another model keeps the turn, original model preference, grants and draft in '+(native?'VS Code':'Web'), async t=>{
+    const {api,run,thread,answer}=stoppedFixture(native,native?'interrupted':'failed');
+    run.errorCode=native?'INFERENCE_INTERRUPTED':'QUOTA';
+    run.error='Quota esaurita per questo modello.';
+    run.routeId=run.tasks[0]!.routeId=thread.routeId=answer.routeId='remote';
+    const alt=api.state.models[0]!;
+    api.state.models.push({...alt,id:'hidden',model:'other',enabled:false},
+        {...alt,id:'limited',model:'limited'},{...alt,id:'vector',model:'vectors',capabilities:['embedding']});
+    api.state.routeAvailability=[{routeId:'limited',status:'available',quotaLimited:true,activeCount:0,queueCount:0,resourceGroupIds:[],
+        busyResourceIds:[],busyResourceLabels:[],reason:'Limit',observedAt:now,source:'provider'}];
+    const {root,dom,flush}=await setup(t,api);
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value='Bozza per una missione separata';
+    input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    const open=root.querySelector<HTMLButtonElement>((native?'#composer-next':'.chat-failure-actions')+' .chat-turn-switch')!;
+    const label=root.querySelector('#model-label')!.textContent;
+    assert.equal(open.getAttribute('aria-haspopup'),'dialog');
+    const requests=()=>api.calls.filter(c=>c.method==='POST' && /\/(resume|cancel|messages)$/.test(c.path));
+    open.click();await flush();
+    const dialog=root.querySelector<HTMLDialogElement>('.resume-model-dialog[open]')!;
+    assert.equal(dialog.querySelector('.model-picker-tabs,#make-default-orchestrator,.team-auto-option,[data-media-model-id]'),null);
+    assert.deepEqual([...dialog.querySelectorAll<HTMLButtonElement>('.model-option')].map(b=>b.dataset.routeId),['qwen']);
+    assert.ok(dialog.querySelector<HTMLButtonElement>('.confirm-turn-switch')!.disabled);
+    dialog.querySelector<HTMLButtonElement>('[data-route-id=qwen]')!.click();
+    assert.equal(requests().length,0);
+    assert.equal(dialog.querySelector('[data-route-id=qwen]')!.getAttribute('aria-pressed'),'true');
+    assert.match(dialog.querySelector('.model-resume-selection')!.textContent!,/Qwen/);
+    const confirm=dialog.querySelector<HTMLButtonElement>('.confirm-turn-switch')!;
+    assert.ok(!confirm.disabled);
+    api.fault=(method,path)=>{
+        if(method==='POST' && path.endsWith('/resume')) {
+            run.status='executing';delete run.errorCode;delete run.error;
+            run.tasks[0]!.routeId=run.routeId='qwen';
+            answer.status='streaming';answer.text='Continuo.';
+        }
+        return undefined;
+    };
+    confirm.click();confirm.click();await flush();
+    assert.deepEqual(requests(),[{method:'POST',path:'/api/runs/r1/resume',body:{
+        expectedUpdatedAt:now,routeId:'qwen',permissions:{write:false,commands:false},
+        ...(native?{editorScope:null,editorProjectId:'p1',editorConversationId:'c1'}:{})
+    }}]);
+    assert.equal(root.querySelector('#model-label')!.textContent,label);
+    assert.equal(thread.routeId,'remote');
+    assert.equal(input.value,'Bozza per una missione separata');
+    assert.equal(root.querySelectorAll('.message.assistant.pending[data-message-id=m2]').length,1);
+    assert.equal(root.querySelector('dialog[open],.chat-turn-switch'),null);
+});
+
+test('resume model choice handles cancellation, lost availability, stale turns and failures before the first reply',async t=>{
+    const {api,run,thread}=stoppedFixture(false,'failed');
+    run.errorCode='QUOTA_RESERVE';
+    run.error='Riserva di quota raggiunta.';
+    thread.messages.pop();run.tasks=[];
+    const {app,root,flush}=await setup(t,api);
+    const open=root.querySelector<HTMLButtonElement>('#composer-next .chat-turn-switch')!;
+    open.click();await flush();
+    const picker=()=>root.querySelector<HTMLDialogElement>('dialog.resume-model-dialog[open]')!;
+    picker().close();await flush();open.click();await flush();
+    picker().querySelector<HTMLButtonElement>('[data-route-id=remote]')!.click();
+    const submit=picker().querySelector<HTMLButtonElement>('.confirm-turn-switch')!;
+    assert.equal(submit.disabled,false);
+    api.state.models[1]!.archived=true;
+    await app.refresh();
+    assert.equal(picker().querySelector<HTMLButtonElement>('.confirm-turn-switch')!.disabled,true);
+    assert.equal(picker().querySelector('[data-route-id=remote]'),null);
+    submit.click();await flush();
+    api.state.models[1]!.archived=false;
+    run.updatedAt='2026-12-01T10:00:00.000Z';
+    await app.refresh();
+    assert.match(picker().querySelector('.model-resume-selection')!.textContent!,/turno è cambiato/);
+    assert.ok(picker().querySelector<HTMLButtonElement>('.confirm-turn-switch')!.disabled);
+    assert.equal(api.calls.some(c=>c.path.endsWith('/resume')),false);
+});

@@ -1,9 +1,12 @@
+import { directoryIdentity, workbenchProtectedPath } from './workbench-protection.ts';
+import { locateFile } from './locate-file.ts';
+export { directoryIdentity, workbenchProtectedPath } from './workbench-protection.ts';
 import path from 'node:path';
 import os from 'node:os';
 import { lstat, mkdir, opendir, readFile, realpath, rename, rmdir } from 'node:fs/promises';
-import type { Dirent, Stats } from 'node:fs';
+import type { Dirent } from 'node:fs';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
-import { WORKBENCH_TRASH, Workspace, protectedPath, sha256, workspaceRoot } from './workspace.ts';
+import { WORKBENCH_TRASH, Workspace, sha256, workspaceRoot } from './workspace.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
 import { AppError, assert } from '../util.ts';
 
@@ -14,17 +17,7 @@ export async function machineFingerprint(): Promise<string> {
     return 'machine-sha256:' + sha256('yed1z-machine-v1\0' + value.toLowerCase());
 }
 
-/** Home browsing has a stricter boundary than ordinary project code tools. */
-export function workbenchProtectedPath(value: string): boolean {
-    return protectedPath(value.toLowerCase()) || value.split(/[\\/]/u).some(part =>
-        ['.local', '.config', '.cache', '.gemini', '.antigravity', '.vscode-server', '.npm', '.docker', '.kube', '.copilot', '.claude', '.codeium', '.cursor', '.cursor-server', '.continue', '.aws', '.azure'].includes(part.toLowerCase()) ||
-        /^\.(?:antigravity|vscode-server|cursor|windsurf)(?:[-].*)?$/iu.test(part) ||
-        /^(?:\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.bash_history|\.zsh_history|\.python_history|master\.key|control\.sqlite(?:-wal|-shm)?)$/iu.test(part));
-}
 export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file', 'scan-workbench', 'inspect-workbench-entry'].includes(kind); }
-export function directoryIdentity(entry: Stats): string {
-    return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
-}
 
 async function entryIdentity(workspace: Workspace, relative: string): Promise<WorkbenchEntryIdentity> {
     const absolute = await workspace.resolve(relative);
@@ -211,7 +204,11 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
     assert(!reserved(resolved),403,'RUNNER_STATE_PROTECTED','Il journal persistente del nodo non è esposto nell’explorer.');
     let data: DirectoryListing | ServerAttestation | WorkspaceFile | WorkbenchScan | WorkbenchEntryIdentity;
     if (operation.kind === 'scan-workbench') {
-        data = await scan(new Workspace(resolved,request.signal), operation, reserved);
+        if ('query' in operation && operation.destination) {
+            assert(operation.view === 'explorer' && (operation.destination === 'suffix' || operation.destination === 'exact'),
+                400,'FILE_QUERY','Richiesta di ricerca non valida.');
+            data = await locateFile(resolved,operation.query,request.signal,reserved,operation.destination);
+        } else data = await scan(new Workspace(resolved,request.signal), operation, reserved);
     } else if (operation.kind === 'inspect-workbench-entry') {
         data = await entryIdentity(workspace, relative);
     } else if (operation.kind === 'inspect-file') {

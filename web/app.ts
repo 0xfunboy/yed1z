@@ -67,7 +67,7 @@ import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { messageImages, preserveMessageImages } from './chat/image-preview.ts';
-import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, resumeButton, resumeHint, updateStreamingAnswer } from './chat/message-view.ts';
+import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, resumeButton, resumeHint, resumeWithModelButton, updateStreamingAnswer } from './chat/message-view.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
@@ -118,6 +118,7 @@ interface ComposerNotice {
   key?: string;
   turn?: boolean;
   resume?: () => Promise<void>;
+  resumeWithModel?: () => void;
   verify?: () => void;
 }
 
@@ -3664,6 +3665,7 @@ export class ControlRoom {
       openRun: run => this.openRun(this.data?.runs.find(item => item.id === run.id) ?? run, 'control'), share, recover, edit, verifyAccount,
       privateTurn: chat?.ownerId === this.data?.user.id,
       resumeTurn: resume === 'ready' && run ? () => this.changeStoppedTurn(run,'resume') : resume === 'editor' ? 'editor' : undefined,
+      resumeWithModel: resume === 'ready' && run ? () => this.resumeModelDialog(run) : undefined,
       loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat,message) : undefined,
       turnContext: turnContext ? () => {
         const report = this.data?.runs.find(item => item.id === message.runId)?.tasks[0]?.context;
@@ -3879,7 +3881,12 @@ export class ControlRoom {
     return run.spec.editorWorkspace?.sessionId && !this.api.native ? 'editor' : 'ready';
   }
 
-  private async changeStoppedTurn(run: Run, action: 'resume' | 'cancel'): Promise<void> {
+  private resumeModelDialog(run: Run): void {
+    if (this.chatResumeAvailability(run) !== 'ready' || this.changingTurns.has(run.conversationId)) return;
+    this.modelDialog({resumeFor:run});
+  }
+
+  private async changeStoppedTurn(run: Run, action: 'resume' | 'cancel', routeId?: string): Promise<void> {
     const chat = this.conversation, current = this.data?.runs.find(item => item.id === run.id);
     if (!chat || chat.id !== run.conversationId || !current || current.updatedAt !== run.updatedAt ||
         current.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current) ||
@@ -3891,7 +3898,7 @@ export class ControlRoom {
     const permissions = {write: current.permissions.write && approval.write, commands: current.permissions.commands && approval.commands};
     const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(current.spec?.terminal) : undefined;
     const body = action === 'cancel' ? this.controlRevision(current) : {
-      expectedUpdatedAt: current.updatedAt, permissions,
+      expectedUpdatedAt: current.updatedAt, permissions, ...(routeId ? {routeId} : {}),
       ...(editor ? { editorScope: null, editorProjectId: current.projectId, editorConversationId: chat.id,
         ...(editorAutomatic ? {editorAutomatic} : {}) } : {})
     };
@@ -4101,7 +4108,7 @@ export class ControlRoom {
     const disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
     if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
     const next = this.q('#composer-next');
-    const notice = blocker ?? (!guide && !this.readingSharedChat ? this.uncertainTurnNotice() : undefined);
+    const notice = blocker ?? (!guide && !this.readingSharedChat ? this.uncertainTurnNotice() ?? this.unansweredTurnNotice() : undefined);
     const hidden = !notice || this.data?.user.id === 'guest';
     if (next.hidden !== hidden) next.hidden = hidden;
     const blockerKey = notice ? JSON.stringify([this.routingKey, this.turnWorkspace(), notice.text, notice.label, notice.key]) : '';
@@ -4109,9 +4116,10 @@ export class ControlRoom {
       next.replaceChildren();
       if (notice) next.append(this.el('span', '', notice.text));
       next.classList.toggle('has-turn-actions',!!(notice?.resume || notice?.verify));
-      if (notice?.turn && (notice.action || notice.verify)) {
+      if (notice?.turn && (notice.action || notice.verify || notice.resume)) {
         const actions = this.el('div','chat-turn-actions');
         if (notice.resume) actions.append(resumeButton(this.viewControls(),this.english,notice.resume));
+        if (notice.resumeWithModel) actions.append(resumeWithModelButton(this.viewControls(),this.english,notice.resumeWithModel));
         if (notice.verify) actions.append(this.button(this.english ? 'Verify outcome' : 'Verifica esito', notice.verify,
           {className:'button small subtle chat-turn-verify',icon:'check'}));
         if (notice.action) actions.append(this.button(notice.label,notice.action,{className:'button small subtle chat-turn-close',icon:'close'}));
@@ -4275,6 +4283,23 @@ export class ControlRoom {
     });
   }
 
+  // A failure before the first assistant message has no inline recovery card.
+  // Leave the composer usable, just like other settled failures.
+  private unansweredTurnNotice(): ComposerNotice | undefined {
+    const last = this.conversation?.messages.at(-1);
+    if (last?.role !== 'user' || !last.runId) return;
+    const run = this.data?.runs.find(item => item.id === last.runId);
+    if (run?.status !== 'failed') return;
+    const resume = this.chatResumeAvailability(run);
+    if (!resume) return;
+    return {
+      turn:true, text:resumeHint(run,this.english,resume === 'editor'), label:'',
+      key:JSON.stringify([run.id,run.updatedAt,resume]),
+      resume: resume === 'ready' ? () => this.changeStoppedTurn(run,'resume') : undefined,
+      resumeWithModel: resume === 'ready' ? () => this.resumeModelDialog(run) : undefined
+    };
+  }
+
   private uncertainTurnNotice(): ComposerNotice | undefined {
     const run = this.stoppedChat;
     const operation = run?.operations?.find(item => item.state === 'uncertain');
@@ -4312,6 +4337,7 @@ export class ControlRoom {
         label: this.english ? 'Close turn' : 'Chiudi turno',
         key: JSON.stringify([stopped.id, stopped.updatedAt, resume, canClose]),
         resume: resume === 'ready' ? () => this.changeStoppedTurn(stopped,'resume') : undefined,
+        resumeWithModel: resume === 'ready' ? () => this.resumeModelDialog(stopped) : undefined,
         action: canClose ? () => this.changeStoppedTurn(stopped,'cancel') : undefined
       };
     }
@@ -8766,16 +8792,25 @@ export class ControlRoom {
     group.append(notice);
   }
 
-  private modelDialog(task?: AgentTask, accountId?: string, providerFilter?: string, origin?: ConversationMenuPosition): void {
+  private modelDialog(subject?: AgentTask | {resumeFor:Run}, accountId?: string, providerFilter?: string, origin?: ConversationMenuPosition): void {
+    const task = subject && !('resumeFor' in subject) ? subject : undefined;
+    const resumeFor = subject && 'resumeFor' in subject ? subject.resumeFor : undefined;
+    const previousId = resumeFor?.tasks.at(-1)?.routeId ?? resumeFor?.routeId;
+    let resumeSelection:ModelRoute | undefined;
     const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
-    const { dialog, body } = this.modal(task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
-      accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : '', 'model-choice-dialog');
+    const { dialog, body } = this.modal(resumeFor
+      ? this.english ? 'Resume with another model' : 'Riprendi con altro modello'
+      : task ? this.t`Modello per ${task.label}` : this.t('Seleziona modello'),
+      resumeFor ? this.english ? 'This turn only. The new model will receive the request and the saved progress.'
+        : 'Solo per questo turno. Il modello scelto riceverà la richiesta e i progressi salvati.'
+        : accountId ? this.t('Modelli di questa connessione. La scelta mantiene questo account.') : '',
+      resumeFor ? 'model-choice-dialog resume-model-dialog' : 'model-choice-dialog');
     if (origin) this.enableConversationBack(dialog, origin);
     const catalogue = this.el('div', 'model-picker-pane model-picker-catalogue');
     const policyPane = this.el('div', 'model-picker-pane model-picker-policy');
     const policyContent = this.el('div', 'model-picker-policy-content');
     const list = this.el('div', 'model-options');
-    const hasRouting = !task && !accountId;
+    const hasRouting = !subject && !accountId;
     const tabs: HTMLButtonElement[] = [];
     let catalogueScroll = 0;
     let cataloguePanelScroll = 0;
@@ -8858,14 +8893,14 @@ export class ControlRoom {
     const inheritedPolicy: RoutingDraft = !changingPersonalModel ? currentPolicy : currentPolicy.fallbackRouteIds.length
       ? {...currentPolicy,strategy:'auto'} : this.projectModelRouting();
     let pendingPolicy: RoutingDraft = accountId ? {strategy:'pinned',fallbackRouteIds:[]} : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
-    if (!task) {
+    if (!subject) {
       if (accountId) footer.append(this.el('p', 'fine-print model-policy-summary', this.t('Modello e account fissi. Nessuna rotazione automatica.')));
       else policyContent.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; this.modelPickerRender?.(); }, this.t('Comportamento')));
     }
     const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
     const serverDefaults = this.project?.serverConversationHome || this.project?.editorFolder?.deviceRoot;
-    if (!task && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) &&
+    if (!subject && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) &&
       (this.project.ownerId === this.data?.user.id || this.data?.user.role === 'admin')) {
       const label = this.el('label', 'default-checkbox-label');
       const copy = this.el('span', 'routing-choice-copy');
@@ -8896,6 +8931,12 @@ export class ControlRoom {
     const selectModel = (model: ModelRoute, button: HTMLButtonElement, feedback = error, accessDialog?: HTMLDialogElement, automatic = false, activate = false) => {
       if (!task && this.choosingHome && !this.project) { accessDialog?.close(); dialog.close(); this.openHome(); return; }
       if (!current() || selectionPending) return;
+      if (resumeFor) {
+        resumeSelection = model;
+        accessDialog?.close();
+        render();
+        return;
+      }
       if (!validateRouting()) { accessDialog?.close(); return; }
       const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
       selectionPending = true;
@@ -8945,7 +8986,7 @@ export class ControlRoom {
       if (!task && this.quotaLimitedChat(model)) return;
       if ((!task || !this.isolatedMission(model)) && (this.includedCodex(provider) || provider?.claudeSubscription)) return this.personalSubscriptionReason(model);
       if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
-      if (!task && this.requestIntent().mode === 'mission' && !this.fixedPersonalChat(model)) {
+      if (!subject && this.requestIntent().mode === 'mission' && !this.fixedPersonalChat(model)) {
         if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
           return this.english ? 'Personal chat only; not available for missions' : 'Solo chat personale; non disponibile per missioni';
         const tools = this.data?.connectionHealth?.find(value => value.routeId === model.id)?.checks.tools;
@@ -8982,9 +9023,54 @@ export class ControlRoom {
       }
       return compatibilityReason(model);
     };
+    // Recheck the selected identity and the turn revision after any catalogue
+    // refresh. A change must never silently select another account or model.
+    const canResumeWith = (route: ModelRoute) => {
+      const report = this.availability(route.id,true);
+      const features = route.effectiveCapabilities ?? route.capabilities;
+      const chat = features.includes('chat') || !features.length && (!route.capabilitySource || route.capabilitySource === 'unknown');
+      const minimum = resumeFor?.routing?.minimumQualityTier;
+      return route.id !== previousId && chat && (minimum === undefined || (route.routingEstimate?.qualityTier ?? -1) >= minimum) &&
+        this.usableRoute(route) && !report?.quotaLimited && !report?.lifecycleUncertain &&
+        (!report || ['available','busy','unknown'].includes(report.status)) && !accountModelReason(route);
+    };
+    let updateResumeFooter: ((directory: ReturnType<typeof modelDirectory>) => void) | undefined;
+    if (resumeFor) {
+      const status = this.el('span','model-resume-selection');
+      status.setAttribute('role','status');
+      const selection = () => {
+        const active = this.data?.runs.find(r => r.id === resumeFor.id);
+        const ready = active && active.updatedAt === resumeFor.updatedAt && active.status === resumeFor.status &&
+          this.chatResumeAvailability(active) === 'ready' && !this.changingTurns.has(resumeFor.conversationId);
+        const choice = this.route(resumeSelection?.id);
+        const model = choice && resumeSelection && choice.model === resumeSelection.model && choice.accountId === resumeSelection.accountId &&
+          choice.providerId === resumeSelection.providerId && canResumeWith(choice) ? choice : undefined;
+        return {ready,model};
+      };
+      const confirm = this.button(this.english ? 'Resume turn' : 'Riprendi turno',async () => {
+        const {ready,model} = selection();
+        if (!current() || !ready || !model || selectionPending) return;
+        selectionPending = true;
+        dialog.close();
+        await this.changeStoppedTurn(resumeFor,'resume',model.id);
+      },{className:'button primary confirm-turn-switch', icon:'play',disabled:true});
+      footer.append(status,confirm);
+      updateResumeFooter = directory => {
+        const {ready,model} = selection();
+        const section = model && directory.sectionFor(model);
+        const text = !ready
+          ? this.english ? 'The turn changed. Close this window and review it.' : 'Il turno è cambiato. Chiudi la finestra e controlla lo stato.'
+          : model && section ? section.title + ' · ' + directory.modelLabel(model,sectionModelLabel(model.label,section))
+          : resumeSelection ? this.english ? 'Selection no longer available. Choose again.' : 'Scelta non più disponibile. Scegli un altro modello.'
+          : this.english ? 'Choose a model to continue.' : 'Scegli un modello per continuare.';
+        if (status.textContent !== text) status.textContent = text;
+        confirm.disabled = !model || !ready;
+      };
+    }
     const chooseAccess = (label: string, choices: ModelChoice[], ownerButton: HTMLButtonElement) => {
       const opened = this.modal(this.english ? `Access to ${label}` : `Accesso a ${label}`,
-        this.english ? 'Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation.' : 'Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.', 'model-access-dialog');
+        resumeFor ? this.english ? 'Choose an authorized connection for this turn.' : 'Scegli una connessione autorizzata per questo turno.'
+        : this.english ? 'Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation.' : 'Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.', 'model-access-dialog');
       const options = this.el('div','model-options'), feedback = this.el('p','form-error'); feedback.hidden = true; feedback.setAttribute('role','alert');
       for (const choice of choices) {
         const model=choice.model, personal=this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
@@ -9119,16 +9205,18 @@ export class ControlRoom {
         list.scrollTop=scroll;
         return;
       }
+      updateResumeFooter?.(directory);
       const routes = source.filter(route => {
+        if (resumeFor) return canResumeWith(route);
         const provider = this.provider(route.providerId), account = this.account(route.accountId);
         if (task && account?.accessPolicy?.permissions.orchestrate === false) return false;
         return this.usableRoute(route,taskWrites,!task) || !task && this.quotaLimitedChat(route) || !task && this.canUseSubscription(account) &&
           (this.includedCodex(provider) || provider?.claudeSubscription === true);
       });
-      const selectedId = task?.routeId ?? this.routeId;
-      const pinnedRoute = this.routingOverrides.get(this.routingKey)?.strategy === 'pinned' ? this.route(this.routeId)
+      const selectedId = resumeFor ? resumeSelection?.id : task?.routeId ?? this.routeId;
+      const pinnedRoute = resumeFor ? this.route(previousId) : this.routingOverrides.get(this.routingKey)?.strategy === 'pinned' ? this.route(this.routeId)
         : this.conversation?.accountSelection === 'pinned' ? this.route(this.conversation.routeId) : undefined;
-      const archivedPersonal = !task && this.operator ? source.filter(route => {
+      const archivedPersonal = !subject && this.operator ? source.filter(route => {
         const account = this.account(route.accountId);
         return route.archived && route.discoveryStatus === 'present' && canEditInferenceAccount(this.data, account, this.provider(route.providerId))
           && account?.status === 'ready' && !account.accessIssue && account.accessPolicy?.permissions.rotate === false
@@ -9143,14 +9231,14 @@ export class ControlRoom {
           const keywords = [choice.label, choice.keywords, routeTerms(section,choice.model,this.english), this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has('local') ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every(word => keywords.includes(word));
         });
-      const teamCloud = !task && !providerFilter && originFilter !== 'local' ? this.cloudCatalogueWithoutAccess(words) : [];
-      const generators = !task && !providerFilter && originFilter !== 'cloud' && this.canWrite && !this.readingSharedChat
+      const teamCloud = !subject && !providerFilter && originFilter !== 'local' ? this.cloudCatalogueWithoutAccess(words) : [];
+      const generators = !subject && !providerFilter && originFilter !== 'cloud' && this.canWrite && !this.readingSharedChat
         ? mediaChoices(this.data.mediaModels ?? [],words,this.english) : [];
       const modelCount = choices.length + generators.length + teamCloud.reduce((count, group) => count + group.models.length, 0);
       if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
       summary.textContent = modelCount === 1 ? this.t('1 modello') : this.t`${modelCount} modelli`;
       list.replaceChildren();
-      if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
+      if (!subject && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
         const option = this.el('button', 'model-option team-auto-option' + (this.automaticModel ? ' selected' : ''));
         option.type = 'button'; option.dataset.modelKey = 'team-auto'; option.setAttribute('aria-pressed', String(this.automaticModel));
         const description = this.el('span', 'model-choice-text');
@@ -9207,7 +9295,7 @@ export class ControlRoom {
           const selected = Boolean(selectedId && choice.ids.includes(selectedId));
           const option = this.el('button','model-option' + (selected ? ' selected' : ''));
           option.type = 'button'; option.dataset.modelKey = choice.key; option.dataset.routeId = model.id;
-          const chatAccess = needsAccessChoice && (this.fixedPersonalChat(model) || this.requestIntent().mode !== 'mission');
+          const chatAccess = needsAccessChoice && (resumeFor || this.fixedPersonalChat(model) || this.requestIntent().mode !== 'mission');
           const quotaSelection = !task && this.quotaLimitedChat(model);
           option.setAttribute('aria-pressed',String(selected)); option.disabled = !chatAccess && !quotaSelection && (!choice.compatible || !choice.eligibleAccounts);
           const text = this.el('span','model-choice-text');
@@ -9310,7 +9398,7 @@ export class ControlRoom {
         if (!group.models.length) section.append(this.el('p','fine-print',this.cloudCatalogueStatus()));
         chat.add(section,group.label,group.models.length);
       }
-      const claudeHandoff = !teamCloud.some(group=>group.provider==='claude') && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite &&
+      const claudeHandoff = !teamCloud.some(group=>group.provider==='claude') && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !subject && !accountId && !providerFilter && this.canWrite &&
         (!originFilter || originFilter === 'cloud') && this.matchesClaudeHandoff(words);
       if (claudeHandoff) {
         const {group: section, heading} = pickerGroup({ id:'claude:subscription', title:'Claude Code', order:0 });
@@ -9353,7 +9441,9 @@ export class ControlRoom {
         }
         list.append(group);
       }
-      if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.') : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
+      if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el('p','empty',words.length || originFilter ? this.t('Nessun modello corrisponde alla ricerca o al filtro.')
+        : resumeFor ? this.english ? 'No other chat model is currently available.' : 'Al momento non ci sono altri modelli disponibili per questa chat.'
+        : this.t('Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.')));
       if (choices.some(choice => choice.accessChoices.some(access => !access.compatible && !this.routeCompatible(access.model)))) {
         const hint = this.el('p','fine-print',this.nativeWorkspaceReason());
         if (this.canConfigureTeam() && !this.usesEditorWorkspace) hint.append(' ', this.button(this.t('Configura workspace'), () => { dialog.close(); this.projectDialog(this.project, 'execution'); }, {className:'text-button'}));
@@ -9391,7 +9481,7 @@ export class ControlRoom {
       const details = this.el('details','advanced');
       details.append(this.el('summary','',this.english?'Account options':'Opzioni account'),refresh,this.button(this.t('Modifica'),()=>{if(current())this.editAccountDialog(scopedProvider,scopedAccount);},{className:'button small subtle'}));
       footer.append(details);
-    } else if (!accountId && this.canWrite) footerActions.append(this.button(this.t('Collega un account'),()=>{this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
+    } else if (!resumeFor && !accountId && this.canWrite) footerActions.append(this.button(this.t('Collega un account'),()=>{this.connectionDialog();},{className:'button small subtle',icon:'plug'}));
     if (providerFilter) footer.append(this.button(this.t('Tutti i modelli'),()=>{dialog.close();this.modelDialog();},{className:'text-button'}));
     if (footerActions.childNodes.length) footer.append(footerActions);
     defaultCheck.addEventListener('change', render);
