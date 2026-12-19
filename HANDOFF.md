@@ -6,6 +6,8 @@ Sorgenti `0d804e9fa25e`, runtime `4764e664088e`, VSIX `91324cf6badc`. Il [verbal
 
 La webapp e l’estensione VS Code seguono gli stessi livelli di approvazione. **Manuale** richiede conferma per le azioni soggette ad approvazione. **Automatica** autorizza direttamente le operazioni previste dalle regole. **Full Access** include le operazioni già consentite in Automatica e amplia i permessi nella chat e nella cartella confermate.
 
+Il runtime pubblicato in `cfa28dd8a807` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **20 dicembre 2026 · Full Access e attività in chat**
