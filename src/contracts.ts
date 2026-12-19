@@ -524,6 +524,7 @@ export interface TaskAttempt {
     contextManifestIds?: string[];
 }
 export interface RunOperation {
+    fullAccessApproved?: true;
     id: string;
     taskId: string;
     attemptId?: string;
@@ -695,7 +696,14 @@ export interface AgentTask {
     evidenceIds: string[];
     routing?: import('./routing-types.ts').RouteDecision;
 }
+export interface FullAccessGrant {
+    id: string;
+    conversationId: string;
+    expectedWorkspace: string;
+    expiresAt: string;
+}
 export interface Run {
+    fullAccess?: {grantId:string; expiresAt:string};
     selectionReason?: string;
     delivery?: import('./orchestration/delivery.ts').Delivery;
     guidance?: Array<{id:string;text:string;createdAt:string}>;
@@ -1034,7 +1042,8 @@ export interface Bootstrap {
     workspaces?: ProjectWorkspace[];
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
-    workbenchFeatures?: { turnWorkspaceBinding?: boolean; contextCompaction?: boolean; automaticCompactionPercent?: number; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    fullAccessGrants?: FullAccessGrant[];
+    workbenchFeatures?: { fullAccess?: boolean; turnWorkspaceBinding?: boolean; contextCompaction?: boolean; automaticCompactionPercent?: number; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

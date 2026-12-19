@@ -164,7 +164,20 @@ test('VS Code uses only native Explorer from both activity bars and for Windows 
   await f.view.openChatFile(target,{path:'game/reports',directory:true},origin,'m2');
   assert.deepEqual(calls,['explorer','explorer',['Assets/hero (2).png',undefined,undefined,undefined],
     ['game/play.gd',9,3,undefined],['game/reports',undefined,undefined,true]]);
-  assert.deepEqual(f.navigated,[]);
+  assert.deepEqual(f.navigated,['explorer','explorer']);
+  assert.equal(f.root.querySelectorAll('[data-activity="explorer"][aria-pressed="true"]').length,2);
+  assert.equal(f.root.querySelector('#shell')!.classList.contains('sidebar-open'),false);
+  f.view.update(f.state,project,'explorer',chat.id,undefined,folder);
+  const page = f.view.explorerView;
+  assert.equal(page.querySelector('h2')?.textContent,'Esplora file in VS Code');
+  assert.equal(page.querySelector('.wb-folder-view,#wb-document-tabs'),null);
+  f.button('Apri Explorer di VS Code',page).click();
+  assert.equal(calls.length,6);
+  f.dom.window.document.documentElement.lang='en';
+  await tick();
+  assert.equal(page.querySelector('h2')?.textContent,'Explore files in VS Code');
+  f.button('Open VS Code Explorer',page);
+  assert.equal(calls.length,6);
   assert.equal(f.root.querySelector('.wb-file-tree,.wb-explorer-list'),null);
   assert.equal(draft.value,'Da conservare');
   assert.deepEqual(f.calls,[]);

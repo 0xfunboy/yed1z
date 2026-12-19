@@ -625,6 +625,7 @@ export class WorkbenchServers {
         }
         const latest = current();
         assert(JSON.stringify(latest.serverScope) === JSON.stringify(before.serverScope),409,'WORKSPACE_CHANGED','La cartella della chat è cambiata.');
+        if (JSON.stringify(scope)!==JSON.stringify(latest.serverScope)) this.store.revokeChatAccess(latest.id);
         if (scope) latest.serverScope = scope; else delete latest.serverScope;
         latest.updatedAt = now();
         return this.store.put('conversation',latest);

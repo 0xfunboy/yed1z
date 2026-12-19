@@ -1,3 +1,4 @@
+import { bindFullAccess, fullAccessActive, projectCommand } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { resumeChat, recordedTerminal, type ResumeOptions } from './orchestration/chat-resume.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
@@ -180,6 +181,7 @@ export class Orchestrator {
         routing?: RoutingPreferencesInput;
         attachmentIds?: string[];
         permissions?: Partial<Run['permissions']>;
+        fullAccessGrantId?: unknown;
         maxIterations?: number;
         maxParallel?: number;
         parentRunId?: string;
@@ -230,6 +232,8 @@ export class Orchestrator {
             }
         }
         const baseProject = this.store.projectFor(user,conversation.projectId);
+        const fullAccess=bindFullAccess(this.store,user,conversation,baseProject,input.fullAccessGrantId);
+        assert(!fullAccess || !input.permissions?.deploy,403,'FULL_ACCESS_RELEASE','Il rilascio richiede una conferma separata.');
         const storedProject = this.workbench.conversationProject(user,baseProject,conversation.serverScope);
         if (this.catalog.retiredRoute(conversation.routeId)) {
             delete conversation.routeId;
@@ -516,6 +520,7 @@ export class Orchestrator {
                 }),
                 callsUsed: 0, outputTokensUsed: 0
             },
+            ...(fullAccess && {fullAccess}),
             permissions: { write: (workspaceActions || !serverReadTools && !workspaceInspection && !terminalRequest) && input.permissions?.write === true,
                 commands: (workspaceActions || !serverReadTools && !workspaceInspection) && (!restrictedCommands || !!automaticTurn) && input.permissions?.commands === true,
                 deploy: !workspaceActions && !serverReadTools && !workspaceInspection && !terminalRequest && !restrictedCommands && input.permissions?.deploy === true },
@@ -1816,21 +1821,30 @@ export class Orchestrator {
         assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
         return this.editorWorkspaces.automaticTurn(run);
     }
-    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow): Promise<boolean> { if (a.kind === 'deployment')
+    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow, sandbox?: ExecutionTarget['commandSandbox']): Promise<boolean> { if (a.kind === 'deployment')
         return false;
-        let explicitCommand = false;
+        let explicitCommand = false, scopedCommand = false;
         if (call?.name === 'run_command') {
-            try { explicitCommand = typeof JSON.parse(call.arguments).executable === 'string'; }
-            catch { return false; }
+            try {
+                const args=JSON.parse(call.arguments);
+                explicitCommand=typeof args.executable==='string';
+                scopedCommand=explicitCommand && !!run.fullAccess && projectCommand(args);
+            } catch { return false; }
         }
-        const editorGrant = !installation && explicitCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
+        const valid = !run.fullAccess || (a.workspace===(run.spec?.workspace || '.') &&
+            a.targetId===run.spec?.targetId && fullAccessActive(this.store,run));
+        const editorGrant = valid && (!run.fullAccess || scopedCommand) && !installation && explicitCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
             operation?.kind==='command' && a.targetId===editorTargetId(run.projectId) && a.workspace===(run.spec?.workspace || '.') &&
             this.editorCommandTurn(run);
-        const granted = editorGrant || (!installation && !a.requiresExplicitApproval && !explicitCommand &&
+        const sandboxGrant = valid && !installation && scopedCommand && operation?.kind==='command' &&
+            a.kind==='command' && a.requiresExplicitApproval && run.permissions.commands &&
+            !run.spec?.editorWorkspace && sandbox==='linux-bwrap-v1';
+        const granted = editorGrant || sandboxGrant || (valid && !installation && !a.requiresExplicitApproval && !explicitCommand &&
             (a.kind === 'write' ? run.permissions.write : run.permissions.commands));
         if (granted) {
+            if (operation && run.fullAccess) operation.fullAccessApproved=true;
             this.emit(run, 'approval.granted', a.title, {
-                kind: a.kind, digest: a.digest, source: editorGrant ? 'editor-turn' : 'run-grant'
+                kind: a.kind, digest: a.digest, source: run.fullAccess ? 'full-access' : editorGrant ? 'editor-turn' : 'run-grant'
             }, task.id);
             if (operation) this.updateOperation(run, operation, 'running');
             return true;

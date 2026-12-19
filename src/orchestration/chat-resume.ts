@@ -1,3 +1,4 @@
+import { bindFullAccess } from '../full-access.ts';
 import { taskStep } from './task-timeline.ts';
 import type { Artifact, Conversation, Evidence, Run, User, ModelRoute } from '../contracts.ts';
 import { ATTACHMENT_IMAGE_TOKENS, estimateTokens } from '../context.ts';
@@ -14,6 +15,7 @@ import { assertRunAuthority } from './authority.ts';
 import { priorRunnerInstalls } from '../workbench-provision.ts';
 
 export interface ResumeOptions {
+    fullAccessGrantId?: unknown;
     permissions?: Record<string,unknown>;
     editorProof?: Record<string,unknown>;
     routeId?: string;
@@ -74,6 +76,14 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     assert(spec && (!task || task.role==='primary' && task.runId===run.id),409,'STATE','Mancano i riferimenti del turno originale.');
     const files=turnAttachments(store,actor,thread,source.attachmentIds ?? []);
     for(const file of files) if(file.diffSelection) validateDiffAttachment(store,file.diffSelection,thread,run);
+    const requested=options?.fullAccessGrantId;
+    if (requested!==undefined) {
+        bindFullAccess(store,actor,thread,project,requested);
+        // A resumed turn may only keep the grant originally signed for it.
+        // Never upgrade an older Manual or Automatic run by changing models.
+        assert(!run.fullAccess || requested===run.fullAccess.grantId,409,'FULL_ACCESS_CHANGED',
+            'Full Access è cambiato. Riprendi in Manuale o avvia un nuovo turno.');
+    }
     const old=spec.editorWorkspace;
     let previousDefinitionDigest:string|undefined;
     let automatic:string|undefined;
@@ -133,8 +143,9 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
         delete run.reasoningEffort;
     }
     if(options) {
-        run.permissions.write &&= options.permissions?.write===true;
-        run.permissions.commands &&= options.permissions?.commands===true && (!old?.sessionId || !!automatic);
+        const keepGrant=!run.fullAccess || run.fullAccess.grantId===requested;
+        run.permissions.write &&= keepGrant && options.permissions?.write===true;
+        run.permissions.commands &&= keepGrant && options.permissions?.commands===true && (!old?.sessionId || !!automatic);
         run.permissions.deploy=false;
     }
 

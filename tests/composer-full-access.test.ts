@@ -1,0 +1,263 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FixtureApi, runFixture, setup } from './fixtures/control-room.ts';
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
+import type { HostContext } from '../web/api.ts';
+
+class ApprovalApi extends FixtureApi {
+    grantUrl='/api/conversations/c1/full-access';
+    constructor() {
+        super();
+        this.state.workbenchFeatures={turnWorkspaceBinding:true, fullAccess:true, catalogRefresh:true, workspaceGit:true};
+        this.state.fullAccessGrants=[];
+    }
+    get workspace() {
+        return conversationDestination(this.state.projects[0]!,this.state.conversations[0]);
+    }
+    enable(duration=3600000) {
+        const grant={id:'full_hidden',conversationId:'c1',expectedWorkspace:this.workspace,expiresAt:new Date(Date.now()+duration).toISOString()};
+        this.state.fullAccessGrants=[grant];
+        return grant;
+    }
+    override async request<T>(method:string,path:string,body?:any):Promise<T> {
+        const fallback=await super.request<T>(method,path,body);
+        if (path!==this.grantUrl) return fallback;
+        if (method==='DELETE') {
+            assert.deepEqual(body,{grantId:'full_hidden'});
+            this.state.fullAccessGrants=[];
+            return {ok:true} as T;
+        }
+        assert.equal(method,'POST');
+        assert.equal(body.expectedWorkspace,this.workspace);
+        return {grant:this.enable(body.durationMinutes*60000)} as T;
+    }
+}
+
+async function composer(t:test.TestContext,api=new ApprovalApi()) {
+    const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+    const mode=f.root.querySelector<HTMLSelectElement>('#approval-mode')!;
+    const full=mode.querySelector<HTMLOptionElement>('option[value=full]')!;
+    const status=f.root.querySelector<HTMLElement>('#full-access-status')!;
+    const choose=(value:string)=>{
+        mode.value=value;
+        mode.dispatchEvent(new f.dom.window.Event('change'));
+    };
+    const open=()=>{
+        choose('full');
+        const dialog=f.root.querySelector<HTMLDialogElement>('.full-access-dialog[open]');
+        assert.ok(dialog);
+        return dialog;
+    };
+    const send=async()=>{
+        const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+        input.value='Crea il file guida.txt con il contenuto concordato.';
+        input.dispatchEvent(new f.dom.window.Event('input'));
+        f.root.querySelector('#composer')!.dispatchEvent(new f.dom.window.Event('submit',{cancelable:true}));
+        await f.flush();
+        return api.calls.findLast(c=>c.method==='POST' && c.path.endsWith('/messages'))?.body;
+    };
+    return {...f,api,mode,full,status,open,choose,send};
+}
+
+test('Full Access confirms the chat, server, workspace and duration, sends the server grant and revokes while a run is active', async t=>{
+    const f=await composer(t);
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.full.hidden,false);
+    const dialog=f.open();
+    assert.equal(f.mode.value,'manual');
+    assert.match(dialog.textContent!,/Portale distribuito/);
+    assert.match(dialog.querySelector('.conversation-tool-location')!.textContent!,/Coordinator.*project/);
+    assert.match(dialog.textContent!,/rilasci/);
+    const duration=dialog.querySelector<HTMLSelectElement>('[name=durationMinutes]')!;
+    assert.equal(duration.value,'60');
+    assert.deepEqual(Array.from(duration.options,o=>o.value),['15','60','240','480','1440']);
+    f.buttonText('Annulla',dialog).click();
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.api.calls.some(c=>c.path===f.api.grantUrl),false);
+    const confirm=f.open();
+    confirm.querySelector<HTMLSelectElement>('select')!.value='240';
+    f.buttonText('Attiva Full Access',confirm).click();
+    await f.flush();
+    assert.equal(f.mode.value,'full');
+    assert.equal(f.status.hidden,false);
+    assert.match(f.status.textContent!,/Full Access fino al/);
+    assert.deepEqual(f.api.calls.find(c=>c.path===f.api.grantUrl)?.body,
+        {expectedWorkspace:f.api.workspace,durationMinutes:240,confirm:true});
+    const message=await f.send();
+    assert.equal(message.fullAccessGrantId,'full_hidden');
+    assert.deepEqual(message.permissions,{write:true,commands:true,deploy:false});
+    assert.equal(message.editorAutomatic,undefined);
+    assert.ok(!JSON.stringify(f.dom.window.localStorage).includes('full_hidden'));
+    f.click('#revoke-full-access');
+    await f.flush();
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.status.hidden,true);
+    assert.equal(f.api.calls.filter(c=>c.path===f.api.grantUrl && c.method==='DELETE').length,1);
+});
+
+test('Full Access never follows a changed folder and does not become available through a forged operator selection', async t=>{
+    const f=await composer(t);
+    const dialog=f.open();
+    f.api.state.projects[0]!.workspace='different';
+    await f.app.refresh();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/cambiati/);
+    dialog.close();
+    f.api.enable();
+    f.api.state.user.role='operator';
+    await f.app.refresh();
+    assert.equal(f.full.hidden,true);
+    assert.equal(f.full.disabled,true);
+    f.choose('full');
+    assert.equal(f.root.querySelector('.full-access-dialog'),null);
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.status.hidden,true);
+    assert.equal(f.api.calls.some(c=>c.path===f.api.grantUrl),false);
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,undefined);
+    assert.deepEqual(msg.permissions,{write:false,commands:false,deploy:false});
+});
+
+test('Full Access fails closed on activation error, preserves a failed revocation and honors remote revocation', async t=>{
+    const f=await composer(t);
+    f.api.fault=(_method,path)=>path===f.api.grantUrl?new Error('Server non disponibile'):undefined;
+    const dialog=f.open();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/Server non disponibile/);
+    assert.equal(f.mode.value,'manual');
+    dialog.close();
+    f.api.enable();
+    await f.app.refresh();
+    assert.equal(f.mode.value,'full');
+    f.choose('manual');
+    await f.flush();
+    assert.equal(f.mode.value,'full');
+    assert.equal(f.status.hidden,false);
+    f.api.state.fullAccessGrants=[];
+    await f.app.refresh();
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.status.hidden,true);
+    assert.match(f.root.querySelector('#toasts')!.textContent!,/Full Access non è più attivo/);
+});
+
+test('Full Access expires on screen without a refresh and switches to Manual', async t=>{
+    const f=await composer(t);
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    f.api.enable(60000);
+    await f.app.refresh();
+    assert.equal(f.mode.value,'full');
+    t.mock.timers.tick(60001);
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.status.hidden,true);
+    assert.match(f.root.querySelector('#toasts')!.textContent!,/Full Access scaduto/);
+    const now=Date.now();
+    t.mock.timers.reset();
+    t.mock.timers.enable({apis:['Date'],now});
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,undefined);
+    assert.equal(msg.permissions.write,false);
+});
+
+test('one-turn limits pause Full Access without renewing it, and choosing Automatic revokes it', async t=>{
+    const api=new ApprovalApi();
+    api.enable();
+    const f=await composer(t,api);
+    const customize=()=>{
+        f.click('#mission-settings');
+        f.root.querySelectorAll<HTMLInputElement>('.autonomy-actions input')[1]!.click();
+        f.buttonText('Usa questi limiti').click();
+        assert.equal(f.mode.value,'custom');
+        assert.match(f.status.textContent!,/Sospeso per il prossimo turno/);
+    };
+    customize();
+    f.choose('full');
+    assert.equal(f.mode.value,'full');
+    assert.doesNotMatch(f.status.textContent!,/Sospeso/);
+    customize();
+    const message=await f.send();
+    assert.equal(message.fullAccessGrantId,undefined);
+    assert.deepEqual(message.permissions,{write:true,commands:false,deploy:false});
+    assert.equal(f.mode.value,'full');
+    assert.equal(api.calls.some(c=>c.path===api.grantUrl),false);
+    f.choose('automatic');
+    const dialog=f.root.querySelector<HTMLDialogElement>('.automatic-approval-dialog')!;
+    assert.match(dialog.textContent!,/revoca Full Access/);
+    f.buttonText('Attiva',dialog).click();
+    await f.flush();
+    assert.equal(f.mode.value,'automatic');
+    assert.equal(f.status.hidden,true);
+    assert.equal(api.calls.filter(c=>c.path===api.grantUrl && c.method==='DELETE').length,1);
+});
+
+for(const original of ['full_hidden','full_old',undefined]) test('resuming a turn only keeps its own Full Access grant, original '+original,async t=>{
+    const api=new ApprovalApi(),grant=api.enable();
+    const run=runFixture('interrupted');
+    run.mode='chat';
+    run.permissions={write:true,commands:true,deploy:false};
+    run.errorCode='INFERENCE_INTERRUPTED';
+    if(original)run.fullAccess={grantId:original,expiresAt:grant.expiresAt};
+    run.spec={capturedAt:run.createdAt,targetId:'coordinator',resource:{machineId:'machine',path:'/workspace'},
+        routes:{primary:'qwen',reviewer:'remote'},verifyRecipeIds:[]};
+    run.tasks=[{...run.tasks[0]!,role:'primary',status:'failed',actions:[
+        {id:'a',kind:'tool',title:'read_file',status:'succeeded',invocation:'read_file(path="a.ts")'}
+    ]}];
+    const [request,answer]=api.state.conversations[0]!.messages;
+    request!.runId=run.id;
+    run.sourceMessageId=request!.id;
+    Object.assign(answer!,{runId:run.id,status:'error',source:'model',actions:run.tasks[0]!.actions});
+    api.state.runs=[run];
+    const f=await composer(t,api);
+    f.click('.chat-turn-resume');
+    await f.flush();
+    const body=api.calls.find(c=>c.path.endsWith('/resume'))!.body;
+    const kept=original===grant.id;
+    assert.equal(body.fullAccessGrantId,kept?grant.id:undefined);
+    assert.deepEqual(body.permissions,{write:kept,commands:kept});
+});
+
+test('Full Access in a trusted VS Code chat uses the linked folder proof, and a revoked host cannot borrow the grant', async t=>{
+    const api=new ApprovalApi();
+    api.native=true;
+    Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:true});
+    const p=api.state.projects[0]!;
+    delete p.targetId; delete p.workspace;
+    p.editorFolder={path:'/home/operator/Game',host:'Desktop'};
+    let host!:(ctx:HostContext)=>void;
+    const context={endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true,
+        folders:[{name:'Game',path:p.editorFolder.path,scheme:'file'}]};
+    Object.assign(api,{onHost(listener:typeof host){host=listener;host(context);return()=>{};}});
+    const f=await composer(t,api);
+    f.setLanguage('en');
+    const dialog=f.open();
+    assert.match(dialog.textContent!,/Desktop.*\/home\/operator\/Game/);
+    assert.match(dialog.textContent!,/network and files outside the folder/);
+    f.buttonText('Enable Full Access',dialog).click();
+    await f.flush();
+    assert.match(f.status.textContent!,/Full Access until/);
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,'full_hidden');
+    assert.deepEqual(msg.editorAutomatic,{path:p.editorFolder.path});
+    host({...context,trusted:false});
+    await f.flush();
+    assert.equal(f.full.hidden,true);
+    assert.equal(f.mode.value,'manual');
+});
+
+test('a recorded Full Access approval is shown once in the turn summary and only on its own step',async t=>{
+    const api=new ApprovalApi();
+    const run=runFixture('succeeded');
+    run.mode='chat';
+    run.operations=[{id:'one',taskId:'t2',kind:'command',state:'succeeded',label:'run_command',digest:'a'.repeat(64),startedAt:run.createdAt,fullAccessApproved:true}];
+    run.tasks[1]!.actions=['one','two'].map(id=>({id,kind:'command',title:'run_command',status:'succeeded',output:id}));
+    api.state.runs=[run];
+    const answer=api.state.conversations[0]!.messages.at(-1)!;
+    answer.runId=run.id; answer.status='complete'; answer.actions=run.tasks[1]!.actions;
+    const f=await composer(t,api);
+    assert.equal(f.root.querySelector('.message-operation-summary .turn-access')?.textContent,'1 azione autorizzata con Full Access');
+    const steps=f.root.querySelectorAll('.progress-step');
+    assert.match(steps[0]!.textContent!,/Approvazione con Full Access/);
+    assert.doesNotMatch(steps[1]!.textContent!,/Full Access/);
+    assert.equal(f.mode.value,'manual');
+});

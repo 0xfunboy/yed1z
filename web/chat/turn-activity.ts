@@ -26,6 +26,7 @@ interface Progress {
     taskId?: string;
     summary?: ProviderSummary;
     actions?: readonly ChatMessageAction[];
+    authorized?: readonly RunOperation[];
     timeline?: AgentTask['timeline'];
     finished?: boolean;
     attempts?: ReadonlyMap<number, Attempt>;
@@ -71,6 +72,8 @@ function stepList(ui: Controls, progress: Progress) {
     const calls = (progress.actions ?? []).map((action,ordinal)=>({action,ordinal})).filter(({action})=>action.kind !== 'status');
     const live = !!progress.liveStatus;
     const groups = new Map<number, HTMLLIElement>();
+    const approvedIds = new Set(progress.authorized?.map(op=>op.id));
+    const approvedReceipts = new Set(progress.authorized?.map(op=>op.evidenceId));
     const newGroup = () => {
         const group = ui.el('li','progress-item');
         group.value = list.childElementCount + 1;
@@ -135,6 +138,8 @@ function stepList(ui: Controls, progress: Progress) {
         for (const note of notes) content.push(ui.el('p','',note));
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
+        if (action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId))
+            group.querySelector('.progress-step')?.append(ui.el('small','fine-print',en ? 'Approved with Full Access' : 'Approvazione con Full Access'));
         const waitingForSlot=info.waiting && info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
         if (info.waiting) {
             group.dataset.phase = waitingForSlot ? 'pending' : info.state;
@@ -268,7 +273,7 @@ function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui
         ui.pill('expired',en ? 'Approval expired' : 'Approvazione scaduta') : ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
     label.append(heading);
     row.append(label, ui.el('small', 'trace-operation-meta', [run.tasks.find(task => task.id === operation.taskId)?.label,
-        operation.resource?.path, ui.time(operation.startedAt)].filter(Boolean).join(' · ')));
+        operation.resource?.path, operation.fullAccessApproved && 'Full Access', ui.time(operation.startedAt)].filter(Boolean).join(' · ')));
     if (!operation.evidenceId) {
         row.append(ui.el('p', 'fine-print', en ? 'No execution receipt is available.' : 'Nessuna ricevuta di esecuzione disponibile.'));
         return row;

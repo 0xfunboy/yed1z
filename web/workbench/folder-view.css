@@ -1,3 +1,30 @@
+.wb-explorer-page:has(> .wb-native-explorer) {
+  overflow: auto;
+  padding: clamp(12px, 4vw, 32px);
+}
+.wb-native-explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--room-group-gap);
+  margin: auto;
+  inline-size: min(100%, 460px);
+  padding: clamp(16px, 5vw, 28px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.wb-native-explorer > .icon { inline-size: 34px; block-size: 34px; color: var(--accent); }
+.wb-native-explorer h2 { margin: 0; font-size: clamp(16px, 4vw, 20px); font-weight: 600; line-height: 1.35; }
+.wb-native-explorer p { margin: 0; color: var(--muted); line-height: 1.55; text-wrap: pretty; }
+.wb-native-explorer .wb-button {
+  margin-block-start: var(--room-gap);
+  padding: 8px 14px;
+  min-block-size: var(--room-control);
+  white-space: normal;
+  font-size: inherit;
+}
 .wb-folder-view {
   flex: 1;
   display: flex;

@@ -529,6 +529,38 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
   assert.equal(requests.some(call => call.method === 'POST' && call.path === '/api/conversations'),false);
 });
 
+test('native Explorer handoff keeps the active icon, a retry button and the original draft when the host fails', async t=>{
+  const api=new FixtureApi();
+  api.native=true;
+  const requests:string[]=[];
+  Object.assign(api,{openIdeSurface:async (surface:string)=>{
+    requests.push(surface);
+    if (requests.length===1) throw Error('Explorer not available');
+  }});
+  const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  const draft=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  draft.value='Da conservare';
+  draft.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+  f.click('#wb-activitybar [data-activity="explorer"]');
+  await f.flush();
+  assert.deepEqual(requests,['explorer']);
+  assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,true);
+  assert.equal(f.root.querySelector<HTMLElement>('#page-view')!.hidden,false);
+  assert.equal(f.root.querySelectorAll('[data-activity="explorer"][aria-pressed="true"]').length,2);
+  assert.equal(f.root.querySelector('.wb-folder-view,.wb-explorer-list,.wb-file-tree'),null);
+  await f.app.refresh();
+  assert.deepEqual(requests,['explorer']);
+  f.buttonText('Apri Explorer di VS Code').click();
+  await f.flush();
+  assert.deepEqual(requests,['explorer','explorer']);
+  f.click('#view-back');
+  await f.flush();
+  assert.equal(f.root.querySelector<HTMLElement>('#control-view')!.hidden,false);
+  assert.equal(f.root.querySelectorAll('[data-activity="conversations"][aria-pressed="true"]').length,2);
+  assert.equal(draft.value,'Da conservare');
+  assert.equal(api.calls.some(call=>call.path.includes('/tree')||call.path.includes('/files')),false);
+});
+
 test('native workspace delegates fixed IDE views and contextual portal links without loading filesystem or gateway Git credentials',async t=>{
   const api=new FixtureApi();api.native=true;const actions:unknown[]=[];
   Object.assign(api,{ideSurfaces:async()=>['explorer','sourceControl','remoteExplorer'].map(surface=>({surface,available:true})),

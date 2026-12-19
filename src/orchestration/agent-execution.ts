@@ -1,3 +1,4 @@
+import { fullAccessActive, assertFullAccess, projectCommand } from '../full-access.ts';
 import { requestedMediaOutput } from '../shared/intent.ts';
 import { delivery as assessDelivery, deliveryFacts, deliveryGoal, partialMessage, wantsDownloads } from './delivery.ts';
 import { consultAgents, consultAgentsTool } from './consult-agents.ts';
@@ -632,7 +633,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (target?.kind==='editor' && !toolReadOnly)
                 instructions.push('Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.');
             if (toolReadOnly) instructions.push(generator ? 'The workspace is read-only. Requested media can be generated privately in chat.' : 'Read-only task; do not propose tool side effects.');
-            else if (automaticEditor && tools.some(tool=>tool.name==='run_command')) {
+            else if (run.fullAccess && fullAccessActive(this.store,run)) {
+                instructions.push('The administrator confirmed temporary Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.');
+            }
+            else if (automaticEditor && !run.fullAccess && tools.some(tool=>tool.name==='run_command')) {
                 instructions.push('Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.');
             }
             else if (nativeCommands) {
@@ -871,7 +875,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     requestBudgetTokens:promptTokenBudget(route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, nativeMaximum)};
                 this.store.put('run',run);
                 const result = await reservation.invoke(nativeInput+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: Math.max(personalReserve,observedQuotaReservePercent(route, provider)), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativePrompt, ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, onProgress, approve: async a => {
-                    const granted = (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
+                    const granted = run.fullAccess
+                        ? a.kind==='write' && run.permissions.write && fullAccessActive(this.store,run)
+                        : (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
                             const role = effectiveTaskRole(this.store, run, task);
@@ -880,10 +886,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             const current = this.assertCurrentInputs(user, conversation, compiled.report, run);
                             this.catalog.resolve(current, route.id);
                             checkAssignment(route.id);
+                            if (granted && run.fullAccess) assertFullAccess(this.store,run);
                         },
                         requestApproval: () => this.approval(run, task, 'native', a.title, a.detail, signal, operation)
                     });
-                    if (allowed && granted) this.emit(run, 'approval.granted', a.title, {kind:a.kind,source:'run-grant'}, task.id);
+                    if (allowed && granted) {
+                        if (run.fullAccess && operation) operation.fullAccessApproved=true;
+                        this.emit(run,'approval.granted',a.title,{kind:a.kind,source:run.fullAccess?'full-access':'run-grant'},task.id);
+                    }
                     return allowed;
                 }, onEvent: event => {
                     if (event.type === 'text' && event.text) {
@@ -2211,6 +2221,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             if (editorRoot) await this.assertEditorWorkspace(user,project,run,signal);
                             await storage?.verify?.(current,signal);
                             await this.assertWorkspaceWritable(lock ? {...project,workspace:lock} : project);
+                            if(operation?.fullAccessApproved)assertFullAccess(this.store,run);
                             if (target.workspaceDurableDownloads && operation?.download?.request.sha256 && operation.state==='running')
                                 assert(canRenewDownload(this,run,operation,target),403,'DOWNLOAD_REVOKED','Autorizzazione al download revocata.');
                             assertHostReads();
@@ -2231,7 +2242,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             ? { ok:false, denied:true, output:signal.aborted ? 'Download annullato prima del trasferimento.' : 'Download non autorizzato. Non ripetere la richiesta.', evidence:[] }
                             : await executeTool(storage?.call ?? call, { target, workspace: storage?.workspace ?? project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
                                 downloadScope: call.name==='download_file' ? sha256(JSON.stringify([run.ownerId,run.projectId,run.conversationId])) : undefined,
-                                automaticTurn:automaticEditor && !install && call.name==='run_command' ? this.editorCommandTurn(run) : undefined,
+                                automaticTurn:automaticEditor && !install && call.name==='run_command' &&
+                                    (!run.fullAccess || projectCommand(args) && fullAccessActive(this.store,run)) ? this.editorCommandTurn(run) : undefined,
                                 assertReadable:()=>{
                                     assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
                                     if (host) assertHostTool(call.name);
@@ -2250,10 +2262,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                         assertHostTool(call.name);
                                         if (call.name!=='service_restart' || a.kind!=='command' || a.targetId!==target.id ||
                                             a.workspace!==(project.workspace ?? '.')) return Promise.resolve(false);
-                                        if (target.infrastructure?.services?.[String(args.resource)]?.automatic!==true)
+                                        if (run.fullAccess || target.infrastructure?.services?.[String(args.resource)]?.automatic!==true)
                                             a={...a,requiresExplicitApproval:true};
                                     }
-                                    return this.approveExecution(run, task, a, signal, operation, call, install, wait);
+                                    return this.approveExecution(run, task, a, signal, operation, call, install, wait, target.commandSandbox);
                                 }, onEvent: e => {
                                     if ((call.name==='download_file' && e.kind==='download' || call.name==='inspect_file' && e.kind==='hash-file') && e.message) {
                                         Object.assign(action,toolExcerpt(e.message),{measuredAt:new Date().toISOString()});

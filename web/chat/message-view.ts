@@ -209,8 +209,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       else if (!result.actionId || !live) unlinked.push(result);
     }
   }
+  const authorized = assistant && !revoked ? currentRun?.operations?.filter(op=>op.fullAccessApproved) : undefined;
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
-    summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id,
+    summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, authorized,
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
@@ -278,6 +279,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (message.status === 'error' || message.status === 'cancelled') {
       description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
     }
+    if (authorized?.length) description.append(ui.el('span','turn-access',english
+      ? `${authorized.length} ${authorized.length===1?'action':'actions'} approved with Full Access`
+      : `${authorized.length} ${authorized.length===1?'azione autorizzata':'azioni autorizzate'} con Full Access`));
     const delivery = currentRun && !revoked ? deliveryLabel(currentRun,english) : undefined;
     if (delivery) {
       description.append(ui.el('strong','work-verdict',delivery));
@@ -486,6 +490,7 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
     const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
+      authorized:run.operations?.filter(op=>op.taskId===task.id && op.fullAccessApproved),
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
     if (panel) {

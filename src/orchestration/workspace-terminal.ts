@@ -1,3 +1,4 @@
+import { assertFullAccess } from '../full-access.ts';
 import path from 'node:path';
 import { terminalReceipt, toolExcerpt, workspaceInvocation } from '../shared/turn-trace.ts';
 import { isFileObservation } from '../execution/file-changes.ts';
@@ -185,7 +186,10 @@ export async function executeWorkspaceTerminal(this: Orchestrator, user: User, p
         // configured definition used to select the command.
         const expected = `Target: ${target.id}\nWorkspace: ${workspace}\nRecipe: ${recipe.id}\nArgv: ${JSON.stringify(recipe.argv)}\nDirectory: ${recipe.cwd ?? '.'}`;
         try {
-            const result = await executeTool(call, { target, workspace, signal, observeChanges:true, operationId:operation.id, assertWritable:authorize,
+            const result = await executeTool(call, { target, workspace, signal, observeChanges:true, operationId:operation.id, assertWritable:async()=>{
+                    await authorize();
+                    if(operation.fullAccessApproved)assertFullAccess(this.store,run);
+                },
                 approve: async (proposed,wait) => {
                     if (proposed.kind !== 'command' || proposed.detail !== expected || proposed.digest !== sha256(expected))
                         throw new AppError(409, 'TERMINAL_RECIPE_CHANGED', 'Il comando configurato sul runner è diverso da quello richiesto.');

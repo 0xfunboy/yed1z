@@ -1,3 +1,4 @@
+import { fullAccessGrants } from './full-access.ts';
 import { MediaService } from './media.ts';
 import { installedMedia, type Registry } from './media/catalog.ts';
 import type { Worker } from './media/worker.ts';
@@ -467,7 +468,8 @@ export class Application {
             followupQueues: this.followups.summaries(user, ids),
             ...(this.media && {mediaModels:this.media.models(user)}),
             gitIdentity: personalGitIdentity(this.store,user),
-            workbenchFeatures: { turnWorkspaceBinding:true, contextCompaction:true, automaticCompactionPercent:AUTO_COMPACTION_PERCENT, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
+            fullAccessGrants:fullAccessGrants(this.store,user),
+            workbenchFeatures: { fullAccess:true, turnWorkspaceBinding:true, contextCompaction:true, automaticCompactionPercent:AUTO_COMPACTION_PERCENT, serverExplorer:true, serverConversations:true, editorWorkspace:true, editorSessions:true, conversationPaging:true, conversationVisibility:true, teamProfiles:true, taskMailbox:true, runGrants:true, teamModelGuidance:true, releaseCandidates:true, personalPicker: true, projectJourney: true, projectDevelopers: true, taskModelPool: ['admin','operator'].includes(user.role), isolatedAntigravityText: this.config.isolatedAntigravityText === true, workspaceGit: true, accountRouting: true, sshInspection: ['admin', 'operator'].includes(user.role), catalogRefresh: user.role !== 'viewer', conversationRename: user.role !== 'viewer', messageEditing: user.role !== 'viewer' },
             user,
             registeredServers: this.workbench.list(user).servers,
             editorArchiveDevices: this.workbench.editorArchiveDevices(user,projects),
@@ -1316,6 +1318,7 @@ export class Application {
             assert(!Array.from(this.orchestrator.active.values()).some(activity => activity.run.conversationId === key),
                 409,'RUN_ACTIVE','Attendi la conclusione del turno prima di cambiare cartella.');
             const folder = this.editorWorkspaces.selectFolder(user,this.store.projectFor(user,conversation.projectId),input);
+            if (JSON.stringify(folder)!==JSON.stringify(conversation.editorChatFolder)) this.store.revokeChatAccess(key);
             if (folder) conversation.editorChatFolder = folder;
             else delete conversation.editorChatFolder;
             conversation.updatedAt = now();
@@ -1550,7 +1553,7 @@ export class Application {
                         assert(!session && !isGuest,403,'EDITOR_ACCESS','Riprendi dalla finestra di VS Code collegata.');
                     if(editorProof) assert(b.editorConversationId===run.conversationId,409,'CONVERSATION_CHANGED','Riapri la conversazione da riprendere.');
                     const routeId=b.routeId===undefined ? undefined : str(b.routeId,'Modello');
-                    json(res,200,this.orchestrator.control(user,key,'resume',undefined,undefined,{permissions,editorProof,routeId}));
+                    json(res,200,this.orchestrator.control(user,key,'resume',undefined,undefined,{permissions,editorProof,routeId,fullAccessGrantId:b.fullAccessGrantId}));
                     return;
                 }
                 json(res, 200, this.orchestrator.control(user, key, action as 'pause' | 'resume' | 'cancel'));

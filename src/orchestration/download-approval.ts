@@ -1,3 +1,4 @@
+import { fullAccessActive } from '../full-access.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Approval, Run, RunOperation, User } from '../contracts.ts';
 import { downloadApproval, downloadPolicy } from '../execution/download.ts';
@@ -33,7 +34,8 @@ export function consumeDownloadApproval(host:Orchestrator,run:Run,op:RunOperatio
 export function canRenewDownload(host:Orchestrator,run:Run,op:RunOperation,target:ExecutionTarget):boolean {
     const intent=op.download;
     if(!intent || intent.queued || op.state!=='running' || intent.request.policyDigest!==downloadPolicy(target))return false;
-    if(!op.approvalIds?.length) return !!run.permissions.write && intent.workspace===run.spec?.workspace;
+    if(!op.approvalIds?.length) return !!run.permissions.write && intent.workspace===run.spec?.workspace &&
+        (!run.fullAccess || op.fullAccessApproved===true && fullAccessActive(host.store,run));
     if(op.approvalIds.length!==1)return false;
     const a=host.store.get<Approval>('approval',op.approvalIds[0]);
     const proposal=downloadApproval(target,intent.workspace,intent.request);

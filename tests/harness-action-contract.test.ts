@@ -42,8 +42,8 @@ const response = (text: string, toolCalls: ToolCall[] = []): InferenceResult => 
     quota: { state: 'unknown', source: 'unknown', observedAt: now() },
 });
 
-async function eventually(predicate: () => boolean) {
-    const deadline = Date.now() + 5000;
+async function eventually(predicate: () => boolean, timeout = 5000) {
+    const deadline = Date.now() + timeout;
     while (!predicate()) {
         assert.ok(Date.now() < deadline, 'Expected durable run state did not appear.');
         await new Promise(resolve => setTimeout(resolve, 5));
@@ -1046,4 +1046,88 @@ test('a missing delivery is completed in the original turn without replaying the
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(run.operations?.length,2);
     for(const name of ['alfa.txt','beta.txt']) assert.equal(await readFile(path.join(f.workspace,name),'utf8'),name);
+});
+
+test('Full Access is owner-only and bound to the current folder, role, clock and confirmation', async t=>{
+    const f=await fixture(t,async()=>response('Ok.'));
+    const url='/api/conversations/'+f.conversation.id+'/full-access';
+    const input={expectedWorkspace:f.destination,confirm:true,durationMinutes:15};
+    assert.equal((await f.api(url,{...input,confirm:false})).status,400);
+    assert.equal((await f.api(url,{...input,durationMinutes:0})).status,400);
+    assert.equal((await f.api(url,{...input,expectedWorkspace:'different'})).status,409);
+    assert.equal((await f.api(url,input,f.other.token)).status,404);
+    const issued=await f.api(url,input);
+    assert.equal(issued.status,200,JSON.stringify(issued.data));
+    const {grant}=issued.data;
+    const active=async()=> (await f.api('/api/bootstrap')).data.fullAccessGrants;
+    assert.equal((await active())[0].id,grant.id);
+    assert.deepEqual((await f.api('/api/bootstrap',undefined,f.other.token)).data.fullAccessGrants,[]);
+    const revoked=await f.api(url,{grantId:grant.id},f.owner.token,'DELETE');
+    assert.equal(revoked.status,200,JSON.stringify(revoked.data));
+    assert.deepEqual(await active(),[]);
+    const send=(fullAccessGrantId:string)=>f.api('/api/conversations/'+f.conversation.id+'/messages',{
+        text:'Verifica il progetto',mode:'chat',permissions:{write:true,commands:true},routeId:f.route.id,fullAccessGrantId});
+    assert.equal((await send(grant.id)).status,403);
+    const newer=(await f.api(url,input)).data.grant;
+    assert.equal((await f.api(url,{grantId:grant.id},f.owner.token,'DELETE')).status,409);
+    f.app.store.put('full-access-grant',{...newer,expiresAt:new Date(0).toISOString()});
+    assert.equal((await send(newer.id)).status,403);
+    const current=(await f.api(url,input)).data.grant;
+    f.app.store.put('user',{...f.owner.user,role:'operator'});
+    assert.equal((await f.api(url,input)).status,403);
+    assert.equal((await send(current.id)).status,403);
+    assert.deepEqual(await active(),[]);
+    f.app.store.put('user',f.owner.user);
+    assert.deepEqual(await active(),[]);
+    assert.equal((await send(current.id)).status,403);
+});
+
+test('Full Access records the authorized process in its turn and still prompts after revocation', async t=>{
+    let step=0;
+    const proceed=Promise.withResolvers<void>();
+    const f=await fixture(t,async()=>{
+        if(step++===0)return response('',[{id:'syntax',name:'run_command',arguments:JSON.stringify({executable:'node',args:['--check','sample.js']})}]);
+        if(step===2) {
+            await proceed.promise;
+            return response('',[{id:'write',name:'write_file',arguments:JSON.stringify({path:'next.txt',content:'not approved'})}]);
+        }
+        return response('Controllo concluso.');
+    });
+    t.after(()=>proceed.resolve());
+    await writeFile(path.join(f.workspace,'sample.js'),'const ok=true;');
+    const base='/api/conversations/'+f.conversation.id;
+    const issued=await f.api(base+'/full-access',{expectedWorkspace:f.destination,confirm:true,durationMinutes:60});
+    assert.equal(issued.status,200,JSON.stringify(issued.data));
+    const grantId=issued.data.grant.id;
+    const start=await f.api(base+'/messages',{text:'Controlla la sintassi di sample.js e crea next.txt.',mode:'chat',
+        routeId:f.route.id,permissions:{write:true,commands:true},expectedWorkspace:f.destination,fullAccessGrantId:grantId});
+    assert.equal(start.status,202,JSON.stringify(start.data));
+    const run=()=>f.app.store.require<Run>('run',start.data.id);
+    const pending=()=>f.app.store.all<Approval>('approval').find(a=>a.runId===start.data.id && a.status==='pending');
+    try {
+        await eventually(()=>step===2 || !!pending() || run().status==='failed',15000);
+        assert.equal(pending(),undefined);
+        assert.equal(run().operations?.[0]?.fullAccessApproved,true,run().error);
+        assert.equal(run().operations?.[0]?.state,'succeeded');
+        assert.equal((await f.api(base+'/full-access',{grantId},f.owner.token,'DELETE')).status,200);
+        proceed.resolve();
+        await eventually(()=>!!pending() || run().status==='failed',15000);
+        assert.equal(pending()?.kind,'write',run().error);
+        assert.equal((await f.api('/api/approvals/'+pending()!.id,{approved:false})).status,200);
+        await f.done(start.data);
+        assert.equal(run().operations?.at(-1)?.fullAccessApproved,undefined);
+        await assert.rejects(readFile(path.join(f.workspace,'next.txt')),{code:'ENOENT'});
+    } finally {proceed.resolve();}
+});
+
+test('Full Access distinguishes direct project commands from system, destructive, external and opaque proposals',async()=>{
+    const {projectCommand}=await import('../src/full-access.ts');
+    for(const [executable,...args] of [['git','status','--short'],['npm','ci'],['npm','install','react'],['git','add','src/ok.ts'],
+        ['npm','run','test'],['node','--check','src/index.js'],['node.exe','--version']])
+        assert.equal(projectCommand({executable,args}),true);
+    for(const [executable,...args] of [['git','reset','--hard'],['rm','-rf','.'],['git','push','--force'],['sh','-c','echo hi'],
+        ['npm','install','--global','react'],['node','-e','1'],['npm','run','deploy'],['git','add','../x'],['cat','/outside'],
+        ['sudo','install'],['python','-c','print(1)'],['git','clean','-f']])
+        assert.equal(projectCommand({executable,args}),false);
+    assert.equal(projectCommand({executable:'pwd',args:[],cwd:'../'}),false);
 });

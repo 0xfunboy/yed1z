@@ -468,6 +468,8 @@ I task già conclusi non sono modificabili.
 
 ## Approvazioni
 
+Un amministratore può attivare Full Access per una propria conversazione con `POST /api/conversations/:id/full-access`. Il corpo contiene `expectedWorkspace`, `confirm: true` e `durationMinutes` (15, 60, 240, 480 o 1440). Il coordinatore restituisce `grant` con identificativo e scadenza. Il bootstrap espone in `fullAccessGrants` le autorizzazioni attive del titolare. L’invio e la ripresa possono includere `fullAccessGrantId` insieme ai permessi del turno. La ripresa non può ampliare i permessi. `DELETE` sullo stesso endpoint richiede `grantId` e revoca solo quella concessione. Le operazioni autorizzate così riportano `fullAccessApproved`.
+
 `POST /api/approvals/:id {approved:boolean}` → `Approval`, solo proprietario,
 approvazione pending non scaduta e attività ancora in attesa. Le attese scadono
 dopo dieci minuti e si interrompono insieme al task. Non si possono riutilizzare

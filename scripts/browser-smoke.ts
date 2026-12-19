@@ -3255,6 +3255,8 @@ try {
                 assert.equal(fields.Autore, user.name);
                 assert.equal(fields.Visibilità, 'Privata');
                 assert.match(fields['Ultimo aggiornamento'] ?? '', /\S/u);
+                assert.equal(await dialog.locator('.record-details-list dt .icon').count(),4);
+                await layout(ui, `conversation-details-${ui.viewportSize().width}`);
                 await ui.keyboard.press('Escape');
                 await dialog.waitFor({state:'hidden'});
                 assert.equal(await ui.locator('#page-title').textContent(), current);
@@ -3462,6 +3464,11 @@ try {
         try {
             await editor.addInitScript(() => {
                 (window as any).acquireVsCodeApi = () => ({ getState: () => ({ language: 'it' }), setState() {}, async postMessage(message: any) {
+                    if (message.type === 'openIdeSurface') {
+                        ((window as any).requestedIdeSurfaces ??= []).push(message.surface);
+                        window.postMessage({type:'api.result',id:message.id,ok:true},'*');
+                        return;
+                    }
                     if (message.type !== 'api') return;
                     const response = await fetch(message.path, { method: message.method, headers: { 'Content-Type': 'application/json' },
                         ...(message.body === undefined ? {} : { body: JSON.stringify(message.body) }) });
@@ -3487,6 +3494,23 @@ try {
                 assert.ok(await back.isDisabled());
                 assert.ok(await back.evaluate((button:HTMLElement)=>button.nextElementSibling?.id === 'open-home'));
                 await surface.locator(`#native-start [data-start-project="${project.id}"]`).click();
+                if (surface === editor) {
+                    await surface.locator('#wb-toggle-sidebar').click();
+                    const explorer = surface.locator('#wb-mobile-activities [data-activity="explorer"]');
+                    await explorer.click();
+                    const handoff = surface.locator('#page-view .wb-native-explorer');
+                    await handoff.waitFor();
+                    assert.equal(await explorer.getAttribute('aria-pressed'),'true');
+                    assert.equal(await surface.locator('.wb-folder-view, .wb-file-tree').count(),0);
+                    await handoff.getByRole('button',{name:'Apri Explorer di VS Code'}).click();
+                    assert.deepEqual(await surface.evaluate(()=>(window as any).requestedIdeSurfaces),['explorer','explorer']);
+                    for (const width of [320,1280]) {
+                        await surface.setViewportSize({width,height:900});
+                        await layout(surface,`native-explorer-handoff-${width}`);
+                    }
+                    await surface.setViewportSize(sizes);
+                    await back.press('Enter');
+                }
                 await surface.locator('#app-settings').click();
                 await back.press('Enter');
                 assert.equal(await surface.locator('#native-start-title').innerText(),'Scegli una conversazione');

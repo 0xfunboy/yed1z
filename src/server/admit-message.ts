@@ -105,7 +105,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         mode,
         routing, classifierWorkload,
         attachmentIds,
-        permissions: p,
+        permissions: p, fullAccessGrantId:b.fullAccessGrantId,
         maxIterations: integer(b.maxIterations, DEFAULT_REVIEW_CYCLES, 1, MAX_REVIEW_CYCLES),
         maxParallel: b.maxParallel === undefined ? undefined : integer(b.maxParallel, 3, 1, 16),
         parentRunId: b.parentRunId === undefined ? undefined : str(b.parentRunId, 'Missione di origine', 120),

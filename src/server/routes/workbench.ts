@@ -1,3 +1,4 @@
+import { changeFullAccess } from '../../full-access.ts';
 import { checkTurnDestination } from '../../destination-precondition.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Project, User } from '../../contracts.ts';
@@ -32,6 +33,13 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         const project = parts[1] === 'projects' && parts.length === 4;
         assert(method === 'GET' && (server || project) && parts.at(-1) === 'file' && validPreviewQuery(url.searchParams,server),
             400,'PREVIEW_QUERY','Richiesta di anteprima non valida.');
+    }
+    if (parts[1]==='conversations' && parts.length===4 && parts[3]==='full-access' && (method==='POST' || method==='DELETE')) {
+        const input=await body(req);
+        const result=await context.serializeWorkspaceEdit(async()=>changeFullAccess(context.workbench,user,parts[2],method==='DELETE',input));
+        context.changed(user,result.projectId);
+        json(res,200,result.response);
+        return true;
     }
     if (parts[1] === 'conversations' && parts.length === 4 && parts[3] === 'workspace-scope' && method === 'PATCH') {
         const { expectedWorkspace, ...input } = await body(req);

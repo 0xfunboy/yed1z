@@ -141,6 +141,24 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   };
   // The VS Code bridge owns the Explorer surface, including its tree and selection.
   const nativeExplorer = () => api.native && !!api.openIdeSurface;
+  const openNativeExplorer = () => {
+    void api.openIdeSurface!('explorer').catch(reason => options.onExplorerError?.(reason));
+  };
+  function renderNativeExplorer() {
+    const language = doc.documentElement.lang;
+    if (explorerView.querySelector('.wb-native-explorer')?.getAttribute('lang') === language) return;
+    const card = el('section',undefined,'wb-native-explorer');
+    card.lang = language;
+    const title = el('h2',t('Esplora file in VS Code','Explore files in VS Code'));
+    const description = el('p',t(
+      'Stai usando YED1Z in VS Code. Puoi esplorare le cartelle, creare e modificare i file del workspace direttamente nell’Explorer dell’editor.',
+      'You’re using YED1Z in VS Code. Browse folders, create files and edit your workspace directly in the editor’s Explorer.',
+    ));
+    const open = button(t('Apri Explorer di VS Code','Open VS Code Explorer'),openNativeExplorer,'explorer');
+    open.classList.add('primary');
+    card.append(svg('folder'),title,description,open);
+    explorerView.replaceChildren(card);
+  }
   const layout: Layout = { sidebar: 260, inspector: 300, activity: 'conversations' };
   const setPanelOpen: NonNullable<WorkbenchOptions['setPanelOpen']> = options.setPanelOpen ?? ((name, open) => {
     shell.classList.toggle(`${name}-open`, open);
@@ -373,17 +391,17 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   const activate = (activity: Activity) => {
     if (activityDisabledReason(activity)) return;
-    if (activity === 'explorer' && nativeExplorer()) {
-      void api.openIdeSurface!('explorer').catch(reason => options.onExplorerError?.(reason));
-      return;
-    }
+    const handoff = activity === 'explorer' && nativeExplorer();
     const revision = paneRevision;
     const destination = activity === 'git' ? 'workspace' : activity === 'conversations' ? 'control' : activity;
     if ((activity !== 'explorer' || currentView !== 'explorer') && !navigate(destination)) return;
     layout.activity = activity; saveLayout();
-    setPanelOpen('sidebar', true);
+    setPanelOpen('sidebar', !handoff);
     // Navigation can already have populated the sidebar in update().
     if (revision === paneRevision || !panel.childNodes.length) renderActivity();
+    // Only an explicit user action can focus the host. A restored page or a
+    // background update must leave the current VS Code surface alone.
+    if (handoff) openNativeExplorer();
   };
   let lastUserId = '';
   const serverRegistry = el('section', undefined, 'wb-server-registry');
@@ -661,7 +679,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     for (const node of root.querySelectorAll<HTMLButtonElement>('button[data-activity]')) {
       node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
     }
-    const isNavigation = layout.activity === 'conversations';
+    const handoff = layout.activity === 'explorer' && nativeExplorer();
+    if (handoff) renderNativeExplorer();
+    const isNavigation = layout.activity === 'conversations' || handoff;
     q('#wb-context-title').textContent = isNavigation ? (serverMode() ? t('Server','Servers') : t('Server e progetti', 'Servers and projects')) : activityLabel(layout.activity);
     q('#new-project').hidden = !isNavigation || serverMode();
     q('#wb-conversations').hidden = !isNavigation;
@@ -756,6 +776,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     });
   }
   async function renderProjectFiles() {
+    if (nativeExplorer()) return;
     const captured = epoch, revision = paneRevision, request = ++fileRequest;
     resumeExplorerSearch = undefined;
     const source = explorerSource();
@@ -2187,10 +2208,6 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       preparationKey = next.workbenchFeatures?.serverConversations
         ? nextScope || (nativeTarget ? JSON.stringify([next.user.role,nativeTarget,nativeFolder]) : '') : '';
       identity = nextIdentity; desktopGit = nextDesktopGit;
-      if (nativeExplorer()) {
-        if (view === 'explorer') view = 'control';
-        if (layout.activity === 'explorer') layout.activity = 'conversations';
-      }
       const previousView = currentView;
       if (data !== next) names = serverNames(next, doc.documentElement.lang);
       data = next; project = selected; currentView = view;
@@ -2203,7 +2220,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const area = view === 'workspace' ? 'git' : view === 'terminal' || view === 'explorer' ? view :
         projectSection || view === 'control' ? 'conversations' : undefined;
       const areaChanged = (previousView !== view || currentConversationId !== conversationId) && area !== undefined && layout.activity !== area;
-      if (view === 'explorer') {
+      if (view === 'explorer' && !nativeExplorer()) {
         if (tabs.parentNode !== explorerView) explorerView.prepend(tabs,editor);
         folders.setAttribute('aria-label',activityLabel('explorer'));
       } else if (tabs.parentNode === explorerView) q('.conversation').prepend(tabs,editor);

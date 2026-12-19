@@ -104,6 +104,8 @@ export class Store {
     put<T extends Entity>(kind: string, value: T): T {
         this.checkProjectScope(kind === 'project' ? value.id : value.projectId);
         this.db.prepare('INSERT INTO entities VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,owner=excluded.owner,project=excluded.project,data=excluded.data,updated=excluded.updated').run(value.id, kind, value.ownerId ?? null, value.projectId ?? null, JSON.stringify(value), now());
+        if (kind === 'user' && (value as Entity & {role?:string}).role !== 'admin')
+            this.db.prepare("DELETE FROM entities WHERE kind='full-access-grant' AND owner=?").run(value.id);
         if (kind === 'run') this.db.prepare("DELETE FROM entities WHERE kind='task-progress' AND json_extract(data,'$.runId')=?").run(value.id);
         return structuredClone(value);
     }
@@ -154,6 +156,9 @@ export class Store {
     all<T>(kind: string): T[] { return this.db.prepare('SELECT data FROM entities WHERE kind=? ORDER BY updated DESC').all(kind).map(r => {
         const value = JSON.parse(String(r.data)); return (kind === 'run' ? this.hydrateRun(value) : value) as T;
     }); }
+    revokeChatAccess(conversationId:string):void {
+        this.db.prepare("DELETE FROM entities WHERE kind='full-access-grant' AND json_extract(data,'$.conversationId')=?").run(conversationId);
+    }
     remove(kind: string, key: string): void { this.db.prepare('DELETE FROM entities WHERE kind=? AND id=?').run(kind, key); }
     conversationHasOpenRuns(conversation: Conversation): boolean {
         return !!this.db.prepare(`SELECT 1 FROM entities
@@ -180,6 +185,7 @@ export class Store {
             this.db.prepare(`UPDATE entities SET data=json_remove(data,'$.conversationId','$.runId','$.taskId')
                 WHERE kind='ui-position' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?`).run(...scope);
             purgeJourneyThread(this,conversation.projectId,conversationId);
+            this.revokeChatAccess(conversationId);
             this.remove('conversation', conversationId);
         });
     }

@@ -16,6 +16,7 @@ async function fixture(t: test.TestContext) {
     const chat = store.put<Conversation>('conversation',{id:'conv_fixture', ownerId:owner.id, projectId:project.id, title:'Fixture',
         createdAt:'', updatedAt:'', messages:[]});
     const started: string[] = [];
+    const received: Record<string,unknown>[]=[];
     function run(id: string, status: Run['status']) {
         return store.put('run',{id, ownerId:owner.id, projectId:project.id, conversationId:chat.id, status, mode:'chat',
             tasks:[], createdAt:'', updatedAt:''}) as Run;
@@ -34,6 +35,7 @@ async function fixture(t: test.TestContext) {
             commit(admitted);
             return admitted;
         });
+        received.push(input);
         started.push(String(input.text));
         return outcome;
     }, () => targetDefinition);
@@ -41,7 +43,7 @@ async function fixture(t: test.TestContext) {
     t.after(async () => { await queues.close(); store.close(); await rm(directory,{force:true,recursive:true}); });
     const tick = () => new Promise(resolve => setImmediate(resolve));
     const input = (id: string, text = id) => ({text, queue:{id, afterRunId:previous.id}});
-    return {store, owner, member, chat, project, previous, input, started, get queues() { return queues; },
+    return {store, owner, member, chat, project, previous, input, started, received, get queues() { return queues; },
         add: (id: string) => queues.enqueue(owner,chat.id,input(id)), tick,
         finish: (status: Run['status']) => { run(previous.id,status); queues.wake(chat.id); },
         restart: async () => { await queues.close(); queues = make(); },
@@ -124,4 +126,17 @@ test('explicit guidance is scoped to the current run, consumed once and never in
     assert.equal(f.store.require<Run>('run',previous.id).guidance?.length,1);
     f.finish('succeeded');await f.tick();
     assert.deepEqual(f.started,[]);
+});
+
+test('queued Full Access expires to Manual without blocking or passing a stale editor approval',async t=>{
+    const f=await fixture(t);
+    f.queues.enqueue(f.owner,f.chat.id,{...f.input('queued'),permissions:{write:true,commands:true},
+        fullAccessGrantId:'old-grant',editorScope:{automaticTurn:'old-consent'}});
+    f.finish('succeeded');
+    await f.tick();
+    assert.deepEqual(f.started,['queued']);
+    const [input]=f.received;
+    assert.equal(input.fullAccessGrantId,undefined);
+    assert.deepEqual(input.editorScope,{});
+    assert.deepEqual(input.permissions,{write:false,commands:false,deploy:false});
 });

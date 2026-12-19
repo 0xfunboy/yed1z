@@ -1,3 +1,4 @@
+import { fullAccessGrants } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { checkTurnDestination } from './destination-precondition.ts';
 import { isPrivateConversation } from './chat-archive.ts';
@@ -31,7 +32,7 @@ const kind = 'followup-queue';
 const receiptKind = 'followup-receipt';
 const queueId = (chatId: string) => 'followup-queue:' + chatId;
 const inactive = new Set(['failed', 'cancelled', 'paused', 'interrupted', 'blocked']);
-const fields = ['text', 'mode', 'routeId', 'mediaModelId', 'routing', 'attachmentIds', 'permissions', 'maxIterations', 'maxParallel',
+const fields = ['text', 'mode', 'routeId', 'mediaModelId', 'routing', 'attachmentIds', 'permissions', 'fullAccessGrantId', 'maxIterations', 'maxParallel',
     'workspaceIsolation', 'useSelectedWorkspaceModel', 'webSearch', 'reasoningEffort', 'background', 'parentRunId', 'editorScope', 'expectedWorkspace'];
 
 function requestDigest(body: Body): string {
@@ -183,9 +184,10 @@ export class FollowupQueues {
         } else if (remove) queue.entries = queue.entries.filter(item => item !== entry);
         else {
             const text = str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
-            if (text !== entry.body.text && entry.body.editorScope && object(entry.body.editorScope).automaticTurn) {
+            if (text !== entry.body.text && (entry.body.fullAccessGrantId || entry.body.editorScope && object(entry.body.editorScope).automaticTurn)) {
                 // Editing the queued request must not transfer its original local grant.
-                delete object(entry.body.editorScope).automaticTurn;
+                if(entry.body.editorScope)delete object(entry.body.editorScope).automaticTurn;
+                delete entry.body.fullAccessGrantId;
                 entry.body.permissions = {write:false,commands:false,deploy:false};
             }
             delete entry.guideRun;
@@ -273,6 +275,13 @@ export class FollowupQueues {
                 return user;
             };
             const user = actor();
+            // Expiration during a long wait only removes autonomy. Never substitute a newer grant.
+            if (head.body.fullAccessGrantId && !fullAccessGrants(this.store,user).some(grant =>
+                grant.id===head.body.fullAccessGrantId && grant.conversationId===chatId)) {
+                if (head.body.editorScope) delete object(head.body.editorScope).automaticTurn;
+                delete head.body.fullAccessGrantId;
+                head.body.permissions={write:false,commands:false,deploy:false};
+            }
             const run = await this.admit(user, chatId, head.body, started => {
                 const live = this.store.require<Queue>(kind, queueId(chatId));
                 assert(!this.closing && !live.paused && live.entries[0]?.id === head.id && live.entries[0]?.revision === head.revision,
