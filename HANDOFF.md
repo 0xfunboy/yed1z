@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Esplora file per ruolo**
+
+Sorgenti `35dae8b8bae6`, runtime `4cb1279a4ee5`, VSIX `a7657dbc0a3e`. Il [verbale di verifica](release/evidence/yed1z-admin-explorer-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli sui quattro host SSH.
+
+In **Esplora file** gli amministratori possono sfogliare in sola lettura anche le cartelle protette nella radice autorizzata. I testi e le immagini consentiti nelle cartelle di build e dipendenze hanno l’anteprima. Per i file riservati e gli archivi privati sono visibili solo nomi e metadati. Restano esclusi lo stato del runner, i percorsi fuori dalla radice e le cartelle senza permessi di sistema. I collegamenti simbolici non vengono seguiti.
+
+Gli operatori conservano i lucchetti. Il coordinatore verifica il ruolo a ogni richiesta. VS Code mantiene il proprio Explorer nativo. Approvazioni, strumenti degli agenti, terminali e selezione delle cartelle di lavoro conservano le regole precedenti.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Scelta del modello e scaletta unica**
 
 Sorgenti `f725c77b0295`, runtime `394ccc5e301c`, VSIX `0d8d7090ce90`. Il [verbale di verifica](release/evidence/yed1z-intelligent-2026-12-19/validation.json) distingue i test automatici, le prove con provider simulati e i controlli in sola lettura sui quattro host SSH.
@@ -9,8 +19,6 @@ In Automatico il coordinatore valuta la richiesta e il catalogo autorizzato. La 
 **Passaggi** riunisce le attività e mostra le attese, il cambio di modello e il recupero dei tentativi. Il coordinatore può proseguire da ricevute confermate con un modello autorizzato. Le operazioni dall’esito incerto restano da verificare. Una risposta già parzialmente trasmessa e un profilo vincolato richiedono la ripresa esplicita per il cambio di modello.
 
 Il runtime pubblicato in `f093cfe48cc9` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. La CI ha superato le verifiche Linux, macOS e Windows. Sui quattro nodi SSH il runner e le configurazioni restano invariati. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Percorsi verificati e ripresa con un altro modello**
 

@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-19T14:36:25+00:00",
-  "revision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
-  "qualificationRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
-  "sourceRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
-  "sourceTree": "b093891934b2d49333292641ce8d8947447da3e4",
+  "generatedAt": "2026-12-19T14:57:50.888Z",
+  "revision": "35dae8b8bae600d44adce656722c38a633d382f4",
+  "qualificationRevision": "35dae8b8bae600d44adce656722c38a633d382f4",
+  "sourceRevision": "35dae8b8bae600d44adce656722c38a633d382f4",
+  "sourceTree": "e9f44a74b2dacfc516acf17b619776188b1ddf25",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+  "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4",
-  "vsixBytes": 2050655,
+  "vsixSha256": "a7657dbc0a3ec14748c60c8b75278ee241235fc4e74b5866b68a648de334ac63",
+  "vsixBytes": 2051343,
   "validation": {
     "tests": {
-      "tests": 2261,
-      "pass": 2261,
+      "tests": 2267,
+      "pass": 2267,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,40 +41,39 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-intelligent-2026-12-19/validation.json"
+    "detail": "release/evidence/yed1z-admin-explorer-2026-12-19/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a",
-    "verificationRecordedAfterPublication": true,
-    "previousLiveDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a"
+    "status": "qualified",
+    "previousDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
+    "head": "35dae8b8bae600d44adce656722c38a633d382f4",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-intelligent-2026-12-19/validation.json"
+    "release/evidence/yed1z-admin-explorer-2026-12-19/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-intelligent-2026-12-19",
-  "operationalIncrement": "Scelta intelligente, continuità del turno e scaletta unica",
+  "evidenceDirectory": "release/evidence/yed1z-admin-explorer-2026-12-19",
+  "operationalIncrement": "Esplora file per ruolo e anteprime degli output",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-intelligent-2026-12-19/validation.json",
+  "verification": "release/evidence/yed1z-admin-explorer-2026-12-19/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "cd0e0c01189524fd4f093460d240395597076289",
-    "runtimeArtifactDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a",
-    "vsixSha256": "a27975dc742536f8b502a2df4da98d680308996f49c7ede4eb1450ff5507f57b",
-    "evidence": "release/evidence/yed1z-links-resume-2026-12-19/validation.json"
+    "sourceRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
+    "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "vsixSha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4",
+    "evidence": "release/evidence/yed1z-intelligent-2026-12-19/validation.json"
   },
   "limits": [
     "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
-    "Le verifiche SSH sui quattro host reali riguardano il controllo esatto di percorsi presenti e assenti in sola lettura. Un eseguibile selezionato non viene avviato.",
+    "Sui quattro host SSH reali sono stati verificati il pacchetto del runner, la configurazione e percorsi presenti e assenti. La prova del protocollo con ruoli diversi e anteprime usa il runner compilato in un ambiente isolato con trasporto SSH simulato.",
     "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. La distribuzione diretta precedente è registrata separatamente."
   ],
   "priorArchive": {
@@ -121,18 +120,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
+    "sourceCommit": "35dae8b8bae600d44adce656722c38a633d382f4",
     "status": "qualified",
-    "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
-    "commit": "f093cfe48cc9db9bd88b6c99abde35f1f8fe9242"
+    "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00"
   },
   "ci": {
-    "status": "success",
-    "commit": "f093cfe48cc9db9bd88b6c99abde35f1f8fe9242",
-    "observedAt": "2026-12-19T14:36:25+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50499236026"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "intelligent-routing-live-timeline",
+  "qualificationScope": "admin-explorer-read-only",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

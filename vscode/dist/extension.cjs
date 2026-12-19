@@ -2514,7 +2514,10 @@ function protectedPath(relative) {
   return relative.split(/[\\/]/).some((part) => EXCLUDED.has(part) || /^\.env(?:\.|$)/i.test(part) && !/^\.env\.(?:example|sample|template)$/i.test(part) || /^api_keys\.json(?:\.|$)/i.test(part) && !/^api_keys\.json\.(?:example|sample|template)$/i.test(part) || /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 function relativePath(value2, label = "path") {
-  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || import_node_path3.default.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || protectedPath(value2)) {
+  return checkedPath(value2, label, true);
+}
+function checkedPath(value2, label, excludeProtected) {
+  if (typeof value2 !== "string" || !value2 || value2.length > 4096 || value2.includes("\0") || import_node_path3.default.isAbsolute(value2) || value2.includes("\\") || value2.split("/").includes("..") || excludeProtected && protectedPath(value2)) {
     throw new Error(`Invalid ${label}: it must stay inside the configured workspace and cannot include protected credentials.`);
   }
   return value2;
@@ -2533,16 +2536,18 @@ async function workspaceRoot(configuredRoot, workspace8 = ".") {
   if (!(await (0, import_promises3.lstat)(target2)).isDirectory()) throw new Error("Configured workspace is not a directory.");
   return target2;
 }
-var Workspace = class {
+var WorkspaceReader = class {
   root;
   signal;
-  constructor(root, signal) {
+  previewAllowed;
+  constructor(root, signal, previewAllowed) {
     this.root = root;
     this.signal = signal;
+    this.previewAllowed = previewAllowed;
   }
   async resolve(relative, missing = false) {
     this.signal.throwIfAborted();
-    relativePath(relative);
+    checkedPath(relative, "path", !this.previewAllowed);
     const root = await (0, import_promises3.realpath)(this.root), target2 = import_node_path3.default.resolve(root, relative);
     if (target2 !== root && !target2.startsWith(root.endsWith(import_node_path3.default.sep) ? root : root + import_node_path3.default.sep)) throw new Error("Path escapes the workspace.");
     let cursor = root;
@@ -2563,6 +2568,7 @@ var Workspace = class {
   /** One byte reader for context, patches and delivery: same identity boundary,
    * different explicit size ceilings. Validate before allocating or decoding. */
   async readBytes(relative, maximum, limit) {
+    if (this.previewAllowed && !this.previewAllowed(relative)) throw new Error("Invalid preview path.");
     const target2 = await this.resolve(relative);
     const handle = await (0, import_promises3.open)(target2, import_node_fs2.constants.O_RDONLY | import_node_fs2.constants.O_NONBLOCK | (import_node_fs2.constants.O_NOFOLLOW ?? 0));
     try {
@@ -2591,6 +2597,11 @@ var Workspace = class {
     } catch {
       throw new Error("Workspace text must be valid UTF-8.");
     }
+  }
+};
+var Workspace = class extends WorkspaceReader {
+  constructor(root, signal) {
+    super(root, signal);
   }
   async list(directory = ".", exclude = protectedPath) {
     const start = await this.resolve(directory), files = [];
@@ -2713,6 +2724,116 @@ function workbenchProtectedPath(value2) {
 }
 function directoryIdentity(entry) {
   return sha256(JSON.stringify([entry.dev, entry.ino, entry.birthtimeMs]));
+}
+var outputAndDependencyFolders = /* @__PURE__ */ new Set(["build", "dist", ".next", "node_modules", "venv", ".venv"]);
+function adminPreviewAllowed(relative) {
+  const parts = relative.toLowerCase().split(/[\\/]/u).filter((part) => part && part !== ".");
+  return parts.length > 0 && parts.every((name, i) => i < parts.length - 1 && outputAndDependencyFolders.has(name) || !workbenchProtectedPath(name));
+}
+
+// src/shared/explorer-image.ts
+var formats2 = {
+  png: "image/png",
+  apng: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  jfif: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  avif: "image/avif"
+};
+function explorerImageMime(path29) {
+  const ext = attachmentExtension(path29);
+  return Object.hasOwn(formats2, ext) ? formats2[ext] : void 0;
+}
+var MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
+function explorerImageBytes(content, mime) {
+  if (!["image/bmp", "image/x-icon", "image/avif"].includes(mime))
+    return rasterBytes(content, mime, MAX_PREVIEW_BYTES);
+  const bytes = canonicalBase64Bytes(content, MAX_PREVIEW_BYTES);
+  if (!bytes || bytes < 20) return;
+  const header = atob(content.slice(0, 24));
+  if (mime === "image/bmp" && bytes >= 26 && header.startsWith("BM")) return bytes;
+  if (mime === "image/x-icon" && bytes >= 22 && header.startsWith("\0\0\0") && header.slice(4, 6) !== "\0\0") return bytes;
+  if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
+}
+
+// src/shared/preview-media.ts
+var formats3 = {
+  glb: "model/gltf-binary",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+  m4a: "audio/mp4"
+};
+function previewMime(path29) {
+  const ext = attachmentExtension(path29);
+  return Object.hasOwn(formats3, ext) ? formats3[ext] : explorerImageMime(path29);
+}
+function previewBytes(content, mime) {
+  if (mime.startsWith("image/")) return explorerImageBytes(content, mime);
+  const bytes = canonicalBase64Bytes(content, MAX_PREVIEW_BYTES);
+  if (!bytes || bytes < 12) return;
+  const header = atob(content.slice(0, 24));
+  switch (mime) {
+    case "model/gltf-binary":
+      if (bytes >= 32 && header.startsWith("glTF\0\0\0")) return bytes;
+      break;
+    case "video/mp4":
+    case "audio/mp4":
+      if (header.slice(4, 8) === "ftyp") return bytes;
+      break;
+    case "video/webm":
+      if (header.startsWith("E\xDF\xA3")) return bytes;
+      break;
+    case "audio/wav":
+      if (bytes >= 44 && header.startsWith("RIFF") && header.slice(8, 12) === "WAVE") return bytes;
+      break;
+    case "audio/mpeg":
+      if (header.startsWith("ID3") || /^\xff[\xe2-\xe7\xf2-\xf7\xfa-\xff]/u.test(header)) return bytes;
+      break;
+    case "audio/flac":
+      if (header.startsWith("fLaC")) return bytes;
+      break;
+    case "video/ogg":
+    case "audio/ogg":
+      if (header.startsWith("OggS\0")) return bytes;
+  }
+}
+
+// src/workbench-image.ts
+function workspaceImage(path29, bytes) {
+  const imageMime = explorerImageMime(path29);
+  if (!bytes.length) return { path: path29, content: "", bytes: 0, sha256: hash(bytes) };
+  const content = bytes.toString("base64");
+  assert(
+    imageMime && explorerImageBytes(content, imageMime) === bytes.length,
+    415,
+    "IMAGE_FORMAT",
+    "Il contenuto non corrisponde al formato dell\u2019immagine."
+  );
+  return { path: path29, imageMime, content, bytes: bytes.length, sha256: hash(bytes) };
+}
+function workspacePreview(path29, bytes, expected) {
+  const sha2562 = hash(bytes);
+  assert(sha2562 === expected, 409, "FILE_CHANGED", "Il file \xE8 cambiato dopo questa operazione.");
+  const mediaMime = previewMime(path29);
+  const content = bytes.toString("base64");
+  assert(
+    mediaMime && previewBytes(content, mediaMime) === bytes.length,
+    415,
+    "PREVIEW_FORMAT",
+    "Il formato del file non consente l\u2019anteprima."
+  );
+  return { path: path29, content, sha256: sha2562, bytes: bytes.length, mediaMime };
 }
 
 // src/execution/locate-file.ts
@@ -2913,9 +3034,11 @@ async function executeWorkbenchTrash(request2) {
   return { ok: true, output: "Spostato nel cestino.", data, evidence: [{ kind: op.kind, targetId: request2.target.id, workspace: request2.workspace ?? ".", operationId, startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 var scanIgnored = /* @__PURE__ */ new Set(["node_modules", "vendor", "dist", "build", "artifacts", "coverage", ".git", ".next", ".venv", "venv", "__pycache__"]);
-function describeEntry(entry, full, relative) {
-  const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : workbenchProtectedPath(relative) ? "protected" : void 0;
-  return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction } };
+function describeEntry(entry, full, relative, adminBrowse = false) {
+  const restricted = workbenchProtectedPath(relative);
+  const browseOnly = adminBrowse && restricted && (entry.isDirectory() || entry.isFile() && adminPreviewAllowed(relative));
+  const restriction = entry.isSymbolicLink() ? "symlink" : !entry.isDirectory() && !entry.isFile() ? "special" : restricted && !browseOnly ? "protected" : void 0;
+  return { name: entry.name, path: full, kind: entry.isDirectory() ? "directory" : "file", ...restriction && { restriction }, ...browseOnly && { browseOnly: true } };
 }
 async function repositories(workspace8, cursor, reserved) {
   const start = Date.now(), rootPath = workspace8.root;
@@ -2987,7 +3110,7 @@ async function repositories(workspace8, cursor, reserved) {
   }
   return { rootPath, entries: entries2, truncated, coverageVerified: true };
 }
-async function scan(workspace8, mode, reserved) {
+async function scan(workspace8, mode, reserved, adminRoot) {
   if ("repositories" in mode && mode.repositories === true) return repositories(workspace8, mode.cursor, reserved);
   const explorer = "view" in mode && mode.view === "explorer";
   const query = "query" in mode && typeof mode.query === "string" ? mode.query.trim().toLocaleLowerCase() : "";
@@ -3020,13 +3143,13 @@ async function scan(workspace8, mode, reserved) {
       }
       const item = import_node_path5.default.posix.join(relative, entry.name), full = import_node_path5.default.join(absolute, entry.name);
       if (reserved(full)) continue;
-      const child = describeEntry(entry, full, item);
+      const child = describeEntry(entry, full, adminRoot ? import_node_path5.default.relative(adminRoot, full) : item, !!adminRoot);
       const matches2 = entry.name.toLocaleLowerCase().includes(query);
       if (child.restriction) {
         if (explorer && matches2) entries2.push(child);
         continue;
       }
-      if (scanIgnored.has(entry.name.toLowerCase())) {
+      if (workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) {
         if (explorer && matches2) entries2.push(child);
         truncated = true;
         continue;
@@ -3060,11 +3183,18 @@ async function readWorkbench(request2) {
   request2.signal.throwIfAborted();
   const root = await workspaceRoot(request2.target.workspaceRoot, request2.workspace);
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root configurata contiene dati riservati.");
-  const workspace8 = new Workspace(root, request2.signal);
+  const adminBrowse = "adminBrowse" in operation && operation.adminBrowse === true && (operation.kind === "inspect-file" || operation.view === "explorer" && (operation.kind === "browse-directory" || !operation.destination));
+  const workspace8 = adminBrowse ? new WorkspaceReader(root, request2.signal, adminPreviewAllowed) : new Workspace(root, request2.signal);
   const journal = request2.target.runnerStateDirectory ? await (0, import_promises5.realpath)(request2.target.runnerStateDirectory).catch(() => import_node_path5.default.resolve(request2.target.runnerStateDirectory)) : void 0;
   const reserved = (absolute) => !!journal && (absolute === journal || absolute.startsWith(journal + import_node_path5.default.sep));
   const relative = ("path" in operation ? operation.path : void 0) || ".";
-  assert(!workbenchProtectedPath(relative), 403, "PROTECTED_PATH", "Cartella o file riservato: non esposto nell\u2019explorer.");
+  const browseOnly = workbenchProtectedPath(relative);
+  assert(
+    !browseOnly || adminBrowse && (operation.kind !== "inspect-file" || adminPreviewAllowed(relative)),
+    403,
+    "PROTECTED_PATH",
+    "Questo percorso consente solo la consultazione del nome."
+  );
   const resolved = await workspace8.resolve(relative);
   assert(!reserved(resolved), 403, "RUNNER_STATE_PROTECTED", "Il journal persistente del nodo non \xE8 esposto nell\u2019explorer.");
   let data;
@@ -3077,12 +3207,16 @@ async function readWorkbench(request2) {
         "Richiesta di ricerca non valida."
       );
       data = await locateFile(resolved, operation.query, request2.signal, reserved, operation.destination);
-    } else data = await scan(new Workspace(resolved, request2.signal), operation, reserved);
+    } else data = await scan(new Workspace(resolved, request2.signal), operation, reserved, adminBrowse ? root : void 0);
   } else if (operation.kind === "inspect-workbench-entry") {
     data = await entryIdentity(workspace8, relative);
   } else if (operation.kind === "inspect-file") {
-    const content = await workspace8.read(relative);
-    data = { path: resolved, content, sha256: sha256(content), bytes: Buffer.byteLength(content) };
+    if (browseOnly && explorerImageMime(relative)) {
+      data = { ...workspaceImage(resolved, await workspace8.readOutput(relative)), browseOnly: true };
+    } else {
+      const content = await workspace8.read(relative);
+      data = { path: resolved, content, sha256: sha256(content), bytes: Buffer.byteLength(content), ...browseOnly && { browseOnly: true } };
+    }
   } else {
     const before = await (0, import_promises5.lstat)(resolved);
     assert(before.isDirectory() && !before.isSymbolicLink(), 400, "DIRECTORY", "Seleziona una directory reale.");
@@ -3118,7 +3252,7 @@ async function readWorkbench(request2) {
           if (!explorer) omitted++;
           continue;
         }
-        const child = describeEntry(entry, entryPath, entryRelative);
+        const child = describeEntry(entry, entryPath, entryRelative, adminBrowse);
         if (child.restriction && !explorer) {
           omitted++;
           continue;
@@ -3147,6 +3281,7 @@ async function readWorkbench(request2) {
       data = {
         rootPath: root,
         path: resolved,
+        ...browseOnly && { browseOnly: true },
         parent: resolved === root ? void 0 : import_node_path5.default.dirname(resolved),
         entries: page,
         omitted,
@@ -3157,7 +3292,7 @@ async function readWorkbench(request2) {
     assert(before.dev === after.dev && before.ino === after.ino && !after.isSymbolicLink(), 409, "DIRECTORY_CHANGED", "La directory \xE8 cambiata durante la lettura.");
   }
   await request2.assertReadable?.();
-  return { ok: true, output: JSON.stringify(data), data, evidence: [{ kind: operation.kind, targetId: request2.target.id, workspace: request2.workspace || ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
+  return { ok: true, output: adminBrowse && operation.kind === "inspect-file" ? "" : JSON.stringify(data), data, evidence: [{ kind: operation.kind, targetId: request2.target.id, workspace: request2.workspace || ".", startedAt, finishedAt: (/* @__PURE__ */ new Date()).toISOString() }] };
 }
 
 // src/execution/workspace-scope.ts
@@ -8233,113 +8368,6 @@ var import_node_fs11 = require("node:fs");
 var import_promises31 = require("node:fs/promises");
 var import_node_os15 = require("node:os");
 var import_node_path26 = __toESM(require("node:path"), 1);
-
-// src/shared/explorer-image.ts
-var formats2 = {
-  png: "image/png",
-  apng: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  jfif: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  bmp: "image/bmp",
-  ico: "image/x-icon",
-  avif: "image/avif"
-};
-function explorerImageMime(path29) {
-  const ext = attachmentExtension(path29);
-  return Object.hasOwn(formats2, ext) ? formats2[ext] : void 0;
-}
-var MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
-function explorerImageBytes(content, mime) {
-  if (!["image/bmp", "image/x-icon", "image/avif"].includes(mime))
-    return rasterBytes(content, mime, MAX_PREVIEW_BYTES);
-  const bytes = canonicalBase64Bytes(content, MAX_PREVIEW_BYTES);
-  if (!bytes || bytes < 20) return;
-  const header = atob(content.slice(0, 24));
-  if (mime === "image/bmp" && bytes >= 26 && header.startsWith("BM")) return bytes;
-  if (mime === "image/x-icon" && bytes >= 22 && header.startsWith("\0\0\0") && header.slice(4, 6) !== "\0\0") return bytes;
-  if (mime === "image/avif" && header.slice(4, 8) === "ftyp" && /^avi[fs]$/u.test(header.slice(8, 12))) return bytes;
-}
-
-// src/shared/preview-media.ts
-var formats3 = {
-  glb: "model/gltf-binary",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  ogv: "video/ogg",
-  wav: "audio/wav",
-  mp3: "audio/mpeg",
-  ogg: "audio/ogg",
-  oga: "audio/ogg",
-  opus: "audio/ogg",
-  flac: "audio/flac",
-  m4a: "audio/mp4"
-};
-function previewMime(path29) {
-  const ext = attachmentExtension(path29);
-  return Object.hasOwn(formats3, ext) ? formats3[ext] : explorerImageMime(path29);
-}
-function previewBytes(content, mime) {
-  if (mime.startsWith("image/")) return explorerImageBytes(content, mime);
-  const bytes = canonicalBase64Bytes(content, MAX_PREVIEW_BYTES);
-  if (!bytes || bytes < 12) return;
-  const header = atob(content.slice(0, 24));
-  switch (mime) {
-    case "model/gltf-binary":
-      if (bytes >= 32 && header.startsWith("glTF\0\0\0")) return bytes;
-      break;
-    case "video/mp4":
-    case "audio/mp4":
-      if (header.slice(4, 8) === "ftyp") return bytes;
-      break;
-    case "video/webm":
-      if (header.startsWith("E\xDF\xA3")) return bytes;
-      break;
-    case "audio/wav":
-      if (bytes >= 44 && header.startsWith("RIFF") && header.slice(8, 12) === "WAVE") return bytes;
-      break;
-    case "audio/mpeg":
-      if (header.startsWith("ID3") || /^\xff[\xe2-\xe7\xf2-\xf7\xfa-\xff]/u.test(header)) return bytes;
-      break;
-    case "audio/flac":
-      if (header.startsWith("fLaC")) return bytes;
-      break;
-    case "video/ogg":
-    case "audio/ogg":
-      if (header.startsWith("OggS\0")) return bytes;
-  }
-}
-
-// src/workbench-image.ts
-function workspaceImage(path29, bytes) {
-  const imageMime = explorerImageMime(path29);
-  if (!bytes.length) return { path: path29, content: "", bytes: 0, sha256: hash(bytes) };
-  const content = bytes.toString("base64");
-  assert(
-    imageMime && explorerImageBytes(content, imageMime) === bytes.length,
-    415,
-    "IMAGE_FORMAT",
-    "Il contenuto non corrisponde al formato dell\u2019immagine."
-  );
-  return { path: path29, imageMime, content, bytes: bytes.length, sha256: hash(bytes) };
-}
-function workspacePreview(path29, bytes, expected) {
-  const sha2562 = hash(bytes);
-  assert(sha2562 === expected, 409, "FILE_CHANGED", "Il file \xE8 cambiato dopo questa operazione.");
-  const mediaMime = previewMime(path29);
-  const content = bytes.toString("base64");
-  assert(
-    mediaMime && previewBytes(content, mediaMime) === bytes.length,
-    415,
-    "PREVIEW_FORMAT",
-    "Il formato del file non consente l\u2019anteprima."
-  );
-  return { path: path29, content, sha256: sha2562, bytes: bytes.length, mediaMime };
-}
-
-// vscode/src/desktop-files.ts
 function portablePath(value2) {
   return value2.length <= 4096 && !workbenchProtectedPath(value2) && value2.split("/").every((part) => part && part !== "." && part !== ".." && !/[:\\\p{Cc}]/u.test(part) && (process.platform !== "win32" || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
 }

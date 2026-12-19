@@ -1,0 +1,444 @@
+{
+  "interactionChecks": {
+    "checkedAt": "2026-12-19T14:56:21.076Z",
+    "cases": [
+      {
+        "client": "desktop",
+        "scenario": "pc",
+        "width": 298,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "desktop",
+        "scenario": "mounted",
+        "width": 298,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "local",
+        "width": 1380,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "mobile",
+        "width": 375,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "ssh",
+        "width": 1380,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      }
+    ]
+  },
+  "runnerFixture": {
+    "transport": "isolated",
+    "capability": "admin-explorer-read-v1",
+    "imageBytesVerified": 2458838
+  },
+  "remoteChecks": {
+    "checkedAt": "2026-12-19T14:56:31.826Z",
+    "realHosts": 4,
+    "readOnlyLookups": 8
+  },
+  "previousDirectDeployment": {
+    "sourceRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
+    "artifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "vsixSha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4"
+  },
+  "scope": "admin-explorer-read-only",
+  "qualifiedAt": "2026-12-19T14:57:50.888Z",
+  "sourceRevision": "35dae8b8bae600d44adce656722c38a633d382f4",
+  "sourceTree": "e9f44a74b2dacfc516acf17b619776188b1ddf25",
+  "sourceTests": {
+    "tests": 2267,
+    "pass": 2267,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+  "declaredLimits": [
+    "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
+    "Sui quattro host SSH reali sono stati verificati il pacchetto del runner, la configurazione e percorsi presenti e assenti. La prova del protocollo con ruoli diversi e anteprime usa il runner compilato in un ambiente isolato con trasporto SSH simulato.",
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. La distribuzione diretta precedente è registrata separatamente."
+  ],
+  "runner": {
+    "sha256": "312789374839f52f601513f2594286752aba91057061173143ea5adeb575791e",
+    "previousSha256": "07c33a226ce367d9be840f097238bc312dfd649f97178c9641be4437f9d7a752",
+    "scope": "Built SSH runner in the qualified candidate"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2051343,
+  "vsixSha256": "a7657dbc0a3ec14748c60c8b75278ee241235fc4e74b5866b68a648de334ac63",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "HTTP Explorer derives protected directory access from the current server role on every request",
+    "admin Explorer browses read-only paths, never offers mutations and clears previews on a role change",
+    "admin Explorer keeps sensitive files metadata-only and respects the runner journal, links and root",
+    "admin Explorer opens build output in project and server views without expanding chat or mutation permissions"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-19T14:57:39.073Z",
+    "modelCalls": 0,
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "9843c421e9c86181258de368974b5f49ab97d55727913294f12336fbfaf044e7",
+      "style.css": "7fc8956402f2382c6fabff8ba344c2f5f69c3dd6b248ebd1116f491e720b9473",
+      "index.html": "26d406d64105c621953dc7d6c74c4eee03e1b508ee0fd3157ea4abc3db75deaa"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "a7657dbc0a3ec14748c60c8b75278ee241235fc4e74b5866b68a648de334ac63",
+    "artifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

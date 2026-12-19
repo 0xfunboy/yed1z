@@ -8026,7 +8026,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
         c("Sul sito Esplora file offre Aggiorna, Nuovo file, Nuova cartella, Copia percorso e Terminale. In VS Code apri la cartella di lavoro per vedere i file selezionati nell\u2019albero nativo. Dalla Home chiudi l\u2019anteprima del file prima di creare una chat.", "Web Explorer includes Refresh, New file, New folder, Copy path and Terminal. Open the workspace folder in VS Code to see selected files in the native tree. On Home close the file preview before creating a chat."),
-        c("Il lucchetto indica un percorso protetto, la catena un collegamento simbolico e l\u2019icona informativa un file speciale. Puoi cercare queste voci e copiarne il percorso con il tasto destro o Maiusc+F10.", "A lock marks a protected path, a chain marks a symbolic link and an information icon marks a special file. You can search for these entries and copy their paths with a right-click or Shift+F10."),
+        c("Nel portale, gli amministratori possono esplorare in sola lettura anche le cartelle che per gli operatori hanno un lucchetto. La catena indica un collegamento simbolico. Per i file riservati o speciali con l\u2019icona informativa puoi solo copiare il percorso con il tasto destro o Maiusc+F10.", "In the portal, administrators can browse folders in read-only mode even when operators see a lock. A chain indicates a symbolic link. For sensitive or special files marked with an information icon, you can only copy the path by right-clicking or pressing Shift+F10."),
         c("Apri Cartella della chat \u2192 Cambia cartella, entra nella sottocartella e premi Seleziona cartella. Per tornare alla directory iniziale scegli Usa la radice del server. La scelta vale solo per questa chat. Se la destinazione \xE8 cambiata nel frattempo, ricarica la chat e verifica il percorso prima di riprovare.", "Open Chat folder \u2192 Change folder, open the subfolder and choose Select folder. Choose Use the server root to return to the starting folder. This affects only this chat. If the destination changed in the meantime, reload the chat and check the path before trying again.")
       ],
       check: c("Le aree private seguono i permessi correnti. Per cercare una chat archiviata, apri la cronologia del server di origine o, in VS Code locale, di Questo PC.", "Private directories follow the current access rules. To find an archived chat, open the history of its original server or, in local VS Code, This PC.")
@@ -11472,6 +11472,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       content2.querySelector(".wb-help")?.remove();
       content2.setAttribute("aria-busy", String(more));
       count2.textContent = shown + " " + (shown === 1 ? t("elemento", "item") : t("elementi", "items"));
+      if (result2.browseOnly) count2.textContent += t(" \xB7 Sola lettura", " \xB7 Read only");
       if (!shown && !more) {
         const note = element("p", "wb-help");
         note.id = "wb-explorer-empty";
@@ -13479,6 +13480,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const activities = ["conversations", "explorer", "git", "terminal"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations"), terminal: t("Terminale", "Terminal") })[id];
     const isOperator = () => ["admin", "operator"].includes(data?.user.role ?? "");
+    const adminExplorer = () => !api.native && data?.user.role === "admin";
     const activityDisabledReason = (activity) => {
       if (serverRequired()) return selectServerLabel();
       if (activity === "terminal") return isOperator() ? void 0 : t("Terminale riservato agli operatori", "Terminal requires operator access");
@@ -14078,6 +14080,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           grid.message(reason instanceof Error ? reason.message : String(reason), () => openFile(entry));
         };
         panel.querySelector(".wb-error")?.remove();
+        if (entry.browseOnly && binaryFile.test(entry.name)) {
+          const path2 = relativePath(entry.path, baseRoot());
+          if (currentFile) showFile(void 0);
+          else ++previewRequest;
+          fileLocation = { name: entry.name, path: entry.path, notice: t("File senza anteprima", "File without a preview") };
+          treeLocation(path2.split("/").slice(0, -1).join("/"), path2);
+          void renderProjectFiles();
+          return;
+        }
         if (!desktop || (explorerImageMime(entry.name) ? api.desktopImage : api.desktopText)) {
           void openProjectFile(entry, report, desktop);
           return;
@@ -14194,12 +14205,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         entry: (entry) => entryButton(entry, openEntry, actions)
       });
       const baseRoot = () => directory?.rootPath ?? rootPath ?? projectPath();
+      let browseOnly = true;
       if (target) grid.content.addEventListener("contextmenu", (event) => {
         if (!validPane() || event.defaultPrevented || search.value.trim().length >= 2 || event.target.closest("button")) return;
         event.preventDefault();
         const root2 = baseRoot();
         const path = folderKey ? desktop && root2.includes("\\") ? root2.replace(/\\$/u, "") + "\\" + folderKey.replaceAll("/", "\\") : root2.replace(/\/$/u, "") + "/" + folderKey : root2;
-        contextMenu(grid.content, rootActions(target, path, refresh), event.clientX, event.clientY);
+        const items = rootActions(target, path, refresh);
+        contextMenu(grid.content, browseOnly ? items.filter((item) => item.group === "copy") : items, event.clientX, event.clientY);
       });
       const partialMessage = (result2) => !desktop && result2.omitted ? t(
         "Elenco parziale. Aggiorna il runner del server per vedere tutti i nomi.",
@@ -14240,9 +14253,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       async function loadGrid() {
         const currentFolder = ++folderRevision;
         const current2 = () => validPane() && currentFolder === folderRevision;
+        browseOnly = true;
         grid.start(folderKey, baseRoot());
         try {
           await treePages.load(folderKey, fetchPage, current2, (result2, _2, more) => {
+            browseOnly = result2.browseOnly === true;
             grid.show(result2, false, more);
             if (fileLocation && (!more || result2.entries.some((item) => item.name === fileLocation?.name))) {
               const { name, notice, path } = fileLocation;
@@ -14597,18 +14612,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       row.dataset.path = entry.path;
       let description = folder ? t("cartella", "folder") : image ? t("immagine", "image") : "file";
       if (restriction) {
-        const marker = svg(restriction === "protected" ? "lock" : restriction === "symlink" ? "link" : "info");
+        const marker = svg(restriction === "protected" && !adminExplorer() ? "lock" : restriction === "symlink" ? "link" : "info");
         marker.classList.add("wb-tree-restriction");
         row.append(marker);
         row.setAttribute("aria-disabled", "true");
         description = restriction === "symlink" ? t("collegamento simbolico", "symbolic link") : restriction === "special" ? t("file speciale", "special file") : folder ? t("cartella protetta", "protected folder") : t("file protetto", "protected file");
         description += t(" \xB7 solo copia percorso", " \xB7 copy path only");
+      } else if (entry.browseOnly) {
+        description += t(" \xB7 sola lettura", " \xB7 read only");
       }
-      row.title = restriction ? entry.path + "\n" + description : entry.path;
+      row.title = restriction || entry.browseOnly ? entry.path + "\n" + description : entry.path;
       row.setAttribute("aria-label", entry.name + " \xB7 " + description);
       const context = (x2, y2) => {
         const items = actions(entry);
-        contextMenu(row, restriction ? items.filter((item) => item.group === "copy") : items, x2, y2);
+        contextMenu(row, restriction || entry.browseOnly ? items.filter((item) => item.group === "copy") : items, x2, y2);
       };
       row.addEventListener("contextmenu", (event) => {
         event.preventDefault();
@@ -14667,7 +14684,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else if (!parent.children.length) info(parent, result2.omitted || result2.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
     }
     function readFile(absolute, relative) {
-      return api.request("GET", fileServer ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}` : `/api/projects/${encodeURIComponent(project2.id)}/file?path=${encodeURIComponent(relative)}`);
+      const url = fileServer ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}` : `/api/projects/${encodeURIComponent(project2.id)}/file?path=${encodeURIComponent(relative)}`;
+      return api.request("GET", api.native ? url : url + "&view=explorer");
     }
     async function openChatFile(target, ref, origin, messageId) {
       closeFileChoices?.();
@@ -14689,7 +14707,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const reveal = async (path) => {
         if (!current2() || !source) return false;
         const parts = path.split("/");
-        const blocked = parts.findIndex((part) => buildDirectory.test(part));
+        const blocked = adminExplorer() ? -1 : parts.findIndex((part) => buildDirectory.test(part));
         if (blocked >= 0) {
           const verified = await source.find(path, "exact");
           if (!current2()) return false;
@@ -14718,7 +14736,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       const open = async (path) => {
         if (!current2()) return;
-        if (!api.native && !local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
+        if (!api.native && !local && (ref.directory || binaryFile.test(path) || !adminExplorer() && buildDirectory.test(path))) return reveal(path);
         let file;
         try {
           if (api.native) {
@@ -14855,8 +14873,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         showFile(path);
         editor.scrollTop = scroll;
         if (tab || reload) (reload ? editor.querySelector(".wb-refresh-preview") : tabs.querySelector('[aria-selected="true"]'))?.focus({ preventScroll: true });
-      } catch {
-        if (current2()) status.textContent = t("Anteprima non aggiornata", "Preview out of date");
+      } catch (reason) {
+        if (!current2()) return;
+        if (reason instanceof ApiError && [401, 403].includes(reason.status)) {
+          files.delete(path);
+          showFile(void 0);
+          error(panel, reason);
+        } else status.textContent = t("Anteprima non aggiornata", "Preview out of date");
       }
     }
     function showFile(path, ref) {
@@ -14908,7 +14931,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         location.title = path;
         const readonly = el("span", void 0, "wb-reader-access");
         readonly.title = t("Sola lettura", "Read only");
-        readonly.append(svg("lock"), el("span", readonly.title));
+        readonly.append(svg(adminExplorer() ? "eye" : "lock"), el("span", readonly.title));
         toolbar.append(
           svg(file.imageMime ? "image" : "file"),
           location,
