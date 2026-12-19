@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Livelli di approvazione](evidence/yed1z-permission-levels-2026-12-20/validation.json) | Manuale, Automatica e Full Access sul sito e in VS Code, con verifiche delle autorizzazioni e dei passaggi registrati. |
 | [Full Access e attività in chat](evidence/yed1z-access-activity-2026-12-20/validation.json) | Autorizzazioni dei comandi nella cartella della chat e indicazione delle azioni in corso. |
 | [Avvio simultaneo dei runner SSH](evidence/yed1z-runner-journal-2026-12-19/validation.json) | Attesa limitata durante l’apertura concorrente del registro SQLite, senza ripetere comandi o trasferimenti. |
 | [Terminale, chat e Full Access](evidence/yed1z-terminal-chat-2026-12-19/validation.json) | Terminale della macchina selezionata, messaggi visibili subito e controlli di Full Access aggiornati. |

@@ -2160,6 +2160,7 @@ var require_saxes = __commonJS({
 });
 
 // src/shared/full-access.ts
+var approvalLevel = { manual: 1, automatic: 2, full: 3 };
 var fullAccessMinutes = [15, 60, 240, 480, 1440];
 function isFullAccessDuration(value2) {
   return value2 === "always" || fullAccessMinutes.some((minutes) => value2 === minutes);
@@ -2648,6 +2649,17 @@ function fullAccessActive(store, run2) {
 function assertFullAccess(store, run2) {
   assert(fullAccessActive(store, run2), 403, "FULL_ACCESS_INVALID", expired);
 }
+function turnLevel(store, run2, kind5) {
+  const allowed2 = kind5 === "command" ? run2.permissions.commands : kind5 === "write" && run2.permissions.write;
+  if (!allowed2) return approvalLevel.manual;
+  if (!run2.fullAccess) return approvalLevel.automatic;
+  return fullAccessActive(store, run2) ? approvalLevel.full : approvalLevel.manual;
+}
+function approvalWorkspace(run2, task) {
+  if (run2.mode === "mission" && run2.spec?.workspaceIsolation === "git-worktree" && run2.worktree)
+    return task.worktree?.workspace ?? run2.worktree.workspace;
+  return run2.spec?.workspace || ".";
+}
 function projectCommand(input, gitDirectoryVerified = false) {
   if (typeof input.executable !== "string" || /[\x00-\x1f\x7f]/u.test(input.executable)) return false;
   const exe = input.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu, "").toLowerCase();
@@ -2658,14 +2670,15 @@ function projectCommand(input, gitDirectoryVerified = false) {
   if (["npm", "pnpm", "yarn", "bun"].includes(exe) && args2.some((arg) => ["-g", "--global", "deploy", "publish"].includes(arg))) return false;
   if (["cat", "head", "tail", "ls", "wc", "rg"].includes(exe) && args2.some((arg) => /^(?:[\\/]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/iu.test(arg))) return false;
   if (exe !== "git") return true;
+  if (args2.length === 1 && args2[0] === "--version") return true;
   const git4 = projectGit(args2);
   if (!git4 || git4.directory && !gitDirectoryVerified) return false;
   const { verb, tail } = git4;
-  if (verb === "branch") return tail.length === 1 && tail[0] === "--show-current";
+  if (verb === "branch") return tail.every((arg) => ["--show-current", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv"].includes(arg));
   if (verb === "commit") return tail.length === 2 && tail[0] === "-m" && !!tail[1].trim();
   if (!["status", "log", "diff", "show", "ls-files", "rev-parse", "add"].includes(verb)) return false;
   if (verb === "add" && !tail.length) return false;
-  return tail.every((arg) => relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check"].includes(arg) || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
+  return tail.every((arg) => relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--name-status", "--numstat", "--shortstat", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check", "--color=never", "--quiet", "--exit-code", "--no-ext-diff", "-z"].includes(arg) || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2", "-u", "-uno", "-uall", "--untracked-files=all", "--untracked-files=no", "--ignored"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
 }
 
 // src/studio/capacity.ts
@@ -17120,9 +17133,10 @@ var CodexBackend = class {
         const network2 = record2(params.networkApprovalContext);
         const isNetwork = Object.keys(network2).length > 0;
         const item = toolItems.get(string3(params.itemId));
+        const extended = params.grantRoot != null || params.additionalPermissions != null;
         const approved = await approveOnce(scopedRequest, {
-          title: isNetwork ? "Codex requests network access" : fileChange2 ? "Codex requests a file change" : "Codex requests command execution",
-          kind: isNetwork ? "network" : fileChange2 ? "write" : "command",
+          title: isNetwork ? "Codex requests network access" : extended ? "Codex requests additional permissions" : fileChange2 ? "Codex requests a file change" : "Codex requests command execution",
+          kind: isNetwork ? "network" : extended ? "other" : fileChange2 ? "write" : "command",
           detail: preview2({
             reason: params.reason,
             command: params.command,
@@ -25902,7 +25916,7 @@ function resumeChat(app, editor, user, run2, options) {
   if (requested !== void 0) {
     bindFullAccess(store, actor, thread, project, requested);
     assert(
-      !run2.fullAccess || requested === run2.fullAccess.grantId,
+      requested === run2.fullAccess?.grantId,
       409,
       "FULL_ACCESS_CHANGED",
       "Full Access \xE8 cambiato. Riprendi in Manuale o avvia un nuovo turno."
@@ -25978,6 +25992,7 @@ function resumeChat(app, editor, user, run2, options) {
   }
   if (options) {
     const keepGrant = !run2.fullAccess || run2.fullAccess.grantId === requested;
+    if (!keepGrant) delete run2.fullAccess;
     run2.permissions.write &&= keepGrant && options.permissions?.write === true;
     run2.permissions.commands &&= keepGrant && options.permissions?.commands === true && (!old?.sessionId || !!automatic);
     run2.permissions.deploy = false;
@@ -43776,6 +43791,23 @@ ${terminalEvidence.output.slice(0, 2e3)}`
         cwd = await realpath17(path36.resolve(root, project.workspace ?? "."));
         assert(cwd === root || cwd.startsWith(root + path36.sep), 403, "WORKSPACE", "Workspace fuori dal target.");
       }
+      const nativeWriter = !readOnly && !isolatedText;
+      const nativeScope = !!target3 && target3.id === run2.spec?.targetId && (project.workspace || ".") === approvalWorkspace(run2, task);
+      const autoWriter = nativeWriter && turnLevel(this.store, run2, "write") >= approvalLevel.automatic && turnLevel(this.store, run2, "command") >= approvalLevel.automatic;
+      if (nativeWriter) {
+        assert(nativeScope, 409, "WORKSPACE_CHANGED", "La sessione nativa richiede la cartella assegnata al task.");
+        if (!autoWriter) {
+          const approved = await this.approval(
+            run2,
+            task,
+            "native",
+            "Autorizza sessione di sviluppo \xB7 " + provider.label,
+            "Cartella: " + cwd + "\nQuesta sessione pu\xF2 modificare i file ed eseguire comandi del progetto. Le richieste di accesso aggiuntive restano separate.",
+            signal
+          );
+          assert(approved, 403, "NATIVE_DENIED", "Sessione di sviluppo non autorizzata.");
+        }
+      }
       const nativeRole = effectiveTaskRole(this.store, run2, task);
       if (nativeRole) assert((readOnly ? NATIVE_READ_TOOLS : NATIVE_WRITE_TOOLS).every((tool) => nativeRole.tools.includes(tool)), 409, "NATIVE_ROLE_SCOPE", "Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.");
       this.reserveCall(run2, task);
@@ -43796,7 +43828,9 @@ ${terminalEvidence.output.slice(0, 2e3)}`
       if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before, previous);
       checkAssignment(route.id);
       this.assertCurrentInputs(user, conversation, compiled.report, run2);
+      if (autoWriter && run2.fullAccess) assertFullAccess(this.store, run2);
       const operation = readOnly ? void 0 : this.beginOperation(run2, task, "native", provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
+      if (operation && autoWriter && run2.fullAccess) operation.fullAccessApproved = true;
       const nativeWorkspaceTools = target3 && run2.mode === "mission" ? toolDefinitions(target3, true) : [];
       const receiptTools = receiptDefinitions();
       const nativeDefinitions = [...nativeWorkspaceTools, ...receiptTools, ...nativeRole ? teamToolDefinitions(nativeRole.mayDelegate) : []];
@@ -43849,7 +43883,7 @@ ${m.content}`).join("\n\n");
         };
         this.store.put("run", run2);
         const result2 = await reservation.invoke(nativeInput + nativeMaximum, (onQuota) => runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: Math.max(personalReserve, observedQuotaReservePercent(route, provider)), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativePrompt, ...nativeSystem && { systemInstructions: nativeSystem }, readOnly, workspaceTools: workspaceTools2, signal, onProgress, approve: async (a) => {
-          const granted = run2.fullAccess ? a.kind === "write" && run2.permissions.write && fullAccessActive(this.store, run2) : a.kind === "write" && run2.permissions.write || a.kind === "command" && run2.permissions.commands;
+          const granted = nativeScope && turnLevel(this.store, run2, a.kind) >= approvalLevel.automatic;
           const allowed2 = await authorizeNativeAction({
             readOnly,
             signal,
@@ -45121,7 +45155,7 @@ ${m.content}`).join("\n\n");
           this.emit(run2, "tool.replay_skipped", "Operazione gi\xE0 registrata. Nessuna nuova esecuzione.", { operationId: prior.id }, task.id);
           return;
         }
-        const install = call3.name === "run_command" && (automaticEditor || !!run2.fullAccess) && needsInstallationApproval(args2);
+        const install = call3.name === "run_command" && needsInstallationApproval(args2);
         const missingKey = call3.name === "run_command" && typeof args2.executable === "string" ? JSON.stringify([args2.executable, args2.cwd || "."]) : void 0;
         if (missingKey && missingCommands.has(missingKey)) {
           respond({ role: "tool", toolCallId: call3.id, content: JSON.stringify({
@@ -45240,7 +45274,7 @@ ${m.content}`).join("\n\n");
                 observeChanges: workspaceActions,
                 operationId: operation?.id,
                 downloadScope: call3.name === "download_file" ? sha256(JSON.stringify([run2.ownerId, run2.projectId, run2.conversationId])) : void 0,
-                automaticTurn: automaticEditor && !install && call3.name === "run_command" ? () => !run2.fullAccess || operation?.fullAccessApproved ? this.editorCommandTurn(run2) : void 0 : void 0,
+                automaticTurn: automaticEditor && !install && call3.name === "run_command" ? () => operation && !operation.approvalIds?.length && (!run2.fullAccess || operation.fullAccessApproved) ? this.editorCommandTurn(run2) : void 0 : void 0,
                 assertReadable: () => {
                   assertRoundAuthorized(round);
                   assertHostReads();
@@ -45258,7 +45292,7 @@ ${m.content}`).join("\n\n");
                   if (host2) {
                     assertHostTool(call3.name);
                     if (call3.name !== "service_restart" || a.kind !== "command" || a.targetId !== target2.id || a.workspace !== (project.workspace ?? ".")) return Promise.resolve(false);
-                    if (run2.fullAccess || target2.infrastructure?.services?.[String(args2.resource)]?.automatic !== true)
+                    if (target2.infrastructure?.services?.[String(args2.resource)]?.automatic !== true)
                       a = { ...a, requiresExplicitApproval: true };
                   }
                   return this.approveExecution(run2, task, a, signal2, operation, call3, install, wait3, target2.commandSandbox);
@@ -46569,6 +46603,12 @@ var Orchestrator = class {
       releaseProfile: void 0,
       routes: editorRoot ? Object.fromEntries(Object.entries(selectedProject.routes).filter(([, id2]) => models2.some((model2) => model2.id === id2))) : selectedProject.routes
     } : selectedProject;
+    if (fullAccess && storedProject.targetId) assert(
+      project.targetId === storedProject.targetId && project.workspace === storedProject.workspace,
+      409,
+      "WORKSPACE_CHANGED",
+      "La cartella di VS Code \xE8 diversa da quella autorizzata per Full Access. Verifica la destinazione della chat."
+    );
     const familyRequested = resolvedRouting.accountSelection === "same-model";
     const savedRoute = boundedWorkspace && !models2.some((model2) => model2.id === conversation.routeId) ? void 0 : conversation.routeId;
     const savedRouteId = savedRoute && familyRequested ? personalModelId(this.catalog, savedRoute, models2) : savedRoute;
@@ -48357,20 +48397,23 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
   async approveExecution(run2, task, a, signal, operation, call3, installation = false, wait3, sandbox) {
     if (a.kind === "deployment")
       return false;
+    const level = turnLevel(this.store, run2, a.kind);
+    const inScope = a.workspace === approvalWorkspace(run2, task) && a.targetId === run2.spec?.targetId;
+    const eligible2 = level >= approvalLevel.automatic && inScope && !installation;
     let explicitCommand = false, scopedCommand = false;
     if (call3?.name === "run_command") {
       try {
         const args2 = JSON.parse(call3.arguments);
         explicitCommand = typeof args2.executable === "string";
-        scopedCommand = explicitCommand && !!run2.fullAccess && projectCommand(args2, sandbox === "linux-bwrap-v1" || a.verifiedGitDirectory === true);
+        scopedCommand = explicitCommand && projectCommand(args2, sandbox === "linux-bwrap-v1" || a.verifiedGitDirectory === true);
       } catch {
         return false;
       }
     }
-    const valid = !run2.fullAccess || a.workspace === (run2.spec?.workspace || ".") && a.targetId === run2.spec?.targetId && fullAccessActive(this.store, run2);
-    const editorGrant = valid && (!run2.fullAccess || scopedCommand) && !installation && explicitCommand && a.kind === "command" && a.requiresExplicitApproval === true && operation?.kind === "command" && a.targetId === editorTargetId(run2.projectId) && a.workspace === (run2.spec?.workspace || ".") && this.editorCommandTurn(run2);
-    const sandboxGrant = valid && !installation && scopedCommand && operation?.kind === "command" && a.kind === "command" && a.requiresExplicitApproval && run2.permissions.commands && !run2.spec?.editorWorkspace && sandbox === "linux-bwrap-v1";
-    const granted = editorGrant || sandboxGrant || valid && !installation && !a.requiresExplicitApproval && !explicitCommand && (a.kind === "write" ? run2.permissions.write : run2.permissions.commands);
+    const process2 = eligible2 && scopedCommand && a.kind === "command" && a.requiresExplicitApproval === true && operation?.kind === "command";
+    const editorGrant = process2 && a.targetId === editorTargetId(run2.projectId) && this.editorCommandTurn(run2);
+    const sandboxGrant = process2 && level === approvalLevel.full && !run2.spec?.editorWorkspace && sandbox === "linux-bwrap-v1";
+    const granted = editorGrant || sandboxGrant || eligible2 && !a.requiresExplicitApproval && !explicitCommand;
     if (granted) {
       if (operation && run2.fullAccess) operation.fullAccessApproved = true;
       this.emit(run2, "approval.granted", a.title, {

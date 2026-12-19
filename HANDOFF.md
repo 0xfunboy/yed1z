@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**20 dicembre 2026 · Livelli di approvazione**
+
+Sorgenti `0d804e9fa25e`, runtime `4764e664088e`, VSIX `91324cf6badc`. Il [verbale di verifica](release/evidence/yed1z-permission-levels-2026-12-20/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+La webapp e l’estensione VS Code seguono gli stessi livelli di approvazione. **Manuale** richiede conferma per le azioni soggette ad approvazione. **Automatica** autorizza direttamente le operazioni previste dalle regole. **Full Access** include le operazioni già consentite in Automatica e amplia i permessi nella chat e nella cartella confermate.
+
+**Consegne precedenti**
+
 **20 dicembre 2026 · Full Access e attività in chat**
 
 Sorgenti `e247d1de05f1`, runtime `ceb65f06e7f1`, VSIX `014ccbfcd50d`. Il [verbale di verifica](release/evidence/yed1z-access-activity-2026-12-20/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `e247d1de05f1`, runtime `ceb65f06e7f1`, VSIX `014ccbfcd50d`. Il [verbal
 In **Full Access** YED1Z verifica le autorizzazioni della chat e della cartella prima di eseguire i comandi. Il selettore arancione segnala che l’accesso è attivo. Il riepilogo evidenzia il lavoro in corso e lascia i dettagli delle autorizzazioni ai singoli passaggi.
 
 Il runtime pubblicato in `2afb2902a34d` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Avvio simultaneo dei runner SSH**
 
