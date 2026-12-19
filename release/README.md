@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Avvio simultaneo dei runner SSH](evidence/yed1z-runner-journal-2026-12-19/validation.json) | Attesa limitata durante l’apertura concorrente del registro SQLite, senza ripetere comandi o trasferimenti. |
 | [Terminale, chat e Full Access](evidence/yed1z-terminal-chat-2026-12-19/validation.json) | Terminale della macchina selezionata, messaggi visibili subito e controlli di Full Access aggiornati. |
 | [Explorer per macchina selezionata](evidence/yed1z-explorer-target-2026-12-19/validation.json) | La navigazione dei file segue la macchina scelta in YED1Z sul sito e nell’estensione VS Code. |
 | [Allegati in chat](evidence/yed1z-chat-attachments-2026-12-19/validation.json) | Allegati conservati nella bozza e apribili per la verifica prima dell’invio. Avviso duplicato rimosso dalla scheda Modelli. |

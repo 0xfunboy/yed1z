@@ -4742,6 +4742,37 @@ function runnerReservation(target, resource, operation) {
 function runnerRequestDigest(target, workspace, intent, generation) {
   return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation, ...target.workspaceSubdirectoriesOnly === true ? ["subdirectories-only"] : []]));
 }
+var journalTimeoutMs = 5e3;
+function initializeJournal(db) {
+  const deadline = performance.now() + journalTimeoutMs;
+  const backoff = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  const setup = [
+    "PRAGMA journal_mode=WAL",
+    "PRAGMA synchronous=FULL",
+    "CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state)",
+    "CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL)"
+  ];
+  for (const sql of setup) {
+    let delay2 = 2;
+    for (; ; ) {
+      const remaining = Math.max(0, Math.floor(deadline - performance.now()));
+      db.exec("PRAGMA busy_timeout=" + Math.min(250, remaining));
+      try {
+        db.exec(sql);
+        break;
+      } catch (cause) {
+        if (!(cause instanceof Error) || !("code" in cause) || cause.code !== "ERR_SQLITE_ERROR" || !("errcode" in cause) || typeof cause.errcode !== "number" || (cause.errcode & 255) !== 5) throw cause;
+        const wait2 = Math.min(delay2, deadline - performance.now());
+        if (wait2 <= 0) throw cause;
+        Atomics.wait(backoff, 0, 0, wait2);
+        if (performance.now() >= deadline) throw cause;
+        delay2 = Math.min(50, delay2 * 2);
+      }
+    }
+  }
+  db.exec("PRAGMA busy_timeout=" + journalTimeoutMs);
+}
 var RunnerJournal = class {
   db;
   directory;
@@ -4757,8 +4788,13 @@ var RunnerJournal = class {
     chmodSync(canonical, 448);
     const filename = path16.join(canonical, "receipts.sqlite");
     this.db = new DatabaseSync(filename);
-    chmodSync(filename, 384);
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state); CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);");
+    try {
+      chmodSync(filename, 384);
+      initializeJournal(this.db);
+    } catch (cause) {
+      this.db.close();
+      throw cause;
+    }
   }
   close() {
     this.db.close();

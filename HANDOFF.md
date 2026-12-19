@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Avvio simultaneo dei runner SSH**
+
+Sorgenti `f544dbe75991`, runtime `4faf0e39777a`, VSIX invariato `a8467c9b5d77`. Il [verbale di verifica](release/evidence/yed1z-runner-journal-2026-12-19/validation.json) distingue le prove di concorrenza in ambiente isolato dalla preparazione del runner sui quattro host SSH.
+
+Se due runner aprono insieme lo stesso registro SQLite, ciascuno attende fino a cinque secondi complessivi in caso di contesa. Il runner riprova solo le istruzioni di inizializzazione. Comandi, download e operazioni Git conservano le precedenti regole di esecuzione e registrazione.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Terminale, chat e Full Access**
 
 Sorgenti `6f2fa49da6b9`, runtime `549730cd6728`, VSIX `a8467c9b5d77`. Il [verbale di verifica](release/evidence/yed1z-terminal-chat-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `6f2fa49da6b9`, runtime `549730cd6728`, VSIX `a8467c9b5d77`. Il [verbal
 Il **Terminale** segue la macchina selezionata. Su **Questo PC** o sul server verificato della finestra VS Code si apre il terminale nativo. Sul sito e per le altre macchine usi il terminale di YED1Z. La chat mostra subito il messaggio inviato e aggiorna la risposta durante la generazione. Il selettore arancione segnala **Full Access**. Restano validi i vincoli di autorizzazione della chat e della cartella confermate.
 
 Il runtime pubblicato in `0770fa876b44` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Explorer per macchina selezionata**
 

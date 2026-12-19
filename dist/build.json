@@ -57,8 +57,8 @@
     },
     {
       "name": "runner.mjs",
-      "bytes": 290937,
-      "sha256": "312789374839f52f601513f2594286752aba91057061173143ea5adeb575791e"
+      "bytes": 292075,
+      "sha256": "0effa57ed69590e22b595afccd405339d85921c362d47e2b943894457c42f755"
     },
     {
       "name": "server.mjs",
@@ -211,7 +211,7 @@
       "sha256": "42247fc31c0f22404b4b6394460654b92b278d1c6ceb02cde2af9a980d0ca454"
     }
   ],
-  "artifactDigest": "549730cd67281f704011c2e82341342553cad689b4f87884b94ad8d66c0d21e7",
+  "artifactDigest": "4faf0e39777a8ed8bb527ecf1ec7f80138f8df56e0d26dc37848bbd7008bfc3c",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",
