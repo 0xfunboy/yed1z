@@ -8,6 +8,8 @@ Sorgenti `609a4ffb8118`, runtime `368b05508822`, VSIX `5b631f9f5ed2`. Il [verbal
 
 Nell’estensione **Esplora file** seleziona la pagina informativa e apre Explorer di VS Code. Se le due viste condividono la barra principale, si alternano. Il sito mantiene il proprio albero. Il popup dei dettagli della conversazione dispone etichette e valori su righe separate negli spazi stretti.
 
+Il runtime pubblicato in `8a5da3c37b80` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Esplora file per ruolo**
