@@ -4,6 +4,7 @@ import { consultAgents, consultAgentsTool } from './consult-agents.ts';
 import { ChatObjective, asksForTransferRecovery } from './chat-objective.ts';
 import { refusedTransfer, transferOutcomes } from './download-outcomes.ts';
 import { taskStep } from './task-timeline.ts';
+import { replacementReady } from './chat-handover.ts';
 import { smartAdmission } from './smart-admission.ts';
 import { ToolPipeline } from './tool-pipeline.ts';
 import { canRenewDownload, consumeDownloadApproval } from './download-approval.ts';
@@ -303,7 +304,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.store.put('run', run);
                     this.emit(run, 'route.queued', run.phase, { ...wait }, task.id);
                 }
-            });
+            },()=>!partialOutput && !pipeline.size && replacementReady(this,run,task));
             try {
                 admissionSignal.throwIfAborted();
                 checkAssignment(result.route.id);
@@ -2454,7 +2455,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const settledLimit = run.mode==='chat' && (code==='BUDGET' || code==='TOOL_LIMIT' || code==='OUTPUT_LIMIT') &&
             (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied','reconciled'].includes(op.state));
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
-        const canHandOver = smart?.resume && run.mode==='chat' && !partialOutput && !pipeline.size &&
+        const canHandOver = smart?.switchModel && smart.resume && run.mode==='chat' && !partialOutput && !pipeline.size &&
             (quotaWait.has(code) || capacityWait.has(code) || ['MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT'].includes(code)) &&
             (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied'].includes(op.state));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);

@@ -399,7 +399,7 @@ export class Orchestrator {
             ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : workspaceWriter
             ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : smart
             ? { ...resolvedRouting, intentRouting, fallbackRouteIds: !smart.switchModel ? [] :
-                selection ? [...new Set([selection.route.id,...selection.fallbackRouteIds])].filter(key=>key!==routeId) :
+                selection ? [...new Set([selection.route.id,...selection.fallbackRouteIds])].filter(key=>key!==routeId).slice(0,32) :
                 intentRouting ? [] : resolvedRouting.fallbackRouteIds }
             : selection
             ? { ...resolvedRouting, intentRouting: true, strategy: 'auto' as const, accountSelection: selection.fallbackRouteIds.length ? undefined : 'same-model' as const, fallbackRouteIds: selection.fallbackRouteIds }

@@ -7,7 +7,7 @@ import { settleStep, taskStep } from './task-timeline.ts';
 
 /** No inference call, credit, or GPU lease is held across admission attempts.
  * Give local hardware a head start, then open the full approved pool. */
-export async function smartAdmission(catalog:Catalog,router:RouteRouter,run:Run,task:AgentTask,request:RoutingRequest):Promise<RouteReservation> {
+export async function smartAdmission(catalog:Catalog,router:RouteRouter,run:Run,task:AgentTask,request:RoutingRequest,canTransfer?:()=>boolean):Promise<RouteReservation> {
     const policy=run.routing?.intelligent;
     if (!policy) return router.reserve(request);
     const started=Date.now();
@@ -22,12 +22,16 @@ export async function smartAdmission(catalog:Catalog,router:RouteRouter,run:Run,
     };
     const localFirst=policy.preference!=='local-only' && (policy.saveQuota || policy.preference==='prefer-local') &&
         request.strategy==='auto' && isLocal(request.preferredRouteId) && request.alternativeRouteIds?.some(key=>!isLocal(key));
+    const inspectQueue=automaticWait && canTransfer && run.mode==='chat' && policy.switchModel &&
+        run.routing?.strategy==='auto' && !run.routing.accountSelection && !task.accountSelection &&
+        run.routing.fallbackRouteIds.some(id=>id!==request.preferredRouteId) &&
+        (request.reasoningSelection || request.strategy==='pinned' && policy.resume);
     let restricted=localFirst && maximum>interval;
     let queue:ReturnType<typeof taskStep>|undefined;
     for(;;) {
         const elapsed=Date.now()-started;
         const remaining=Math.max(0,maximum-(Date.now()-windowStart));
-        const maxWaitMs=restricted ? Math.min(interval,remaining) : remaining;
+        const maxWaitMs=restricted || inspectQueue ? Math.min(interval,remaining) : remaining;
         const previous=queue;
         try {
             const result=await router.reserve({...request,maxWaitMs,localOnly:policy.preference==='local-only',
@@ -43,6 +47,16 @@ export async function smartAdmission(catalog:Catalog,router:RouteRouter,run:Run,
             result.waitMs+=elapsed;
             return result;
         } catch(error) {
+            if (inspectQueue && queue && !request.signal.aborted && error instanceof AppError &&
+                error.code==='QUEUE_TIMEOUT' && Date.now()-started>=interval-10) {
+                if (canTransfer()) {
+                    settleStep(queue);
+                    throw error;
+                }
+                restricted=false;
+                windowStart=Date.now();
+                continue;
+            }
             // Once all authorized models are admitted, the scheduler wakes on
             // every release. Only renew an expired wait for actual contention,
             // never a permanent denial, a cancellation or an explicit limit.

@@ -2516,14 +2516,15 @@ test('intelligent handover does not repeat a partial response or rotate a fixed 
     assert.equal(run.tasks[0].timeline?.some(s=>s.kind==='switch'),false);
 });
 
-test('intelligent queue gives local work a grace period then admits an approved cloud route without another inference',async t=>{
+for (const explicit of [false,true]) test('intelligent queue gives local work a grace period then admits an approved cloud route without another inference'+(explicit?' with explicit reasoning':''),async t=>{
     const f=await fixture(t);
     const chat=await f.conversation();
     const held=await f.app.scheduler.acquire(['primary'],AbortSignal.timeout(3000));
     const local=f.routes['primary-provider'],cloud=f.routes['alternate-provider'];
+    if (explicit) f.app.store.put('model',{...local,supportedReasoningEfforts:['high']});
     try {
         const start=Date.now();
-        const response=await f.send(chat,{mode:'chat',text:'Spiegami il progetto.',routeId:local.id,
+        const response=await f.send(chat,{mode:'chat',text:'Spiegami il progetto.',routeId:local.id,...(explicit && {reasoningEffort:'high'}),
             routing:{strategy:'auto',fallbackRouteIds:[cloud.id],intelligent:{...defaultIntelligence(),reevaluateSeconds:1}}});
         assert.equal(response.status,202,response.data.error);
         const run=await f.done(response.data);
@@ -2534,6 +2535,7 @@ test('intelligent queue gives local work a grace period then admits an approved 
         assert.deepEqual(steps.map(s=>s.kind),['selection','queue','switch']);
         assert.equal(steps[1].state,'completed');
         assert.equal(run.budget.callsUsed,1);
+        if (explicit) assert.equal(run.reasoningEffort,undefined);
     } finally { held(); }
 });
 
@@ -2575,4 +2577,32 @@ test('smart timeline links a repeated read only after a real change and a new su
     assert.equal(retry?.state,'recovered');
     assert.equal(retry?.actionId,task.actions?.[0].id);
     assert.equal(retry?.recoveredBy,task.actions?.[2].id);
+});
+
+test('intelligent queue can resume after releasing a leased model for a committed tool',async t=>{
+    let reserve!:()=>void;
+    let unlock:Promise<()=>void>|undefined;
+    const f=await fixture(t,{complete:async request=>{
+        if (!unlock) {
+            reserve();
+            return answer('',[{id:'before',name:'write_file',arguments:JSON.stringify({path:'proof.txt',content:'once'})}]);
+        }
+        request.onText('File salvato.');
+        return answer('File salvato.');
+    }});
+    reserve=()=>{ unlock=f.app.scheduler.acquire(['primary'],AbortSignal.timeout(6000)); };
+    const local=f.routes['primary-provider'],cloud=f.routes['alternate-provider'];
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId:local.id})).data.conversation;
+    try {
+        const accepted=await f.send(chat,{mode:'chat',routeId:local.id,permissions:{write:true,commands:false},
+            text:'Crea proof.txt nel progetto.',routing:{strategy:'auto',intelligent:{...defaultIntelligence(),reevaluateSeconds:1},fallbackRouteIds:[cloud.id]}});
+        assert.equal(accepted.status,202,accepted.data.error);
+        const run=await f.done(accepted.data),task=run.tasks[0];
+        assert.equal(run.status,'succeeded',run.error);
+        assert.deepEqual(f.calls.map(call=>call.model.id),[local.model,cloud.model]);
+        assert.equal(run.operations?.length,1);
+        assert.equal(await readFile(path.join(f.workspace,'proof.txt'),'utf8'),'once');
+        assert.match(JSON.stringify(f.calls[1].messages),/proof\.txt/);
+        assert.ok(task.timeline?.some(s=>s.kind==='switch' && s.afterActions===1));
+    } finally { (await unlock)?.(); }
 });

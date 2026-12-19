@@ -11,13 +11,10 @@ const quota=new Set(['QUOTA','QUOTA_RESERVE']);
 const capacity=new Set(['MODEL_CAPACITY','QUEUE_TIMEOUT','EXTERNAL_BUSY','LOAD_UNAVAILABLE','RESIDENCY_WAIT','LIFECYCLE_BUSY']);
 const transport=new Set(['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE']);
 
-/** Re-enter the standard agent with a fresh model context, never a partial
- * provider payload. Live workspace scope, budgets and operation IDs stay put. */
-export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMessage,error:unknown) {
+function replacement(app:Orchestrator,run:Run,task:AgentTask,code:string,message?:ChatMessage) {
     const policy=run.routing?.intelligent;
-    const code=error instanceof AppError ? error.code : (error as {status?:number}|undefined)?.status===429 ? 'QUOTA' : '';
     if (!policy?.switchModel || run.routing?.strategy!=='auto' || run.routing.accountSelection ||
-        task.accountSelection || task.control || message.text || task.output || run.infrastructurePrivate ||
+        task.accountSelection || task.control || message?.text || task.output || run.infrastructurePrivate ||
         (!quota.has(code) && !capacity.has(code) && !transport.has(code)) ||
         (task.attempts?.length ?? 0)>MAX_QUOTA_RESELECTIONS || run.budget.callsUsed>=run.budget.maxModelCalls ||
         run.budget.maxOutputTokens-run.budget.outputTokensUsed<256) return false;
@@ -28,7 +25,9 @@ export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMes
             !['succeeded','failed','denied'].includes(op.state))) return false;
     const actor=assertRunAuthority(app.store,run);
     const thread=app.store.own<Conversation>(actor,'conversation',run.conversationId);
-    if(thread.messages.at(-1)?.id!==message.id || message.status!=='streaming') return false;
+    const current=thread.messages.at(-1);
+    if (!current || current.runId!==run.id || current.status!=='streaming' || current.text ||
+        message && (current.id!==message.id || message.status!=='streaming')) return false;
     if(task.context) app.assertCurrentInputs(actor,thread,task.context,run);
     const routes=new Map(app.catalog.models(actor).map(route=>[route.id,route]));
     const original=routes.get(task.routeId);
@@ -42,8 +41,25 @@ export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMes
         minimumQualityTier:run.routing.minimumQualityTier,minimumContextTokens:Math.ceil(task.instruction.length/3)+1500,
         localOnly:policy.preference==='local-only',reservePercent:policy.saveQuota ? policy.reservePercent : undefined
     },candidates);
-    const next=candidates.find(route=>reports.some(r=>r.routeId===route.id && ['available','unknown','busy'].includes(r.status)));
+    const ready=candidates.find(route=>reports.some(r=>r.routeId===route.id && ['available','unknown'].includes(r.status)));
+    const next=ready ?? (message && candidates.find(route=>reports.some(r=>r.routeId===route.id && r.status==='busy')));
     if (!next) return false;
+    return {original,next,thread,progressed};
+}
+
+// A lease tied to one model can outlive an available alternative. Probe the
+// same guards as handover before giving up a wait, without moving the task.
+export function replacementReady(app:Orchestrator,run:Run,task:AgentTask) {
+    return !!replacement(app,run,task,'QUEUE_TIMEOUT');
+}
+
+/** Re-enter the standard agent with a fresh model context, never a partial
+ * provider payload. Live workspace scope, budgets and operation IDs stay put. */
+export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMessage,error:unknown) {
+    const code=error instanceof AppError ? error.code : (error as {status?:number}|undefined)?.status===429 ? 'QUOTA' : '';
+    const choice=replacement(app,run,task,code,message);
+    if (!choice) return false;
+    const {original,next,thread,progressed}=choice;
     const reason=quota.has(code)?'Riserva o quota raggiunta.':capacity.has(code)?'Modello occupato.':'Flusso interrotto prima della risposta.';
     if(progressed) {
         task.chatResume={at:now(),actionCount:task.actions?.length ?? 0,evidenceCount:task.evidenceIds.length,
