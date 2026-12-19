@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Allegati in chat**
+
+Sorgenti `81a65426769c`, runtime `5dcfbc38b2b6`, VSIX `681f38c26cdd`. Il [verbale di verifica](release/evidence/yed1z-chat-attachments-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+Sul sito e nell’estensione VS Code la bozza della chat conserva gli allegati. Prima di inviare il messaggio puoi aprire i file per controllarne il contenuto. Nel selettore, la scheda **Modelli** mostra il catalogo senza ripetere l’avviso sulla gestione del modello occupato.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Full Access fino a revoca**
 
 Sorgenti `99e34d8eb064`, runtime `295ec5bf60ee`, VSIX `35a670251320`. Il [verbale di verifica](release/evidence/yed1z-full-access-always-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `99e34d8eb064`, runtime `295ec5bf60ee`, VSIX `35a670251320`. Il [verbal
 **Manuale** resta la scelta iniziale. Il menu della durata di Full Access propone un’ora e aggiunge **Sempre** dopo le 24 ore. Solo la selezione esplicita di Sempre confermata dall’amministratore genera una concessione senza scadenza per quella chat e quella cartella. Il coordinatore la conserva anche dopo un riavvio e ricontrolla i permessi a ogni azione. **Revoca** o **Manuale** disattivano la concessione per le azioni successive. Le autorizzazioni temporanee esistenti conservano la scadenza.
 
 Il runtime pubblicato in `d540645fc570` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Windows e macOS. Su Linux la prima esecuzione ha visto quattro delle cinque approvazioni attese nel test dei download SSH simulati. La verifica è passata ripetendola sullo stesso commit. Anche tre prove locali mirate sono passate. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Modalità di approvazione**
 

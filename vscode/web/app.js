@@ -4503,6 +4503,16 @@
   }
 
   // web/chat/image-preview.ts
+  function isAttachmentImage(file) {
+    return file.encoding === "base64" && file.mime.startsWith("image/") && binaryAttachmentMime(file.name) === file.mime;
+  }
+  function sameAttachment(file, result2) {
+    return result2.id === file.id && result2.projectId === file.projectId && result2.ownerId === file.ownerId && result2.sha256 === file.sha256 && result2.mime === file.mime && result2.bytes === file.bytes && result2.encoding === file.encoding;
+  }
+  function attachmentImageSource(file, result2) {
+    if (!isAttachmentImage(file) || !sameAttachment(file, result2) || rasterBytes(result2.content, file.mime, 8 * 1024 * 1024) !== file.bytes) return;
+    return "data:" + file.mime + ";base64," + result2.content;
+  }
   function mediaThumbnail(name, bytes, read, download, ui, mime = "image/png") {
     return thumbnail({ name, bytes, read, download, mime }, "", ui);
   }
@@ -4510,7 +4520,7 @@
     const files = /* @__PURE__ */ new Map();
     if (ui.readArtifact) for (const id of message.attachmentIds ?? []) {
       const file = ui.artifacts.find((item) => item.id === id);
-      if (file?.encoding === "base64" && file.mime.startsWith("image/") && binaryAttachmentMime(file.name) === file.mime)
+      if (file && isAttachmentImage(file))
         files.set(id, file);
     }
     const placed = /* @__PURE__ */ new Set();
@@ -4588,7 +4598,12 @@
       title: (en ? "Download " : "Scarica ") + name
     });
     const canDownload = !("read" in picture) || !!picture.download;
-    caption.append(title);
+    const show = ui.el("button", "message-image-name");
+    show.type = "button";
+    show.setAttribute("aria-haspopup", "dialog");
+    show.append(title);
+    show.addEventListener("click", () => open.click());
+    caption.append(show);
     if (canDownload) caption.append(download);
     if ("file" in picture && ui.removeAttachment) caption.append(ui.removeAttachment(picture.file));
     card.append(open, caption);
@@ -4599,6 +4614,8 @@
       status.textContent = value === "loading" ? en ? "Loading image\u2026" : "Caricamento immagine\u2026" : value === "ready" ? "" : open.disabled ? en ? "Preview unavailable" : "Anteprima non disponibile" : en ? "Preview unavailable \xB7 Retry" : "Anteprima non disponibile \xB7 Riprova";
       open.title = (status.textContent || (en ? "Enlarge image" : "Ingrandisci immagine")) + " \xB7 " + image.alt;
       open.setAttribute("aria-label", open.title);
+      show.disabled = open.disabled;
+      show.setAttribute("aria-label", value === "ready" ? (en ? "Open " : "Apri ") + name : open.title);
     }
     async function load() {
       if (!card.isConnected) return;
@@ -4620,11 +4637,12 @@
         const { file } = picture;
         const result2 = await ui.readArtifact(file.id);
         if (!card.isConnected) return;
-        if (result2.id !== file.id || result2.projectId !== file.projectId || result2.ownerId !== file.ownerId || result2.sha256 !== file.sha256 || result2.mime !== file.mime || result2.encoding !== "base64" || result2.bytes !== file.bytes || rasterBytes(result2.content, file.mime, 8 * 1024 * 1024) !== file.bytes) {
+        const src = attachmentImageSource(file, result2);
+        if (!src) {
           state("error");
           return;
         }
-        image.src = "data:" + file.mime + ";base64," + result2.content;
+        image.src = src;
       } catch {
         state("error");
       }
@@ -16338,6 +16356,105 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
+  // web/chat/attachment-preview.ts
+  function attachmentButton(file, ui, open, iconOnly = false) {
+    const button = ui.el("button", "attachment-open");
+    button.type = "button";
+    button.title = (ui.document.documentElement.lang === "en" ? "Open " : "Apri ") + file.name;
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-haspopup", "dialog");
+    if (iconOnly) {
+      button.classList.add("icon-button");
+      button.append(ui.icon("eye"));
+    } else button.append(ui.icon(isAttachmentImage(file) ? "image" : "file"), ui.el("bdi", "truncate", file.name));
+    button.addEventListener("click", () => open(file));
+    return button;
+  }
+  function previewAttachment(root, ui, file, access) {
+    if (!access.current()) return;
+    const en = ui.document.documentElement.lang === "en";
+    const picture = isAttachmentImage(file);
+    const extracted = file.encoding === "base64" && file.textAvailability === "extracted" && binaryAttachmentMime(file.name) === file.mime && /\.(pdf|docx)$/i.test(file.name);
+    const { dialog, body } = openDialog(root, {
+      title: file.name,
+      closeLabel: en ? "Close" : "Chiudi",
+      className: "attachment-preview-dialog" + (picture ? " message-image-dialog" : "")
+    });
+    const current2 = () => dialog.open && dialog.isConnected && access.current();
+    const watch = new ui.document.defaultView.MutationObserver(() => {
+      if (!current2()) {
+        watch.disconnect();
+        if (dialog.open) dialog.close();
+      }
+    });
+    watch.observe(root, { childList: true, subtree: true });
+    dialog.addEventListener("close", () => watch.disconnect(), { once: true });
+    const content2 = ui.el("div", "attachment-preview-content");
+    const footer = ui.el("footer", "dialog-footer attachment-preview-footer");
+    const info = ui.el("span", "fine-print");
+    const bytes = file.bytes;
+    const size2 = bytes < 1024 ? bytes + " B" : bytes < 1024 ** 2 ? ui.formatNumber(bytes / 1024, 1) + " KiB" : ui.formatNumber(bytes / 1024 ** 2, 1) + " MiB";
+    info.textContent = extracted ? (en ? "Extracted text" : "Testo estratto") + " \xB7 " + size2 : size2;
+    const save = ui.button(
+      en ? "Download" : "Scarica",
+      async () => {
+        if (current2()) await access.download();
+      },
+      { className: "button small subtle attachment-download", icon: "download" }
+    );
+    if (picture) {
+      save.classList.add("message-image-download");
+      dialog.querySelector(".dialog-header > button:last-child")?.classList.add("message-image-close");
+    }
+    footer.append(info, save);
+    body.append(content2);
+    dialog.append(footer);
+    function status(text) {
+      const label2 = ui.el("p", "fine-print", text);
+      label2.setAttribute("role", "status");
+      content2.replaceChildren(label2);
+    }
+    function failed() {
+      if (!current2()) return;
+      status(en ? "Preview unavailable. Check your access or download the original." : "Anteprima non disponibile. Verifica l\u2019accesso o scarica il file originale.");
+      content2.append(ui.button(en ? "Retry" : "Riprova", load, { className: "button small subtle", icon: "refresh" }));
+    }
+    async function load() {
+      if (!current2()) return;
+      if (file.encoding && !picture && !extracted) {
+        status(en ? "This file has no readable preview. Download the original to open it." : "Questo file non dispone di un\u2019anteprima leggibile. Scarica l\u2019originale per aprirlo.");
+        return;
+      }
+      status(en ? "Loading preview\u2026" : "Caricamento anteprima\u2026");
+      try {
+        const result2 = await access.read(extracted);
+        if (!current2()) return;
+        if (!sameAttachment(file, result2) || typeof result2.content !== "string" || extracted && result2.representation !== "extracted") return failed();
+        if (picture) {
+          const src = attachmentImageSource(file, result2);
+          if (!src) return failed();
+          const image = ui.el("img");
+          image.alt = file.name;
+          image.decoding = "async";
+          image.addEventListener("error", failed, { once: true });
+          image.addEventListener("load", () => {
+            if (current2()) info.textContent = image.naturalWidth + " \xD7 " + image.naturalHeight + " px \xB7 " + size2;
+          }, { once: true });
+          image.src = src;
+          content2.replaceChildren(image);
+        } else if (!result2.content) status(en ? "Empty file" : "File vuoto");
+        else if (!extracted && (/\.(md|markdown)$/i.test(file.name) || /^text\/markdown\b/i.test(file.mime))) {
+          const markdown = ui.el("div", "message-body");
+          markdown.append(renderMarkdown(ui.document, result2.content));
+          content2.replaceChildren(markdown);
+        } else content2.replaceChildren(ui.el("pre", "", result2.content));
+      } catch {
+        failed();
+      }
+    }
+    void load();
+  }
+
   // web/chat/legacy-updates.ts
   function legacyConclusion(text) {
     if (!/\r?\n\r?\n/u.test(text) || !/^(?:Progress|Aggiornamento):[ \t]/imu.test(text)) return;
@@ -17269,11 +17386,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           files.append(ui.el("span", "fine-print", ui.t("File non pi\xF9 disponibile")));
           continue;
         }
-        if (message.role === "assistant") {
-          files.append(ui.button(ui.t`Scarica ${artifact.name}`, () => ui.downloadArtifact(artifact), { className: "context-chip", icon: "download", title: `${artifact.bytes} B \xB7 SHA-256 ${artifact.sha256}` }));
-        } else {
-          files.append(ui.button(artifact.name, () => ui.openArtifact(id), { className: "context-chip", icon: "file" }));
-        }
+        const chip = ui.el("span", "attachment-chip");
+        const open = ui.openAttachment ? attachmentButton(artifact, ui, ui.openAttachment) : ui.button(artifact.name, () => ui.openArtifact(id), { icon: "file" });
+        open.classList.add("context-chip");
+        chip.append(open, ui.button("", () => ui.downloadArtifact(artifact), {
+          className: "icon-button attachment-download",
+          icon: "download",
+          title: ui.t`Scarica ${artifact.name}`
+        }));
+        files.append(chip);
       }
       const gallery = images.gallery();
       if (gallery) attachments.append(gallery);
@@ -21123,6 +21244,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     knowledgeTab = "memories";
     taskTab = "output";
     selectedAttachments = [];
+    unavailableAttachments = [];
+    attachmentRenderKey = "";
+    // Only successful writes concurrent with the current bootstrap may fill gaps
+    // in its older snapshot. Never carry cached metadata across later reads.
+    concurrentUploads = /* @__PURE__ */ new Map();
     requestedSelection;
     attachmentEdit;
     attachmentUploads = /* @__PURE__ */ new Map();
@@ -21640,6 +21766,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     viewControls() {
       return {
+        openAttachment: this.openAttachment.bind(this),
         document: this.document,
         t: this.t,
         el: this.el.bind(this),
@@ -22904,6 +23031,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             data.conversations = [...new Map([...previousThreads.filter((chat) => incomingIds.has(chat.id)), ...data.conversations].map((chat) => [chat.id, chat])).values()];
             for (const page of this.conversationPages.values()) page.items = page.items.filter((chat) => incomingIds.has(chat.id));
           }
+          for (const file of this.concurrentUploads.values()) {
+            if (file.ownerId === data.user.id && allowedProjects.has(file.projectId) && (!file.conversationId || file.conversationId === "new" || incomingIds.has(file.conversationId)) && !data.artifacts.some((item) => item.id === file.id)) data.artifacts.push(file);
+          }
           this.data = data;
           this.gitIdentity.update(data.user.id, this.operator ? data.gitIdentity : void 0, gitSnapshot);
           const lostToolChat = removedSelection && this.serverConversationMode() && isFolderTool(this.view) && !this.teamRun;
@@ -22983,8 +23113,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (this.disposed || epoch !== this.identityEpoch) return;
           this.liveAnswers.reconcile(data);
           if (!this.choosingHome && (previousUser !== data.user.id || previousDraft !== this.routingKey && !removedSelection)) this.restoreDraft();
-          if (this.selectedAttachments.length && !this.sending) {
-            this.selectedAttachments = this.draftAttachments(this.selectedAttachments.map((item) => item.id));
+          if (this.composerAttachmentCount && !this.sending) {
+            this.restoreAttachments(this.composerAttachmentIds(), true);
           }
           if (this.shortcutProvider && !this.shortcutRoutes(this.shortcutProvider).some((route) => route.id === this.routeId)) this.routeId = "";
           const draft = this.drafts.get(this.routingKey);
@@ -23037,7 +23167,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.q("#banner").append(retry);
           }
         } finally {
-          if (epoch === this.identityEpoch) this.loading = void 0;
+          if (epoch === this.identityEpoch) {
+            this.loading = void 0;
+            this.concurrentUploads.clear();
+          }
         }
       })();
       return this.loading;
@@ -24440,7 +24573,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     forgetConversation(conversation) {
       this.saveChatApproval(this.approvalStorageKey(conversation.projectId, conversation.id));
       if (this.conversationId === conversation.id) {
-        this.selectedAttachments = [];
+        this.restoreAttachments([]);
         this.requestedSelection = void 0;
         this.q("#message-input").value = "";
         this.renderAttachments();
@@ -25533,11 +25666,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const file of files) {
         if (images.has(file.id)) continue;
         const chip = this.el("span", "attachment-chip");
-        chip.append(this.button(file.name, () => this.openArtifact(file.id), {
-          className: "text-button truncate",
-          icon: file.encoding === "base64" ? "download" : "file",
-          title: file.name
-        }), removeAttachment(file));
+        const ui = this.viewControls();
+        chip.append(attachmentButton(file, ui, ui.openAttachment), removeAttachment(file));
         chips.append(chip);
       }
       const gallery = images.gallery();
@@ -25562,13 +25692,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const recovered = original.text.trim().replace(/[?!.]+$/u, "") === query ? directive : directive + "\n\n" + original.text;
           if (webSearchQuery(recovered) === query) input.value = recovered;
         }
-        this.selectedAttachments = continuation2 ? [] : this.draftAttachments(original.attachmentIds);
+        this.restoreAttachments(continuation2 ? [] : original.attachmentIds);
         input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
         this.renderAttachments();
         if (continuation2 || recoverInComposer(run?.errorCode)) input.focus();
         else this.modelDialog();
       };
-      if (input.value.trim() || this.selectedAttachments.length) {
+      if (input.value.trim() || this.composerAttachmentCount) {
         const { dialog, body } = continuation2 ? this.modal(this.english ? "Draft a continuation" : "Prepara continuazione", this.english ? "Replace the current draft with a continuation?" : "Vuoi sostituire la bozza aperta con una richiesta di continuazione?") : this.modal(this.t("Recupera domanda"), this.t("Hai una bozza aperta. Puoi mantenerla o sostituirla con la domanda precedente."));
         body.append(
           this.button(this.t("Mantieni bozza"), () => dialog.close()),
@@ -26052,6 +26182,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     composerBlocker(intent, guide, text = this.q("#message-input").value, editing = false) {
       if (this.choosingHome) return { text: this.t("Scegli un server e una conversazione."), label: "" };
       if (this.changingAccess.has(this.conversationId)) return { text: this.english ? "Updating approvals\u2026" : "Aggiornamento delle approvazioni\u2026", label: "" };
+      if (!editing && this.unavailableAttachments.length) return {
+        text: this.english ? "Check the unavailable attachment or remove it before sending." : "Verifica l\u2019allegato non disponibile o rimuovilo prima di inviare.",
+        label: this.t("Riprova"),
+        action: () => this.refreshThreads()
+      };
       if (!editing && this.uploadingDraft) return { text: this.english ? "Adding files\u2026" : "Aggiunta file in corso\u2026", label: "" };
       if (!this.project && this.serverConversationMode()) return { text: this.t("Scegli un server e una conversazione."), label: this.t("Scegli un server"), action: () => this.openHome() };
       if (!this.project) return { text: this.t("Scegli un server e crea un progetto per iniziare."), label: this.t("Crea progetto"), action: this.canWrite ? () => this.projectDialog() : void 0 };
@@ -29125,8 +29260,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           actions2.append(this.button("", () => this.downloadArtifact(artifact), { className: "icon-button", icon: "download", title: this.t("Scarica documento") }));
           if (artifact.kind === "attachment") actions2.append(this.button("", () => this.confirm(this.t("Dimentica questo allegato?"), this.t`Il file “${artifact.name}” verrà eliminato con il suo indice. Un utilizzo attivo ne impedisce la rimozione.`, async () => {
             await this.api.request("DELETE", `/api/artifacts/${encodeURIComponent(artifact.id)}`);
-            this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
-            await this.refresh();
+            this.concurrentUploads.delete(artifact.id);
+            if (this.composerAttachmentIds().includes(artifact.id)) {
+              this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
+              this.unavailableAttachments = this.unavailableAttachments.filter((id) => id !== artifact.id);
+              this.saveDraft();
+              this.renderAttachments();
+              this.updateComposer();
+            }
+            await this.refreshThreads();
           }), { className: "icon-button", icon: "trash", title: this.t("Elimina documento"), disabled: !this.canWrite }));
           card.append(this.el("div", "file-icon", artifact.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "TXT"), info, actions2);
           panel.append(card);
@@ -30626,7 +30768,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.renderedConversationId = "";
       this.view = "control";
       this.events = [];
-      this.selectedAttachments = [];
+      this.restoreAttachments([]);
+      this.attachmentRenderKey = "";
+      this.concurrentUploads.clear();
       this.journeyEventId = void 0;
       this.journal.clear();
       this.journalLoading.clear();
@@ -31936,10 +32080,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           if (changingPersonalModel) {
             list.append(this.el("p", "fine-print model-policy-summary", this.english ? "The current account is fixed. Select a compatible model to use smart management." : "Il profilo attuale usa un account fisso. Scegli un modello compatibile per usare la gestione intelligente."));
-          } else if (pendingPolicy.intelligent) {
-            const policy = pendingPolicy.intelligent;
-            const note = policy.preference === "local-only" ? this.english ? "Only local models can be used." : "Sono ammessi solo modelli locali." : policy.switchModel ? this.english ? "If unavailable, the selected model can be replaced by an authorized alternative." : "Se il modello scelto \xE8 occupato, YED1Z pu\xF2 usare un\u2019alternativa autorizzata." : this.english ? "The selected model stays fixed." : "Il modello selezionato resta fisso.";
-            list.append(this.button(note, () => showPane(1, true), { className: "picker-policy-link", icon: "sliders" }));
           }
         }
         if (!subject2 && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word2) => "modello automatico automatic model auto".includes(word2))) {
@@ -33043,7 +33183,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
     }
     statusRequest(text) {
-      if (this.selectedAttachments.length || this.readingSharedChat || !asksForWorkStatus(text) || !["auto", "chat"].includes(this.q("#mode-select").value)) return;
+      if (this.composerAttachmentCount || this.readingSharedChat || !asksForWorkStatus(text) || !["auto", "chat"].includes(this.q("#mode-select").value)) return;
       const run = this.openChat ?? this.activeMission ?? this.latestRun();
       if (run?.ownerId === this.data?.user.id && run && (run.tasks.some((t) => t.actions?.length) || run.delivery || activeRunStatuses.has(run.status))) return run;
     }
@@ -33068,7 +33208,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           const text = (this.english ? "Review only the following paths with expired download approvals. Check the original manifest, destination, disk space and SHA-256. For files still missing, propose new approvals. Skip refused, active and verified files. Do not start any download without a new approval." : "Rivedi solo questi percorsi con autorizzazione di download scaduta. Verifica manifest originale, destinazione, spazio e SHA-256. Per i file ancora mancanti proponi nuove autorizzazioni. Escludi i file rifiutati, in corso o gi\xE0 verificati. Non avviare download senza una nuova conferma.") + "\n" + JSON.stringify(paths2);
           const input = this.q("#message-input");
-          if (input.value.trim() || this.selectedAttachments.length || this.uploadingDraft || this.sending || text.length > STANDARD_MESSAGE_CHARS) {
+          if (input.value.trim() || this.composerAttachmentCount || this.uploadingDraft || this.sending || text.length > STANDARD_MESSAGE_CHARS) {
             const preview = this.el("textarea", "full");
             preview.value = text;
             preview.rows = 6;
@@ -33309,6 +33449,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (key === this.routingKey) {
           this.restoreDraft(false);
           this.updateComposer();
+          if (this.unavailableAttachments.length) void this.refreshThreads();
         }
       }, (key) => {
         if (epoch === this.identityEpoch && !this.disposed && key === this.routingKey) this.renderDraftConflict();
@@ -33406,14 +33547,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const key = `${this.projectId}/${this.conversationId || "new"}`;
       const text = this.q("#message-input").value;
       const previous = this.drafts.get(key);
-      if (!text && !this.selectedAttachments.length && !previous?.text && !previous?.attachmentIds.length && !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === void 0 && !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
-      const expectedWorkspace = text || this.selectedAttachments.length ? previous?.expectedWorkspace ?? this.turnWorkspace() : void 0;
+      if (!text && !this.composerAttachmentCount && !previous?.text && !previous?.attachmentIds.length && !previous?.routeId && !this.routingOverrides.has(key) && previous?.reasoningEffort === void 0 && !this.shortcutProvider && !this.draftSync?.conflictFor(key)) return;
+      const expectedWorkspace = text || this.composerAttachmentCount ? previous?.expectedWorkspace ?? this.turnWorkspace() : void 0;
       if (previous?.routeId && previous.reasoningEffort !== void 0 && (previous.routeId !== this.routeId || this.automaticModel)) {
         const efforts = this.draftEfforts.get(key) ?? /* @__PURE__ */ new Map();
         efforts.set(previous.routeId, previous.reasoningEffort);
         this.draftEfforts.set(key, efforts);
       }
-      const draft = { text, attachmentIds: this.selectedAttachments.map((item) => item.id), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
+      const draft = { text, attachmentIds: this.composerAttachmentIds(), expectedWorkspace, routeId: this.routeId, ...this.personalPickerDraft() };
       this.drafts.set(key, draft);
       this.draftSync?.change(key, draft);
       this.renderDraftConflict();
@@ -33427,6 +33568,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.draftTimer) {
         clearTimeout(this.draftTimer);
         if (this.draftTimerKey && this.draftTimerKey !== key) void this.draftSync?.save(this.draftTimerKey);
+      }
+      if (draft.attachmentIds.length !== (previous?.attachmentIds.length ?? 0) || draft.attachmentIds.some((id, i) => id !== previous?.attachmentIds[i])) {
+        this.draftTimer = void 0;
+        void this.draftSync?.save(key);
+        return;
       }
       this.draftTimerKey = key;
       this.draftTimer = setTimeout(() => {
@@ -33445,6 +33591,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const available = new Map(this.chatFiles().map((file) => [file.id, file]));
       return [...new Set(ids)].flatMap((id) => available.get(id) ?? []);
     }
+    get composerAttachmentCount() {
+      return this.selectedAttachments.length + this.unavailableAttachments.length;
+    }
+    composerAttachmentIds() {
+      return [...this.selectedAttachments.map((file) => file.id), ...this.unavailableAttachments];
+    }
+    restoreAttachments(ids = [], recheck = false) {
+      this.selectedAttachments = this.draftAttachments(ids);
+      this.unavailableAttachments = [];
+      if (!ids.length || this.readingSharedChat) return;
+      const available = new Set(this.selectedAttachments.map((file) => file.id));
+      this.unavailableAttachments = [...new Set(ids)].filter((id) => !available.has(id) && (recheck || !this.data?.artifacts.some((file) => file.id === id)));
+    }
+    registerUpload(file) {
+      if (!this.data || this.data.artifacts.some((item) => item.id === file.id)) return;
+      this.data.artifacts.push(file);
+      if (this.loading) this.concurrentUploads.set(file.id, file);
+    }
     restoreDraft(loadRemote = true) {
       const key = `${this.projectId}/${this.conversationId || "new"}`, draft = this.drafts.get(key);
       const picker = this.root.querySelector(".attachment-dialog[open][data-draft-key]");
@@ -33452,7 +33616,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
       if (this.requestedSelection?.key !== key) this.requestedSelection = void 0;
       this.q("#message-input").value = draft?.text ?? "";
-      this.selectedAttachments = this.draftAttachments(draft?.attachmentIds);
+      this.restoreAttachments(draft?.attachmentIds);
       this.renderAttachments();
       if (this.shortcutProvider) {
         this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has("route"));
@@ -33523,7 +33687,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       );
       if (scope.attach) dialog.dataset.draftKey = key;
       const actions = this.el("div", "attachment-actions");
-      const full = scope.attach && selectedFiles().length >= 12;
+      const full = scope.attach && this.attachmentCount(scope) >= 12;
       actions.append(this.button(this.t("Scegli file\u2026"), () => {
         dialog.close();
         if (!valid3()) return;
@@ -33566,6 +33730,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       body.append(actions, formats3);
       if (!scope.attach) return;
       if (full) body.append(this.el("p", "fine-print", this.t("Puoi allegare fino a 12 file a un messaggio.")));
+      const ui = this.viewControls();
       const files = this.chatFiles().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const project2 of [false, true]) {
         const group = files.filter((file) => file.attachmentScope === "project" === project2 && file.conversationId !== "new");
@@ -33579,8 +33744,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (seen.has(identity2)) continue;
           seen.add(identity2);
           const selected = () => selectedFiles().some((item) => item.id === file.id || !file.diffSelection && file.sha256 && item.name === file.name && item.sha256 === file.sha256);
-          list.append(this.button(file.name, () => {
-            if (!valid3() || !dialog.open || selectedFiles().length >= 12 || selected()) return;
+          const row = this.el("div", "attachment-library-row");
+          row.append(this.button(file.name, () => {
+            if (!valid3() || !dialog.open || this.attachmentCount(scope) >= 12 || selected()) return;
             const current2 = this.draftAttachments([file.id])[0];
             if (!current2) {
               dialog.close();
@@ -33593,9 +33759,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             } else {
               this.saveDraft();
               this.renderAttachments();
+              this.updateComposer();
             }
             dialog.close();
           }, { className: "button full", icon: "file", title: file.name + " \xB7 " + this.time(file.createdAt), disabled: full || selected() }));
+          row.append(attachmentButton(file, ui, ui.openAttachment, true));
+          list.append(row);
         }
         existing.append(list);
         body.append(existing);
@@ -33649,11 +33818,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     attachmentCount(scope) {
       if (scope.edit) return scope.edit.files.length;
-      return this.routingKey === scope.key ? this.selectedAttachments.length : this.drafts.get(scope.key)?.attachmentIds.length ?? 0;
+      return this.routingKey === scope.key ? this.composerAttachmentCount : this.drafts.get(scope.key)?.attachmentIds.length ?? 0;
     }
     async uploadFiles(files, scope, pasted = false) {
       if (!files.length || !this.canWrite || scope.epoch !== this.identityEpoch || this.disposed) return;
-      if ((scope.edit || pasted) && this.attachmentCount(scope) + files.length > 12) {
+      if (scope.attach && this.attachmentCount(scope) + files.length > 12) {
         this.uploadProblem(scope, new Error(this.t("Puoi allegare fino a 12 file a un messaggio.")));
         return;
       }
@@ -33689,7 +33858,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
       if (!uploaded.length || scope.epoch !== this.identityEpoch || this.disposed) return;
-      await this.refresh();
+      if (!scope.attach) await this.refreshThreads();
       if (scope.epoch !== this.identityEpoch || this.disposed || scope.attach && scope.key !== this.routingKey) return;
       const added = uploaded.length === 1 ? this.t`File aggiunto: ${uploaded[0].name}` : (this.english ? "Files added" : "File aggiunti") + " \xB7 " + uploaded.length + "/" + files.length;
       this.toast(uploaded.some((a) => a.textAvailability === "unavailable") ? added + ". " + this.t("Testo non disponibile. Puoi scaricare l\u2019originale.") : added);
@@ -33719,16 +33888,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project2) => project2.id === scope.projectId)) return;
         if (scope.edit && !scope.edit.current()) return;
         if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.kind !== "attachment" || scope.edit && (!artifact.attachmentScope || !scope.conversationId) || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== destination.conversationId : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
-        if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
-        const exists = !scope.conversationId || (this.data.chatArchive?.ids.includes(scope.conversationId) ?? this.data.conversations.some((chat) => chat.id === scope.conversationId));
+        const exists = !scope.conversationId || this.data.conversations.some((chat) => chat.id === scope.conversationId && chat.projectId === scope.projectId && chat.ownerId === artifact.ownerId) || this.data.chatArchive?.ids.includes(scope.conversationId);
+        if (scope.attach && !exists) return;
+        this.registerUpload(artifact);
         if (scope.edit) {
-          if (!exists || !selected()) return;
+          if (!selected()) return;
           if (count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
           if (!scope.edit.files.some((item) => item.id === artifact.id)) scope.edit.files.push(artifact);
           if (artifact.textAvailability === "unavailable") scope.edit.problem(this.t("Testo non disponibile. Puoi scaricare l\u2019originale."));
           return;
         }
-        if (scope.attach && exists) {
+        if (scope.attach) {
           if (count2() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
           if (selected()) {
             if (!this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
@@ -33748,7 +33918,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           uploaded.push(artifact);
           return;
         }
-        await this.refresh();
+        if (!scope.attach) await this.refreshThreads();
         if (scope.epoch === this.identityEpoch && !this.disposed && (!scope.attach || exists && selected())) {
           const added = this.t`File aggiunto: ${artifact.name}`;
           this.toast(artifact.textAvailability === "unavailable" ? `${added}. ${this.t("Testo non disponibile. Puoi scaricare l\u2019originale.")}` : added);
@@ -33759,32 +33929,68 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     renderAttachments() {
       const container = this.q("#attachments-preview");
+      const key = JSON.stringify([this.identityEpoch, this.routingKey, this.english, this.selectedAttachments, this.unavailableAttachments]);
+      if (this.attachmentRenderKey === key) return;
+      this.attachmentRenderKey = key;
       container.replaceChildren();
-      container.hidden = !this.selectedAttachments.length;
+      container.hidden = !this.composerAttachmentCount;
+      const ui = this.viewControls();
       for (const artifact of this.selectedAttachments) {
         const chip = this.el("span", "attachment-chip");
-        chip.append(this.icon("file"), this.el("span", "truncate", artifact.name), this.button("", () => {
+        const remove = this.button("", () => {
           this.selectedAttachments = this.selectedAttachments.filter((item) => item.id !== artifact.id);
           this.saveDraft();
           this.renderAttachments();
-        }, { className: "icon-button", icon: "close", title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` }));
+          this.updateComposer();
+          this.q("#attach-file").focus();
+        }, { className: "icon-button attachment-remove", icon: "close", title: this.t`Rimuovi ${artifact.name} dal prossimo messaggio` });
+        chip.append(attachmentButton(artifact, ui, ui.openAttachment), remove);
         container.append(chip);
       }
+      for (const id of this.unavailableAttachments) {
+        const chip = this.el("span", "attachment-chip attachment-unavailable");
+        const name = this.t("Allegato non disponibile");
+        chip.append(this.el("span", "truncate", name), this.button("", () => {
+          this.unavailableAttachments = this.unavailableAttachments.filter((item) => item !== id);
+          this.saveDraft();
+          this.renderAttachments();
+          this.updateComposer();
+          this.q("#attach-file").focus();
+        }, { className: "icon-button attachment-remove", icon: "close", title: this.t`Rimuovi ${name} dal prossimo messaggio` }));
+        container.append(chip);
+      }
+    }
+    openAttachment(file) {
+      const key = this.routingKey, epoch = this.identityEpoch;
+      const current2 = () => !this.disposed && key === this.routingKey && epoch === this.identityEpoch && !!this.data?.artifacts.some((item) => sameAttachment(file, item));
+      if (!current2()) {
+        this.toast(this.t("File non pi\xF9 disponibile"));
+        return;
+      }
+      previewAttachment(this.root, this.viewControls(), file, {
+        current: current2,
+        download: () => this.downloadArtifact(file),
+        read: (extracted) => this.api.request(
+          "GET",
+          "/api/artifacts/" + encodeURIComponent(file.id) + (extracted ? "/text" : "")
+        )
+      });
     }
     async attachDiffSelection(selection, attached) {
       const chat = this.conversation, epoch = this.identityEpoch;
       if (!chat || this.readingSharedChat || !this.canWrite) return;
       try {
-        if (this.selectedAttachments.length >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+        if (this.composerAttachmentCount >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
         const artifact = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`, selection);
         if (this.disposed || epoch !== this.identityEpoch || chat.id !== this.conversationId || !this.data) return;
-        if (!this.data.artifacts.some((item) => item.id === artifact.id)) this.data.artifacts.push(artifact);
+        this.registerUpload(artifact);
         if (!this.selectedAttachments.some((item) => item.id === artifact.id)) {
-          if (this.selectedAttachments.length >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
+          if (this.composerAttachmentCount >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
           this.selectedAttachments.push(artifact);
         }
         this.saveDraft();
         this.renderAttachments();
+        this.updateComposer();
         attached?.();
         this.q("#message-input").focus();
       } catch (error) {

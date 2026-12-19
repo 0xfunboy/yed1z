@@ -57080,7 +57080,18 @@ var Application = class {
       json(res, 201, a);
       return;
     }
-    if (segments[1] === "artifacts" && method === "GET") {
+    if (segments[1] === "artifacts" && segments.length === 4 && segments[3] === "text" && method === "GET") {
+      const { artifact: artifact2, content: content2 } = this.knowledge.artifact(user, key3);
+      assert(
+        artifact2.kind === "attachment" && artifact2.textAvailability === "extracted" && (artifact2.mime === ATTACHMENT_BINARY_MIME.pdf || artifact2.mime === ATTACHMENT_BINARY_MIME.docx),
+        415,
+        "ATTACHMENT_TEXT",
+        "Testo estratto non disponibile per questo allegato."
+      );
+      json(res, 200, { ...artifact2, representation: "extracted", content: content2 });
+      return;
+    }
+    if (segments[1] === "artifacts" && method === "GET" && (segments.length === 3 || segments.length === 4 && segments[3] === "download")) {
       const { artifact: artifact2, bytes } = this.knowledge.artifactBytes(user, key3);
       if (segments[3] === "download") {
         res.writeHead(200, { "Content-Type": artifact2.mime, "Content-Length": bytes.length, "Content-Disposition": `attachment; filename="${artifact2.name.replace(/[^a-zA-Z0-9._-]/g, "_")}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -57090,7 +57101,7 @@ var Application = class {
       }
       return;
     }
-    if (segments[1] === "artifacts" && method === "DELETE") {
+    if (segments[1] === "artifacts" && segments.length === 3 && method === "DELETE") {
       const active7 = this.store.all("run").some((r) => r.ownerId === user.id && !closed.has(r.status));
       assert(!active7, 409, "ACTIVE_RUN", "Concludi i task aperti prima di eliminare allegati.");
       this.knowledge.removeArtifact(user, key3);

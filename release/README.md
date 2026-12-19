@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Allegati in chat](evidence/yed1z-chat-attachments-2026-12-19/validation.json) | Allegati conservati nella bozza e apribili per la verifica prima dell’invio. Avviso duplicato rimosso dalla scheda Modelli. |
 | [Durata Sempre](evidence/yed1z-full-access-always-2026-12-19/validation.json) | Full Access fino a revoca per la chat e la cartella confermate, con le durate temporanee esistenti. |
 | [Modalità di approvazione](evidence/yed1z-full-access-2026-12-19/validation.json) | Full Access temporaneo per gli amministratori, Explorer nativo in VS Code e dettagli conversazione adattivi. |
 | [Esplora file per ruolo](evidence/yed1z-admin-explorer-2026-12-19/validation.json) | Navigazione in sola lettura per gli amministratori, anteprime delle build e restrizioni conservate per gli operatori. |
