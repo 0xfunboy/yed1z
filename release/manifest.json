@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-19T23:16:55.374Z",
+  "generatedAt": "2026-12-19T23:24:10+00:00",
   "revision": "e247d1de05f1cb3baa89d0a648797c1eea80b29b",
   "qualificationRevision": "e247d1de05f1cb3baa89d0a648797c1eea80b29b",
   "sourceRevision": "e247d1de05f1cb3baa89d0a648797c1eea80b29b",
@@ -44,9 +44,10 @@
     "detail": "release/evidence/yed1z-access-activity-2026-12-20/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "4faf0e39777a8ed8bb527ecf1ec7f80138f8df56e0d26dc37848bbd7008bfc3c",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true,
+    "previousLiveDigest": "4faf0e39777a8ed8bb527ecf1ec7f80138f8df56e0d26dc37848bbd7008bfc3c"
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,10 +124,14 @@
   "artifactPublication": {
     "sourceCommit": "e247d1de05f1cb3baa89d0a648797c1eea80b29b",
     "status": "qualified",
-    "runtimeArtifactDigest": "ceb65f06e7f182030b63b6d77717dbbbbc2637a8e851d590c3c5c316742a23b0"
+    "runtimeArtifactDigest": "ceb65f06e7f182030b63b6d77717dbbbbc2637a8e851d590c3c5c316742a23b0",
+    "commit": "2afb2902a34de1330940e2ecc1e7530b1e3dbf20"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "2afb2902a34de1330940e2ecc1e7530b1e3dbf20",
+    "observedAt": "2026-12-19T23:24:10+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50552730489"
   },
   "qualificationScope": "access-activity",
   "historicalOperationalConfiguration": {

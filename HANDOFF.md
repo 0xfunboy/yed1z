@@ -6,6 +6,8 @@ Sorgenti `e247d1de05f1`, runtime `ceb65f06e7f1`, VSIX `014ccbfcd50d`. Il [verbal
 
 In **Full Access** YED1Z verifica le autorizzazioni della chat e della cartella prima di eseguire i comandi. Il selettore arancione segnala che l’accesso è attivo. Il riepilogo evidenzia il lavoro in corso e lascia i dettagli delle autorizzazioni ai singoli passaggi.
 
+Il runtime pubblicato in `2afb2902a34d` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Avvio simultaneo dei runner SSH**
