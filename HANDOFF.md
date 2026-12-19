@@ -6,6 +6,8 @@ Sorgenti `81a65426769c`, runtime `5dcfbc38b2b6`, VSIX `681f38c26cdd`. Il [verbal
 
 Sul sito e nell’estensione VS Code la bozza della chat conserva gli allegati. Prima di inviare il messaggio puoi aprire i file per controllarne il contenuto. Nel selettore, la scheda **Modelli** mostra il catalogo senza ripetere l’avviso sulla gestione del modello occupato.
 
+Il runtime pubblicato in `b49deab199bd` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Full Access fino a revoca**
