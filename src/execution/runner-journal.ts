@@ -56,6 +56,44 @@ export function runnerRequestDigest(target:ExecutionTarget, workspace:string, in
   return sha256(JSON.stringify([target.id, target.nodeId, target.workspaceRoot, target.commands, target.deployments, workspace, intent, generation,...(target.workspaceSubdirectoriesOnly===true?['subdirectories-only']:[])]));
 }
 
+const journalTimeoutMs = 5_000;
+
+/** Concurrent one-shot runners can race both the initial WAL conversion and
+ * WAL recovery. Some lock upgrades return SQLITE_BUSY without invoking the
+ * busy handler. Only these idempotent setup statements may be retried. */
+function initializeJournal(db: DatabaseSync): void {
+  const deadline = performance.now() + journalTimeoutMs;
+  const backoff = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  const setup = [
+    'PRAGMA journal_mode=WAL',
+    'PRAGMA synchronous=FULL',
+    'CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state)',
+    'CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL)'
+  ];
+  for (const sql of setup) {
+    let delay = 2;
+    for (;;) {
+      const remaining = Math.max(0, Math.floor(deadline - performance.now()));
+      db.exec('PRAGMA busy_timeout=' + Math.min(250, remaining));
+      try {
+        db.exec(sql);
+        break;
+      } catch (cause) {
+        // Extended codes such as SQLITE_BUSY_RECOVERY share the low byte.
+        if (!(cause instanceof Error) || !('code' in cause) || cause.code !== 'ERR_SQLITE_ERROR' ||
+            !('errcode' in cause) || typeof cause.errcode !== 'number' || (cause.errcode & 255) !== 5) throw cause;
+        const wait = Math.min(delay, deadline - performance.now());
+        if (wait <= 0) throw cause;
+        Atomics.wait(backoff, 0, 0, wait);
+        if (performance.now() >= deadline) throw cause;
+        delay = Math.min(50, delay * 2);
+      }
+    }
+  }
+  db.exec('PRAGMA busy_timeout=' + journalTimeoutMs);
+}
+
 /** One journal is shared by all one-shot runners on a node. BEGIN IMMEDIATE
  * makes admission atomic across processes; a dead connection never expires a
  * receipt or frees its workspace. Reconciliation requires durable evidence. */
@@ -74,8 +112,13 @@ export class RunnerJournal {
     chmodSync(canonical, 0o700);
     const filename = path.join(canonical, 'receipts.sqlite');
     this.db = new DatabaseSync(filename);
-    chmodSync(filename, 0o600);
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS receipts (operation_id TEXT PRIMARY KEY, state TEXT NOT NULL, machine_id TEXT NOT NULL, workspace_path TEXT NOT NULL, body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS receipts_resources ON receipts(machine_id,state); CREATE TABLE IF NOT EXISTS controller (id INTEGER PRIMARY KEY CHECK(id=1), generation INTEGER NOT NULL);');
+    try {
+      chmodSync(filename, 0o600);
+      initializeJournal(this.db);
+    } catch (cause) {
+      this.db.close();
+      throw cause;
+    }
   }
   close(): void { this.db.close(); }
   /** Every mutating operation is checked against the actual canonical resource,
