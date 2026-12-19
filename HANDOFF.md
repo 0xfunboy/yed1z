@@ -6,6 +6,8 @@ Sorgenti `f544dbe75991`, runtime `4faf0e39777a`, VSIX invariato `a8467c9b5d77`. 
 
 Se due runner aprono insieme lo stesso registro SQLite, ciascuno attende fino a cinque secondi complessivi in caso di contesa. Il runner riprova solo le istruzioni di inizializzazione. Comandi, download e operazioni Git conservano le precedenti regole di esecuzione e registrazione.
 
+Il runtime pubblicato in `7326eaea283e` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I quattro host SSH usano il nuovo runner per tutte e sei le destinazioni. Le configurazioni dei nodi e le generazioni dei registri sono rimaste invariate. La CI ha superato i controlli su Linux, Windows e macOS. Il VSIX è lo stesso della versione precedente ed è stato verificato file per file sui cinque server.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Terminale, chat e Full Access**
