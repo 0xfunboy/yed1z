@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Download di più file](evidence/yed1z-transfers-2026-12-19/validation.json) | Approvazioni per file prima della coda di rete, ripresa HTTP e verifica delle ricevute su SSH. |
 | [Completamento delle richieste e quote cloud](evidence/yed1z-objectives-2026-12-18/validation.json) | Verifica delle azioni richieste, controllo degli hash su SSH e consumi del modello selezionato con le quote condivise. |
 | [Strumenti in parallelo e aggiornamenti di VS Code](evidence/yed1z-parallel-2026-12-18/validation.json) | Dipendenze tra strumenti, scritture SSH su file distinti, consultazioni con allegati e aggiornamento verificato del VSIX. |
 | [Continuità della chat e dei download](evidence/yed1z-continuity-2026-12-18/validation.json) | Esiti incerti e verifica differita, download su SSH, archivio per i modelli, assistenti e lettura mirata di sorgenti di grandi dimensioni. |

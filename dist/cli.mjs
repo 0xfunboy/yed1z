@@ -174,8 +174,8 @@ async function collectLocalTelemetry(signal) {
   const result2 = { schema: "yed1z.telemetry.v1", hostname: hostname(), observedAt: (/* @__PURE__ */ new Date()).toISOString(), cpu: {}, memory: { totalBytes, usedBytes: Math.max(0, totalBytes - freeBytes) }, gpus: [], errors: [] };
   try {
     const info = await readFile("/proc/meminfo", "utf8");
-    const total = /^MemTotal:\s+(\d+)\s+kB$/m.exec(info), available = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(info);
-    if (total && available) result2.memory = { totalBytes: Number(total[1]) * 1024, usedBytes: Math.max(0, Number(total[1]) - Number(available[1])) * 1024 };
+    const total = /^MemTotal:\s+(\d+)\s+kB$/m.exec(info), available2 = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(info);
+    if (total && available2) result2.memory = { totalBytes: Number(total[1]) * 1024, usedBytes: Math.max(0, Number(total[1]) - Number(available2[1])) * 1024 };
   } catch {
   }
   const first = await cpuCounters();
@@ -5854,10 +5854,10 @@ async function readBody(response, signal, limit, truncate = false) {
         done = true;
         break;
       }
-      const available = limit - size;
-      if (chunk.value.length > available) {
+      const available2 = limit - size;
+      if (chunk.value.length > available2) {
         if (!truncate) throw new HttpProviderError("The provider response exceeds the size limit.");
-        chunks.push(chunk.value.slice(0, Math.max(0, available)));
+        chunks.push(chunk.value.slice(0, Math.max(0, available2)));
         break;
       }
       chunks.push(chunk.value);
@@ -7450,8 +7450,8 @@ var SessionWindow = class {
     this.confirmed = false;
     this.sample = deferred();
   }
-  read(signal, wait3) {
-    return Promise.race([this.sample.promise, delay(wait3, void 0, { signal }).catch(() => void 0)]);
+  read(signal, wait2) {
+    return Promise.race([this.sample.promise, delay(wait2, void 0, { signal }).catch(() => void 0)]);
   }
 };
 async function inspectAntigravity(options) {
@@ -7523,8 +7523,8 @@ async function inspectAntigravity(options) {
     const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs, 6e3))]);
     const initial = models.get(current);
     const observed2 = /* @__PURE__ */ new Map();
-    const measure = async (model, wait3) => {
-      const size = await window.read(optionsSignal, wait3);
+    const measure = async (model, wait2) => {
+      const size = await window.read(optionsSignal, wait2);
       if (!size) return;
       observed2.set(size, model.id);
       if (!model.contextWindow) model.acpContextWindow = size;
@@ -8315,7 +8315,7 @@ import { createHash as createHash5, randomUUID as randomUUID5 } from "node:crypt
 import path10 from "node:path";
 import { constants as constants5 } from "node:fs";
 import { link, lstat as lstat6, open as open3, statfs as statfs2, unlink } from "node:fs/promises";
-import { setTimeout as wait } from "node:timers/promises";
+import timers from "node:timers/promises";
 
 // src/public-web-fetch.ts
 import { BlockList, isIP as isIP4 } from "node:net";
@@ -8878,6 +8878,10 @@ async function readWorkbench(request2) {
 var DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
 var DOWNLOAD_DURATION_MS = 7 * 24 * 36e5;
 var reserve = 4 * 1024 ** 3;
+var MiB = 1024 ** 2;
+var consecutiveRetries = 6;
+var maxRetries = 128;
+var temporaryStatuses = /* @__PURE__ */ new Set([408, 429, 500, 502, 503, 504]);
 var hex = /^[a-f0-9]{64}$/u;
 var DownloadError = class extends Error {
 };
@@ -8927,30 +8931,53 @@ async function resolvePublic(host) {
   );
   return addresses;
 }
+async function available(folder) {
+  const disk = await statfs2(folder).catch(() => {
+    throw new DownloadError("Impossibile verificare lo spazio disponibile.");
+  });
+  return disk.bavail * disk.bsize - reserve;
+}
+function retryDelay(response, failures) {
+  const backoff = 1e3 * 2 ** (failures - 1);
+  if (!response || !temporaryStatuses.has(response.status)) return backoff;
+  const after = response.headers.get("retry-after");
+  if (!after) return backoff;
+  const delay5 = /^\d+$/u.test(after) ? Number(after) * 1e3 : Date.parse(after) - Date.now();
+  if (Number.isNaN(delay5)) return backoff;
+  check(delay5 <= DOWNLOAD_DURATION_MS, "La fonte richiede di attendere oltre la durata massima del download. Nessun file pubblicato.");
+  return Math.max(backoff, delay5);
+}
 async function transfer(request2, op, handle, folder, send) {
   const hash2 = createHash5("sha256");
-  const deadline = AbortSignal.timeout(DOWNLOAD_DURATION_MS);
+  const lifetime = AbortSignal.any([request2.signal, AbortSignal.timeout(DOWNLOAD_DURATION_MS)]);
+  const progress = (message) => request2.onEvent?.({ type: "execution", targetId: request2.target.id, kind: "download", message });
   const buffer = Buffer.allocUnsafe(512 * 1024);
   let used = 0;
   const flush = async () => {
     if (!used) return;
-    await handle.writeFile(buffer.subarray(0, used)).catch(() => {
+    const block = buffer.subarray(0, used);
+    await handle.writeFile(block).catch(() => {
       throw new DownloadError("Scrittura sul disco non riuscita.");
     });
+    hash2.update(block);
     used = 0;
   };
-  let bytes = 0, expected2 = op.sha256, total, validator, lastEvent = 0;
-  for (let attempt = 0; ; attempt++) {
+  let bytes = 0, expected2 = op.sha256, total, lastEvent = 0;
+  let validator;
+  let retries = 0, failures = 0, checkpoint = 0, segments = 0, lastBytes = 0;
+  for (; ; ) {
+    lifetime.throwIfAborted();
     const idle = new AbortController();
-    const signal = AbortSignal.any([request2.signal, deadline, idle.signal]);
+    const signal = AbortSignal.any([lifetime, idle.signal]);
     const timer = setTimeout(() => idle.abort(), 9e4);
     let response;
+    let delay5;
     try {
       let url2 = checkDownload(request2.target, op);
       for (let hop = 0; ; hop++) {
         response = await send(url2, { signal, redirect: "manual", headers: {
           "User-Agent": "YED1Z-workspace",
-          ...bytes ? { Range: "bytes=" + bytes + "-", ...validator && { "If-Range": validator } } : {}
+          ...bytes ? { Range: "bytes=" + bytes + "-", ...validator?.url === url2.href && { "If-Range": validator.etag } } : {}
         } }, { resolve: resolvePublic, boundedBody: true });
         timer.refresh();
         if (![301, 302, 303, 307, 308].includes(response.status)) break;
@@ -8964,25 +8991,34 @@ async function transfer(request2, op, handle, folder, send) {
         await response.body?.cancel();
         url2 = source(request2.target, new URL(location, url2).href, true);
       }
-      if ([408, 429, 500, 502, 503, 504].includes(response.status) && attempt < 2) throw new Error("Temporary service error");
+      if (temporaryStatuses.has(response.status)) throw new Error("Temporary service error");
       check(response.status === (bytes ? 206 : 200) && response.body, "Download non riuscito (HTTP " + response.status + ").");
       const length = response.headers.get("content-length");
+      check(length === null || /^\d+$/u.test(length), "Dimensione del download non valida.");
       const etag = response.headers.get("etag");
+      let end;
       if (bytes) {
         const range = /^bytes (\d+)-(\d+)\/(\d+)$/u.exec(response.headers.get("content-range") ?? "");
-        check(range && Number(range[1]) === bytes && Number(range[2]) + 1 === Number(range[3]) && (!total || total === Number(range[3])) && (!validator || validator === etag), "La fonte \xE8 cambiata durante la ripresa.");
+        check(
+          range && Number(range[1]) === bytes && (total === void 0 || total === Number(range[3])) && (!validator || validator.etag === etag && (validator.url === url2.href || expected2)),
+          "La fonte \xE8 cambiata durante la ripresa."
+        );
         total = Number(range[3]);
+        end = Number(range[2]) + 1;
+        check(
+          end > bytes && end <= total && (length === null || Number(length) === end - bytes),
+          "Intervallo di ripresa non valido. Nessun file pubblicato."
+        );
       } else {
-        total = length === null ? void 0 : Number(length);
-        validator = etag && /^"[^"]+"$/u.test(etag) ? etag : void 0;
+        end = total = length === null ? void 0 : Number(length);
+        validator = etag && /^"[^"]+"$/u.test(etag) ? { url: url2.href, etag } : void 0;
       }
-      const disk = await statfs2(folder);
-      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes + disk.bavail * disk.bsize - reserve);
+      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes - used + await available(folder));
       check(
         limit > bytes && (total === void 0 || Number.isSafeInteger(total) && total > 0 && total <= limit),
         "File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi."
       );
-      let nextSpaceCheck = bytes + 64 * 1024 ** 2;
+      let nextSpaceCheck = bytes + 64 * MiB;
       const reader = response.body.getReader();
       try {
         for (; ; ) {
@@ -8990,12 +9026,11 @@ async function transfer(request2, op, handle, folder, send) {
           if (done) break;
           timer.refresh();
           signal.throwIfAborted();
-          check(bytes + chunk.byteLength <= (total ?? limit), "La risposta supera la dimensione consentita.");
+          check(bytes + chunk.byteLength <= (end ?? limit), "La risposta supera la dimensione consentita.");
           if (bytes >= nextSpaceCheck) {
-            const space = await statfs2(folder);
-            const pending = used + Math.min((total ?? limit) - bytes, 64 * 1024 ** 2);
-            check(space.bavail * space.bsize >= reserve + pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
-            nextSpaceCheck = bytes + 64 * 1024 ** 2;
+            const pending = used + Math.min((total ?? limit) - bytes, 64 * MiB);
+            check(await available(folder) >= pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
+            nextSpaceCheck = bytes + 64 * MiB;
           }
           for (let offset = 0; offset < chunk.byteLength; ) {
             const length2 = Math.min(chunk.byteLength - offset, buffer.length - used);
@@ -9004,39 +9039,48 @@ async function transfer(request2, op, handle, folder, send) {
             offset += length2;
             if (used === buffer.length) await flush();
           }
-          hash2.update(chunk);
           bytes += chunk.byteLength;
-          if (Date.now() - lastEvent >= 15e3) {
-            lastEvent = Date.now();
-            request2.onEvent?.({
-              type: "execution",
-              targetId: request2.target.id,
-              kind: "download",
-              message: "Download " + op.path + " \xB7 " + (bytes / 1024 ** 2).toFixed(1) + " MiB" + (total ? " / " + (total / 1024 ** 2).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "")
-            });
+          const now2 = Date.now();
+          if (now2 - lastEvent >= 15e3) {
+            const rate = lastEvent ? (bytes - lastBytes) * 1e3 / (now2 - lastEvent) / MiB : 0;
+            progress("Download " + op.path + " \xB7 " + (bytes / MiB).toFixed(1) + " MiB" + (total ? " / " + (total / MiB).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "") + (rate ? " \xB7 " + rate.toFixed(2) + " MiB/s" : ""));
+            lastEvent = now2;
+            lastBytes = bytes;
           }
         }
       } finally {
         reader.releaseLock();
       }
-      if (total && bytes !== total) throw new Error("Incomplete body");
+      if (end !== void 0 && bytes !== end) throw new Error("Incomplete body");
+      if (total && bytes < total) {
+        check(++segments <= 128 + Math.floor(bytes / MiB), "La fonte restituisce intervalli troppo piccoli. Nessun file pubblicato.");
+        continue;
+      }
+      lifetime.throwIfAborted();
       await flush();
       const digest3 = hash2.digest("hex");
       check(bytes > 0 && (!expected2 || digest3 === expected2), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
       return { bytes, sha256: digest3, verified: !!expected2, beforeSha256: null };
     } catch (error) {
       if (error instanceof DownloadError) throw error;
-      request2.signal.throwIfAborted();
+      lifetime.throwIfAborted();
+      check(!bytes || validator || expected2, "Trasferimento interrotto senza una versione verificabile. Nessun file pubblicato.");
+      if (bytes - checkpoint >= MiB) {
+        failures = 0;
+        checkpoint = bytes;
+      }
       check(
-        attempt < 2 && !deadline.aborted && (!bytes || validator || expected2),
-        "Trasferimento interrotto. Nessun file pubblicato."
+        ++failures <= consecutiveRetries && ++retries <= maxRetries,
+        "Trasferimento interrotto" + (response && temporaryStatuses.has(response.status) ? " (HTTP " + response.status + ")" : "") + ". Tentativi di ripresa esauriti. Nessun file pubblicato."
       );
-      await wait(1e3 * (attempt + 1), void 0, { signal: request2.signal });
+      delay5 = retryDelay(response, failures);
     } finally {
       clearTimeout(timer);
       await response?.body?.cancel().catch(() => {
       });
     }
+    progress("Download " + op.path + " \xB7 nuovo tentativo tra " + Math.ceil(delay5 / 1e3) + " s \xB7 " + bytes + " byte ricevuti");
+    await timers.setTimeout(delay5, void 0, { signal: lifetime });
   }
 }
 async function executeDownload(request2, workspace, op, send = pinnedFetch) {
@@ -9138,7 +9182,7 @@ function supportsFileReservations(target) {
 }
 
 // src/media/files.ts
-var MiB = 1024 ** 2;
+var MiB2 = 1024 ** 2;
 
 // src/execution/workspace-scope.ts
 import path11 from "node:path";
@@ -11358,9 +11402,9 @@ async function executeLocal(request2) {
   const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request2.operation;
   if (op.kind === "command-capability") {
     await request2.assertReadable?.();
-    const available = await commandSandboxAvailable(request2.signal);
-    const data = available ? { commandSandbox: COMMAND_SANDBOX } : { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
-    return result(request2, startedAt, available ? "Terminal sandbox verified." : data.reason, data);
+    const available2 = await commandSandboxAvailable(request2.signal);
+    const data = available2 ? { commandSandbox: COMMAND_SANDBOX } : { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
+    return result(request2, startedAt, available2 ? "Terminal sandbox verified." : data.reason, data);
   }
   if (isWorkspaceMutation(op.kind)) await request2.assertWritable?.();
   if (isWorktreeOperation(op)) return executeWorktreeOperation(request2, op);
@@ -11950,6 +11994,7 @@ async function executeRemote(request2, asset) {
     let buffer = "", stderr = "", settled = false, done, stopping = false, dispatched = false, negotiated3 = false;
     const pending = /* @__PURE__ */ new Set();
     let downloadApproved;
+    let downloadGrantSent = false;
     let restartApproved;
     const safeCodes = /* @__PURE__ */ new Set(["RUNNER_REQUEST", "RUNNER_GENERATION", "RUNNER_FENCED", "RUNNER_ID_CONFLICT", "RESOURCE_QUARANTINED", "RUNNER_PROTOCOL_REQUIRED", "RUNNER_RECONCILIATION", "RUNNER_STILL_RUNNING", "RUNNER_RECEIPT_STATE", "RUNNER_NOT_FOUND", "WORKSPACE_SCOPE", "RUNNER_STATE_PROTECTED"]);
     if (infrastructure) safeCodes.add("INFRA_POLICY");
@@ -12087,6 +12132,7 @@ async function executeRemote(request2, asset) {
         }
         if (!settled && !done && !draining) {
           if (allowed && request2.operation.kind === "download") {
+            downloadGrantSent = true;
             clearTimeout(timer);
             timer = setTimeout(expire, DOWNLOAD_DURATION_MS + 6e4);
           }
@@ -12114,7 +12160,7 @@ async function executeRemote(request2, asset) {
         if (inspection) validateFileInspection(request2, inspection, result3);
         if (download && result3.ok) {
           const saved = result3.data;
-          if (!downloadApproved || !isDeepStrictEqual3(result3.changedFiles, [download.path]) || saved?.beforeSha256 !== null || !Number.isSafeInteger(saved.bytes) || !(saved.bytes > 0) || !/^[a-f0-9]{64}$/u.test(saved.sha256 ?? "") || download.sha256 && saved.sha256 !== download.sha256 || !result3.evidence.some((e) => e.kind === "download" && e.targetId === request2.target.id && e.workspace === request2.workspace))
+          if (!downloadGrantSent || !downloadApproved || !isDeepStrictEqual3(result3.changedFiles, [download.path]) || saved?.beforeSha256 !== null || !Number.isSafeInteger(saved.bytes) || !(saved.bytes > 0) || !/^[a-f0-9]{64}$/u.test(saved.sha256 ?? "") || download.sha256 && saved.sha256 !== download.sha256 || !result3.evidence.some((e) => e.kind === "download" && e.targetId === request2.target.id && e.workspace === request2.workspace))
             throw new Error("Missing confirmed download receipt.");
         }
         if (infrastructure) validateInfrastructureResult({ ...request2, operationId }, infrastructure, result3, restartApproved);
@@ -12152,8 +12198,10 @@ async function executeRemote(request2, asset) {
       if (settled) return;
       settled = true;
       cleanup();
-      if (done && code === 0) resolve(done);
-      else reject(uncertain(new Error(`SSH runner exited ${code ?? "without status"}${stderr ? ": " + stderr : ""}. Verify target state before retrying.`)));
+      if (done && code === 0) return resolve(done);
+      if (download && dispatched && !done && !downloadGrantSent)
+        return resolve({ ok: false, output: "Collegamento SSH interrotto prima della conferma al server. Download non avviato.", evidence: [] });
+      reject(uncertain(new Error(`SSH runner exited ${code ?? "without status"}${stderr ? ": " + stderr : ""}. Verify target state before retrying.`)));
     });
     request2.signal.addEventListener("abort", onAbort, { once: true });
     child.stdin.write(JSON.stringify({ type: "hello", protocol: 2, generation, infrastructureBinding }) + "\n");
@@ -12947,7 +12995,7 @@ function validateResidency(provider, config2) {
     valid(Boolean(p.measured && Number.isSafeInteger(p.maxReloadMs) && p.maxReloadMs >= 0 && activation?.nodeProtocol && activation.switchUrl && (activation.switchSecretEnv || activation.lifecycleSecretEnv) && /^\/node\/v1\/lifecycle\/[\w-]+$/.test(new URL(activation.switchUrl).pathname)));
   }
 }
-function wait2(message) {
+function wait(message) {
   throw new AppError(409, "RESIDENCY_WAIT", message);
 }
 function recent(date2, now2, age) {
@@ -12959,16 +13007,16 @@ async function residencyFence(provider, config2, telemetry, signal) {
   if (!policy) return void 0;
   const now2 = Date.now(), spec = provider.activation, audit = policy.admissionAudit, measurement = policy.measured;
   if (policy.mode !== "guarded" || !spec?.nodeProtocol || !audit || !measurement || !recent(audit.at, now2, 30 * 864e5) || Date.parse(audit.expiresAt) <= now2)
-    wait2("Residenza in osservazione. Per un cambio automatico occorre un dominio di ammissione verificato.");
+    wait("Residenza in osservazione. Per un cambio automatico occorre un dominio di ammissione verificato.");
   const groups = residencyGroups(provider, config2);
-  if (!recent(measurement.at, now2, 7 * 864e5) || measurement.reloadMs > policy.maxReloadMs) wait2("Caricamento privo di una misura recente entro il budget.");
+  if (!recent(measurement.at, now2, 7 * 864e5) || measurement.reloadMs > policy.maxReloadMs) wait("Caricamento privo di una misura recente entro il budget.");
   const fence = await observeResidencyFence(spec, groups, signal);
   const reclaim = /* @__PURE__ */ new Map();
   for (const other of config2.providers) {
     if (other.id === provider.id || !residencyGroups(other, config2).some((id2) => groups.includes(id2))) continue;
     const peer = other.residency, source2 = other.activation;
     if (!peer || !source2 || !source2.nodeProtocol || !source2.switchUrl || new URL(source2.switchUrl).origin !== new URL(spec.switchUrl).origin || peer.admissionAudit?.digest !== audit.digest || peer.mode !== "guarded" || !recent(peer.admissionAudit.at, now2, 30 * 864e5) || Date.parse(peer.admissionAudit.expiresAt) <= now2 || !peer.evictable || peer.priority >= policy.priority || !peer.measured || !recent(peer.measured.at, now2, 7 * 864e5) || peer.measured.reloadMs > policy.maxReloadMs)
-      wait2("Il cambio potrebbe rimuovere un servizio protetto o privo di misure attendibili.");
+      wait("Il cambio potrebbe rimuovere un servizio protetto o privo di misure attendibili.");
     if (await isEngineReady(source2, signal)) for (const id2 of groups) {
       const floor = peer.measured.byGroupMiB[id2]?.reclaimFloor ?? 0;
       reclaim.set(id2, Math.max(reclaim.get(id2) ?? 0, floor));
@@ -12976,22 +13024,22 @@ async function residencyFence(provider, config2, telemetry, signal) {
   }
   const decidedAt = Date.now();
   if (!recent(measurement.at, decidedAt, 7 * 864e5) || Date.parse(audit.expiresAt) <= decidedAt)
-    wait2("Misura o attestazione scaduta durante la verifica di residenza.");
+    wait("Misura o attestazione scaduta durante la verifica di residenza.");
   for (const peer of config2.providers.filter((p) => p.id !== provider.id && residencyGroups(p, config2).some((id2) => groups.includes(id2)))) {
     if (!recent(peer.residency?.measured?.at, decidedAt, 7 * 864e5) || Date.parse(peer.residency?.admissionAudit?.expiresAt ?? "") <= decidedAt)
-      wait2("Misura o attestazione di un servizio coinvolto scaduta durante la verifica.");
+      wait("Misura o attestazione di un servizio coinvolto scaduta durante la verifica.");
   }
   for (const id2 of groups) {
     const group = config2.resourceGroups.find((g) => g.id === id2);
-    if (group?.nodeIds.length !== 1) wait2("Serve una misura di memoria distinta per ciascun gruppo fisico.");
+    if (group?.nodeIds.length !== 1) wait("Serve una misura di memoria distinta per ciascun gruppo fisico.");
     const host = config2.nodes.find((n) => n.id === group.nodeIds[0]), sample = telemetry.get(group.nodeIds[0]);
-    if (!host || !sample || sample.status !== "online" || sample.quality !== "measured" || !["cuda", "strix"].includes(host.kind)) wait2("Telemetria fisica non disponibile.");
+    if (!host || !sample || sample.status !== "online" || sample.quality !== "measured" || !["cuda", "strix"].includes(host.kind)) wait("Telemetria fisica non disponibile.");
     const [total, used] = host.kind === "cuda" ? ["gpuMemoryTotalBytes", "gpuMemoryUsedBytes"] : ["ramTotalBytes", "ramUsedBytes"];
     if (![total, used].every((k) => recent(sample.metricObservedAt?.[k] ?? sample.observedAt, decidedAt, 3e4) && Number.isSafeInteger(sample[k]) && sample[k] >= 0) || sample[total] < sample[used])
-      wait2("Telemetria della memoria scaduta o incompleta.");
-    if ((sample[total] - sample[used]) / 1048576 + (reclaim.get(id2) ?? 0) < measurement.byGroupMiB[id2].peak) wait2("Memoria recuperabile insufficiente per il picco misurato.");
+      wait("Telemetria della memoria scaduta o incompleta.");
+    if ((sample[total] - sample[used]) / 1048576 + (reclaim.get(id2) ?? 0) < measurement.byGroupMiB[id2].peak) wait("Memoria recuperabile insufficiente per il picco misurato.");
   }
-  if (Date.parse(audit.expiresAt) <= Date.now()) wait2("Attestazione del dominio scaduta durante la verifica.");
+  if (Date.parse(audit.expiresAt) <= Date.now()) wait("Attestazione del dominio scaduta durante la verifica.");
   return fence;
 }
 
@@ -13730,9 +13778,9 @@ var RouteRouter = class {
   }
   reserve(request2) {
     if (!request2.activity) return this.acquire(request2);
-    return this.catalog.chatActivity.track(request2.activity, request2.user.id, (queued) => this.acquire({ ...request2, onQueued: (wait3) => {
-      queued(wait3);
-      request2.onQueued?.(wait3);
+    return this.catalog.chatActivity.track(request2.activity, request2.user.id, (queued) => this.acquire({ ...request2, onQueued: (wait2) => {
+      queued(wait2);
+      request2.onQueued?.(wait2);
     } }));
   }
   async acquire(request2) {
@@ -13945,9 +13993,9 @@ var ChatActivity = class {
   async track(source2, ownerId, acquire) {
     const entry = { source: source2, ownerId, waiting: true, routeId: "" };
     try {
-      const lease = await acquire((wait3) => {
-        entry.routeId = wait3.candidateIds[0];
-        entry.position = wait3.positionKnown !== false && wait3.position > 0 ? wait3.position : void 0;
+      const lease = await acquire((wait2) => {
+        entry.routeId = wait2.candidateIds[0];
+        entry.position = wait2.positionKnown !== false && wait2.position > 0 ? wait2.position : void 0;
         this.current.add(entry);
       });
       entry.routeId = lease.route.id;
@@ -16165,6 +16213,11 @@ var Store = class {
             if (evidence && !interrupted) {
               operation.state = evidence.ok ? "succeeded" : evidence.details?.denied ? "denied" : "failed";
               operation.evidenceId = evidence.id;
+            } else if (operation.kind === "write" && operation.download?.queued && operation.state !== "running") {
+              operation.state = operation.state === "awaiting_approval" ? "denied" : "failed";
+              const action = task?.actions?.find((item) => item.id === operation.id);
+              if (action) action.status = "cancelled";
+              delete operation.download.queued;
             } else if (operation.kind !== "native" && operation.state === "awaiting_approval" && !operation.approvalIds?.some((key2) => this.get("approval", key2)?.status === "approved")) {
               operation.state = "denied";
             } else {

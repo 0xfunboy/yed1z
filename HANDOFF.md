@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Download di più file**
+
+Per i download SSH indipendenti in chat, le conferme arrivano prima di occupare i due posti di trasferimento. In webapp e VS Code si possono esaminare insieme le proposte con SHA-256. Ogni decisione resta legata al singolo file. Il runner riprende le risposte HTTP interrotte nella stessa esecuzione quando può verificare i byte già ricevuti. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)
+
+Il candidato `c96ff7893f75` dai sorgenti `2882444be04f` ha superato 2169 test e 80 verifiche in Chromium. Il VSIX è stato verificato in un profilo isolato di VS Code per Linux. Il verbale distingue la verifica del nuovo runner SSH dalle prove di installazione. [Verbale](release/evidence/yed1z-transfers-2026-12-19/validation.json) · [VSIX](artifacts/yed1z-1.0.0-rc.6.vsix)
+
 **18 dicembre 2026 · Consegne verificate e quote cloud**
 
 Quando le stesse operazioni smettono di produrre risultati, il coordinatore invita il modello a cambiare strategia con gli strumenti ancora disponibili. Prima di accettare una consegna parziale confronta gli elementi richiesti con le ricevute. Su un runner compatibile inspect_file verifica dimensione e SHA-256 nel server di esecuzione. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)

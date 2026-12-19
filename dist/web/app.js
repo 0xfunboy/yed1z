@@ -7892,11 +7892,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       title: c("Autonomia e approvazioni", "Autonomy and approvals"),
       destination: "control",
       action: c("Apri la missione", "Open the mission"),
-      keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom",
+      keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom download sha256",
       summary: c("Ogni nuova chat parte in Manuale. Un operatore pu\xF2 attivare le approvazioni automatiche per le modifiche consentite e le ricette autorizzate.", "Each new chat starts in Manual mode. Operators can enable automatic approval for permitted edits and authorized recipes."),
       steps: [
         c("Accanto al messaggio scegli Approvazioni \u2192 Automatica. Controlla macchina e cartella, leggi l\u2019avviso e premi Attiva. Se chiudi la finestra o premi Annulla, mantieni la modalit\xE0 precedente.", "Next to the message box, choose Approvals \u2192 Automatic. Check the machine and folder, read the warning and choose Enable. Recognized system installers still require approval. Closing the dialog or choosing Cancel keeps the previous mode."),
         c("La scelta vale solo per te, per questa chat e per la destinazione confermata. La ritrovi alla riapertura nello stesso browser o in VS Code sullo stesso dispositivo. Browser ed estensione salvano la scelta separatamente. Per disattivarla scegli Approvazioni \u2192 Manuale. Il cambio vale per i prossimi invii.", "Your choice applies only to you, this chat and the confirmed destination. Reopen the chat in the same browser or in VS Code on the same device to use it again. The browser and extension save separate preferences. Choose Approvals \u2192 Manual to turn it off for future messages."),
+        c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
         c("Per la prossima missione apri Autonomia e limiti dai tre puntini della chat e imposta permessi e budget. Le autorizzazioni personalizzate valgono per un solo invio. Poi ritrovi la modalit\xE0 della chat.", "For the next mission, open Autonomy and limits from the three dots in chat and set permissions and budget. Custom permissions apply to one message. The chat then returns to your saved mode."),
         c("Avvia la missione. Se compare una richiesta di approvazione, controlla azione, destinazione e contesto. Approva o rifiuta, poi verifica l\u2019esito in Attivit\xE0.", "Start the mission. If an approval request appears, check the action, destination and context. Approve or deny the request, then check the result in Activity.")
       ],
@@ -16051,6 +16052,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const failures = /* @__PURE__ */ new Set();
     const shown = /* @__PURE__ */ new Set();
     let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    const expiredIds = /* @__PURE__ */ new Set();
+    const downloads = /* @__PURE__ */ new Map();
     const expiredOperations = new Set(actions.filter((a) => a.status === "expired").map((a) => a.id));
     let hasActivity = false, reconciled = false;
     function observe(status, evidenceId, key, terminal) {
@@ -16079,12 +16082,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (action.kind === "status") return;
       const operation = action.id ? byId.get(action.id) : void 0;
       const key = action.evidenceId ?? action.id ?? "saved-terminal-" + index;
+      if (action.status === "expired") expiredIds.add(action.id ?? key);
+      if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind === "tool")
+        downloads.set(action.id, action.evidenceId && proofs.get(action.evidenceId)?.ok !== false ? action.status ?? "" : "");
       const result2 = observe(action.status, action.evidenceId, key, action.terminal);
       if (!result2 || shown.has(key)) return;
       shown.add(key);
       steps.push({ ordinal: index, action, operation, proof: action.evidenceId ? proofs.get(action.evidenceId) : void 0, failed: result2 === "failed" });
     });
-    for (const operation of operations) observe(operation.state === "denied" && (operation.approvalExpired || expiredOperations.has(operation.id)) ? "expired" : operation.state, operation.evidenceId, operation.id);
+    for (const operation of operations) {
+      const timedOut = operation.state === "denied" && (operation.approvalExpired || expiredOperations.has(operation.id));
+      if (timedOut) expiredIds.add(operation.id);
+      observe(timedOut ? "expired" : operation.state, operation.evidenceId, operation.id);
+    }
     const requestedQuery = run?.webQuery;
     const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : void 0;
     if (research?.evidenceId) observe("succeeded", research.evidenceId, research.evidenceId);
@@ -16112,7 +16122,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? "In progress" : "In corso");
     if (reconciled && !uncertain) parts.push(english ? "Outcome verified" : "Esito verificato");
     if (denied) parts.push(english ? "Proposal denied" : "Proposta rifiutata");
-    if (expired) parts.push(english ? "Approval expired" : "Approvazione scaduta");
+    if (downloads.size > 1) {
+      const done = [...downloads.values()].filter((status) => status === "succeeded" || status === "completed").length;
+      parts.push(english ? `${done}/${downloads.size} downloads completed` : `Download completati ${done}/${downloads.size}`);
+    }
+    if (expired) parts.push(expiredIds.size > 1 ? english ? `${expiredIds.size} approvals expired` : `${expiredIds.size} approvazioni scadute` : english ? "Approval expired" : "Approvazione scaduta");
     if (rejected) parts.push(english ? "Call rejected" : "Chiamata rifiutata");
     const other = failures.size - attempts.size;
     if (other) parts.push(english ? `${other} failed ${other === 1 ? "operation" : "operations"}` : `${other} ${other === 1 ? "operazione non riuscita" : "operazioni non riuscite"}`);
@@ -18983,6 +18997,135 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
 
+  // web/chat/download-approvals.ts
+  function pendingDownload(a, run) {
+    const d = a.download;
+    if (!d || a.status !== "pending" || a.kind !== "write" || !a.digest || !a.operationId || !(Date.parse(a.expiresAt) > Date.now()) || !/^[a-f0-9]{64}$/i.test(d.sha256) || !run || run.mode !== "chat" || run.id !== a.runId || run.projectId !== a.projectId || run.ownerId !== a.ownerId || run.spec?.targetId !== d.targetId) return;
+    try {
+      const source = new URL(d.url);
+      if (source.protocol !== "https:" || source.username || source.password || source.search || source.hash) return;
+    } catch {
+      return;
+    }
+    const op = run.operations?.find((item) => item.id === a.operationId);
+    const destination = op?.resource?.path;
+    if (!op || op.state !== "awaiting_approval" || op.kind !== "write" || op.taskId !== a.taskId || !op.approvalIds?.includes(a.id) || !destination?.endsWith("/" + d.workspace + "/" + d.path)) return;
+    return {
+      id: a.id,
+      runId: a.runId,
+      operationId: op.id,
+      digest: a.digest,
+      destination,
+      expiresAt: a.expiresAt,
+      targetId: d.targetId,
+      workspace: d.workspace,
+      path: d.path,
+      url: d.url,
+      sha256: d.sha256
+    };
+  }
+  function downloadGroups(files) {
+    const groups2 = /* @__PURE__ */ new Map();
+    for (const file of files) {
+      const group = groups2.get(file.runId) ?? [];
+      group.push(file);
+      groups2.set(file.runId, group);
+    }
+    return [...groups2.values()].filter((group) => group.length > 1 && new Set(group.map((d) => d.destination)).size === group.length && new Set(group.map((d) => d.id)).size === group.length && new Set(group.map((d) => d.operationId)).size === group.length);
+  }
+  function downloadReviewButton({ root, ui, files, server, current: current2, approve, refresh }) {
+    const { el, button, t } = ui;
+    const en = ui.document.documentElement.lang === "en";
+    const review = button(en ? "Review " + files.length + " downloads" : "Rivedi " + files.length + " download", () => {
+      if (!review.isConnected) return;
+      const { dialog, body } = openDialog(root, {
+        title: en ? "Review " + files.length + " downloads" : "Verifica " + files.length + " download",
+        description: en ? "Only the files listed here. Each file must match its expected SHA-256. No files will be executed." : "Solo i file elencati qui. Ogni file deve corrispondere al suo SHA-256 atteso. Nessun file verr\xE0 eseguito.",
+        closeLabel: t("Chiudi"),
+        className: "download-review-dialog"
+      });
+      const target = el("strong", "download-review-server", server);
+      target.prepend(ui.icon("server"));
+      const list = el("ol", "download-review-files");
+      const rows = files.map((file) => {
+        const row = el("li");
+        const heading = el("div", "inline-approval-heading");
+        const status = el("span", "fine-print", (en ? "Expires " : "Scade ") + ui.dateTime(file.expiresAt));
+        heading.append(el("bdi", "", file.path.split("/").at(-1)), status);
+        const folder = el("div", "download-review-folder");
+        folder.append(ui.icon("folder"), el("bdi", "", file.destination.slice(0, file.destination.lastIndexOf("/") + 1)));
+        folder.title = file.destination;
+        const details = el("details", "inline-approval-preview");
+        const summary = el("summary", "fine-print", (en ? "Source" : "Origine") + " \xB7 " + new URL(file.url).hostname + " \xB7 SHA-256");
+        const fields = el("dl");
+        for (const [label2, value] of [["URL", file.url], ["SHA-256", file.sha256]]) {
+          const valueNode = el("dd", "", value);
+          valueNode.dir = "ltr";
+          fields.append(el("dt", "fine-print", label2), valueNode);
+        }
+        details.append(summary, fields);
+        row.append(heading, folder, details);
+        list.append(row);
+        return { file, status };
+      });
+      const result2 = el("p", "fine-print");
+      result2.setAttribute("role", "status");
+      result2.textContent = en ? "Up to 256 GiB per file. New requests will require a separate decision." : "Massimo 256 GiB per file. Le nuove richieste richiederanno una decisione separata.";
+      const footer = el("footer", "download-review-footer");
+      const actions = el("div", "dialog-actions");
+      const cancel = button(t("Annulla"), () => dialog.close(), { className: "button subtle" });
+      const confirm = button(en ? "Approve " + files.length + " downloads" : "Approva " + files.length + " download", async () => {
+        if (!dialog.open || !confirm.isConnected) return;
+        confirm.remove();
+        cancel.textContent = t("Chiudi");
+        cancel.focus();
+        result2.textContent = en ? "Sending decisions\u2026" : "Invio delle decisioni\u2026";
+        const expired = en ? "Expired" : "Scaduta";
+        const unavailable = en ? "No longer available" : "Non pi\xF9 disponibile";
+        const unknown = en ? "Decision unconfirmed" : "Decisione non confermata";
+        const decisions = await Promise.all(rows.map(async ({ file, status }) => {
+          status.className = "inline-approval-status";
+          if (Date.parse(file.expiresAt) <= Date.now()) {
+            status.textContent = expired;
+            return false;
+          }
+          if (JSON.stringify(file) !== JSON.stringify(current2(file.id))) {
+            status.textContent = unavailable;
+            return false;
+          }
+          status.textContent = en ? "Sending\u2026" : "Invio\u2026";
+          try {
+            const receipt = await approve(file.id);
+            if (receipt?.status === "approved" && receipt.id === file.id && receipt.operationId === file.operationId && receipt.runId === file.runId && receipt.digest === file.digest) {
+              status.className = "fine-print";
+              status.textContent = en ? "Approved" : "Approvata";
+              return true;
+            }
+            status.textContent = unknown;
+          } catch (error) {
+            status.textContent = error instanceof ApiError && error.code === "EXPIRED" ? en ? "Closed or expired" : "Chiusa o scaduta" : unknown;
+          }
+          return false;
+        }));
+        const count2 = decisions.filter(Boolean).length;
+        const message = en ? "Approvals confirmed \xB7 " + count2 + " of " + files.length : "Approvazioni confermate \xB7 " + count2 + " su " + files.length;
+        if (count2 === files.length) dialog.close();
+        else {
+          result2.textContent = message + (en ? ". Check remaining requests in chat." : ". Controlla in chat le richieste rimaste.");
+          dialog.scrollTop = body.scrollTop = 0;
+        }
+        await refresh(dialog.open ? void 0 : message);
+      }, { className: "button primary" });
+      actions.append(cancel, confirm);
+      body.append(target, list);
+      footer.append(result2, actions);
+      dialog.append(footer);
+    }, { className: "button subtle download-review", icon: "download" });
+    review.setAttribute("aria-haspopup", "dialog");
+    review.append(el("span", "fine-print", server + " \xB7 SHA-256"));
+    return review;
+  }
+
   // src/shared/preview-query.ts
   function previewDigest(value) {
     return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
@@ -20152,6 +20295,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     nextApproval;
     temporaryApprovals = /* @__PURE__ */ new Map();
     inlineApprovalKey = "";
+    decidingApprovals = /* @__PURE__ */ new Set();
     composerBlockerKey = "";
     changingTurns = /* @__PURE__ */ new Map();
     nextWorkspaceIsolation;
@@ -24932,10 +25076,39 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const panel = this.q("#inline-approvals");
       const approvals = this.data?.approvals.filter((item) => this.canApproveInComposer(item)) ?? [];
       panel.hidden = !approvals.length;
-      const key = JSON.stringify([this.identityEpoch, this.english, approvals.map((item) => item.id)]);
+      const epoch = this.identityEpoch, chat = this.conversationId;
+      const runFor = (item) => this.data?.runs.find((run) => run.id === item.runId);
+      const groups2 = downloadGroups(approvals.flatMap((a) => a.download ? pendingDownload(a, runFor(a)) ?? [] : []));
+      const key = JSON.stringify([epoch, chat, this.english, approvals.map((item) => item.id), groups2]);
       if (key === this.inlineApprovalKey) return;
       this.inlineApprovalKey = key;
-      panel.replaceChildren(...approvals.map((approval) => this.approvalElement(approval, true)));
+      const active = () => !this.disposed && epoch === this.identityEpoch && chat === this.conversationId;
+      const reviews = groups2.map((files) => downloadReviewButton({
+        root: this.root,
+        ui: this.viewControls(),
+        files,
+        server: this.serverLabels.target(files[0].targetId) ?? files[0].targetId,
+        current: (id) => {
+          const a = this.data?.approvals.find((item) => item.id === id);
+          return active() && a && this.canApproveInComposer(a) ? pendingDownload(a, runFor(a)) : void 0;
+        },
+        approve: (id) => this.decideApproval(id, true),
+        refresh: async (message) => {
+          if (!active()) return;
+          if (message) this.toast(message);
+          await this.refresh();
+        }
+      }));
+      panel.replaceChildren(...reviews, ...approvals.map((approval) => this.approvalElement(approval, true)));
+    }
+    async decideApproval(id, approved) {
+      if (this.decidingApprovals.has(id)) return;
+      this.decidingApprovals.add(id);
+      try {
+        return await this.api.request("POST", "/api/approvals/" + encodeURIComponent(id), { approved });
+      } finally {
+        this.decidingApprovals.delete(id);
+      }
     }
     canApproveInComposer(approval) {
       if (approval.status !== "pending" || this.view !== "control" || this.choosingHome || this.readingSharedChat) return false;
@@ -24955,7 +25128,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const card = this.el("div", inline ? "approval-card inline-approval" : "approval-card");
       card.dataset.approvalId = approval.id;
       if (!inline && this.canApproveInComposer(approval)) card.dataset.inComposer = "true";
-      const workspace = this.observedRunWorkspace(this.data?.runs.find((run) => run.id === approval.runId));
+      const run = this.data?.runs.find((run2) => run2.id === approval.runId);
+      const file = approval.download && pendingDownload(approval, run);
+      const workspace = file ? (this.serverLabels.target(file.targetId) ?? file.targetId) + " \xB7 " + file.destination : this.observedRunWorkspace(run);
       const detail = this.el("pre", "tool-code", approval.detail);
       if (inline) {
         const heading = this.el("div", "inline-approval-heading");
@@ -24978,7 +25153,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const buttons = this.el("div", inline ? "inline-approval-actions" : "row");
       for (const approved of [false, true]) {
         buttons.append(this.button(approved ? this.t("Approva") : this.t("Nega"), async () => {
-          await this.api.request("POST", `/api/approvals/${encodeURIComponent(approval.id)}`, { approved });
+          await this.decideApproval(approval.id, approved);
           await this.refresh();
         }, { className: `button small ${approved ? "primary" : "subtle"}`, disabled: !this.canWrite || approval.kind === "release" && !this.operator }));
       }

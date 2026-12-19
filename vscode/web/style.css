@@ -6454,6 +6454,45 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .inline-approval-actions .button {
   justify-content: center; min-height: 32px; padding: 4px 8px; margin: 0; font-size: 12px;
 }
+.composer-wrap:has(.download-review) { overflow-y: auto; }
+:root[data-theme] .control-room-shell .composer-wrap:has(.download-review) .composer { flex-shrink: 0; }
+.composer-wrap > .inline-approvals:has(.download-review) {
+  grid-auto-rows: max-content; min-block-size: 38px; container: approval-list / inline-size;
+}
+@container approval-list (max-width: 350px) { .download-review .fine-print { display: none; } }
+:root[data-theme] #app .inline-approvals > .download-review {
+  height: auto; min-block-size: max-content;
+  min-inline-size: 0; gap: 6px; flex-wrap: wrap; margin: 0; padding: 8px 12px;
+  white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--room-divider);
+}
+.download-review .fine-print { margin-inline-start: auto; }
+.dialog.download-review-dialog { inline-size: min(800px, calc(100vw - 24px)); }
+.download-review-dialog .dialog-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--room-group-gap); }
+.download-review-server, .download-review-folder {
+  display: flex; align-items: center; gap: var(--dialog-gap); overflow-wrap: anywhere;
+}
+.download-review-folder { padding: 8px 12px 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; }
+.download-review-folder svg { flex: none; inline-size: 14px; block-size: 14px; color: var(--muted); }
+.download-review-footer { padding: var(--room-group-gap) var(--dialog-gutter); border-block-start: 1px solid var(--room-divider); }
+.download-review-footer .fine-print { margin: 0; }
+.dialog .download-review-footer .dialog-actions:not(:first-child) {
+  padding: 0; margin-block-start: var(--dialog-gap); border: 0;
+}
+.download-review-files { display: grid; gap: var(--dialog-gap); list-style: none; margin: 0; padding: 0; }
+.download-review-files li { min-inline-size: 0; border: 1px solid var(--room-divider); overflow-wrap: anywhere; }
+.download-review-files .inline-approval-heading bdi { font-weight: 600; }
+.download-review-files dl {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px;
+  align-items: baseline; margin: 0; padding-block-end: 8px;
+}
+.download-review-files dd { margin: 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; }
+@media (max-width: 520px) {
+  .download-review-files dl { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .download-review-files dd + dt { margin-block-start: 4px; }
+}
+@media (max-height: 460px) {
+  #app .dialog.download-review-dialog[open]:has(> .dialog-header) { display: block; overflow: auto; }
+}
 .autonomy-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--room-group-gap); }
 .dialog .autonomy-form :is(.form-field, .fine-print, .button.full) { margin: 0; }
 .autonomy-form .form-grid { row-gap: var(--room-group-gap); }

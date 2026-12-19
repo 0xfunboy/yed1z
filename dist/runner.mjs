@@ -174,8 +174,8 @@ async function collectLocalTelemetry(signal) {
   const result2 = { schema: "yed1z.telemetry.v1", hostname: hostname(), observedAt: (/* @__PURE__ */ new Date()).toISOString(), cpu: {}, memory: { totalBytes, usedBytes: Math.max(0, totalBytes - freeBytes) }, gpus: [], errors: [] };
   try {
     const info = await readFile("/proc/meminfo", "utf8");
-    const total = /^MemTotal:\s+(\d+)\s+kB$/m.exec(info), available = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(info);
-    if (total && available) result2.memory = { totalBytes: Number(total[1]) * 1024, usedBytes: Math.max(0, Number(total[1]) - Number(available[1])) * 1024 };
+    const total = /^MemTotal:\s+(\d+)\s+kB$/m.exec(info), available2 = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(info);
+    if (total && available2) result2.memory = { totalBytes: Number(total[1]) * 1024, usedBytes: Math.max(0, Number(total[1]) - Number(available2[1])) * 1024 };
   } catch {
   }
   const first = await cpuCounters();
@@ -1248,7 +1248,7 @@ import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypt
 import path4 from "node:path";
 import { constants as constants3 } from "node:fs";
 import { link, lstat as lstat3, open as open3, statfs as statfs2, unlink } from "node:fs/promises";
-import { setTimeout as wait } from "node:timers/promises";
+import timers from "node:timers/promises";
 
 // src/adapters/vendor/providers/transport.ts
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -1761,6 +1761,10 @@ async function readWorkbench(request2) {
 var DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
 var DOWNLOAD_DURATION_MS = 7 * 24 * 36e5;
 var reserve = 4 * 1024 ** 3;
+var MiB = 1024 ** 2;
+var consecutiveRetries = 6;
+var maxRetries = 128;
+var temporaryStatuses = /* @__PURE__ */ new Set([408, 429, 500, 502, 503, 504]);
 var hex = /^[a-f0-9]{64}$/u;
 var DownloadError = class extends Error {
 };
@@ -1810,30 +1814,53 @@ async function resolvePublic(host) {
   );
   return addresses;
 }
+async function available(folder) {
+  const disk = await statfs2(folder).catch(() => {
+    throw new DownloadError("Impossibile verificare lo spazio disponibile.");
+  });
+  return disk.bavail * disk.bsize - reserve;
+}
+function retryDelay(response, failures) {
+  const backoff = 1e3 * 2 ** (failures - 1);
+  if (!response || !temporaryStatuses.has(response.status)) return backoff;
+  const after = response.headers.get("retry-after");
+  if (!after) return backoff;
+  const delay2 = /^\d+$/u.test(after) ? Number(after) * 1e3 : Date.parse(after) - Date.now();
+  if (Number.isNaN(delay2)) return backoff;
+  check2(delay2 <= DOWNLOAD_DURATION_MS, "La fonte richiede di attendere oltre la durata massima del download. Nessun file pubblicato.");
+  return Math.max(backoff, delay2);
+}
 async function transfer(request2, op, handle, folder, send) {
   const hash2 = createHash6("sha256");
-  const deadline = AbortSignal.timeout(DOWNLOAD_DURATION_MS);
+  const lifetime = AbortSignal.any([request2.signal, AbortSignal.timeout(DOWNLOAD_DURATION_MS)]);
+  const progress = (message) => request2.onEvent?.({ type: "execution", targetId: request2.target.id, kind: "download", message });
   const buffer = Buffer.allocUnsafe(512 * 1024);
   let used = 0;
   const flush = async () => {
     if (!used) return;
-    await handle.writeFile(buffer.subarray(0, used)).catch(() => {
+    const block = buffer.subarray(0, used);
+    await handle.writeFile(block).catch(() => {
       throw new DownloadError("Scrittura sul disco non riuscita.");
     });
+    hash2.update(block);
     used = 0;
   };
-  let bytes = 0, expected = op.sha256, total, validator, lastEvent = 0;
-  for (let attempt = 0; ; attempt++) {
+  let bytes = 0, expected = op.sha256, total, lastEvent = 0;
+  let validator;
+  let retries = 0, failures = 0, checkpoint = 0, segments = 0, lastBytes = 0;
+  for (; ; ) {
+    lifetime.throwIfAborted();
     const idle = new AbortController();
-    const signal = AbortSignal.any([request2.signal, deadline, idle.signal]);
+    const signal = AbortSignal.any([lifetime, idle.signal]);
     const timer = setTimeout(() => idle.abort(), 9e4);
     let response;
+    let delay2;
     try {
       let url = checkDownload(request2.target, op);
       for (let hop = 0; ; hop++) {
         response = await send(url, { signal, redirect: "manual", headers: {
           "User-Agent": "YED1Z-workspace",
-          ...bytes ? { Range: "bytes=" + bytes + "-", ...validator && { "If-Range": validator } } : {}
+          ...bytes ? { Range: "bytes=" + bytes + "-", ...validator?.url === url.href && { "If-Range": validator.etag } } : {}
         } }, { resolve: resolvePublic, boundedBody: true });
         timer.refresh();
         if (![301, 302, 303, 307, 308].includes(response.status)) break;
@@ -1847,25 +1874,34 @@ async function transfer(request2, op, handle, folder, send) {
         await response.body?.cancel();
         url = source(request2.target, new URL(location, url).href, true);
       }
-      if ([408, 429, 500, 502, 503, 504].includes(response.status) && attempt < 2) throw new Error("Temporary service error");
+      if (temporaryStatuses.has(response.status)) throw new Error("Temporary service error");
       check2(response.status === (bytes ? 206 : 200) && response.body, "Download non riuscito (HTTP " + response.status + ").");
       const length = response.headers.get("content-length");
+      check2(length === null || /^\d+$/u.test(length), "Dimensione del download non valida.");
       const etag = response.headers.get("etag");
+      let end;
       if (bytes) {
         const range = /^bytes (\d+)-(\d+)\/(\d+)$/u.exec(response.headers.get("content-range") ?? "");
-        check2(range && Number(range[1]) === bytes && Number(range[2]) + 1 === Number(range[3]) && (!total || total === Number(range[3])) && (!validator || validator === etag), "La fonte \xE8 cambiata durante la ripresa.");
+        check2(
+          range && Number(range[1]) === bytes && (total === void 0 || total === Number(range[3])) && (!validator || validator.etag === etag && (validator.url === url.href || expected)),
+          "La fonte \xE8 cambiata durante la ripresa."
+        );
         total = Number(range[3]);
+        end = Number(range[2]) + 1;
+        check2(
+          end > bytes && end <= total && (length === null || Number(length) === end - bytes),
+          "Intervallo di ripresa non valido. Nessun file pubblicato."
+        );
       } else {
-        total = length === null ? void 0 : Number(length);
-        validator = etag && /^"[^"]+"$/u.test(etag) ? etag : void 0;
+        end = total = length === null ? void 0 : Number(length);
+        validator = etag && /^"[^"]+"$/u.test(etag) ? { url: url.href, etag } : void 0;
       }
-      const disk = await statfs2(folder);
-      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes + disk.bavail * disk.bsize - reserve);
+      const limit = Math.min(DOWNLOAD_MAX_BYTES, bytes - used + await available(folder));
       check2(
         limit > bytes && (total === void 0 || Number.isSafeInteger(total) && total > 0 && total <= limit),
         "File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi."
       );
-      let nextSpaceCheck = bytes + 64 * 1024 ** 2;
+      let nextSpaceCheck = bytes + 64 * MiB;
       const reader = response.body.getReader();
       try {
         for (; ; ) {
@@ -1873,12 +1909,11 @@ async function transfer(request2, op, handle, folder, send) {
           if (done) break;
           timer.refresh();
           signal.throwIfAborted();
-          check2(bytes + chunk.byteLength <= (total ?? limit), "La risposta supera la dimensione consentita.");
+          check2(bytes + chunk.byteLength <= (end ?? limit), "La risposta supera la dimensione consentita.");
           if (bytes >= nextSpaceCheck) {
-            const space = await statfs2(folder);
-            const pending = used + Math.min((total ?? limit) - bytes, 64 * 1024 ** 2);
-            check2(space.bavail * space.bsize >= reserve + pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
-            nextSpaceCheck = bytes + 64 * 1024 ** 2;
+            const pending = used + Math.min((total ?? limit) - bytes, 64 * MiB);
+            check2(await available(folder) >= pending, "Spazio insufficiente. Sono riservati 4 GiB liberi.");
+            nextSpaceCheck = bytes + 64 * MiB;
           }
           for (let offset = 0; offset < chunk.byteLength; ) {
             const length2 = Math.min(chunk.byteLength - offset, buffer.length - used);
@@ -1887,39 +1922,48 @@ async function transfer(request2, op, handle, folder, send) {
             offset += length2;
             if (used === buffer.length) await flush();
           }
-          hash2.update(chunk);
           bytes += chunk.byteLength;
-          if (Date.now() - lastEvent >= 15e3) {
-            lastEvent = Date.now();
-            request2.onEvent?.({
-              type: "execution",
-              targetId: request2.target.id,
-              kind: "download",
-              message: "Download " + op.path + " \xB7 " + (bytes / 1024 ** 2).toFixed(1) + " MiB" + (total ? " / " + (total / 1024 ** 2).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "")
-            });
+          const now2 = Date.now();
+          if (now2 - lastEvent >= 15e3) {
+            const rate = lastEvent ? (bytes - lastBytes) * 1e3 / (now2 - lastEvent) / MiB : 0;
+            progress("Download " + op.path + " \xB7 " + (bytes / MiB).toFixed(1) + " MiB" + (total ? " / " + (total / MiB).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "") + (rate ? " \xB7 " + rate.toFixed(2) + " MiB/s" : ""));
+            lastEvent = now2;
+            lastBytes = bytes;
           }
         }
       } finally {
         reader.releaseLock();
       }
-      if (total && bytes !== total) throw new Error("Incomplete body");
+      if (end !== void 0 && bytes !== end) throw new Error("Incomplete body");
+      if (total && bytes < total) {
+        check2(++segments <= 128 + Math.floor(bytes / MiB), "La fonte restituisce intervalli troppo piccoli. Nessun file pubblicato.");
+        continue;
+      }
+      lifetime.throwIfAborted();
       await flush();
       const digest3 = hash2.digest("hex");
       check2(bytes > 0 && (!expected || digest3 === expected), "File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.");
       return { bytes, sha256: digest3, verified: !!expected, beforeSha256: null };
     } catch (error2) {
       if (error2 instanceof DownloadError) throw error2;
-      request2.signal.throwIfAborted();
+      lifetime.throwIfAborted();
+      check2(!bytes || validator || expected, "Trasferimento interrotto senza una versione verificabile. Nessun file pubblicato.");
+      if (bytes - checkpoint >= MiB) {
+        failures = 0;
+        checkpoint = bytes;
+      }
       check2(
-        attempt < 2 && !deadline.aborted && (!bytes || validator || expected),
-        "Trasferimento interrotto. Nessun file pubblicato."
+        ++failures <= consecutiveRetries && ++retries <= maxRetries,
+        "Trasferimento interrotto" + (response && temporaryStatuses.has(response.status) ? " (HTTP " + response.status + ")" : "") + ". Tentativi di ripresa esauriti. Nessun file pubblicato."
       );
-      await wait(1e3 * (attempt + 1), void 0, { signal: request2.signal });
+      delay2 = retryDelay(response, failures);
     } finally {
       clearTimeout(timer);
       await response?.body?.cancel().catch(() => {
       });
     }
+    progress("Download " + op.path + " \xB7 nuovo tentativo tra " + Math.ceil(delay2 / 1e3) + " s \xB7 " + bytes + " byte ricevuti");
+    await timers.setTimeout(delay2, void 0, { signal: lifetime });
   }
 }
 async function executeDownload(request2, workspace, op, send = pinnedFetch) {
@@ -3490,9 +3534,9 @@ async function executeLocal(request2) {
   const startedAt = (/* @__PURE__ */ new Date()).toISOString(), op = request2.operation;
   if (op.kind === "command-capability") {
     await request2.assertReadable?.();
-    const available = await commandSandboxAvailable(request2.signal);
-    const data = available ? { commandSandbox: COMMAND_SANDBOX } : { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
-    return result(request2, startedAt, available ? "Terminal sandbox verified." : data.reason, data);
+    const available2 = await commandSandboxAvailable(request2.signal);
+    const data = available2 ? { commandSandbox: COMMAND_SANDBOX } : { reason: "Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili." };
+    return result(request2, startedAt, available2 ? "Terminal sandbox verified." : data.reason, data);
   }
   if (isWorkspaceMutation(op.kind)) await request2.assertWritable?.();
   if (isWorktreeOperation(op)) return executeWorktreeOperation(request2, op);
@@ -4288,7 +4332,7 @@ async function inspectDownload(journal, target, workspace, op, generation, signa
 import { randomUUID as randomUUID6 } from "node:crypto";
 
 // src/media/files.ts
-var MiB = 1024 ** 2;
+var MiB2 = 1024 ** 2;
 var formats = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -4303,7 +4347,7 @@ function describeFile(name, bytes, input) {
   const ext = name.split(".").at(-1).toLowerCase();
   const prefix = (start, length) => bytes.toString("latin1", start, start + length);
   const valid = ext === "png" ? prefix(0, 8) === "\x89PNG\r\n\n" && prefix(12, 4) === "IHDR" && bytes.length > 40 && prefix(bytes.length - 8, 4) === "IEND" && bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 0 && bytes.readUInt32BE(16) * bytes.readUInt32BE(20) <= 32e6 : ext === "glb" ? prefix(0, 4) === "glTF" && bytes.length >= 20 && bytes.readUInt32LE(4) === 2 && bytes.readUInt32LE(8) === bytes.length : input ? (ext === "jpg" || ext === "jpeg") && prefix(0, 3) === "\xFF\xD8\xFF" || ext === "webp" && prefix(0, 4) === "RIFF" && prefix(8, 4) === "WEBP" : ext === "mp4" ? prefix(4, 4) === "ftyp" : ext === "ogv" ? prefix(0, 4) === "OggS" : ext === "zip" && prefix(0, 4) === "PK";
-  assert(valid && bytes.length <= 64 * MiB, 422, "MEDIA_FORMAT", "File multimediale danneggiato o formato non supportato.");
+  assert(valid && bytes.length <= 64 * MiB2, 422, "MEDIA_FORMAT", "File multimediale danneggiato o formato non supportato.");
   return { name, mime: formats[ext], bytes: bytes.length, sha256: hash(bytes) };
 }
 
