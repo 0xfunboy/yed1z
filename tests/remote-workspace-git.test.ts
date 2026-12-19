@@ -149,12 +149,29 @@ child.stderr.pipe(process.stderr);child.on('close',code=>process.exit(lost?1:cod
 test('old SSH runners reject Git and explorer before transmitting the operation or credential',async t=>{
   const root=await mkdtemp(path.join(tmpdir(),'yed1z-git-protocol-'));t.after(()=>rm(root,{recursive:true,force:true}));
   const marker=path.join(root,'operation-transmitted');
-  await writeFile(path.join(root,'ssh'),`#!${process.execPath}\nconst fs=require('fs');require('readline').createInterface({input:process.stdin}).on('line',line=>{const frame=JSON.parse(line);if(frame.type==='hello')process.stdout.write(JSON.stringify({type:'hello',protocol:2,generation:1,capabilities:['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts']})+'\\n');else fs.writeFileSync(${JSON.stringify(marker)},'sent');});\n`,{mode:0o700});
+  const installOldRunner=(features:string[]=[])=>{
+    const capabilities=['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts',...features];
+    return writeFile(path.join(root,'ssh'),`#!${process.execPath}
+const fs=require('fs');
+require('readline').createInterface({input:process.stdin}).on('line',line=>{
+  const frame=JSON.parse(line);
+  if(frame.type==='hello') process.stdout.write(JSON.stringify({type:'hello',protocol:2,generation:1,capabilities:${JSON.stringify(capabilities)}})+'\\n');
+  else fs.writeFileSync(${JSON.stringify(marker)},'sent');
+});
+`,{mode:0o700});
+  };
+  await installOldRunner();
   const prior=process.env.PATH;process.env.PATH=root+path.delimiter+prior;t.after(()=>{process.env.PATH=prior;});
   const target:ExecutionTarget={id:'old',nodeId:'node',kind:'ssh',sshHost:'fixture',workspaceRoot:root,commands:[]};
   const common={target,signal:AbortSignal.timeout(10000),approve:async()=>false};
   await assert.rejects(executeRemote({...common,operation:{kind:'git-observe',origins:['https://github.com'],repository:'https://github.com/org/repo.git',branch:'main',auth:'Authorization: Basic Zml4dHVyZTpzZWNyZXQ='}}),/capabilities/);
   await assert.rejects(executeRemote({...common,operation:{kind:'browse-directory'}}),/capabilities/);
+  await assert.rejects(readFile(marker),{code:'ENOENT'});
+  // An older runner may understand normal Explorer calls while ignoring the admin flag.
+  await installOldRunner(['workbench-read','workbench-scan','workbench-scan-path-v1']);
+  await assert.rejects(executeRemote({...common,operation:{kind:'browse-directory',view:'explorer',adminBrowse:true,path:'repo/build'}}),/capabilities/);
+  await assert.rejects(executeRemote({...common,operation:{kind:'scan-workbench',view:'explorer',adminBrowse:true,path:'repo/dist',query:'image'}}),/capabilities/);
+  await assert.rejects(executeRemote({...common,operation:{kind:'inspect-file',adminBrowse:true,path:'repo/build/image.png'}}),/capabilities/);
   await assert.rejects(readFile(marker),{code:'ENOENT'});
   await writeFile(path.join(root,'ssh'),`#!${process.execPath}\nrequire('readline').createInterface({input:process.stdin}).on('line',line=>{const frame=JSON.parse(line);process.stdout.write(JSON.stringify(frame.type==='hello'?{type:'hello',protocol:2,generation:1,capabilities:['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts','remote-git-v1']}:{type:'error',error:'Navigation root is not writable.',code:'WORKSPACE_SCOPE',effectDispatched:false})+'\\n');});\n`,{mode:0o700});
   await assert.rejects(executeRemote({...common,operation:{kind:'prepare'}}),{code:'WORKSPACE_SCOPE',effectDispatched:false});

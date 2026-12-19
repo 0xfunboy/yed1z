@@ -120,6 +120,7 @@ export function folderView(host: HTMLElement, options: FolderViewOptions) {
     content.querySelector('.wb-help')?.remove();
     content.setAttribute('aria-busy',String(more));
     count.textContent = shown+' '+(shown===1 ? t('elemento','item') : t('elementi','items'));
+    if (result.browseOnly) count.textContent += t(' · Sola lettura',' · Read only');
     if (!shown && !more) {
       const note = element('p','wb-help');
       note.id = 'wb-explorer-empty';

@@ -83,11 +83,11 @@ export type Operation =
   | InfrastructureOperation
   | WorktreeOperation
   | RemoteGitOperation
-  | { kind: 'browse-directory'; path?: string; cursor?: string; view?: 'explorer' }
+  | { kind: 'browse-directory'; adminBrowse?: true; path?: string; cursor?: string; view?: 'explorer' }
   | { kind: 'attest-workspace'; path?: string }
-  | { kind: 'inspect-file'; path: string }
+  | { kind: 'inspect-file'; path: string; adminBrowse?: true }
   | { kind: 'inspect-workbench-entry'; path: string }
-  | { kind: 'scan-workbench'; repositories: true; path?: string; cursor?: string } | { kind: 'scan-workbench'; query: string; path?: string; view?: 'explorer'; destination?: 'exact'|'suffix' }
+  | { kind: 'scan-workbench'; repositories: true; path?: string; cursor?: string } | { kind: 'scan-workbench'; adminBrowse?: true; query: string; path?: string; view?: 'explorer'; destination?: 'exact'|'suffix' }
   | { kind: 'trash-workbench-entry'; path: string; identity: string }
   | { kind: 'prepare'; parentIdentity?: string }
   | { kind: 'snapshot' }

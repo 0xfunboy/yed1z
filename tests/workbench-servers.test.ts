@@ -365,6 +365,120 @@ test('Explorer lists restricted names and searches without opening children, res
     } finally { await new Promise<void>(resolve=>socket.close(()=>resolve())); }
 });
 
+test('HTTP Explorer derives protected directory access from the current server role on every request',async t=>{
+    const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
+    await f.grant({memberIds:[f.admin.user.id,f.viewer.user.id]});
+    for (const name of ['.config','node_modules','dist']) await mkdir(path.join(f.root,name));
+    const build=path.join(f.root,'repo','Artifacts','Build');
+    await mkdir(build,{recursive:true});
+    await writeFile(path.join(build,'result.txt'),'output');
+    const tree=server+'/tree?view=explorer';
+    const dir=tree+'&path='+encodeURIComponent(build);
+    const file=server+'/file?view=explorer&path='+encodeURIComponent(path.join(build,'result.txt'));
+    const search=server+'/files/find?view=explorer&q=Build&path='+encodeURIComponent(path.dirname(build));
+    const searchInside=server+'/files/find?view=explorer&q=result&path='+encodeURIComponent(build);
+    const restricted=['.ssh','.config','.local','node_modules','dist'];
+    const listing=await f.api<DirectoryListing>(f.admin.token,tree);
+    assert.equal(listing.status,200);
+    for (const name of restricted) {
+        const row=listing.data.entries.find(e=>e.name===name);
+        assert.ok(row?.browseOnly && !row.restriction && row.kind==='directory',name);
+        assert.equal((await f.api(f.admin.token,tree+'&path='+encodeURIComponent(path.join(f.root,name)))).status,200,name);
+    }
+    const found=await f.api<WorkbenchScan>(f.admin.token,search);
+    assert.ok(found.data.entries.some(e=>e.path===build && e.browseOnly && !e.restriction));
+    const opened=await f.api<DirectoryListing>(f.admin.token,dir);
+    assert.ok(opened.data.entries.some(e=>e.name==='result.txt' && e.browseOnly && !e.restriction));
+    assert.deepEqual((await f.api<WorkbenchScan>(f.admin.token,searchInside)).data.entries,opened.data.entries);
+    assert.equal((await f.api(f.admin.token,file)).data.content,'output');
+
+    // The HTTP fixture keeps the same original user in its bearer token map.
+    // A demotion must take effect even if the request context has the old role.
+    f.store.put<User>('user',{...f.admin.user,role:'operator'});
+    for (const token of [f.owner.token,f.viewer.token,f.admin.token]) {
+        const rows=(await f.api<DirectoryListing>(token,tree)).data.entries;
+        for (const name of restricted) assert.equal(rows.find(e=>e.name===name)?.restriction,'protected');
+        const hit=(await f.api<WorkbenchScan>(token,search)).data.entries.find(e=>e.path===build);
+        assert.equal(hit?.restriction,'protected');
+        for (const route of [dir,file,searchInside]) {
+            assert.equal((await f.api(token,route)).status,403);
+            assert.notEqual((await f.api(token,route+'&adminBrowse=true&role=admin')).status,200);
+        }
+    }
+});
+
+test('admin Explorer opens build output in project and server views without expanding chat or mutation permissions',async t=>{
+    const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
+    const project={...f.project(f.admin.user),targetId:'local',workspace:'repo',memberIds:[f.owner.user.id]};
+    f.store.put('project',project);
+    const base='/api/projects/'+project.id;
+    const dir=path.join(f.root,'repo','dist');
+    const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Uyy0oUAAAAASUVORK5CYII=';
+    await mkdir(dir);
+    await writeFile(path.join(dir,'result.txt'),'ready');
+    await writeFile(path.join(dir,'shot.PNG'),Buffer.from(png,'base64'));
+    await writeFile(path.join(dir,'.env'),'sensitive');
+    const listing=await f.api<DirectoryListing>(f.admin.token,base+'/files?view=explorer&path=dist');
+    assert.equal(listing.status,200);
+    assert.equal(listing.data.browseOnly,true);
+    assert.deepEqual(listing.data.entries.filter(e=>!e.restriction).map(e=>e.name),['result.txt','shot.PNG']);
+    assert.equal(listing.data.entries.find(e=>e.name==='.env')?.restriction,'protected');
+    assert.equal((await f.api(f.admin.token,base+'/file?view=explorer&path=dist/.env')).status,403);
+    const search=await f.api<WorkbenchScan>(f.admin.token,base+'/files/find?view=explorer&q=dist');
+    assert.ok(search.data.entries.some(e=>e.path===dir && e.browseOnly && !e.restriction));
+    for (const [name,content] of [['result.txt','ready'],['shot.PNG',png]]) {
+        const read=base+'/file?path=dist/'+name;
+        const file=await f.api(f.admin.token,read+'&view=explorer');
+        assert.equal(file.status,200);
+        assert.equal(file.data.browseOnly,true);
+        assert.equal(file.data.content,content);
+        if (name==='shot.PNG') assert.equal(file.data.imageMime,'image/png');
+        assert.deepEqual(await f.api(f.admin.token,server+'/file?view=explorer&path='+encodeURIComponent(path.join(dir,name))),file);
+        assert.equal((await f.api(f.owner.token,read+'&view=explorer')).status,403);
+        assert.equal((await f.api(f.admin.token,read)).status,403);
+    }
+    const picker=await f.api<DirectoryListing>(f.admin.token,base+'/files');
+    assert.ok(!picker.data.entries.some(e=>e.name==='dist'));
+    assert.equal((await f.api(f.admin.token,base+'/files?path=dist')).status,403);
+    assert.equal((await f.api(f.admin.token,server+'/tree?path='+encodeURIComponent(dir))).status,403);
+    assert.equal((await f.api(f.admin.token,server+'/verify?view=explorer','POST',{path:dir})).status,403);
+    assert.equal((await f.api(f.admin.token,server+'/file?view=explorer','POST',{parent:dir,name:'added.txt'})).status,403);
+    await assert.rejects(stat(path.join(dir,'added.txt')),{code:'ENOENT'});
+    const serverId='configured:local';
+    const serverDirectory=await f.workbench.verify(f.admin.user,serverId,path.join(f.root,'repo'));
+    const scope={...project,serverId,serverDirectory,serverConversationHome:true as const};
+    f.store.put('project',scope);
+    const attached=await f.api(f.admin.token,base+'/file?view=explorer&path=dist/result.txt');
+    assert.equal(attached.data.content,'ready');
+    assert.equal(attached.data.browseOnly,true);
+    assert.throws(()=>f.workbench.inspectConversationTool(f.admin.user,scope,'list_files',{directory:'dist'}),{code:'PROTECTED_PATH'});
+});
+
+test('admin Explorer keeps sensitive files metadata-only and respects the runner journal, links and root',async t=>{
+    const f=await fixture(t), server='/api/workbench/servers/configured%3Alocal';
+    const tree=server+'/tree?view=explorer&path=',file=server+'/file?view=explorer&path=';
+    const journal=path.join(f.root,'.local','runner');
+    await mkdir(journal);
+    f.config.targets[0].runnerStateDirectory=journal;
+    await writeFile(path.join(journal,'receipt.txt'),'internal');
+    await writeFile(path.join(f.root,'.ssh','id_rsa'),'sensitive');
+    await writeFile(path.join(f.root,'.local','.env'),'sensitive');
+    for (const [dir,name] of [['.ssh','id_rsa'],['.ssh','config'],['.local','.env']]) {
+        const page=await f.api<DirectoryListing>(f.admin.token,tree+encodeURIComponent(path.join(f.root,dir)));
+        assert.equal(page.status,200);
+        assert.equal(page.data.entries.find(e=>e.name===name)?.restriction,'protected');
+        assert.doesNotMatch(JSON.stringify(page.data),/sensitive|runner/);
+        assert.equal((await f.api(f.admin.token,file+encodeURIComponent(path.join(f.root,dir,name)))).status,403);
+    }
+    for (const dir of [journal,path.join(f.root,'innocent'),f.directory])
+        assert.equal((await f.api(f.admin.token,tree+encodeURIComponent(dir))).status,403);
+    assert.equal((await f.api(f.admin.token,file+encodeURIComponent(path.join(journal,'receipt.txt')))).status,403);
+    f.store.put('project',{...f.project(f.other.user),targetId:'local',workspace:'repo',visibility:'private'});
+    const nested=path.join(f.root,'repo','dist');
+    await mkdir(nested);
+    assert.equal((await f.api(f.admin.token,tree+encodeURIComponent(nested))).status,404);
+});
+
 test('Git home checks registration, role, root and private subtrees before inspecting a folder',async t=>{
     const f=await fixture(t);
     await f.grant({memberIds:[f.viewer.user.id]});

@@ -209,7 +209,7 @@ test('workbench browses absolute directory responses using relative project API 
   const f=setup(t,(_method,path)=>path.includes('/file?')?{path:'/home/dev/app/README.md',content:'<script>not executed</script>\nhello',sha256:'a'.repeat(64),bytes:44}:path.includes('path=src')?{...listing,path:'/home/dev/app/src',parent:'/home/dev/app',entries:[]}:listing);
   await tick(); const input=f.root.querySelector<HTMLTextAreaElement>('#message-input')!; input.value='unsent draft';
   f.button('README.md').click(); await tick();
-  assert.equal(f.calls.at(-1)?.path,'/api/projects/p1/file?path=README.md');
+  assert.equal(f.calls.at(-1)?.path,'/api/projects/p1/file?path=README.md&view=explorer');
   assert.equal(f.root.querySelector('.wb-code')?.textContent,'<script>not executed</script>\nhello'); assert.equal(f.root.querySelector('.wb-code script'),null);
   assert.equal(input.value,'unsent draft'); assert.equal(f.root.querySelector('.conversation')?.getAttribute('data-document'),'file');
   f.button('Chat',f.root.querySelector('#wb-document-tabs')!).click(); assert.equal(input.value,'unsent draft');
@@ -279,6 +279,8 @@ test('Explorer shows restricted names and keeps copy and keyboard navigation wit
     {name:'data.sock',kind:'file',restriction:'special',icon:'info',label:'file speciale'},
   ];
   const f = setup(t, () => ({...listing,entries:entries.map(e=>({...e,path:listing.path+'/'+e.name}))}));
+  f.state.user.role='operator';
+  f.view.update(f.state,f.state.projects[0],'explorer');
   await tick();
   assert.match(f.calls.at(-1)!.path,/view=explorer/);
   const reads = f.calls.length;
@@ -301,6 +303,70 @@ test('Explorer shows restricted names and keeps copy and keyboard navigation wit
   assert.equal(f.dom.window.document.activeElement,f.button('.ssh'));
   assert.equal(f.calls.length,reads);
   assert.equal(f.root.querySelector('.wb-file-tree .wb-help'),null);
+});
+test('admin Explorer browses read-only paths, never offers mutations and clears previews on a role change', async t => {
+  const server = {...servers.servers[0]!,rootPath:listing.path,defaultPath:listing.path,kind:'ssh',state:'verified',source:'manual'} as const;
+  const folder = {name:'build',kind:'directory',path:listing.path+'/build'};
+  const text = {name:'guide.txt',kind:'file',path:folder.path+'/guide.txt',browseOnly:true};
+  const binary = {name:'app.exe',kind:'file',path:folder.path+'/app.exe',browseOnly:true};
+  const hidden = {name:'.env',kind:'file',path:folder.path+'/.env',restriction:'protected'};
+  let admin = true;
+  const f = setup(t, (_method,path) => {
+    const query = new URL(path,'http://fixture').searchParams;
+    if (path.includes('/file?')) return {...text,content:'Guide',sha256:'a'.repeat(64),bytes:5};
+    if (query.get('path')===folder.path) return {...listing,serverId:'srv',path:folder.path,browseOnly:true,entries:[text,binary,hidden]};
+    return {...listing,serverId:'srv',entries:[admin ? {...folder,browseOnly:true} : {...folder,restriction:'protected'}]};
+  },true);
+  f.state.workbenchFeatures!.serverConversations=true;
+  f.root.querySelector('#page-view')!.replaceChildren(f.view.explorerView);
+  f.view.update(f.state,undefined,'explorer',undefined,server);
+  await tick();
+  const tree = () => f.root.querySelector('.wb-file-tree')!;
+  const grid = () => f.root.querySelector('.wb-folder-grid')!;
+  const copyOnly = (row: Element) => {
+    row.dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+    const menu = f.root.querySelector('.wb-context-menu')!;
+    assert.deepEqual([...menu.querySelectorAll('button')].map(b=>b.textContent),['Copia percorso','Copia percorso dalla root']);
+    f.button('Copia percorso',menu).click();
+  };
+  for (const root of [tree(),grid()]) {
+    const row = f.button('build',root);
+    assert.equal(row.getAttribute('aria-label'),'build · cartella · sola lettura');
+    assert.equal(row.querySelector('[data-icon="lock"]'),null);
+    copyOnly(row);
+  }
+  f.button('build',grid()).click();
+  await tick();
+  assert.match(f.root.querySelector('.wb-folder-count')!.textContent!,/Sola lettura/);
+  copyOnly(grid());
+  assert.equal(f.copied.at(-1),folder.path);
+  for (const root of [tree(),grid()]) {
+    const restricted = f.button('.env',root);
+    assert.equal(restricted.getAttribute('aria-disabled'),'true');
+    assert.ok(restricted.querySelector('[data-icon="info"]'));
+    copyOnly(restricted);
+    copyOnly(f.button('guide.txt',root));
+  }
+  f.button('app.exe',grid()).click();
+  await tick();
+  assert.match(f.root.querySelector('.wb-file-location')!.textContent!,/app\.exe/);
+  assert.equal(f.calls.filter(call=>call.path.includes('/file?')).length,0);
+  f.button('guide.txt',grid()).click();
+  await tick();
+  assert.equal(f.root.querySelector('#wb-file-editor .wb-code')?.textContent,'Guide');
+  assert.ok(f.root.querySelector('.wb-reader-access [data-icon="eye"]'));
+  assert.ok(f.calls.every(call=>new URL(call.path,'http://fixture').searchParams.get('view')==='explorer'));
+  admin=false;
+  f.state.user.role='operator';
+  f.view.update(f.state,undefined,'explorer',undefined,server);
+  await tick();
+  for (const root of [tree(),grid()]) {
+    const row=f.button('build',root);
+    assert.equal(row.getAttribute('aria-disabled'),'true');
+    assert.ok(row.querySelector('[data-icon="lock"]'));
+    assert.doesNotMatch(root.textContent!,/guide\.txt/);
+  }
+  assert.equal(f.root.querySelector('#wb-file-editor .wb-code'),null);
 });
 test('an older server runner gets a single actionable partial listing message', async t => {
   const f = setup(t, () => ({...listing,entries:[],omitted:15}));

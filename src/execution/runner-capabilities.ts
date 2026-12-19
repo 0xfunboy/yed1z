@@ -1,5 +1,6 @@
 import type { ExecutionTarget } from './types.ts';
 
+export const adminExplorerCapability='admin-explorer-read-v1';
 export const fileReservationCapability='file-reservations-v1';
 export const fileInspectionCapability='inspect-file-sha256-v1';
 const observed=new WeakMap<ExecutionTarget,{binding:string;reservations:boolean;inspection:boolean}>();

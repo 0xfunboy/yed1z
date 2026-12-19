@@ -74,7 +74,7 @@ test('web chat opens the latest clicked file in Explorer at the requested line a
   buttonText('src/slow.ts').click();
   buttonText('file').click();
   await flush();
-  assert.deepEqual(reads,['/api/projects/p1/file?path=src%2Fslow.ts','/api/projects/p1/file?path=src%2Ffast.ts']);
+  assert.deepEqual(reads,['/api/projects/p1/file?path=src%2Fslow.ts&view=explorer','/api/projects/p1/file?path=src%2Ffast.ts&view=explorer']);
   assert.equal(root.querySelector('.wb-code mark')?.textContent,'e');
   assert.equal(root.querySelector('.wb-code')?.textContent,'first\nsecond\nthird');
   release();
@@ -356,6 +356,38 @@ test('a single exact name from a partial scan opens immediately and a stale path
   }
   assert.equal(scans,1);
   assert.deepEqual(opened,['old/hero.png','hero.png',path,path]);
+});
+
+for (const role of ['admin','operator'] as const) test('web chat reveals a build binary within the Explorer access of '+role, async t => {
+  const api = new FixtureApi();
+  api.state.user.role=role;
+  api.state.conversations[0]!.messages[1]!.text = 'Apri `build/demo.exe`.';
+  const base = api.request.bind(api);
+  const rootPath = '/opt/project';
+  const folder = {name:'build',path:rootPath+'/build',kind:'directory'};
+  const binary = {name:'demo.exe',path:folder.path+'/demo.exe',kind:'file'};
+  const reads:string[] = [];
+  api.request = async <T>(method:string,path:string,body?:unknown) => {
+    const url = new URL(path,'http://fixture');
+    if (url.pathname.endsWith('/files/find')) {
+      reads.push('locate '+url.searchParams.get('locate'));
+      return {rootPath,truncated:false,entries:[binary]} as T;
+    }
+    if (url.pathname.endsWith('/file')) reads.push('file');
+    if (url.pathname.endsWith('/files')) {
+      const key=url.searchParams.get('path');
+      if (key) reads.push(key);
+      if (key==='build') return {rootPath,path:folder.path,browseOnly:true,entries:[{...binary,browseOnly:true}]} as T;
+      return {rootPath,path:rootPath,entries:[role==='admin' ? {...folder,browseOnly:true} : {...folder,restriction:'protected'}]} as T;
+    }
+    return base<T>(method,path,body);
+  };
+  const {root,flush,buttonText} = await setup(t,api);
+  buttonText('build/demo.exe').click();
+  await flush();
+  assert.deepEqual(reads,[role==='admin' ? 'build' : 'locate exact']);
+  assert.equal(root.querySelector('.wb-folder-tile[aria-current]')?.textContent,role==='admin' ? binary.name : folder.name);
+  assert.match(root.querySelector('.wb-file-location')!.textContent!,/demo\.exe/);
 });
 
 test('web chat resolves an ambiguous name inline and opens the choice again without scanning or showing a dialog', async t => {

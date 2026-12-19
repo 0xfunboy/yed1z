@@ -16,7 +16,10 @@ export function protectedPath(relative: string): boolean {
     /^(?:id_rsa|id_ed25519|credentials|auth\.json|secrets?\.(?:json|ya?ml|toml))$/i.test(part) || /\.(?:pem|p12|pfx|key)$/i.test(part));
 }
 export function relativePath(value: string, label = 'path'): string {
-  if (typeof value !== 'string' || !value || value.length > 4096 || value.includes('\0') || path.isAbsolute(value) || value.includes('\\') || value.split('/').includes('..') || protectedPath(value)) {
+  return checkedPath(value,label,true);
+}
+function checkedPath(value:string,label:string,excludeProtected:boolean):string {
+  if (typeof value !== 'string' || !value || value.length > 4096 || value.includes('\0') || path.isAbsolute(value) || value.includes('\\') || value.split('/').includes('..') || (excludeProtected && protectedPath(value))) {
     throw new Error(`Invalid ${label}: it must stay inside the configured workspace and cannot include protected credentials.`);
   }
   return value;
@@ -35,12 +38,18 @@ export async function workspaceRoot(configuredRoot: string, workspace = '.'): Pr
   if (!(await lstat(target)).isDirectory()) throw new Error('Configured workspace is not a directory.');
   return target;
 }
-export class Workspace {
+/** Read-only access with the same containment, identity and size checks for
+ * Explorer and workspace tools. Only the former has a separate preview policy. */
+export class WorkspaceReader {
   readonly root: string;
   readonly signal: AbortSignal;
-  constructor(root: string, signal: AbortSignal) { this.root=root; this.signal=signal; }
+  private readonly previewAllowed?: (path:string)=>boolean;
+  constructor(root: string, signal: AbortSignal, previewAllowed?: (path:string)=>boolean) {
+    this.root=root; this.signal=signal; this.previewAllowed=previewAllowed;
+  }
   async resolve(relative: string, missing = false): Promise<string> {
-    this.signal.throwIfAborted(); relativePath(relative);
+    this.signal.throwIfAborted();
+    checkedPath(relative,'path',!this.previewAllowed);
     const root = await realpath(this.root), target = path.resolve(root, relative);
     if (target !== root && !target.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error('Path escapes the workspace.');
     let cursor = root;
@@ -57,6 +66,7 @@ export class Workspace {
   /** One byte reader for context, patches and delivery: same identity boundary,
    * different explicit size ceilings. Validate before allocating or decoding. */
   private async readBytes(relative: string, maximum: number, limit: string): Promise<Buffer> {
+    if (this.previewAllowed && !this.previewAllowed(relative)) throw new Error('Invalid preview path.');
     const target = await this.resolve(relative);
     const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
     try {
@@ -81,6 +91,10 @@ export class Workspace {
     try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
     catch { throw new Error('Workspace text must be valid UTF-8.'); }
   }
+}
+
+export class Workspace extends WorkspaceReader {
+  constructor(root: string, signal: AbortSignal) { super(root,signal); }
   async list(directory = '.', exclude = protectedPath): Promise<{ files: string[]; truncated: boolean }> {
     const start = await this.resolve(directory), files: string[] = []; let directories = 0, truncated = false;
     const visit = async (folder: string, depth: number): Promise<void> => {

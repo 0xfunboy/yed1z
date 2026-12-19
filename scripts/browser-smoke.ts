@@ -467,6 +467,8 @@ try {
     await writeFile(path.join(serverRoot,'documents','guide.txt'),'Selected server file');
     await writeFile(path.join(serverRoot,'logo.png'),await readFile(path.join(buildRoot,'dist/web/logo.png')));
     await mkdir(path.join(serverRoot,'.ssh'));
+    await mkdir(path.join(serverRoot,'build'));
+    await writeFile(path.join(serverRoot,'build','compiled.js'),'// Read-only build preview');
     const currentServer = new Application({directory:path.join(directory,'server-state'),staticDir:path.join(buildRoot,'dist/web'),
         config:{...defaultConfig(), port:0, nodes:[], providers:[], targets:[{kind:'local',id:'studio',nodeId:'studio',
             workspaceRoot:serverRoot,commands:[]}]},complete:async()=>{ modelCalls++; throw new Error('Unexpected model request'); }});
@@ -540,10 +542,10 @@ try {
                 assert.deepEqual(groups,{boxed:true,alignedRight:true,separated:true,actions:5,fullPath:serverRoot});
                 assert.equal(await ui.locator('.sidebar-project-context').evaluate((node:HTMLElement)=>getComputedStyle(node).borderBlockEndWidth),'0px');
                 const tree = ui.locator('#wb-context-panel [role="tree"]');
-                const protectedRow = tree.getByRole('treeitem',{name:'.ssh · cartella protetta · solo copia percorso',exact:true});
+                const protectedRow = tree.getByRole('treeitem',{name:'.ssh · cartella · sola lettura',exact:true});
                 await protectedRow.waitFor();
-                assert.equal(await protectedRow.getAttribute('aria-expanded'),null);
-                assert.equal(await protectedRow.locator('[data-icon="lock"]').count(),1);
+                assert.equal(await protectedRow.getAttribute('aria-expanded'),'false');
+                assert.equal(await protectedRow.locator('[data-icon="lock"]').count(),0);
                 assert.equal(await tree.locator('.wb-help').count(),0);
                 const menu = ui.locator('.wb-context-menu');
                 const rowBox = await protectedRow.boundingBox();
@@ -597,6 +599,11 @@ try {
                 await ui.locator('#page-view .wb-folder-view').waitFor();
                 assert.equal(await ui.locator('#native-start').isVisible(),false);
                 if (width<=720 && await ui.locator('#navigation-sidebar').isVisible()) await ui.keyboard.press('Escape');
+                await ui.locator('.wb-folder-tile').filter({hasText:'build'}).click();
+                await ui.locator('.wb-folder-tile').filter({hasText:'compiled.js'}).click();
+                await ui.getByRole('dialog').getByText('// Read-only build preview').waitFor();
+                await ui.keyboard.press('Escape');
+                await ui.locator('.wb-folder-breadcrumbs button').first().click();
                 await ui.locator('.wb-folder-tile').filter({hasText:'logo.png'}).click();
                 const image = ui.locator('.wb-image-preview img');
                 await image.waitFor();

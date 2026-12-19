@@ -1,4 +1,6 @@
-import { directoryIdentity, workbenchProtectedPath } from './workbench-protection.ts';
+import { adminPreviewAllowed, directoryIdentity, workbenchProtectedPath } from './workbench-protection.ts';
+import { workspaceImage } from '../workbench-image.ts';
+import { explorerImageMime } from '../shared/explorer-image.ts';
 import { locateFile } from './locate-file.ts';
 export { directoryIdentity, workbenchProtectedPath } from './workbench-protection.ts';
 import path from 'node:path';
@@ -6,7 +8,7 @@ import os from 'node:os';
 import { lstat, mkdir, opendir, readFile, realpath, rename, rmdir } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
-import { WORKBENCH_TRASH, Workspace, sha256, workspaceRoot } from './workspace.ts';
+import { WORKBENCH_TRASH, Workspace, WorkspaceReader, sha256, workspaceRoot } from './workspace.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchEntryIdentity, WorkbenchScan, WorkspaceFile } from '../workbench-types.ts';
 import { AppError, assert } from '../util.ts';
 
@@ -19,7 +21,7 @@ export async function machineFingerprint(): Promise<string> {
 
 export function isWorkbenchRead(kind: string): boolean { return ['browse-directory', 'attest-workspace', 'inspect-file', 'scan-workbench', 'inspect-workbench-entry'].includes(kind); }
 
-async function entryIdentity(workspace: Workspace, relative: string): Promise<WorkbenchEntryIdentity> {
+async function entryIdentity(workspace: WorkspaceReader, relative: string): Promise<WorkbenchEntryIdentity> {
     const absolute = await workspace.resolve(relative);
     assert(absolute !== workspace.root && !workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Seleziona un file o una sottocartella del progetto.');
     const s = await lstat(absolute);
@@ -62,11 +64,13 @@ export async function executeWorkbenchTrash(request: ExecutionRequest): Promise<
 const scanIgnored = new Set(['node_modules', 'vendor', 'dist', 'build', 'artifacts', 'coverage', '.git', '.next', '.venv', 'venv', '__pycache__']);
 
 // Use the parent directory's entry only. Never open, stat or follow a restricted child.
-function describeEntry(entry: Dirent, full: string, relative: string): WorkbenchDirectoryEntry {
+function describeEntry(entry: Dirent, full: string, relative: string, adminBrowse=false): WorkbenchDirectoryEntry {
+    const restricted = workbenchProtectedPath(relative);
+    const browseOnly = adminBrowse && restricted && (entry.isDirectory() || entry.isFile() && adminPreviewAllowed(relative));
     const restriction = entry.isSymbolicLink() ? 'symlink' :
         !entry.isDirectory() && !entry.isFile() ? 'special' :
-        workbenchProtectedPath(relative) ? 'protected' : undefined;
-    return {name: entry.name, path: full, kind: entry.isDirectory() ? 'directory' : 'file', ...(restriction && {restriction})};
+        restricted && !browseOnly ? 'protected' : undefined;
+    return {name: entry.name, path: full, kind: entry.isDirectory() ? 'directory' : 'file', ...(restriction && {restriction}), ...(browseOnly && {browseOnly:true})};
 }
 
 // A repository cursor is the next directory in depth-first order. Rebuild only
@@ -134,7 +138,7 @@ async function repositories(workspace: Workspace, cursor: string | undefined, re
     return {rootPath,entries,truncated,coverageVerified:true};
 }
 
-async function scan(workspace: Workspace, mode: { repositories: true; cursor?: string } | { query: string; view?: 'explorer' }, reserved: (absolute: string) => boolean): Promise<WorkbenchScan> {
+async function scan(workspace: Workspace, mode: { repositories: true; cursor?: string } | { query: string; view?: 'explorer' }, reserved: (absolute: string) => boolean, adminRoot?: string): Promise<WorkbenchScan> {
     if ('repositories' in mode && mode.repositories === true) return repositories(workspace,mode.cursor,reserved);
     const explorer = 'view' in mode && mode.view === 'explorer';
     const query = 'query' in mode && typeof mode.query === 'string' ? mode.query.trim().toLocaleLowerCase() : '';
@@ -156,13 +160,15 @@ async function scan(workspace: Workspace, mode: { repositories: true; cursor?: s
             // Workspace.resolve takes slash-separated paths even on Windows.
             const item = path.posix.join(relative, entry.name), full = path.join(absolute, entry.name);
             if (reserved(full)) continue;
-            const child = describeEntry(entry,full,item);
+            const child = describeEntry(entry,full,adminRoot ? path.relative(adminRoot,full) : item,!!adminRoot);
             const matches = entry.name.toLocaleLowerCase().includes(query);
             if (child.restriction) {
                 if (explorer && matches) entries.push(child);
                 continue;
             }
-            if (scanIgnored.has(entry.name.toLowerCase())) {
+            // Search can reveal a protected folder's name. Descend only when
+            // the administrator starts a search inside that folder explicitly.
+            if (workbenchProtectedPath(item) || scanIgnored.has(entry.name.toLowerCase())) {
                 if (explorer && matches) entries.push(child);
                 truncated = true;
                 continue;
@@ -195,11 +201,16 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
     await request.assertReadable?.(); request.signal.throwIfAborted();
     const root = await workspaceRoot(request.target.workspaceRoot, request.workspace);
     assert(!workbenchProtectedPath(root), 403, 'PROTECTED_PATH', 'La root configurata contiene dati riservati.');
-    const workspace = new Workspace(root, request.signal);
+    const adminBrowse = 'adminBrowse' in operation && operation.adminBrowse === true &&
+        (operation.kind === 'inspect-file' || operation.view === 'explorer' &&
+            (operation.kind === 'browse-directory' || !operation.destination));
+    const workspace = adminBrowse ? new WorkspaceReader(root,request.signal,adminPreviewAllowed) : new Workspace(root,request.signal);
     const journal=request.target.runnerStateDirectory ? await realpath(request.target.runnerStateDirectory).catch(()=>path.resolve(request.target.runnerStateDirectory!)) : undefined;
     const reserved=(absolute:string)=>!!journal && (absolute===journal || absolute.startsWith(journal+path.sep));
     const relative = ('path' in operation ? operation.path : undefined) || '.';
-    assert(!workbenchProtectedPath(relative), 403, 'PROTECTED_PATH', 'Cartella o file riservato: non esposto nell’explorer.');
+    const browseOnly = workbenchProtectedPath(relative);
+    assert(!browseOnly || adminBrowse && (operation.kind!=='inspect-file' || adminPreviewAllowed(relative)),
+        403,'PROTECTED_PATH','Questo percorso consente solo la consultazione del nome.');
     const resolved = await workspace.resolve(relative);
     assert(!reserved(resolved),403,'RUNNER_STATE_PROTECTED','Il journal persistente del nodo non è esposto nell’explorer.');
     let data: DirectoryListing | ServerAttestation | WorkspaceFile | WorkbenchScan | WorkbenchEntryIdentity;
@@ -208,12 +219,16 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
             assert(operation.view === 'explorer' && (operation.destination === 'suffix' || operation.destination === 'exact'),
                 400,'FILE_QUERY','Richiesta di ricerca non valida.');
             data = await locateFile(resolved,operation.query,request.signal,reserved,operation.destination);
-        } else data = await scan(new Workspace(resolved,request.signal), operation, reserved);
+        } else data = await scan(new Workspace(resolved,request.signal), operation, reserved, adminBrowse ? root : undefined);
     } else if (operation.kind === 'inspect-workbench-entry') {
         data = await entryIdentity(workspace, relative);
     } else if (operation.kind === 'inspect-file') {
-        const content = await workspace.read(relative);
-        data = {path: resolved, content, sha256: sha256(content), bytes: Buffer.byteLength(content)};
+        if (browseOnly && explorerImageMime(relative)) {
+            data = {...workspaceImage(resolved,await workspace.readOutput(relative)),browseOnly:true};
+        } else {
+            const content = await workspace.read(relative);
+            data = {path: resolved, content, sha256: sha256(content), bytes: Buffer.byteLength(content), ...(browseOnly && {browseOnly:true})};
+        }
     } else {
         const before = await lstat(resolved);
         assert(before.isDirectory() && !before.isSymbolicLink(), 400, 'DIRECTORY', 'Seleziona una directory reale.');
@@ -235,7 +250,7 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
                 assert(++count <= 20000, 413, 'DIRECTORY_LARGE', 'Directory con oltre 20.000 elementi: scegli una sottocartella.');
                 const entryPath = path.join(resolved, entry.name), entryRelative = path.relative(root, entryPath);
                 if (reserved(entryPath)) { if (!explorer) omitted++; continue; }
-                const child = describeEntry(entry,entryPath,entryRelative);
+                const child = describeEntry(entry,entryPath,entryRelative,adminBrowse);
                 if (child.restriction && !explorer) { omitted++; continue; }
                 entries.push(child);
             }
@@ -251,12 +266,12 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
                 } catch (error) { if (error instanceof Error && 'status' in error) throw error; assert(false,400,'CURSOR','Cursore directory non valido.'); }
             }
             const page = entries.slice(offset, offset + 200);
-            data = {rootPath: root, path: resolved, parent: resolved === root ? undefined : path.dirname(resolved), entries: page, omitted,
+            data = {rootPath: root, path: resolved, ...(browseOnly && {browseOnly:true}), parent: resolved === root ? undefined : path.dirname(resolved), entries: page, omitted,
                 nextCursor: offset + page.length < entries.length ? Buffer.from(JSON.stringify({fingerprint,offset:offset+page.length})).toString('base64url') : undefined};
         }
         const after = await lstat(await workspace.resolve(relative));
         assert(before.dev === after.dev && before.ino === after.ino && !after.isSymbolicLink(),409,'DIRECTORY_CHANGED','La directory è cambiata durante la lettura.');
     }
     await request.assertReadable?.();
-    return {ok:true,output:JSON.stringify(data),data,evidence:[{kind:operation.kind,targetId:request.target.id,workspace:request.workspace || '.',startedAt,finishedAt:new Date().toISOString()}]};
+    return {ok:true,output:adminBrowse && operation.kind==='inspect-file' ? '' : JSON.stringify(data),data,evidence:[{kind:operation.kind,targetId:request.target.id,workspace:request.workspace || '.',startedAt,finishedAt:new Date().toISOString()}]};
 }

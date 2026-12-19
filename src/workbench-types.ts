@@ -23,15 +23,18 @@ export interface ServerAttestation {
 }
 export interface WorkbenchDirectoryEntry {
     name: string; path: string; kind: 'directory' | 'file'; size?: number; modifiedAt?: string;
+    /** Explicit browsing and preview only. Never a source of write or tool permission. */
+    browseOnly?: true;
     /** Explorer can display and copy this path, but must not open it or resolve a link target. */
     restriction?: 'protected' | 'symlink' | 'special';
 }
 export interface DirectoryListing {
+    browseOnly?: true;
     serverId?: string; rootPath: string; path: string; parent?: string;
     entries: WorkbenchDirectoryEntry[]; nextCursor?: string; omitted: number;
 }
 /** content is UTF-8 text, or canonical base64 for a verified image. */
-export interface WorkspaceFile { path: string; content: string; imageMime?: string; mediaMime?: string; sha256: string; bytes: number; }
+export interface WorkspaceFile { browseOnly?: true; path: string; content: string; imageMime?: string; mediaMime?: string; sha256: string; bytes: number; }
 export interface WorkbenchScan {
     nextCursor?: string;
     rootPath: string; entries: WorkbenchDirectoryEntry[]; truncated: boolean;

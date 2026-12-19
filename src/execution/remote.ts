@@ -1,5 +1,6 @@
 import { INSPECTION_DURATION_MS, validateFileInspection } from './file-inspection.ts';
-import { fileInspectionCapability, fileReservationCapability, observeRunnerFileCapabilities, supportsFileReservations } from './runner-capabilities.ts';
+import { workbenchProtectedPath } from './workbench-protection.ts';
+import { adminExplorerCapability, fileInspectionCapability, fileReservationCapability, observeRunnerFileCapabilities, supportsFileReservations } from './runner-capabilities.ts';
 import { checkDownload, downloadApproval, DOWNLOAD_DURATION_MS } from './download.ts';
 import { APPROVAL_CAPABILITY, CHAT_APPROVAL_MS, LEGACY_REMOTE_APPROVAL_MS, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
@@ -117,7 +118,13 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
   }
   if (request.operation.kind === 'prepare' && request.operation.parentIdentity !== undefined) requiredCapabilities.push('workbench-folder-create');
   if (request.operation.kind.startsWith('worktree-')) requiredCapabilities.push('managed-worktrees-v1');
-  const maxFrame = request.operation.kind === 'read-output' && request.operation.raw ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
+  const adminRead = 'adminBrowse' in request.operation && request.operation.adminBrowse;
+  // Older runners can still return their ordinary listings. Opening a protected
+  // directory or file must never silently downgrade to a generic read.
+  if (adminRead && 'path' in request.operation && request.operation.path && workbenchProtectedPath(request.operation.path))
+    requiredCapabilities.push(adminExplorerCapability);
+  const maxFrame = (request.operation.kind === 'read-output' && request.operation.raw ||
+      request.operation.kind==='inspect-file' && adminRead) ? 4 * Math.ceil(MAX_OUTPUT_BYTES / 3) + 32768 : MAX_FRAME;
   let inspectionCheck:Promise<void>|undefined;
   let inventoryBinding:string|undefined, missing:unknown;
   const result = await new Promise<ExecutionResult>((resolve,reject)=>{

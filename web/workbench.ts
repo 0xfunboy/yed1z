@@ -230,6 +230,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'terminal'];
   const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', conversations: t('Conversazioni', 'Conversations'), terminal: t('Terminale', 'Terminal') })[id];
   const isOperator = () => ['admin', 'operator'].includes(data?.user.role ?? '');
+  const adminExplorer = () => !api.native && data?.user.role === 'admin';
   const activityDisabledReason = (activity: Activity): string | undefined => {
     if (serverRequired()) return selectServerLabel();
     if (activity === 'terminal') return isOperator() ? undefined : t('Terminale riservato agli operatori', 'Terminal requires operator access');
@@ -770,6 +771,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         grid.message(reason instanceof Error ? reason.message : String(reason),()=>openFile(entry));
       };
       panel.querySelector('.wb-error')?.remove();
+      if (entry.browseOnly && binaryFile.test(entry.name)) {
+        const path = relativePath(entry.path,baseRoot());
+        if (currentFile) showFile(undefined); else ++previewRequest;
+        fileLocation = {name:entry.name,path:entry.path,notice:t('File senza anteprima','File without a preview')};
+        treeLocation(path.split('/').slice(0,-1).join('/'),path);
+        void renderProjectFiles();
+        return;
+      }
       if (!desktop || (explorerImageMime(entry.name) ? api.desktopImage : api.desktopText)) {
         void openProjectFile(entry,report,desktop);
         return;
@@ -864,6 +873,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       entry:entry=>entryButton(entry,openEntry,actions),
     });
     const baseRoot = () => directory?.rootPath ?? rootPath ?? projectPath();
+    let browseOnly = true;
     if (target) grid.content.addEventListener('contextmenu',event=>{
       if (!validPane() || event.defaultPrevented || search.value.trim().length>=2 ||
           (event.target as Element).closest('button')) return;
@@ -872,7 +882,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const path=folderKey ? (desktop && root.includes('\\')
         ? root.replace(/\\$/u,'')+'\\'+folderKey.replaceAll('/','\\')
         : root.replace(/\/$/u,'')+'/'+folderKey) : root;
-      contextMenu(grid.content,rootActions(target,path,refresh),event.clientX,event.clientY);
+      const items = rootActions(target,path,refresh);
+      contextMenu(grid.content,browseOnly ? items.filter(item=>item.group==='copy') : items,event.clientX,event.clientY);
     });
     const partialMessage = (result: DirectoryListing) => !desktop && result.omitted
       ? t('Elenco parziale. Aggiorna il runner del server per vedere tutti i nomi.',
@@ -907,9 +918,11 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     async function loadGrid() {
       const currentFolder = ++folderRevision;
       const current = () => validPane() && currentFolder===folderRevision;
+      browseOnly = true;
       grid.start(folderKey,baseRoot());
       try {
         await treePages.load(folderKey,fetchPage,current,(result,_,more)=>{
+          browseOnly = result.browseOnly === true;
           grid.show(result,false,more);
           if (fileLocation && (!more || result.entries.some(item=>item.name === fileLocation?.name))) {
             const {name,notice,path} = fileLocation;
@@ -1183,7 +1196,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       row.dataset.path = entry.path;
       let description = folder ? t('cartella', 'folder') : image ? t('immagine','image') : 'file';
       if (restriction) {
-        const marker = svg(restriction === 'protected' ? 'lock' : restriction === 'symlink' ? 'link' : 'info');
+        const marker = svg(restriction === 'protected' && !adminExplorer() ? 'lock' : restriction === 'symlink' ? 'link' : 'info');
         marker.classList.add('wb-tree-restriction');
         row.append(marker);
         row.setAttribute('aria-disabled','true');
@@ -1191,12 +1204,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           : restriction === 'special' ? t('file speciale','special file')
           : folder ? t('cartella protetta','protected folder') : t('file protetto','protected file');
         description += t(' · solo copia percorso',' · copy path only');
+      } else if (entry.browseOnly) {
+        description += t(' · sola lettura',' · read only');
       }
-      row.title = restriction ? entry.path + '\n' + description : entry.path;
+      row.title = restriction || entry.browseOnly ? entry.path + '\n' + description : entry.path;
       row.setAttribute('aria-label', entry.name + ' · ' + description);
       const context = (x?: number, y?: number) => {
         const items = actions(entry);
-        contextMenu(row, restriction ? items.filter(item => item.group === 'copy') : items, x, y);
+        contextMenu(row, restriction || entry.browseOnly ? items.filter(item => item.group === 'copy') : items, x, y);
       };
       row.addEventListener('contextmenu', event => { event.preventDefault(); context(event.clientX, event.clientY); });
       row.addEventListener('keydown', event => {
@@ -1240,9 +1255,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       : t('Cartella vuota.', 'Empty folder.'));
   }
   function readFile(absolute: string, relative: string) {
-    return api.request<WorkspaceFile>('GET',fileServer
+    const url = fileServer
       ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}`
-      : `/api/projects/${encodeURIComponent(project!.id)}/file?path=${encodeURIComponent(relative)}`);
+      : `/api/projects/${encodeURIComponent(project!.id)}/file?path=${encodeURIComponent(relative)}`;
+    return api.request<WorkspaceFile>('GET',api.native ? url : url+'&view=explorer');
   }
 
   async function openChatFile(target: ChatFileTarget, ref: FileReference, origin: HTMLButtonElement, messageId: string) {
@@ -1269,7 +1285,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const parts = path.split('/');
       // Generated build directories can be visible but protected. Select
       // the directory entry without traversing it or fetching an executable.
-      const blocked = parts.findIndex(part=>buildDirectory.test(part));
+      const blocked = adminExplorer() ? -1 : parts.findIndex(part=>buildDirectory.test(part));
       if (blocked >= 0) {
         const verified = await source.find(path,'exact');
         if (!current()) return false;
@@ -1300,7 +1316,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     };
     const open = async (path: string) => {
       if (!current()) return;
-      if (!api.native && !local && (ref.directory || binaryFile.test(path) || buildDirectory.test(path))) return reveal(path);
+      if (!api.native && !local && (ref.directory || binaryFile.test(path) || (!adminExplorer() && buildDirectory.test(path)))) return reveal(path);
       let file: WorkspaceFile;
       try {
         if (api.native) {
@@ -1424,8 +1440,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       editor.scrollTop=scroll;
       if(tab || reload) (reload ? editor.querySelector<HTMLElement>('.wb-refresh-preview') :
         tabs.querySelector<HTMLElement>('[aria-selected="true"]'))?.focus({preventScroll:true});
-    } catch {
-      if(current()) status.textContent=t('Anteprima non aggiornata','Preview out of date');
+    } catch (reason) {
+      if (!current()) return;
+      if (reason instanceof ApiError && [401,403].includes(reason.status)) {
+        files.delete(path);
+        showFile(undefined);
+        error(panel,reason);
+      } else status.textContent=t('Anteprima non aggiornata','Preview out of date');
     }
   }
   function showFile(path: string | undefined, ref?: FileReference) {
@@ -1468,7 +1489,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       location.title = path!;
       const readonly = el('span',undefined,'wb-reader-access');
       readonly.title = t('Sola lettura','Read only');
-      readonly.append(svg('lock'),el('span',readonly.title));
+      readonly.append(svg(adminExplorer() ? 'eye' : 'lock'),el('span',readonly.title));
       toolbar.append(svg(file.imageMime ? 'image' : 'file'),location,
         iconButton(t('Copia percorso relativo','Copy relative path'),()=>void copy(relative),'copy'),readonly);
       if (local && !file.imageMime) toolbar.append(nativeFileButton(local,relative));
