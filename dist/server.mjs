@@ -52970,8 +52970,10 @@ function previewDigest(value2) {
   return typeof value2 === "string" && /^[a-f0-9]{64}$/u.test(value2);
 }
 function validPreviewQuery(params, server) {
-  const path45 = params.get("path");
-  if (params.size !== 2 || !previewDigest(params.get("previewSha256")) || !path45 || path45.length > 4096 || path45.startsWith("/") !== server || /[\\\p{Cc}]/u.test(path45)) return false;
+  return params.size === 2 && previewDigest(params.get("previewSha256")) && validPreviewPath(params.get("path"), server);
+}
+function validPreviewPath(path45, server) {
+  if (!path45 || path45.length > 4096 || path45.startsWith("/") !== server || /[\\\p{Cc}]/u.test(path45)) return false;
   return (server ? path45.slice(1) : path45).split("/").every((part) => !!part && part !== "." && part !== "..");
 }
 

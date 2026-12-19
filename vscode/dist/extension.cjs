@@ -1754,8 +1754,10 @@ function previewDigest(value2) {
   return typeof value2 === "string" && /^[a-f0-9]{64}$/u.test(value2);
 }
 function validPreviewQuery(params, server) {
-  const path29 = params.get("path");
-  if (params.size !== 2 || !previewDigest(params.get("previewSha256")) || !path29 || path29.length > 4096 || path29.startsWith("/") !== server || /[\\\p{Cc}]/u.test(path29)) return false;
+  return params.size === 2 && previewDigest(params.get("previewSha256")) && validPreviewPath(params.get("path"), server);
+}
+function validPreviewPath(path29, server) {
+  if (!path29 || path29.length > 4096 || path29.startsWith("/") !== server || /[\\\p{Cc}]/u.test(path29)) return false;
   return (server ? path29.slice(1) : path29).split("/").every((part) => !!part && part !== "." && part !== "..");
 }
 
@@ -1782,7 +1784,7 @@ function apiPath(raw) {
     const uniqueKeys = new Set(fields2).size === fields2.length;
     const params = url.searchParams;
     const filesPath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
-    const filesQuery = filesPath && uniqueKeys && (params.has("previewSha256") ? url.pathname.endsWith("/file") && validPreviewQuery(params, url.pathname.startsWith("/api/workbench/servers/")) : fields2.every((field) => {
+    const filesQuery = filesPath && uniqueKeys && (params.has("previewSha256") ? url.pathname.endsWith("/file") && validPreviewQuery(params, url.pathname.startsWith("/api/workbench/servers/")) : url.pathname.endsWith("/file") && params.has("view") ? fields2.length === 2 && params.get("view") === "explorer" && validPreviewPath(params.get("path"), url.pathname.startsWith("/api/workbench/servers/")) : fields2.every((field) => {
       const value2 = params.get(field);
       return field === "path" && value2.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(value2) && !value2.split("/").includes("..") || field === "cursor" && /^[a-zA-Z0-9_-]{1,4096}$/.test(value2) || field === "view" && value2 === "explorer" && !url.pathname.endsWith("/file");
     }));
@@ -9277,7 +9279,7 @@ var CommandView = class {
     } catch {
     }
     const activeFolder = currentEditorFolder()?.uri.fsPath;
-    const identity = vscode9.workspace.isTrusted && runsOnEditorHost() && vscode9.env.remoteName === "ssh-remote" ? await editorMachineIdentity().catch(() => void 0) : void 0;
+    const identity = vscode9.workspace.isTrusted && runsOnEditorHost() && (vscode9.env.remoteName === "ssh-remote" || supportsLocalProjectFolders()) ? await editorMachineIdentity().catch(() => void 0) : void 0;
     const context = {
       endpoint: this.endpoint(),
       host: host2,

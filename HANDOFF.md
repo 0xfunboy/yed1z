@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Explorer per macchina selezionata**
+
+Sorgenti `3b8d8a549913`, runtime `31502d5451b7`, VSIX `2a6a3722c6db`. Il [verbale di verifica](release/evidence/yed1z-explorer-target-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+Sul sito e nell’estensione VS Code, **Esplora file** segue la macchina selezionata in YED1Z. Quando cambi macchina, la navigazione passa alla cartella di lavoro della nuova destinazione.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Allegati in chat**
 
 Sorgenti `81a65426769c`, runtime `5dcfbc38b2b6`, VSIX `681f38c26cdd`. Il [verbale di verifica](release/evidence/yed1z-chat-attachments-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `81a65426769c`, runtime `5dcfbc38b2b6`, VSIX `681f38c26cdd`. Il [verbal
 Sul sito e nell’estensione VS Code la bozza della chat conserva gli allegati. Prima di inviare il messaggio puoi aprire i file per controllarne il contenuto. Nel selettore, la scheda **Modelli** mostra il catalogo senza ripetere l’avviso sulla gestione del modello occupato.
 
 Il runtime pubblicato in `b49deab199bd` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Full Access fino a revoca**
 

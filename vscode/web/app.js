@@ -8043,7 +8043,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("L\u2019ingranaggio apre Impostazioni app anche dalla Home. Per gestire le connessioni e consultare il catalogo scegli Modelli e strumenti. Apri Infrastruttura per trovare Gestisci server e Dashboard cluster.", "Use the gear to open App settings, including from Home. Choose Models and tools to manage connections and browse the catalog. Open Infrastructure to find Manage servers and Cluster dashboard."),
         c("Nella chat apri i tre puntini e verifica server e percorso. In Strumenti della cartella trovi Cartella e Git, Agenti, Conoscenza, Percorso di lavoro e Consegne e rilasci secondo i tuoi permessi. Indietro riapre le impostazioni sulla voce scelta. Chiudi o Esc torna alla chat. Missioni e consegne seguono la chat. La squadra e la conoscenza approvata restano condivise.", "Open the three dots in a conversation and check the server and path. Folder tools lists Folder and Git, Agents, Knowledge, Work journey, and Deliveries and releases according to your permissions. Back returns to the selected item in conversation settings. Choose Close or press Esc to return to the chat. Missions and deliveries follow this conversation. The team and approved knowledge remain shared."),
         c("Trascina i divisori della barra laterale e della squadra. Da tastiera metti a fuoco il divisore e usa le frecce. Home ripristina la larghezza del pannello. Per ripristinarli entrambi, apri Impostazioni app, Generali, Aspetto.", "Drag the sidebar and team separators. With a keyboard, focus the separator and use arrow keys. Home restores the panel width. To reset both panels, open App settings, General, Appearance."),
-        c("Nell\u2019estensione i file si aprono nell\u2019editor ed Esplora file usa Explorer di VS Code. Sul sito i file si aprono in anteprima accanto a Chat. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "In the extension, files open in the editor and Explorer uses the VS Code sidebar. On the web, files open in a preview tab next to Chat. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
+        c("Su Questo PC o sul server della finestra Remote SSH usi Explorer di VS Code. Se scegli un\u2019altra macchina o usi il sito, trovi l\u2019albero e le anteprime in YED1Z. La bozza resta conservata. Tasto destro o Maiusc+F10 su un file apre Copia percorso e Copia percorso relativo.", "Use VS Code Explorer for This PC or the server hosting your Remote SSH window. When you select another machine or use the website, YED1Z shows the tree and file previews. The draft is retained. Right-click or Shift+F10 on a file opens Copy path and Copy relative path."),
         c("Su schermi stretti il dettaglio e la squadra diventano pannelli richiudibili. Il menu superiore e le icone restano disponibili; Ctrl+Maiusc+E apre Esplora file e Ctrl+B alterna la barra laterale.", "On narrow screens the detail and team become dismissible panels. The top menu and activity icons remain available; Ctrl+Shift+E opens Explorer and Ctrl+B toggles the sidebar.")
       ],
       caption: c("La testata della chat mostra server e percorso accanto al titolo della conversazione.", "The chat header shows the server and path next to the conversation title."),
@@ -8059,7 +8059,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Scegli una macchina dalla Home per ritrovare le sue conversazioni e navigare fra i file accessibili.", "Choose a machine on Home to find its conversations and browse the files you can access."),
       steps: [
         c("Apri un server. Puoi riprendere una chat o scegliere Nuova conversazione. Accanto al titolo della chat, il riquadro colorato mostra server e cartella. La directory iniziale \xE8 la radice autorizzata.", "Open a server. Resume a chat or choose New conversation. The colored badge by the chat title shows the server and folder. The initial directory is the authorized root."),
-        c("Sul sito Esplora file offre Aggiorna, Nuovo file, Nuova cartella, Copia percorso e Terminale. In VS Code apri la cartella di lavoro per vedere i file selezionati nell\u2019albero nativo. Dalla Home chiudi l\u2019anteprima del file prima di creare una chat.", "Web Explorer includes Refresh, New file, New folder, Copy path and Terminal. Open the workspace folder in VS Code to see selected files in the native tree. On Home close the file preview before creating a chat."),
+        c("Esplora file di YED1Z offre Aggiorna, Nuovo file, Nuova cartella, Copia percorso e Terminale. In VS Code apri la cartella di lavoro per vedere i file selezionati nell\u2019albero nativo. Dalla Home chiudi l\u2019anteprima del file prima di creare una chat.", "YED1Z Explorer includes Refresh, New file, New folder, Copy path and Terminal. Open the workspace folder in VS Code to see selected files in the native tree. On Home close the file preview before creating a chat."),
         c("Nel portale, gli amministratori possono esplorare in sola lettura anche le cartelle che per gli operatori hanno un lucchetto. La catena indica un collegamento simbolico. Per i file riservati o speciali con l\u2019icona informativa puoi solo copiare il percorso con il tasto destro o Maiusc+F10.", "In the portal, administrators can browse folders in read-only mode even when operators see a lock. A chain indicates a symbolic link. For sensitive or special files marked with an information icon, you can only copy the path by right-clicking or pressing Shift+F10."),
         c("Apri Cartella della chat \u2192 Cambia cartella, entra nella sottocartella e premi Seleziona cartella. Per tornare alla directory iniziale scegli Usa la radice del server. La scelta vale solo per questa chat. Se la destinazione \xE8 cambiata nel frattempo, ricarica la chat e verifica il percorso prima di riprovare.", "Open Chat folder \u2192 Change folder, open the subfolder and choose Select folder. Choose Use the server root to return to the starting folder. This affects only this chat. If the destination changed in the meantime, reload the chat and check the path before trying again.")
       ],
@@ -8409,8 +8409,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
-        c("Seleziona un percorso nella chat per aprire il file in Esplora file sul sito o nell\u2019editor di VS Code. Il link src/main.ts:12:3 porta alla riga 12, colonna 3. Se il server \xE8 esterno al workspace di VS Code, vedi una copia in sola lettura.", "Select a path in chat to open the file in Explorer on the web or in the VS Code editor. The link src/main.ts:12:3 opens line 12, column 3. Files on a server outside the VS Code workspace open read-only."),
-        c("Se compare solo il nome, YED1Z usa la cartella indicata nella risposta. Un unico risultato si apre subito. Con pi\xF9 risultati puoi scegliere il percorso accanto al link. Nel workspace di VS Code gli eseguibili vengono selezionati in Explorer senza avviarli. Sul sito puoi copiare il percorso anche quando la cartella di compilazione \xE8 protetta.", "For a filename on its own, YED1Z uses the folder mentioned in the reply. A single match opens directly. For multiple matches, choose a path next to the link. In a VS Code workspace, Explorer selects executables without running them. On the web you can copy the path even when the build folder is protected."),
+        c("Seleziona un percorso nella chat. Sulla stessa macchina il file si apre in VS Code. Sul sito o per un\u2019altra macchina si apre in YED1Z con il file selezionato nell\u2019albero. Il link src/main.ts:12:3 porta alla riga 12, colonna 3. Se YED1Z non pu\xF2 verificare la macchina del server, usa l\u2019albero integrato.", "Select a path in chat. Files on the same machine open in VS Code. On the web or for another machine, YED1Z opens the file and selects it in the tree. The link src/main.ts:12:3 opens line 12, column 3. If YED1Z cannot verify the server\u2019s identity, it uses the built-in tree."),
+        c("Se compare solo il nome, YED1Z usa la cartella indicata nella risposta. Un unico risultato si apre subito. Con pi\xF9 risultati puoi scegliere il percorso accanto al link. Nel workspace di VS Code gli eseguibili vengono selezionati in Explorer senza avviarli. In YED1Z puoi copiare il percorso anche quando la cartella di compilazione \xE8 protetta.", "For a filename on its own, YED1Z uses the folder mentioned in the reply. A single match opens directly. For multiple matches, choose a path next to the link. In a VS Code workspace, Explorer selects executables without running them. In YED1Z you can copy the path even when the build folder is protected."),
         c("Incolla un\u2019immagine nel messaggio con Ctrl+V o su Mac con \u2318V. La trovi tra gli allegati anche quando modifichi una richiesta. Attendi il caricamento prima di inviare.", "Paste an image into your message with Ctrl+V or \u2318V on Mac. It appears in the attachments, including when you edit a request. Wait for the upload to finish before sending."),
         c("Per consultare la cartella, chiedi una lettura in chat. Apri l\u2019attivit\xE0 del turno e controlla percorso ed esito. Se manca una lettura registrata, il file indicato resta da verificare. Per un lavoro in squadra scegli Missione e assegna i permessi necessari.", "To inspect the folder, ask for a read in chat. Open the activity for that turn and check the path and result. If no read was recorded, the file still needs verification. For team work, choose Mission and grant the required permissions."),
         c("Digita / nella chat per aprire i comandi. Scegli con le frecce e premi Invio. Nel campo vuoto, \u2191 e \u2193 richiamano le tue richieste recenti della conversazione come bozze modificabili.", "Type / in chat to open commands. Select with the arrow keys and press Enter. In an empty composer, \u2191 and \u2193 recall your recent requests from this conversation as editable drafts."),
@@ -11332,6 +11332,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       <div id="activity-strip" class="activity-strip" hidden></div><div class="team-body" id="team-body"></div><div class="task-detail" id="task-detail" hidden></div></aside></section><section id="page-view" class="page" hidden></section></div></main><footer id="wb-statusbar" class="wb-statusbar" aria-label="Stato del workspace"></footer></div><div class="toast-stack" id="toasts" role="status" aria-live="polite"></div><input id="file-input" type="file" accept="${ATTACHMENT_ACCEPT}" multiple hidden>`;
   }
 
+  // web/workbench/explorer-target.ts
+  function editorOwnsServer(host, data, server, project2, scope) {
+    const identity2 = host?.editorMachineIdentity;
+    if (!host?.trusted || !host.workspaceHost || host.remoteName && host.remoteName !== "ssh-remote" || !identity2 || !/^machine-sha256:[a-f0-9]{64}$/u.test(identity2)) return false;
+    if (!server.canBrowse || !server.targetId || server.state === "archived" || server.state === "pending" || server.state === "unavailable") return false;
+    if (scope && (scope.serverId !== server.id || scope.targetId !== server.targetId)) return false;
+    if (project2?.serverId && project2.serverId !== server.id || project2?.targetId && project2.targetId !== server.targetId) return false;
+    const observed = server.observation;
+    if (observed && observed.targetId !== server.targetId) return false;
+    const coordinator = server.kind === "local" ? data.coordinatorMachineIdentity : void 0;
+    const directory = project2?.targetId === server.targetId ? project2.serverDirectory : void 0;
+    const proofs = [coordinator, observed?.machineIdentity, directory?.machineIdentity, scope?.machineIdentity];
+    return proofs.includes(identity2) && proofs.every((proof) => proof === void 0 || proof === identity2);
+  }
+
   // src/shared/chat-destination.ts
   var binaryFile = /\.(?:exe|msi|dll|so|dylib|bin|pck|zip|7z|gz|bz2|xz|tar|rar|dmg|apk|pkg|vsix|wasm|pdf|docx?|pptx?|xlsx?|glb|fbx|blend|mp[34]|mov|webm|wav|ogg|flac|mkv|avi|ttf|woff2?)$/i;
   var buildDirectory = /(?:^|\/)(?:build|dist)(?:\/|$)/i;
@@ -13401,8 +13416,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const closeSidebarContext = () => {
       if (contextMenuState?.anchor.closest(".sidebar")) contextMenuState.close();
     };
-    const nativeExplorer = () => api.native && !!api.openIdeSurface;
+    let nativeExplorer = false;
     const openNativeExplorer = () => {
+      if (!nativeExplorer) return;
       void api.openIdeSurface("explorer").catch((reason) => options.onExplorerError?.(reason));
     };
     function renderNativeExplorer() {
@@ -13433,7 +13449,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (saved.activity === "search") layout.activity = "explorer";
     } catch {
     }
-    if (nativeExplorer() && layout.activity === "explorer") layout.activity = "conversations";
+    if (api.native && api.openIdeSurface && layout.activity === "explorer") layout.activity = "conversations";
     let lastChromeKey = "";
     const chromeKey = () => JSON.stringify([identity2, data?.user.name, project2?.id, project2?.name, data?.version, shell.hasAttribute("data-awaiting-chat"), doc.documentElement.lang]);
     const saveLayout = () => {
@@ -13533,7 +13549,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const activities = ["conversations", "explorer", "git", "terminal"];
     const activityLabel = (id) => ({ explorer: t("Esplora file", "Explorer"), git: "Git", conversations: t("Conversazioni", "Conversations"), terminal: t("Terminale", "Terminal") })[id];
     const isOperator = () => ["admin", "operator"].includes(data?.user.role ?? "");
-    const adminExplorer = () => !api.native && data?.user.role === "admin";
+    const adminExplorer = () => !nativeExplorer && data?.user.role === "admin";
     const activityDisabledReason = (activity) => {
       if (serverRequired()) return selectServerLabel();
       if (activity === "terminal") return isOperator() ? void 0 : t("Terminale riservato agli operatori", "Terminal requires operator access");
@@ -13697,7 +13713,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const activate = (activity) => {
       if (activityDisabledReason(activity)) return;
-      const handoff = activity === "explorer" && nativeExplorer();
+      const handoff = activity === "explorer" && nativeExplorer;
       const revision = paneRevision;
       const destination = activity === "git" ? "workspace" : activity === "conversations" ? "control" : activity;
       if ((activity !== "explorer" || currentView !== "explorer") && !navigate(destination)) return;
@@ -14006,7 +14022,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const node of root.querySelectorAll("button[data-activity]")) {
         node.setAttribute("aria-pressed", String(!node.disabled && node.dataset.activity === layout.activity));
       }
-      const handoff = layout.activity === "explorer" && nativeExplorer();
+      const handoff = layout.activity === "explorer" && nativeExplorer;
       if (handoff) renderNativeExplorer();
       const isNavigation = layout.activity === "conversations" || handoff;
       q2("#wb-context-title").textContent = isNavigation ? serverMode() ? t("Server", "Servers") : t("Server e progetti", "Servers and projects") : activityLabel(layout.activity);
@@ -14110,7 +14126,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return { selected, server, desktop, target, rootPath, base, fetchPage, find };
     }
     function preloadExplorer() {
-      if (nativeExplorer()) return Promise.resolve();
+      if (nativeExplorer) return Promise.resolve();
       const source = explorerSource();
       if (!source) return Promise.resolve();
       return new Promise((ready, reject) => {
@@ -14118,7 +14134,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     async function renderProjectFiles() {
-      if (nativeExplorer()) return;
+      if (nativeExplorer) return;
       const captured = epoch, revision = paneRevision, request = ++fileRequest;
       resumeExplorerSearch = void 0;
       const source = explorerSource();
@@ -14739,14 +14755,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     function readFile(absolute, relative) {
       const url = fileServer ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}` : `/api/projects/${encodeURIComponent(project2.id)}/file?path=${encodeURIComponent(relative)}`;
-      return api.request("GET", api.native ? url : url + "&view=explorer");
+      return api.request("GET", url + "&view=explorer");
     }
     async function openChatFile(target, ref, origin, messageId) {
       closeFileChoices?.();
       const captured = epoch, request = ++previewRequest;
       const key = JSON.stringify([messageId, ref.path, ref.suggestedPath, ref.fallbackPath, ref.directory]);
       const source = explorerSource();
-      const local = !!project2?.editorFolder;
+      const local = !fileServer && !!project2?.editorFolder;
+      if (local && !nativeExplorer) return;
       const matches = () => valid3(captured) && currentConversationId === target.conversationId && project2?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId && (local ? selectedDesktopRoot ?? project2?.editorFolder?.path : serverRoot ?? projectPath()) === target.path;
       const current2 = () => matches() && currentView === "control" && request === previewRequest;
       if (!current2()) return;
@@ -14790,10 +14807,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       const open = async (path) => {
         if (!current2()) return;
-        if (!api.native && !local && (ref.directory || binaryFile.test(path) || !adminExplorer() && buildDirectory.test(path))) return reveal(path);
+        if (!nativeExplorer && (ref.directory || binaryFile.test(path) || !adminExplorer() && buildDirectory.test(path))) return reveal(path);
         let file;
         try {
-          if (api.native) {
+          if (nativeExplorer) {
+            if (!api.openChatFile) throw new Error(t("Editor non disponibile.", "Editor unavailable."));
             await api.openChatFile(target, path, ref.line, ref.column, ref.directory);
             return current2();
           }
@@ -14801,7 +14819,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           file = await readFile(absolute(path), path);
         } catch (error2) {
           if (!current2()) return;
-          if (!api.native && !local && error2 instanceof ApiError && ["chat_file_preview", "FILE_ENCODING", "FILE_LIMIT", "IMAGE_LIMIT", "IMAGE_FORMAT"].includes(error2.code))
+          if (!nativeExplorer && error2 instanceof ApiError && ["chat_file_preview", "FILE_ENCODING", "FILE_LIMIT", "IMAGE_LIMIT", "IMAGE_FORMAT"].includes(error2.code))
             return reveal(path);
           throw error2;
         }
@@ -16068,6 +16086,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       project2 = void 0;
       fileServer = void 0;
       serverRoot = void 0;
+      nativeExplorer = false;
       selectedDesktopRoot = void 0;
       desktopTerminal = void 0;
       desktopGit = void 0;
@@ -16150,15 +16169,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           rootRevision
         ];
         const nativeFolder = nativeTarget && chat?.editorChatFolder && [chat.editorChatFolder.rootIdentity, chat.editorChatFolder.directoryIdentity];
-        const nextIdentity = JSON.stringify([grants, desktopRoot, nativeTarget, nativeFolder, serverAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
+        const host = options.host?.();
+        const registration = selectedServer ?? (!next.workbenchFeatures?.serverConversations && selected?.targetId ? next.registeredServers?.find((item) => selected.serverId ? item.id === selected.serverId : item.id === "configured:" + selected.targetId) : void 0);
+        const desktop = !selectedServer && !selected?.serverId && !scope && !host?.remoteName && (!!desktopRoot || !selected?.targetId && !!selected?.editorFolder) && (!host || !selected?.editorFolder?.device || host.localDevice === selected.editorFolder.device);
+        const nextNative = api.native && !!api.openIdeSurface && (desktop || !!registration && !restrictedServerPath(registration, rootPath) && editorOwnsServer(host, next, registration, selected, scope));
+        const nextIdentity = JSON.stringify([nextNative, grants, desktopRoot, nativeTarget, nativeFolder, serverAccess, rootPath, next.workbenchFeatures?.serverConversations, next.user.id, next.user.role, selected?.id, selected?.membershipRevision, selected?.targetId, selected?.workspace, selected?.editorFolder?.path, execution?.directory, target?.label, target?.kind]);
         const nextScope = selectedServer?.canBrowse && rootPath && !restrictedServerPath(selectedServer, rootPath) ? JSON.stringify([next.user.id, next.user.role, grants, serverAccess, rootPath]) : "";
         if (identity2 && identity2 !== nextIdentity) {
+          if (nativeExplorer !== nextNative) treePages.clear();
           clearContext(!!nextScope && folderScope === nextScope);
         }
+        nativeExplorer = nextNative;
         folderScope = nextScope;
         if (identity2 !== nextIdentity) desktopTerminal = nativeTarget;
         const changed = identity2 !== nextIdentity || project2?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
-        preparationKey = next.workbenchFeatures?.serverConversations ? nextScope || (nativeTarget ? JSON.stringify([next.user.role, nativeTarget, nativeFolder]) : "") : "";
+        preparationKey = !next.workbenchFeatures?.serverConversations ? "" : nextScope ? JSON.stringify([nextScope, nextNative]) : nativeTarget ? JSON.stringify([next.user.role, nativeTarget, nativeFolder]) : "";
         identity2 = nextIdentity;
         desktopGit = nextDesktopGit;
         const previousView = currentView;
@@ -16177,8 +16202,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const projectSection = ["agents", "journey", "knowledge", "releases"].includes(view);
         const area = view === "workspace" ? "git" : view === "terminal" || view === "explorer" ? view : projectSection || view === "control" ? "conversations" : void 0;
         const areaChanged = (previousView !== view || currentConversationId !== conversationId) && area !== void 0 && layout.activity !== area;
-        if (view === "explorer" && !nativeExplorer()) {
-          if (tabs.parentNode !== explorerView) explorerView.prepend(tabs, editor);
+        if (view === "explorer" && !nativeExplorer) {
+          if (tabs.parentNode !== explorerView || folders.parentNode !== explorerView) explorerView.replaceChildren(tabs, editor, folders);
           folders.setAttribute("aria-label", activityLabel("explorer"));
         } else if (tabs.parentNode === explorerView) q2(".conversation").prepend(tabs, editor);
         if (areaChanged) layout.activity = area;
@@ -21441,6 +21466,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.installIcons();
       this.bind();
       this.workbench = mountWorkbench(root, api, {
+        host: () => this.host,
         gitAccount: () => this.gitIdentity.button("sidebar"),
         homeRepository: (id, path) => {
           if (!this.choosingHome || this.homeServerId !== id) return;
@@ -30970,15 +30996,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     thisPcEntry(entries) {
       const desktop = entries.find((entry) => entry.id === "desktop");
       if (desktop) return desktop;
-      const host = this.host, identity2 = host?.editorMachineIdentity;
-      if (!this.api.native || !host?.trusted || !host.workspaceHost || host.remoteName !== "ssh-remote" || !identity2 || !/^machine-sha256:[a-f0-9]{64}$/u.test(identity2)) return;
+      if (!this.api.native || !this.data || this.host?.remoteName !== "ssh-remote") return;
       const matches = /* @__PURE__ */ new Set();
-      for (const server of this.data?.registeredServers ?? []) {
-        if (!server.canBrowse || !server.targetId || server.state === "archived" || server.state === "unavailable") continue;
-        const local = server.kind === "local" ? this.data?.coordinatorMachineIdentity : void 0;
-        const proof = server.observation;
-        if (proof && (proof.targetId !== server.targetId || proof.machineIdentity !== identity2)) continue;
-        if ((local ?? proof?.machineIdentity) === identity2) matches.add(server.id);
+      for (const server of this.data.registeredServers ?? []) {
+        if (editorOwnsServer(this.host, this.data, server)) matches.add(server.id);
       }
       const groups2 = entries.filter((entry) => entry.canOpen && entry.ids.some((id) => matches.has(id)));
       if (groups2.length === 1) return groups2[0];

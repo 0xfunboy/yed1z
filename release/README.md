@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Explorer per macchina selezionata](evidence/yed1z-explorer-target-2026-12-19/validation.json) | La navigazione dei file segue la macchina scelta in YED1Z sul sito e nell’estensione VS Code. |
 | [Allegati in chat](evidence/yed1z-chat-attachments-2026-12-19/validation.json) | Allegati conservati nella bozza e apribili per la verifica prima dell’invio. Avviso duplicato rimosso dalla scheda Modelli. |
 | [Durata Sempre](evidence/yed1z-full-access-always-2026-12-19/validation.json) | Full Access fino a revoca per la chat e la cartella confermate, con le durate temporanee esistenti. |
 | [Modalità di approvazione](evidence/yed1z-full-access-2026-12-19/validation.json) | Full Access temporaneo per gli amministratori, Explorer nativo in VS Code e dettagli conversazione adattivi. |
