@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**20 dicembre 2026 · Full Access e attività in chat**
+
+Sorgenti `e247d1de05f1`, runtime `ceb65f06e7f1`, VSIX `014ccbfcd50d`. Il [verbale di verifica](release/evidence/yed1z-access-activity-2026-12-20/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+In **Full Access** YED1Z verifica le autorizzazioni della chat e della cartella prima di eseguire i comandi. Il selettore arancione segnala che l’accesso è attivo. Il riepilogo evidenzia il lavoro in corso e lascia i dettagli delle autorizzazioni ai singoli passaggi.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Avvio simultaneo dei runner SSH**
 
 Sorgenti `f544dbe75991`, runtime `4faf0e39777a`, VSIX invariato `a8467c9b5d77`. Il [verbale di verifica](release/evidence/yed1z-runner-journal-2026-12-19/validation.json) distingue le prove di concorrenza in ambiente isolato dalla preparazione del runner sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `f544dbe75991`, runtime `4faf0e39777a`, VSIX invariato `a8467c9b5d77`. 
 Se due runner aprono insieme lo stesso registro SQLite, ciascuno attende fino a cinque secondi complessivi in caso di contesa. Il runner riprova solo le istruzioni di inizializzazione. Comandi, download e operazioni Git conservano le precedenti regole di esecuzione e registrazione.
 
 Il runtime pubblicato in `7326eaea283e` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I quattro host SSH usano il nuovo runner per tutte e sei le destinazioni. Le configurazioni dei nodi e le generazioni dei registri sono rimaste invariate. La CI ha superato i controlli su Linux, Windows e macOS. Il VSIX è lo stesso della versione precedente ed è stato verificato file per file sui cinque server.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Terminale, chat e Full Access**
 

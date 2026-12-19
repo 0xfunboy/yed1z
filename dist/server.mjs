@@ -2649,33 +2649,23 @@ function assertFullAccess(store, run2) {
   assert(fullAccessActive(store, run2), 403, "FULL_ACCESS_INVALID", expired);
 }
 function projectCommand(input, gitDirectoryVerified = false) {
-  if (typeof input.executable !== "string" || !/^[a-z0-9._+-]+(?:\.exe)?$/i.test(input.executable)) return false;
-  const exe = input.executable.replace(/\.exe$/i, "").toLowerCase();
+  if (typeof input.executable !== "string" || /[\x00-\x1f\x7f]/u.test(input.executable)) return false;
+  const exe = input.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu, "").toLowerCase();
   const args2 = input.args ?? [];
-  if (!Array.isArray(args2) || args2.some((arg) => typeof arg !== "string" || /[\x00-\x1f\x7f]/.test(arg))) return false;
-  const relative2 = (part) => /^[a-z0-9_.@][a-z0-9_.@+\-/]*$/i.test(part) && !part.split("/").some((s) => s === ".." || s.startsWith(".git") || s === ".ssh");
+  if (!exe?.trim() || !Array.isArray(args2) || args2.some((arg) => typeof arg !== "string" || arg.includes("\0"))) return false;
   if (input.cwd !== void 0 && (typeof input.cwd !== "string" || !relativeProjectFolder(input.cwd))) return false;
-  if (exe === "git") {
-    const git4 = projectGit(args2);
-    if (!git4 || git4.directory && !gitDirectoryVerified) return false;
-    const { verb: verb2, tail: tail2 } = git4;
-    if (verb2 === "branch") return tail2.length === 1 && tail2[0] === "--show-current";
-    if (["status", "log", "diff", "show", "ls-files", "rev-parse"].includes(verb2)) return tail2.every((arg) => ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check"].includes(arg) || verb2 === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2"].includes(arg) || verb2 === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/.test(arg) || relative2(arg));
-    if (verb2 === "add") return tail2.length > 0 && tail2.every((arg) => arg === "--" || relative2(arg));
-    return verb2 === "commit" && tail2.length === 2 && tail2[0] === "-m" && !!tail2[1].trim();
-  }
-  const [verb, ...tail] = args2;
-  if (["npm", "pnpm", "yarn", "bun"].includes(exe)) {
-    if (["install", "ci", "add", "i"].includes(verb)) return tail.every((arg) => ["-D", "--save-dev", "--frozen-lockfile", "--ignore-scripts", "--no-fund", "--no-audit", "--offline", "--prefer-offline"].includes(arg) || /^(?:@[a-z\d_.-]+\/)?[a-z\d][a-z\d_.-]*(?:@[~^]?\d[\d.a-z-]*)?$/i.test(arg));
-    const script = verb === "run" ? tail.shift() : verb;
-    return ["test", "build", "check", "lint", "typecheck", "format", "verify", "smoke"].includes(script) && tail.every((arg) => ["--", "--runInBand", "--run", "--check", "--noEmit", "--silent"].includes(arg));
-  }
-  if (["node", "python", "python3", "pytest", "cargo", "go", "dotnet", "tsc", "cmake", "rustc", "gcc", "java"].includes(exe) && args2.length === 1 && ["--version", "-v"].includes(verb)) return true;
-  if (exe === "node") return ["--test", "--check"].includes(verb) && tail.every(relative2);
-  if (exe === "pytest") return args2.every((arg) => arg === "-q" || relative2(arg));
-  if (exe === "tsc") return verb === "--noEmit" && !tail.length;
-  if (["cargo", "go", "dotnet"].includes(exe)) return ["test", "build", "check", "fmt"].includes(verb) && !tail.length;
-  return ["pwd", "ls", "wc", "cat", "head", "tail", "rg"].includes(exe) && args2.every((arg) => ["-a", "-l", "-la", "-al", "-n", "-i", "--files", "--hidden", "--"].includes(arg) || relative2(arg));
+  if (["sudo", "su", "runas", "doas", "systemctl", "shutdown", "reboot", "rm", "rmdir", "del", "erase"].includes(exe)) return false;
+  if (["npm", "pnpm", "yarn", "bun"].includes(exe) && args2.some((arg) => ["-g", "--global", "deploy", "publish"].includes(arg))) return false;
+  if (["cat", "head", "tail", "ls", "wc", "rg"].includes(exe) && args2.some((arg) => /^(?:[\\/]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/iu.test(arg))) return false;
+  if (exe !== "git") return true;
+  const git4 = projectGit(args2);
+  if (!git4 || git4.directory && !gitDirectoryVerified) return false;
+  const { verb, tail } = git4;
+  if (verb === "branch") return tail.length === 1 && tail[0] === "--show-current";
+  if (verb === "commit") return tail.length === 2 && tail[0] === "-m" && !!tail[1].trim();
+  if (!["status", "log", "diff", "show", "ls-files", "rev-parse", "add"].includes(verb)) return false;
+  if (verb === "add" && !tail.length) return false;
+  return tail.every((arg) => relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check"].includes(arg) || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
 }
 
 // src/studio/capacity.ts
@@ -43590,7 +43580,7 @@ ${role.instructions}`);
         instructions.push("Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.");
       if (toolReadOnly) instructions.push(generator ? "The workspace is read-only. Requested media can be generated privately in chat." : "Read-only task; do not propose tool side effects.");
       else if (run2.fullAccess && fullAccessActive(this.store, run2)) {
-        instructions.push("The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. Set cwd to the repository path relative to the chat folder and start Git arguments with the subcommand. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.");
+        instructions.push("The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. Set cwd to the repository path relative to the chat folder and start Git arguments with the subcommand. The coordinator checks every decision. Workspace commands including scripts use this grant when the editor authorizes the turn or the server verifies isolation. System changes, destructive actions, other folders and deployment require separate review. Never expand scope or repeat unconfirmed effects. Report actual receipts.");
       } else if (automaticEditor && !run2.fullAccess && tools.some((tool) => tool.name === "run_command")) {
         instructions.push("Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.");
       } else if (nativeCommands) {
@@ -45131,7 +45121,7 @@ ${m.content}`).join("\n\n");
           this.emit(run2, "tool.replay_skipped", "Operazione gi\xE0 registrata. Nessuna nuova esecuzione.", { operationId: prior.id }, task.id);
           return;
         }
-        const install = call3.name === "run_command" && automaticEditor && needsInstallationApproval(args2);
+        const install = call3.name === "run_command" && (automaticEditor || !!run2.fullAccess) && needsInstallationApproval(args2);
         const missingKey = call3.name === "run_command" && typeof args2.executable === "string" ? JSON.stringify([args2.executable, args2.cwd || "."]) : void 0;
         if (missingKey && missingCommands.has(missingKey)) {
           respond({ role: "tool", toolCallId: call3.id, content: JSON.stringify({

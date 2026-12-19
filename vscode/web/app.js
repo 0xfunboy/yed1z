@@ -1079,7 +1079,7 @@
   }
   function executionNotice(run, en) {
     const spec = run.spec;
-    if (spec?.editorWorkspace || spec?.editorChatFolder) return en ? "This PC \xB7 Keep VS Code open for local tools" : "Questo PC \xB7 Tieni aperto VS Code per gli strumenti locali";
+    if (spec?.editorWorkspace || spec?.editorChatFolder) return;
     if (spec?.serverScope || spec?.serverId || spec?.targetId) return en ? "Server \xB7 You can close VS Code or the browser. Approvals can expire." : "Server \xB7 Puoi chiudere VS Code o il browser. Le conferme possono scadere.";
   }
   var MiB = 1024 ** 2;
@@ -1797,7 +1797,7 @@
     }
     return focus;
   }
-  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus), media, display = info.state) {
+  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus), media, display = info.state, fullAccessApproved = false) {
     const en = ui.document.documentElement.lang === "en";
     const index = en ? 1 : 0;
     const card = ui.el("details", "trace-tool");
@@ -1832,6 +1832,11 @@
       const outcome = actionOutcome(action, !!scope.liveStatus, en, info);
       const render = (terminal, output, historical, source = "") => {
         body.replaceChildren();
+        if (fullAccessApproved) body.append(ui.el(
+          "small",
+          "fine-print full-access-receipt",
+          en ? "Approved with Full Access" : "Approvazione con Full Access"
+        ));
         if (!listing && terminal?.command) {
           setPreview(terminal.command);
           body.append(terminalRow(terminal, ui, source, waiting));
@@ -1919,7 +1924,7 @@
       void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
+    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, fullAccessApproved, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
     card.addEventListener("toggle", () => {
       if (card.open) mount();
       else if (media) {
@@ -8549,7 +8554,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Accanto al messaggio scegli Approvazioni \u2192 Automatica. Controlla macchina e cartella, leggi l\u2019avviso e premi Attiva. Se chiudi la finestra o premi Annulla, mantieni la modalit\xE0 precedente.", "Next to the message box, choose Approvals \u2192 Automatic. Check the machine and folder, read the warning and choose Enable. Recognized system installers still require approval. Closing the dialog or choosing Cancel keeps the previous mode."),
         c("La scelta vale solo per te, per questa chat e per la destinazione confermata. La ritrovi alla riapertura nello stesso browser o in VS Code sullo stesso dispositivo. Browser ed estensione salvano la scelta separatamente. Per disattivarla scegli Approvazioni \u2192 Manuale. Il cambio vale per i prossimi invii.", "Your choice applies only to you, this chat and the confirmed destination. Reopen the chat in the same browser or in VS Code on the same device to use it again. The browser and extension save separate preferences. Choose Approvals \u2192 Manual to turn it off for future messages."),
-        c("Se sei amministratore, nella tua chat puoi scegliere Full Access. Su Questo PC seleziona prima la cartella del progetto. Verifica server e cartella, scegli la durata e conferma. La durata proposta \xE8 un\u2019ora. Con Sempre, Full Access resta attivo anche dopo un riavvio. Il selettore arancione indica che \xE8 attivo. Passa sul selettore per vedere la durata. Scegli Manuale per revocarlo. La revoca vale anche per le azioni successive del turno in corso. In VS Code i comandi locali hanno i tuoi permessi e possono accedere alla rete.", "As an administrator you can choose Full Access in your own chat. On This PC, select the project folder first. Review the server and folder, select the duration and confirm. The default duration is one hour. Always keeps Full Access active across restarts. The orange selector indicates active access. Hover over it to see the duration. Choose Manual to revoke access, including for upcoming actions in the current turn. Local VS Code commands run with your permissions and can access the network."),
+        c("Se sei amministratore, nella tua chat puoi scegliere Full Access. Su Questo PC seleziona prima la cartella del progetto. Verifica server e cartella, scegli la durata e conferma. La durata proposta \xE8 un\u2019ora. Con Sempre, Full Access resta attivo anche dopo un riavvio. Il selettore arancione indica che \xE8 attivo. Passa sul selettore per vedere la durata. Scegli Manuale per revocarlo. La revoca vale anche per le azioni successive del turno in corso. Il consenso copre anche gli script di progetto come PowerShell. In VS Code i comandi locali hanno i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.", "As an administrator you can choose Full Access in your own chat. On This PC, select the project folder first. Review the server and folder, select the duration and confirm. The default duration is one hour. Always keeps Full Access active across restarts. The orange selector indicates active access. Hover over it to see the duration. Choose Manual to revoke access, including for upcoming actions in the current turn. The grant includes project scripts such as PowerShell. Local VS Code commands run with your permissions and can access the network and files outside the folder."),
         c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
         c("Per la prossima missione apri Autonomia e limiti dai tre puntini della chat e imposta permessi e budget. Le autorizzazioni personalizzate valgono per un solo invio. Poi ritrovi la modalit\xE0 della chat.", "For the next mission, open Autonomy and limits from the three dots in chat and set permissions and budget. Custom permissions apply to one message. The chat then returns to your saved mode."),
         c("Avvia la missione. Se compare una richiesta di approvazione, controlla azione, destinazione e contesto. Approva o rifiuta, poi verifica l\u2019esito in Attivit\xE0.", "Start the mission. If an approval request appears, check the action, destination and context. Approve or deny the request, then check the result in Activity.")
@@ -16783,8 +16788,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
       const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
-      if (action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId))
-        group.querySelector(".progress-step")?.append(ui.el("small", "fine-print", en ? "Approved with Full Access" : "Approvazione con Full Access"));
+      const approved = !!(action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId));
       const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
         group.dataset.phase = waitingForSlot ? "pending" : info.state;
@@ -16798,7 +16802,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (result2 && action.id) attached.add(action.id);
       const attempt = progress.attempts?.get(ordinal);
       const display = waitingForSlot ? "pending" : attempt?.recoveredBy !== void 0 ? "recovered" : live && attempt?.retrying ? "retrying" : (attempt || info.state === "failed") && (progress.finished || attempt?.final) ? "final" : attempt ? "failed" : info.state;
-      entry.append(actionPreview(ui, action, progress, ordinal, info, result2, display));
+      entry.append(actionPreview(ui, action, progress, ordinal, info, result2, display, approved));
       group.append(entry);
     }
     insertEvents(Infinity);
@@ -16831,15 +16835,31 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     row.append(label2);
     if (liveStatus) {
       const status = ui.el("span", "model-progress-state", liveStatus);
-      const executing = list.querySelectorAll("[data-executing]").length;
-      const waiting = list.querySelectorAll("[data-phase]:not([data-executing])").length;
-      const counts = [];
-      if (executing) counts.push(executing + (en ? " running" : " in corso"));
-      if (waiting) counts.push(waiting + (en ? " waiting" : " in attesa"));
-      if (counts.length) label2.append(ui.el("span", "progress-count", "\xB7 " + counts.join(" \xB7 ")));
-      if (waiting && !executing) {
-        status.dataset.waiting = "";
-        status.textContent = list.querySelector("[data-phase=awaiting_approval]") ? en ? "Awaiting approval" : "Da approvare" : list.querySelector("[data-phase=retrying]") ? en ? "Retrying" : "Nuovo tentativo" : en ? "Queued" : "In coda";
+      const running = list.querySelectorAll(":scope > [data-executing]");
+      const waiting = list.querySelectorAll(":scope > [data-phase]:not([data-executing])");
+      const current2 = running[0] ?? waiting[0];
+      if (current2) {
+        const counts = [];
+        if (running.length) counts.push(running.length + (en ? " running" : " in corso"));
+        if (waiting.length) counts.push(waiting.length + (en ? " waiting" : " in attesa"));
+        status.textContent = counts.join(" \xB7 ");
+        if (!running.length) {
+          status.dataset.waiting = "";
+          if (current2.dataset.phase === "awaiting_approval") status.textContent = en ? "Awaiting approval" : "Da approvare";
+          else if (current2.dataset.phase === "retrying") status.textContent = en ? "Retrying" : "Nuovo tentativo";
+        }
+        const name = current2.querySelector(".trace-tool-title")?.textContent;
+        status.append(" ", ui.el("strong", "model-progress-current", "#" + current2.value + (name ? " \xB7 " + name : "")));
+      } else if (progress.showLastAction) {
+        const last = list.lastElementChild;
+        const header = last?.querySelector(".progress-record .trace-tool-header");
+        const name = header?.querySelector(".trace-tool-title")?.textContent;
+        const outcome = header?.querySelector(".pill")?.textContent;
+        if (last && name && outcome) status.append(" ", ui.el(
+          "span",
+          "model-progress-last",
+          (en ? "Last step #" : "Ultimo passaggio #") + last.getAttribute("data-step") + " \xB7 " + name + " \xB7 " + outcome
+        ));
       }
       status.setAttribute("role", "status");
       row.append(status);
@@ -17322,6 +17342,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       runId: message.runId,
       taskId: chatTask?.id,
       authorized,
+      showLastAction: live && !answer.trim() && chatTask?.status === "running",
       timeline: revoked ? void 0 : chatTask?.timeline,
       finished: message.status === "complete" || currentRun?.status === "failed",
       liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
@@ -17387,14 +17408,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (message.status === "error" || message.status === "cancelled") {
         description.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
       }
-      if (authorized?.length) description.append(ui.el("span", "turn-access", english ? `${authorized.length} ${authorized.length === 1 ? "action" : "actions"} approved with Full Access` : `${authorized.length} ${authorized.length === 1 ? "azione autorizzata" : "azioni autorizzate"} con Full Access`));
       const delivery = currentRun && !revoked ? deliveryLabel(currentRun, english) : void 0;
       if (delivery) {
         description.append(ui.el("strong", "work-verdict", delivery));
         if (currentRun?.delivery?.status === "partial" || currentRun?.delivery?.status === "blocked") heading.dataset.tone = "warning";
       }
-      const location = live && currentRun && executionNotice(currentRun, english);
-      if (location) description.append(ui.el("span", "work-location", location));
       heading.append(description);
       if (live && progress?.matches("details")) liveNavigator(ui, heading, progress);
       if ((live || delivery) && currentRun && !revoked && ui.workStatus)
@@ -17568,7 +17586,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return en ? "Using tools" : "Uso degli strumenti";
     if (task?.status === "queued") return en ? "Waiting for model" : "In attesa del modello";
     if (writing) return en ? "Writing reply" : "Scrittura della risposta";
-    if (summary || task?.actions?.length) return en ? "In progress" : "In corso";
+    if (summary || task?.actions?.length) return en ? "Model processing" : "Elaborazione del modello";
     if (reasoning) return en ? "Reasoning" : "Ragionamento in corso";
     return en ? "Preparing reply" : "Preparazione della risposta";
   }
@@ -17594,6 +17612,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         timeline: task.timeline,
         finished: closedRunStatuses.has(run.status),
         authorized: run.operations?.filter((op) => op.taskId === task.id && op.fullAccessApproved),
+        showLastAction: live && !task.output && task.status === "running",
         liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
       if (panel) {
@@ -21481,6 +21500,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     disposers = [];
     subscription;
     refreshTimer;
+    urgentRefresh = false;
     loading;
     loginDialog;
     disposed = false;
@@ -22463,7 +22483,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.english ? "Only for this chat and folder. You can revoke access at any time." : "Solo per questa chat e questa cartella. Puoi revocare l\u2019accesso in qualsiasi momento.",
         "automatic-approval-dialog full-access-dialog"
       );
-      this.approvalDetails(dialog, body, this.english ? "YED1Z can change files, download assets and run allowed commands, including dependency installs, without asking each time." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire i comandi consentiti, incluse le installazioni di dipendenze, senza chiederti ogni volta.");
+      this.approvalDetails(dialog, body, this.english ? "YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.");
       body.append(this.el("p", "fine-print", this.english ? "High-impact actions and releases still require confirmation. Protected files stay protected." : "Le operazioni ad alto impatto e i rilasci richiedono ancora conferma. I file riservati restano protetti."));
       if (this.usesEditorWorkspace) body.append(this.el("p", "fine-print", this.english ? "Local commands run with your permissions and can access the network and files outside the folder." : "I comandi locali usano i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella."));
       const durations = fullAccessMinutes.map((minutes) => ({
@@ -23822,8 +23842,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else focusJourney();
     }
     scheduleRefresh(immediate = false) {
-      if (this.disposed || this.refreshTimer && !immediate) return;
+      if (this.disposed || this.refreshTimer && (!immediate || this.urgentRefresh)) return;
       if (this.refreshTimer) clearTimeout(this.refreshTimer);
+      this.urgentRefresh = immediate;
       const epoch = this.identityEpoch;
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = void 0;
@@ -23921,6 +23942,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         } else if (result2?.chatId === this.conversationId) this.paintStream(result2.textOnly ? result2.message : "full");
       } else if (event.type === "task.reasoning_started" && event.runId && event.taskId && this.conversation?.messages.some((message) => message.runId === event.runId && message.status === "streaming") && this.data?.runs.find((run) => run.id === event.runId)?.tasks.some((task) => task.id === event.taskId)) {
         this.paintStream("full");
+      } else if (event.runId && (event.runId === this.openChat?.id || event.runId === this.activeMission?.id) && (event.type === "tool.started" || event.type === "tool.completed" || event.type === "operation.updated" || event.type === "evidence.created" || event.type === "approval.created" || event.type === "approval.decided" || event.type === "approval.expired" || event.type === "task.status" && typeof event.data?.name === "string")) {
+        this.scheduleRefresh(true);
       } else if (event.type === "run.updated" && event.runId && event.runId === this.openChat?.id && typeof event.data?.status === "string" && closedRunStatuses.has(event.data.status)) {
         this.scheduleRefresh(true);
       } else if (event.type === "task.delta" && event.taskId && typeof event.data?.delta === "string") {
