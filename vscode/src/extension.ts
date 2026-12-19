@@ -77,7 +77,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     let machine: string | undefined;
     try { machine = hostname(); } catch { /* Display metadata must not block the panel. */ }
     const activeFolder = currentEditorFolder()?.uri.fsPath;
-    const identity = vscode.workspace.isTrusted && runsOnEditorHost() && vscode.env.remoteName === 'ssh-remote'
+    const identity = vscode.workspace.isTrusted && runsOnEditorHost() &&
+      (vscode.env.remoteName === 'ssh-remote' || supportsLocalProjectFolders())
       ? await editorMachineIdentity().catch(() => undefined) : undefined;
     const context: HostContext = { endpoint:this.endpoint(),host,workspace,scope:'editor',folders,trusted:vscode.workspace.isTrusted,workspaceHost:runsOnEditorHost(),
       ...(identity ? {editorMachineIdentity:identity} : {}),

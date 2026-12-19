@@ -9,7 +9,7 @@ import { directoryIdentity, machineFingerprint } from '../src/execution/workbenc
 import type { Bootstrap, Conversation } from '../src/contracts.ts';
 import { GatewayClient } from '../vscode/src/client.ts';
 import { FixtureApi, setup } from './fixtures/control-room.ts';
-import type { HostContext } from '../web/api.ts';
+import type { ChatFileTarget, HostContext } from '../web/api.ts';
 
 const identity = 'machine-sha256:' + 'a'.repeat(64);
 const other = 'machine-sha256:' + 'b'.repeat(64);
@@ -207,4 +207,224 @@ test('Remote SSH grouping requires a trusted matching workspace host and retains
   assert.equal(f.root.querySelector('#project-select')?.getAttribute('data-server-id'),'registered');
   assert.equal(f.root.querySelector('.desktop-workspace-dialog'),null);
   assert.equal(api.calls.some(call=>call.path.includes('/servers/desktop/')),false);
+});
+
+const explorer = '#wb-activitybar [data-activity="explorer"]';
+const registration = (id:string,machineIdentity:string) => ({
+  id,targetId:id,label:id,kind:'ssh' as const,source:'configured' as const,machineKey:id,rootPath:'/home/dev',
+  memberIds:[],version:1,canBrowse:true,canBind:true,canManage:false,diagnostics:[],state:'verified' as const,
+  observation:{schema:'yed1z.workspace.v1' as const,targetId:id,machineIdentity,hostname:'alias',
+    rootPath:'/home/dev',path:'/home/dev',relativePath:'.',checkedAt:'',directoryIdentity:id},
+});
+
+// Both machines deliberately share paths, hostname and filenames. Only the
+// verified machine and the selected registration can disambiguate them.
+class ExplorerApi extends RemoteApi {
+  surfaces:string[]=[];
+  opened:Array<{server?:string;root:string;path:string}>=[];
+  openIdeSurface = async (surface:string)=>{ this.surfaces.push(surface); };
+  openChatFile = async (target:ChatFileTarget,path:string)=>{ this.opened.push({server:target.serverId,root:target.path,path}); };
+  constructor(host:HostContext,chatServer='far') {
+    super();
+    this.host=host;
+    this.state.workbenchFeatures={serverConversations:true,serverExplorer:true};
+    const servers=this.state.registeredServers=[registration('near',identity),registration('far',other)];
+    const server=servers.find(server=>server.id===chatServer)!;
+    Object.assign(this.state.projects[0]!,{serverId:server.id,targetId:server.id,serverConversationHome:true,workspace:'.',
+      serverDirectory:{path:server.rootPath,machineIdentity:server.observation.machineIdentity,directoryIdentity:server.id}});
+    const chat=this.state.conversations[0]!;
+    chat.serverId=server.id;
+    chat.messages[1]!.text='Leggi `README.md`.';
+  }
+  override async request<T>(method:string,path:string,body?:unknown):Promise<T> {
+    const route=/^\/api\/workbench\/servers\/(near|far)\/(tree|file|conversations)\?/.exec(path);
+    if (!route) return super.request<T>(method,path,body);
+    this.calls.push({method,path,body});
+    const [,serverId,action]=route;
+    const url=new URL(path,'https://portal.test');
+    const requested=url.searchParams.get('path');
+    if (action==='conversations') {
+      const items=url.searchParams.get('scope')==='mine' ? this.state.conversations.filter(chat=>chat.serverId===serverId):[];
+      return {items,total:items.length,nextCursor:null} as T;
+    }
+    if (action==='tree') return {serverId,path:requested,rootPath:'/home/dev',omitted:0,
+      entries:[{kind:'file',name:'README.md',path:requested+'/README.md'}]} as T;
+    return {path:requested,content:'hello-'+serverId,bytes:('hello-'+serverId).length,sha256:'c'.repeat(64)} as T;
+  }
+}
+
+for (const [label,host] of [
+  ['local VS Code',{host:'PC',trusted:true,endpoint:remote.endpoint,localServerRoot:'C:\\Users',localDevice:'d'.repeat(64)}],
+  ['Remote SSH on another server',remote],
+  ['Remote SSH without identity',{...remote,editorMachineIdentity:undefined}],
+  ['Remote SSH without workspace trust',{...remote,editorMachineIdentity:other,trusted:false}],
+  ['VS Code outside the SSH workspace host',{...remote,editorMachineIdentity:other,workspaceHost:false}],
+] as const) test(label+' browses a registered server and previews its files inside YED1Z before opening a chat',async t=>{
+  const api=new ExplorerApi(host);
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="far"]');
+  await f.flush();
+  f.click(explorer); await f.flush();
+  assert.deepEqual(api.surfaces,[]);
+  assert.equal(f.root.querySelector('.wb-native-explorer'),null);
+  assert.ok(f.root.querySelector('.wb-folder-tile'));
+  f.click('.wb-file-tree .wb-tree-row'); await f.flush();
+  assert.match(f.root.querySelector('.wb-preview-dialog[open]')?.textContent ?? '',/hello-far/);
+  assert.deepEqual(api.opened,[]);
+  assert.ok(api.calls.some(c=>c.path==='/api/workbench/servers/far/file?path=%2Fhome%2Fdev%2FREADME.md&view=explorer'));
+});
+
+test('VS Code switches Explorer with the selected server and discards another machine’s tree',async t=>{
+  const api=new ExplorerApi(remote);
+  const f=await setup(t,api,undefined,'');
+  for(const id of ['near','far','near']) {
+    f.click('#project-select');
+    f.click('#working-folder-picker [data-start-server="'+id+'"]');
+    await f.flush();
+    f.click(explorer); await f.flush();
+    assert.equal(!!f.root.querySelector('.wb-native-explorer'),id==='near',id);
+    assert.equal(!!f.root.querySelector('.wb-file-tree .wb-tree-row'),id==='far',id);
+    f.click('#view-back');
+  }
+  assert.deepEqual(api.surfaces,['explorer','explorer']);
+  assert.ok(!api.calls.some(c=>c.path.startsWith('/api/workbench/servers/near/tree?')));
+});
+
+for(const id of ['near','far']) test('Remote SSH routes a chat link to the '+id+' server on the matching Explorer surface',async t=>{
+  const api=new ExplorerApi(remote,id);
+  const scope={serverId:id,targetId:id,projectWorkspace:'.',workspace:'project',path:'/home/dev/project',
+    directoryIdentity:'project',machineIdentity:id==='near'?identity:other};
+  api.state.conversations[0]!.serverScope=scope;
+  const f=await setup(t,api,undefined,'#view=control&server='+id+'&conversation=c1');
+  await f.flush();
+  f.click('.assistant .chat-file-link'); await f.flush();
+  assert.deepEqual(api.opened,id==='near'?[{server:id,root:scope.path,path:'README.md'}]:[]);
+  assert.deepEqual(api.surfaces,[]);
+  if(id==='near') {
+    assert.equal(f.root.querySelector('.wb-file-tree'),null);
+    assert.ok(!api.calls.some(c=>c.path.includes('/file?')));
+  } else {
+    assert.ok(api.calls.some(c=>c.path==='/api/workbench/servers/far/file?path=%2Fhome%2Fdev%2Fproject%2FREADME.md&view=explorer'));
+    assert.match(f.root.querySelector('#page-view')?.textContent ?? '',/hello-far/);
+    assert.ok(f.root.querySelector('.wb-file-tree .wb-tree-row[aria-selected="true"]'));
+  }
+});
+
+test('This PC in a local VS Code window keeps Explorer and chat files in the native editor',async t=>{
+  const root='C:\\Users', device='d'.repeat(64);
+  const api=new ExplorerApi({host:'PC',trusted:true,endpoint:remote.endpoint,localServerRoot:root,localDevice:device});
+  Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:true});
+  const project=api.state.projects[0]!,chat=api.state.conversations[0]!;
+  delete project.serverId; delete project.serverDirectory; delete project.serverConversationHome;
+  delete project.workspace; delete project.targetId; delete chat.serverId;
+  project.editorFolder={path:root,host:'PC',deviceRoot:true,device};
+  chat.editorChatFolder={path:root+'\\Ada\\project',workspace:'Ada/project',directoryIdentity:'one',rootIdentity:'two'};
+  const f=await setup(t,api,undefined,'#view=control&server=desktop&conversation=c1');
+  await f.flush();
+  f.click('.assistant .chat-file-link'); await f.flush();
+  assert.deepEqual(api.opened,[{server:undefined,root:chat.editorChatFolder.path,path:'README.md'}]);
+  f.click(explorer); await f.flush();
+  assert.deepEqual(api.surfaces,['explorer']);
+  assert.ok(f.root.querySelector('.wb-native-explorer'));
+  assert.equal(f.root.querySelector('.wb-file-tree'),null);
+  assert.ok(!api.calls.some(c=>c.path.includes('/tree?')||c.path.includes('/file?')));
+});
+
+test('a remote read-only grant permits preview, hides writes and discards the preview after revocation',async t=>{
+  const api=new ExplorerApi(remote);
+  const far=api.state.registeredServers![1]!;
+  far.canBind=false;
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="far"]');
+  await f.flush();
+  f.click(explorer); await f.flush();
+  const toolbar=f.root.querySelector('.wb-explorer-toolbar');
+  assert.ok(toolbar);
+  assert.deepEqual([...toolbar.querySelectorAll('button')].map(button=>button.title),['Aggiorna file','Copia percorso']);
+  f.click('.wb-file-tree .wb-tree-row'); await f.flush();
+  assert.match(f.root.querySelector('.wb-preview-dialog[open]')?.textContent ?? '',/hello-far/);
+  far.canBrowse=false;
+  await f.app.refresh(); await f.flush();
+  assert.equal(f.root.querySelector('.wb-preview-dialog[open],.wb-file-tree .wb-tree-row'),null);
+  assert.deepEqual(api.surfaces,[]);
+  assert.deepEqual(api.opened,[]);
+});
+
+test('a restricted foreign root never opens native Explorer or fetches a directory',async t=>{
+  const api=new ExplorerApi(remote);
+  api.state.registeredServers![1]!.rootAccess='restricted';
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="far"]');
+  await f.flush();
+  f.click(explorer); await f.flush();
+  assert.deepEqual(api.surfaces,[]);
+  assert.equal(f.root.querySelector('.wb-native-explorer,.wb-tree-row'),null);
+  assert.ok(!api.calls.some(c=>c.path.includes('/tree?') || c.path.includes('/file?')));
+});
+
+test('an observation for a different target cannot trigger the native SSH handoff',async t=>{
+  const api=new ExplorerApi(remote);
+  api.state.registeredServers![0]!.observation!.targetId='stale';
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="near"]'); await f.flush();
+  f.click(explorer); await f.flush();
+  assert.deepEqual(api.surfaces,[]);
+  assert.ok(f.root.querySelector('.wb-file-tree .wb-tree-row'));
+});
+
+test('a Remote SSH host change invalidates a native handoff without a new server selection',async t=>{
+  const api=new ExplorerApi(remote);
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="near"]'); await f.flush();
+  f.click(explorer); await f.flush();
+  assert.ok(f.root.querySelector('.wb-native-explorer'));
+  api.notify({...remote,editorMachineIdentity:other});
+  await f.flush();
+  assert.equal(f.root.querySelector('.wb-native-explorer'),null);
+  assert.ok(f.root.querySelector('.wb-file-tree .wb-tree-row'));
+  api.notify(remote); await f.flush();
+  assert.ok(f.root.querySelector('.wb-native-explorer'));
+  assert.equal(f.root.querySelector('.wb-file-tree'),null);
+  assert.deepEqual(api.surfaces,['explorer'],'A background update must not focus the editor');
+});
+
+const linuxDesktop:HostContext={
+  host:'PC',machine:'alias',endpoint:remote.endpoint,trusted:true,workspaceHost:true,
+  editorMachineIdentity:identity,localDevice:'d'.repeat(64),localServerRoot:'/home/dev',
+  folders:[{name:'dev',path:'/home/dev',scheme:'file'}],activeFolder:'/home/dev',
+};
+for (const [label,host] of [['Remote SSH',remote],['Linux desktop',linuxDesktop]] as const)
+test(label+' recognizes a coordinator registration only while its machine proof matches',async t=>{
+  const api=new ExplorerApi(host);
+  const local=api.state.registeredServers![0]!;
+  local.kind='local';
+  local.state='configured';
+  delete local.observation;
+  api.state.coordinatorMachineIdentity=identity;
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="near"]'); await f.flush();
+  f.click(explorer); await f.flush();
+  assert.ok(f.root.querySelector('.wb-native-explorer'));
+  assert.deepEqual(api.surfaces,['explorer']);
+  if (host===remote) delete api.state.coordinatorMachineIdentity;
+  else api.state.coordinatorMachineIdentity=other;
+  await f.app.refresh(); await f.flush();
+  assert.equal(f.root.querySelector('.wb-native-explorer'),null);
+  assert.ok(f.root.querySelector('.wb-file-tree .wb-tree-row'));
+  f.click('.wb-file-tree .wb-tree-row'); await f.flush();
+  assert.match(f.root.querySelector('.wb-preview-dialog[open]')?.textContent ?? '',/hello-near/);
+  assert.deepEqual(api.surfaces,['explorer']);
+  assert.deepEqual(api.opened,[]);
+});
+
+test('Linux desktop does not trust a stale matching observation over a different coordinator identity',async t=>{
+  const api=new ExplorerApi(linuxDesktop,'near');
+  api.state.registeredServers![0]!.kind='local';
+  api.state.coordinatorMachineIdentity=other;
+  const f=await setup(t,api,undefined,'#view=control&server=near&conversation=c1');
+  await f.flush();
+  f.click('.assistant .chat-file-link'); await f.flush();
+  assert.match(f.root.querySelector('#page-view')?.textContent ?? '',/hello-near/);
+  assert.deepEqual(api.opened,[]);
+  assert.deepEqual(api.surfaces,[]);
 });

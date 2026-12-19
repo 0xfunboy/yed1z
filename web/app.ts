@@ -66,6 +66,7 @@ import { appendModelOptions } from './model-option-groups.ts';
 import { catalogSource, inferenceOrigin, inferenceServers, modelDirectory, sectionModelLabel, type InferenceOrigin, type ModelSection } from './catalog-source.ts';
 import { createIcon, type IconName } from './ui/icons.ts';
 import { controlRoomShell, folderToolsHeading, sharedFolderTools } from './ui/shell.ts';
+import { editorOwnsServer } from './workbench/explorer-target.ts';
 import { mountWorkbench, restrictedServerPath, restrictedRootMessage, type Workbench, type WorkspaceSelection } from './workbench.ts';
 import { nativeWorkspacePanel } from './native-workspace.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -365,6 +366,7 @@ export class ControlRoom {
     });
     this.installIcons(); this.bind();
     this.workbench = mountWorkbench(root, api, {
+      host:()=>this.host,
       gitAccount: () => this.gitIdentity.button('sidebar'),
       homeRepository: (id,path) => {
         if (!this.choosingHome || this.homeServerId !== id) return;
@@ -8650,16 +8652,10 @@ export class ControlRoom {
   private thisPcEntry(entries: ServerEntry[]): ServerEntry | undefined {
     const desktop = entries.find(entry => entry.id === 'desktop');
     if (desktop) return desktop;
-    const host = this.host, identity = host?.editorMachineIdentity;
-    if (!this.api.native || !host?.trusted || !host.workspaceHost || host.remoteName !== 'ssh-remote' ||
-        !identity || !/^machine-sha256:[a-f0-9]{64}$/u.test(identity)) return;
+    if (!this.api.native || !this.data || this.host?.remoteName !== 'ssh-remote') return;
     const matches = new Set<string>();
-    for (const server of this.data?.registeredServers ?? []) {
-      if (!server.canBrowse || !server.targetId || server.state === 'archived' || server.state === 'unavailable') continue;
-      const local = server.kind === 'local' ? this.data?.coordinatorMachineIdentity : undefined;
-      const proof = server.observation;
-      if (proof && (proof.targetId !== server.targetId || proof.machineIdentity !== identity)) continue;
-      if ((local ?? proof?.machineIdentity) === identity) matches.add(server.id);
+    for (const server of this.data.registeredServers ?? []) {
+      if (editorOwnsServer(this.host,this.data,server)) matches.add(server.id);
     }
     const groups = entries.filter(entry => entry.canOpen && entry.ids.some(id => matches.has(id)));
     if (groups.length === 1) return groups[0];

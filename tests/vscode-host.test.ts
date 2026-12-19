@@ -138,6 +138,7 @@ test('local desktop advertises its host root, registers an attested device proje
     return h.posts.filter(post=>post.type==='host-context').at(-1)!;
   };
   const hostContext=await context(local);
+  assert.equal(hostContext.editorMachineIdentity,await machineFingerprint().catch(()=>undefined));
   assert.equal(hostContext.localServerRoot,expectedRoot);
   assert.equal(hostContext.localUserHome,await realpath(os.homedir()));
   assert.match(String(hostContext.localDevice),/^[a-f0-9]{64}$/u);

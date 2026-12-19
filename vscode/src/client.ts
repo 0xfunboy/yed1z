@@ -2,7 +2,7 @@ import { isConversationTransfer } from '../../web/transport-limits.ts';
 import { isDeliveryDownload, isMediaFile, isMediaPreview } from '../../web/download.ts';
 import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
 import type { ChatFileContext } from '../../src/contracts.ts';
-import { validPreviewQuery } from '../../src/shared/preview-query.ts';
+import { validPreviewPath, validPreviewQuery } from '../../src/shared/preview-query.ts';
 
 export interface StreamEvent { id?: number; type: string; [key: string]: unknown; }
 export function gatewayUrl(raw:string):string{
@@ -29,6 +29,8 @@ export function apiPath(raw:unknown):string{
     const filesPath=/^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
     const filesQuery=filesPath&&uniqueKeys&&(params.has('previewSha256')
       ? url.pathname.endsWith('/file') && validPreviewQuery(params,url.pathname.startsWith('/api/workbench/servers/'))
+      : url.pathname.endsWith('/file') && params.has('view')
+      ? fields.length === 2 && params.get('view') === 'explorer' && validPreviewPath(params.get('path'),url.pathname.startsWith('/api/workbench/servers/'))
       : fields.every(field=>{
       const value=params.get(field)!;
       return field==='path'&&value.length<=4096&&!/[\\\x00-\x1f\x7f]/.test(value)&&!value.split('/').includes('..') ||

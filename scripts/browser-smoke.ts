@@ -3498,15 +3498,15 @@ try {
                     await surface.locator('#wb-toggle-sidebar').click();
                     const explorer = surface.locator('#wb-mobile-activities [data-activity="explorer"]');
                     await explorer.click();
-                    const handoff = surface.locator('#page-view .wb-native-explorer');
-                    await handoff.waitFor();
+                    // An editor bridge alone is no proof that this project is on its machine.
+                    await surface.locator('#page-view .wb-folder-view').waitFor({state:'attached'});
                     assert.equal(await explorer.getAttribute('aria-pressed'),'true');
-                    assert.equal(await surface.locator('.wb-folder-view, .wb-file-tree').count(),0);
-                    await handoff.getByRole('button',{name:'Apri Explorer di VS Code'}).click();
-                    assert.deepEqual(await surface.evaluate(()=>(window as any).requestedIdeSurfaces),['explorer','explorer']);
+                    assert.equal(await surface.locator('.wb-native-explorer').count(),0);
+                    assert.deepEqual(await surface.evaluate(()=>(window as any).requestedIdeSurfaces ?? []),[]);
+                    if (await surface.locator('#shell.sidebar-open').count()) await surface.locator('#wb-toggle-sidebar').click();
                     for (const width of [320,1280]) {
                         await surface.setViewportSize({width,height:900});
-                        await layout(surface,`native-explorer-handoff-${width}`);
+                        await layout(surface,`embedded-explorer-unverified-${width}`);
                     }
                     await surface.setViewportSize(sizes);
                     await back.press('Enter');

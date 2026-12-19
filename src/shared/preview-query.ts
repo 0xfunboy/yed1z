@@ -4,8 +4,11 @@ export function previewDigest(value: unknown): value is string {
 
 /** Match the native bridge and HTTP endpoint exactly, including repeated parameters. */
 export function validPreviewQuery(params: URLSearchParams, server: boolean): boolean {
-    const path = params.get('path');
-    if (params.size !== 2 || !previewDigest(params.get('previewSha256')) || !path ||
+    return params.size === 2 && previewDigest(params.get('previewSha256')) && validPreviewPath(params.get('path'),server);
+}
+
+export function validPreviewPath(path: string | null, server: boolean): boolean {
+    if (!path ||
         path.length > 4096 || path.startsWith('/') !== server || /[\\\p{Cc}]/u.test(path)) return false;
     return (server ? path.slice(1) : path).split('/').every(part => !!part && part !== '.' && part !== '..');
 }

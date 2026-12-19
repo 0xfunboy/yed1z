@@ -34,6 +34,8 @@ Per esempio, **Qwen4 35B A3B · RTX 3090** genera la risposta su **Server-Prod-G
 
 Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condiviso, la cartella iniziale e i repository Git. Se puoi usare il terminale, YED1Z riprende la sessione nella stessa cartella o ne apre una senza inviare comandi. Puoi cominciare a lavorare mentre termina la scansione dei server più grandi.
 
+**Quale Explorer si apre?** Sul sito usi sempre l’albero di YED1Z. Nell’estensione usi Explorer di VS Code quando scegli **Questo PC** o il server verificato su cui è aperta la finestra. Per esempio, da una finestra Remote SSH sul server A, scegliendo il server B vedrai i file di B in YED1Z. Se manca la conferma della macchina, YED1Z mantiene la navigazione interna. Anche i link in chat seguono questa scelta.
+
 In **Esplora file** apri una cartella dalla griglia centrale o dall’albero laterale. Usa il percorso in alto per risalire di più livelli. Seleziona un file per aprirlo e chiudi la scheda per ritrovare la cartella. Per PNG, APNG, JPEG, GIF, WebP, BMP, ICO e AVIF fino a 8 MiB puoi scegliere **Adatta** o **100%**. La compatibilità dipende dal formato supportato dal browser. I file SVG si aprono come testo.
 
 Apri **Git** appena hai scelto un server o **Questo PC**. La vista mostra la cartella iniziale e i repository disponibili anche senza una conversazione. Scegli un repository dalla barra laterale per vedere i dettagli. Le operazioni disponibili dipendono dai permessi sulla cartella e dal collegamento a VS Code.

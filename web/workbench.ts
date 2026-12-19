@@ -1,8 +1,9 @@
 import { createIcon, type IconName } from './ui/icons.ts';
 import type { FileReference } from './chat/file-links.ts';
 import { binaryFile, buildDirectory } from '../src/shared/chat-destination.ts';
+import { editorOwnsServer } from './workbench/explorer-target.ts';
 import { visitChatDestination } from './workbench/chat-destination.ts';
-import { ApiError, type ChatFileTarget, type ClientApi, type DesktopTerminalTarget } from './api.ts';
+import { ApiError, type ChatFileTarget, type ClientApi, type DesktopTerminalTarget, type HostContext } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -31,6 +32,7 @@ export const restrictedRootMessage = 'L’accesso alla cartella iniziale è limi
 export interface WorkspaceSelection { serverId: string; targetId?: string; path: string; relativePath?: string; editor?: WorkspaceEditorProposal; }
 export interface FolderPickerOptions { serverId?: string; initialPath?: string; chatRoot?: string; projectId?: string; createForProjectId?: string; editor?: WorkspaceEditorProposal; connect?: boolean; browse?: boolean; repository?: boolean; onSelect?: (selection: WorkspaceSelection) => void | Promise<void>; }
 export interface WorkbenchOptions {
+  host?(): HostContext | undefined;
   gitAccount?(): HTMLButtonElement | undefined;
   homeRepository?(serverId:string, selectPath?:string):string | undefined;
   navigate(view: string): boolean;
@@ -139,9 +141,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const closeSidebarContext = () => {
     if (contextMenuState?.anchor.closest('.sidebar')) contextMenuState.close();
   };
-  // The VS Code bridge owns the Explorer surface, including its tree and selection.
-  const nativeExplorer = () => api.native && !!api.openIdeSurface;
+  let nativeExplorer = false;
   const openNativeExplorer = () => {
+    if (!nativeExplorer) return;
     void api.openIdeSurface!('explorer').catch(reason => options.onExplorerError?.(reason));
   };
   function renderNativeExplorer() {
@@ -171,7 +173,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (['explorer','git','conversations','terminal'].includes(saved.activity)) layout.activity = saved.activity;
     if (saved.activity === 'search') layout.activity = 'explorer';
   } catch { /* Layout storage is optional; it never holds project data. */ }
-  if (nativeExplorer() && layout.activity === 'explorer') layout.activity = 'conversations';
+  if (api.native && api.openIdeSurface && layout.activity === 'explorer') layout.activity = 'conversations';
   let lastChromeKey = '';
   const chromeKey = () => JSON.stringify([identity, data?.user.name, project?.id, project?.name, data?.version, shell.hasAttribute('data-awaiting-chat'), doc.documentElement.lang]);
   const saveLayout = () => { try { win.localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* Private browsing. */ } };
@@ -248,7 +250,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const activities: readonly Activity[] = ['conversations', 'explorer', 'git', 'terminal'];
   const activityLabel = (id: Activity): string => ({ explorer: t('Esplora file', 'Explorer'), git: 'Git', conversations: t('Conversazioni', 'Conversations'), terminal: t('Terminale', 'Terminal') })[id];
   const isOperator = () => ['admin', 'operator'].includes(data?.user.role ?? '');
-  const adminExplorer = () => !api.native && data?.user.role === 'admin';
+  const adminExplorer = () => !nativeExplorer && data?.user.role === 'admin';
   const activityDisabledReason = (activity: Activity): string | undefined => {
     if (serverRequired()) return selectServerLabel();
     if (activity === 'terminal') return isOperator() ? undefined : t('Terminale riservato agli operatori', 'Terminal requires operator access');
@@ -391,7 +393,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   const activate = (activity: Activity) => {
     if (activityDisabledReason(activity)) return;
-    const handoff = activity === 'explorer' && nativeExplorer();
+    const handoff = activity === 'explorer' && nativeExplorer;
     const revision = paneRevision;
     const destination = activity === 'git' ? 'workspace' : activity === 'conversations' ? 'control' : activity;
     if ((activity !== 'explorer' || currentView !== 'explorer') && !navigate(destination)) return;
@@ -679,7 +681,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     for (const node of root.querySelectorAll<HTMLButtonElement>('button[data-activity]')) {
       node.setAttribute('aria-pressed', String(!node.disabled && node.dataset.activity === layout.activity));
     }
-    const handoff = layout.activity === 'explorer' && nativeExplorer();
+    const handoff = layout.activity === 'explorer' && nativeExplorer;
     if (handoff) renderNativeExplorer();
     const isNavigation = layout.activity === 'conversations' || handoff;
     q('#wb-context-title').textContent = isNavigation ? (serverMode() ? t('Server','Servers') : t('Server e progetti', 'Servers and projects')) : activityLabel(layout.activity);
@@ -766,7 +768,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     return {selected, server, desktop, target, rootPath, base, fetchPage, find};
   }
   function preloadExplorer(): Promise<void> {
-    if (nativeExplorer()) return Promise.resolve();
+    if (nativeExplorer) return Promise.resolve();
     const source = explorerSource();
     if (!source) return Promise.resolve();
     // The first page is sufficient for startup. Remaining pages join the
@@ -776,7 +778,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     });
   }
   async function renderProjectFiles() {
-    if (nativeExplorer()) return;
+    if (nativeExplorer) return;
     const captured = epoch, revision = paneRevision, request = ++fileRequest;
     resumeExplorerSearch = undefined;
     const source = explorerSource();
@@ -1279,7 +1281,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const url = fileServer
       ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}`
       : `/api/projects/${encodeURIComponent(project!.id)}/file?path=${encodeURIComponent(relative)}`;
-    return api.request<WorkspaceFile>('GET',api.native ? url : url+'&view=explorer');
+    return api.request<WorkspaceFile>('GET',url+'&view=explorer');
   }
 
   async function openChatFile(target: ChatFileTarget, ref: FileReference, origin: HTMLButtonElement, messageId: string) {
@@ -1287,7 +1289,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const captured = epoch, request = ++previewRequest;
     const key = JSON.stringify([messageId,ref.path,ref.suggestedPath,ref.fallbackPath,ref.directory]);
     const source = explorerSource();
-    const local = !!project?.editorFolder;
+    const local = !fileServer && !!project?.editorFolder;
+    if (local && !nativeExplorer) return;
     const matches = () => valid(captured) && currentConversationId === target.conversationId &&
       project?.id === target.projectId && data?.user.id === target.userId && fileServer?.id === target.serverId &&
       (local ? selectedDesktopRoot ?? project?.editorFolder?.path : serverRoot ?? projectPath()) === target.path;
@@ -1337,18 +1340,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     };
     const open = async (path: string) => {
       if (!current()) return;
-      if (!api.native && !local && (ref.directory || binaryFile.test(path) || (!adminExplorer() && buildDirectory.test(path)))) return reveal(path);
+      if (!nativeExplorer && (ref.directory || binaryFile.test(path) || (!adminExplorer() && buildDirectory.test(path)))) return reveal(path);
       let file: WorkspaceFile;
       try {
-        if (api.native) {
-          await api.openChatFile!(target,path,ref.line,ref.column,ref.directory);
+        if (nativeExplorer) {
+          if (!api.openChatFile) throw new Error(t('Editor non disponibile.','Editor unavailable.'));
+          await api.openChatFile(target,path,ref.line,ref.column,ref.directory);
           return current();
         }
         if (!source) throw new Error(t('Cartella non disponibile.','Folder unavailable.'));
         file = await readFile(absolute(path),path);
       } catch (error) {
         if (!current()) return;
-        if (!api.native && !local && error instanceof ApiError &&
+        if (!nativeExplorer && error instanceof ApiError &&
             ['chat_file_preview','FILE_ENCODING','FILE_LIMIT','IMAGE_LIMIT','IMAGE_FORMAT'].includes(error.code))
           return reveal(path);
         throw error;
@@ -2132,6 +2136,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     dialogs.clear();
     data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined;
+    nativeExplorer = false;
     selectedDesktopRoot = undefined; desktopTerminal = undefined; desktopGit = undefined;
     resolvedLinks.clear(); closeFileChoices?.();
     directory = undefined; fileLocation = undefined; expandedFolders.clear(); selectedEntry = folderKey = folderScope = '';
@@ -2194,19 +2199,33 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const serverAccess = selectedServer && [selectedServer.id,selectedServer.targetId,selectedServer.version,
         selectedServer.canBrowse,selectedServer.canBind,selectedServer.rootAccess,selectedServer.rootPath,rootRevision];
       const nativeFolder = nativeTarget && chat?.editorChatFolder && [chat.editorChatFolder.rootIdentity,chat.editorChatFolder.directoryIdentity];
-      const nextIdentity = JSON.stringify([grants,desktopRoot,nativeTarget,nativeFolder,serverAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
+      const host = options.host?.();
+      const registration = selectedServer ?? (!next.workbenchFeatures?.serverConversations && selected?.targetId
+        ? next.registeredServers?.find(item=>selected.serverId ? item.id === selected.serverId : item.id === 'configured:'+selected.targetId)
+        : undefined);
+      // A desktop choice belongs to the window. A registered target, even one
+      // called "local", requires a machine match before handing off to VS Code.
+      const desktop = !selectedServer && !selected?.serverId && !scope && !host?.remoteName &&
+        (!!desktopRoot || !selected?.targetId && !!selected?.editorFolder) &&
+        (!host || !selected?.editorFolder?.device || host.localDevice === selected.editorFolder.device);
+      const nextNative = api.native && !!api.openIdeSurface && (desktop ||
+        !!registration && !restrictedServerPath(registration,rootPath) && editorOwnsServer(host,next,registration,selected,scope));
+      const nextIdentity = JSON.stringify([nextNative,grants,desktopRoot,nativeTarget,nativeFolder,serverAccess,rootPath,next.workbenchFeatures?.serverConversations,next.user.id,next.user.role,selected?.id,selected?.membershipRevision,selected?.targetId,selected?.workspace,selected?.editorFolder?.path,execution?.directory,target?.label,target?.kind]);
       const nextScope = selectedServer?.canBrowse && rootPath && !restrictedServerPath(selectedServer,rootPath)
         ? JSON.stringify([next.user.id,next.user.role,grants,serverAccess,rootPath]) : '';
       if (identity && identity !== nextIdentity) {
         // A server listing belongs to its authorized root. Previews and search
         // results still expire on every conversation or workspace change.
+        if (nativeExplorer !== nextNative) treePages.clear();
         clearContext(!!nextScope && folderScope===nextScope);
       }
+      nativeExplorer = nextNative;
       folderScope = nextScope;
       if (identity !== nextIdentity) desktopTerminal = nativeTarget;
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
-      preparationKey = next.workbenchFeatures?.serverConversations
-        ? nextScope || (nativeTarget ? JSON.stringify([next.user.role,nativeTarget,nativeFolder]) : '') : '';
+      preparationKey = !next.workbenchFeatures?.serverConversations ? '' :
+        nextScope ? JSON.stringify([nextScope,nextNative]) :
+        nativeTarget ? JSON.stringify([next.user.role,nativeTarget,nativeFolder]) : '';
       identity = nextIdentity; desktopGit = nextDesktopGit;
       const previousView = currentView;
       if (data !== next) names = serverNames(next, doc.documentElement.lang);
@@ -2220,8 +2239,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const area = view === 'workspace' ? 'git' : view === 'terminal' || view === 'explorer' ? view :
         projectSection || view === 'control' ? 'conversations' : undefined;
       const areaChanged = (previousView !== view || currentConversationId !== conversationId) && area !== undefined && layout.activity !== area;
-      if (view === 'explorer' && !nativeExplorer()) {
-        if (tabs.parentNode !== explorerView) explorerView.prepend(tabs,editor);
+      if (view === 'explorer' && !nativeExplorer) {
+        if (tabs.parentNode !== explorerView || folders.parentNode !== explorerView) explorerView.replaceChildren(tabs,editor,folders);
         folders.setAttribute('aria-label',activityLabel('explorer'));
       } else if (tabs.parentNode === explorerView) q('.conversation').prepend(tabs,editor);
       if (areaChanged) layout.activity = area;

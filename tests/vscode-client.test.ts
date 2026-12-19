@@ -18,6 +18,17 @@ test('VS Code accepts a preview digest only on scoped single-file queries',()=>{
     assert.throws(()=>apiPath(path+digest));
 });
 
+test('embedded Explorer accepts only one scoped file path and an explicit explorer view',()=>{
+  for (const [prefix,root] of [['/api/projects/p1/file?',''],['/api/workbench/servers/configured%3Ahost/file?','%2Fhome%2F']]) {
+    const query='path='+root+'cartella%20una%2Fnote.txt&view=explorer';
+    assert.equal(apiPath(prefix+query),prefix+query);
+    for (const invalid of ['view=explorer',query+'&view=explorer',query+'&cursor=abc',query+'&path=x',
+      query+'&previewSha256='+'a'.repeat(64),query.replace('note','..%2Fnote'),query.replace('note','%00note'),
+      query.replace('explorer','other'),query.replace('path=',root ? 'path=x' : 'path=%2F')])
+      assert.throws(()=>apiPath(prefix+invalid));
+  }
+});
+
 test('native workbench paths accept registered server IDs and bounded folder queries without broad URL escapes',()=>{
   for(const value of ['/api/workbench/servers/configured%3Alocal-fixture/tree?path=%2Fhome%2Fteam%2FProgetto%20%C3%A8',
     '/api/workbench/servers/configured%3Acuda-home/verify','/api/workbench/servers/srv_one/file?path=%2Fwork%2Fa.ts',
@@ -51,7 +62,7 @@ test('native workbench paths accept registered server IDs and bounded folder que
     '/api/workbench/servers/configured%3Ab/files/find?q=readme&path=..%2Fhome',
     '/api/workbench/servers/configured%3Ab/file?path=README.md&view=explorer',
     '/api/workbench/servers/srv_one/tree?view=unknown','/api/projects/p1/files?view=explorer&view=explorer',
-    '/api/projects/p1/file?path=src&view=explorer','/api/projects/p1/files/find?q=readme&view=unknown',
+    '/api/projects/p1/file?path=src&view=explorer&cursor=1','/api/projects/p1/files/find?q=readme&view=unknown',
     '/api/projects/p1/files/find?q=art.png&locate=1','/api/projects/p1/files/find?q=art.png&view=explorer&locate=0',
     '/api/projects/p1/files/find?q=art.png&view=explorer&locate=1&locate=1',
     '/api/projects/p1/files?path=src&path=etc','/api/projects/p1/file?path=%00','/api/other%3Apath',

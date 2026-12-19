@@ -532,6 +532,9 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} can bind
 test('native Explorer handoff keeps the active icon, a retry button and the original draft when the host fails', async t=>{
   const api=new FixtureApi();
   api.native=true;
+  const project=api.state.projects[0]!;
+  delete project.targetId;delete project.workspace;
+  project.editorFolder={path:'/home/operator',host:'Desktop'};
   const requests:string[]=[];
   Object.assign(api,{openIdeSurface:async (surface:string)=>{
     requests.push(surface);
