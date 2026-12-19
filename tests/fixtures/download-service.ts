@@ -39,5 +39,8 @@ await post('conversations/'+conversation.id+'/messages',{
     webSearch:false,routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
 });
 setInterval(()=>{
-    for(const a of app.store.all<Approval>('approval'))if(a.status==='pending')app.orchestrator.decide(owner.user,a.id,true);
+    for(const a of app.store.all<Approval>('approval'))if(a.status==='pending'){
+        app.orchestrator.decide(owner.user,a.id,true);
+        process.send?.('approved');
+    }
 },50);
