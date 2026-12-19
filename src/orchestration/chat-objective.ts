@@ -21,6 +21,7 @@ export class ChatObjective {
     private repairs=0;
     private readonly reads=new Map<string,string>();
     private lastTool?:string;
+    retryOf(key:string) { return this.failed.get(key)?.evidenceId; }
     private readonly failed=new Map<string,{evidenceId:string;attempts:number;retryAfter:number}>();
     failedRead(key:string) {
         const previous=this.failed.get(key);
@@ -29,10 +30,18 @@ export class ChatObjective {
     }
     recordRead(name:string,key:string,result:ExecutionResult,evidenceId:string,effect:boolean) {
         this.lastTool=name;
-        if(effect && !result.denied) this.failed.clear();
-        if(effect || !['list_files','read_file','search_files','find_files','inspect_file'].includes(name)) return;
-        if(result.ok) this.failed.delete(key);
-        else this.failed.set(key,{evidenceId,attempts:(this.failed.get(key)?.attempts??0)+1,retryAfter:Date.now()+30_000});
+        // Only a successful state change can invalidate a negative observation.
+        // Never treat a refused action as an invitation to try it again.
+        if(effect && result.ok) {
+            for(const entry of this.failed.values()) if(entry.retryAfter!==Infinity && entry.attempts<2) entry.retryAfter=0;
+        }
+        if(effect) return;
+        if(result.ok) {
+            this.failed.delete(key);
+        } else {
+            const attempts=(this.failed.get(key)?.attempts??0)+1;
+            this.failed.set(key,{evidenceId,attempts,retryAfter:result.denied ? Infinity : Date.now()+30_000});
+        }
     }
     constructor(recovery:boolean) { this.recovery=recovery; }
 

@@ -95,10 +95,11 @@ function select(ctx:Context,team:TeamProfile,q:Question,active:Assignment[]):Ass
     const candidates=choicesForTask.flatMap(route=>{
         const provider=store.require<Provider>('provider',route.providerId);
         const local=localInferenceSource(provider);
-        if (!local && (q.files || q.images || policy.dataPolicy==='local-only' ||
+        if (!local && (run.routing?.intelligent?.preference==='local-only' || q.files || q.images || policy.dataPolicy==='local-only' ||
             (policy.dataPolicy==='ask' && !ctx.approveCloud))) return [];
         if (!canConsult(catalog,user,provider,route,false)) return [];
-        const [view]=router.availability(user,{purpose:'chat',requiredCapabilities:['chat'],nativeAllowed:false,
+        const [view]=router.availability(user,{
+            reservePercent:run.routing?.intelligent?.saveQuota ? run.routing.intelligent.reservePercent : undefined,purpose:'chat',requiredCapabilities:['chat'],nativeAllowed:false,
             imageAttachments:!!q.images,isolatedMission:true,accessUse:'orchestration',minimumQualityTier:run.routing?.minimumQualityTier},[route]);
         const groups=[...view.resourceGroupIds,'account:'+route.accountId];
         // Never stack consent prompts in a single turn.
@@ -182,7 +183,7 @@ export async function consultAgents(ctx:Context):Promise<ExecutionResult> {
             signal.throwIfAborted();
             checkAuthority();
             const limits=profile().limits;
-            const parallel=Math.min(team.limits.maxParallel,limits.maxParallel,team.limits.maxTasks,limits.maxTasks);
+            const parallel=Math.min(run.routing?.intelligent?.parallel===false ? 1 : Infinity,team.limits.maxParallel,limits.maxParallel,team.limits.maxTasks,limits.maxTasks);
             if (!Number.isSafeInteger(parallel) || parallel<1) {
                 for (const index of pending) answers[index]={index,category:questions[index].category,ok:false,status:'denied'};
                 pending.clear();

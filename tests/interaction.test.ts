@@ -1,3 +1,4 @@
+import { defaultIntelligence } from '../src/shared/intelligent.ts';
 import { once } from 'node:events';
 import { Store } from '../src/store.ts';
 import { availableTaskModels, configureTaskModelPool } from '../src/task-model-pool.ts';
@@ -2439,4 +2440,139 @@ test('chat resume with a replacement model reattests the same VS Code workspace 
     assert.deepEqual(done.spec?.editorWorkspace,run.spec?.editorWorkspace);
     assert.deepEqual(done.spec?.resource,run.spec?.resource);
     assert.equal(done.permissions.commands,false);
+});
+
+test('intelligent handover from cloud to local preserves a committed file and sends the receipt without replay',async t=>{
+    let n=0;
+    const write={path:'proof.txt',content:'confirmed'};
+    const f=await fixture(t,{complete:async ()=>{
+        if(++n===1)return answer('',[{id:'before',name:'write_file',arguments:JSON.stringify(write)}]);
+        if(n===2)throw new AdapterError('Provider returned HTTP 429.',429,{state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60000});
+        if(n===3)return answer(JSON.stringify({tool:'write_file',arguments:write}));
+        return answer(JSON.stringify({answer:'File già salvato.'}));
+    }});
+    const old=f.routes['alternate-provider'], next=f.routes['primary-provider'];
+    f.app.store.put('model',{...old,supportedReasoningEfforts:['high']});
+    f.config.providers.find(p=>p.id===next.providerId)!.models![0].harnessToolTransport='json-proposals';
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId:old.id})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId:old.id,reasoningEffort:'high',permissions:{write:true,commands:false},
+        text:'Crea proof.txt nel progetto.',routing:{strategy:'auto',intelligent:defaultIntelligence(),fallbackRouteIds:[]}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data),task=run.tasks[0];
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(f.calls.map(call=>call.model.id),[old.model,old.model,next.model,next.model]);
+    assert.deepEqual(task.attempts?.map(a=>a.routeId),[old.id,next.id]);
+    assert.equal(task.routeId,next.id);
+    assert.equal(run.operations?.length,1);
+    assert.equal(await readFile(path.join(f.workspace,'proof.txt'),'utf8'),'confirmed');
+    assert.match(JSON.stringify(f.calls[2].messages),/proof\.txt/);
+    assert.match(JSON.stringify(f.calls[3].messages),/notRepeated/);
+    assert.equal(run.budget.callsUsed,4);
+    assert.equal(run.permissions.commands,false);
+    assert.ok(task.timeline?.some(s=>s.kind==='switch' && s.afterActions===1 && s.model===next.label && s.previous===old.label));
+    const thread=f.app.store.require<Conversation>('conversation',chat.id);
+    assert.equal(thread.messages.filter(msg=>msg.role==='assistant').length,1);
+    assert.equal(thread.routeId,old.id);
+});
+
+test('intelligent preferences survive reload, reject invalid overrides and enforce local-only on the wire',async t=>{
+    const f=await fixture(t);
+    const chat=await f.conversation();
+    const policy={...defaultIntelligence(),preference:'local-only',parallel:false};
+    const endpoint='/api/conversations/'+chat.id;
+    assert.equal((await f.api('/api/me/intelligence',{intelligence:{...policy,reevaluateSeconds:0}},undefined,'PATCH')).status,400);
+    assert.equal((await f.api('/api/me/intelligence',{intelligence:policy},undefined,'PATCH')).status,200);
+    assert.deepEqual((await f.api('/api/bootstrap')).data.user.intelligence,policy);
+    assert.equal((await f.api(endpoint,{intelligence:{...policy,reservePercent:101}},undefined,'PATCH')).status,400);
+    assert.equal((await f.api(endpoint,{intelligence:policy},undefined,'PATCH')).status,200);
+    assert.deepEqual((await f.api(endpoint)).data.intelligence,policy);
+    const routeId=f.routes['alternate-provider'].id;
+    const blocked=await f.send(chat,{text:'Spiegami il flusso.',mode:'chat',routeId,routing:{strategy:'pinned',fallbackRouteIds:[]}});
+    assert.equal(blocked.status,409);
+    assert.equal(f.calls.length,0);
+    const result=await f.send(chat,{text:'Spiegami il flusso.',mode:'chat',routing:{strategy:'auto',intentRouting:true,fallbackRouteIds:[]}});
+    assert.equal(result.status,202,result.data.error);
+    const run=await f.done(result.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.maxParallel,1);
+    assert.equal(run.tasks[0].timeline?.[0].kind,'selection');
+    assert.equal(run.routeId,f.routes['primary-provider'].id);
+    assert.equal((await f.api(endpoint,{intelligence:null},undefined,'PATCH')).status,200);
+    assert.equal((await f.api(endpoint)).data.intelligence,undefined);
+});
+
+test('intelligent handover does not repeat a partial response or rotate a fixed turn',async t=>{
+    const f=await fixture(t,{complete:async req=>{
+        req.onText('Risposta parziale conservata');
+        throw Object.assign(new Error('Quota'),{status:429});
+    }});
+    const chat=await f.conversation();
+    const result=await f.send(chat,{mode:'chat',text:'Spiegami la compilazione.',routeId:f.routes['alternate-provider'].id,
+        routing:{strategy:'auto',intelligent:defaultIntelligence(),fallbackRouteIds:[]}});
+    assert.equal(result.status,202,result.data.error);
+    const run=await f.done(result.data);
+    assert.notEqual(run.status,'succeeded');
+    assert.equal(f.calls.length,1);
+    assert.equal(run.tasks[0].timeline?.some(s=>s.kind==='switch'),false);
+});
+
+test('intelligent queue gives local work a grace period then admits an approved cloud route without another inference',async t=>{
+    const f=await fixture(t);
+    const chat=await f.conversation();
+    const held=await f.app.scheduler.acquire(['primary'],AbortSignal.timeout(3000));
+    const local=f.routes['primary-provider'],cloud=f.routes['alternate-provider'];
+    try {
+        const start=Date.now();
+        const response=await f.send(chat,{mode:'chat',text:'Spiegami il progetto.',routeId:local.id,
+            routing:{strategy:'auto',fallbackRouteIds:[cloud.id],intelligent:{...defaultIntelligence(),reevaluateSeconds:1}}});
+        assert.equal(response.status,202,response.data.error);
+        const run=await f.done(response.data);
+        assert.equal(run.status,'succeeded',run.error);
+        assert.ok(Date.now()-start>=950);
+        assert.deepEqual(f.calls.map(c=>c.model.id),[cloud.model]);
+        const steps=run.tasks[0].timeline!;
+        assert.deepEqual(steps.map(s=>s.kind),['selection','queue','switch']);
+        assert.equal(steps[1].state,'completed');
+        assert.equal(run.budget.callsUsed,1);
+    } finally { held(); }
+});
+
+test('one-turn routing leaves the saved selection and wait rule unchanged',async t=>{
+    const f=await fixture(t), local=f.routes['primary-provider'],cloud=f.routes['alternate-provider'];
+    const chat=await f.conversation();
+    const first=await f.send(chat,{mode:'chat',routeId:local.id,text:'Spiegami il progetto.',routing:{strategy:'pinned',waitOnly:true}});
+    assert.equal((await f.done(first.data)).status,'succeeded');
+    const next=await f.send(chat,{mode:'chat',routeId:cloud.id,text:'Altri dettagli.',routing:{strategy:'auto',turnOnly:true,intelligent:defaultIntelligence()}});
+    assert.equal(next.status,202,next.data.error);
+    assert.equal((await f.done(next.data)).status,'succeeded');
+    const saved=(await f.api('/api/conversations/'+chat.id)).data;
+    assert.equal(saved.routeId,local.id);
+    assert.equal(saved.accountSelection,'pinned');
+    assert.equal(saved.waitOnly,true);
+    assert.equal(saved.messages.at(-1).routeId,cloud.id);
+});
+
+test('smart timeline links a repeated read only after a real change and a new successful receipt',async t=>{
+    const read={name:'read_file',arguments:JSON.stringify({path:'proof.txt'})};
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        n++;
+        if(n===1 || n===2 || n===4) return answer('',[{id:'read'+n,...read}]);
+        if(n===3) {
+            assert.match(request.messages.findLast(m=>m.role==='tool')!.content,/notRepeated/);
+            return answer('',[{id:'write',name:'write_file',arguments:JSON.stringify({path:'proof.txt',content:'confirmed'})}]);
+        }
+        return answer('File verificato.');
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId,permissions:{write:true},text:'Controlla e crea proof.txt nel progetto, poi verifica il contenuto.',
+        routing:{strategy:'auto',intelligent:defaultIntelligence(),fallbackRouteIds:[]}});
+    const run=await f.done(accepted.data),task=run.tasks[0];
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(task.actions?.map(a=>a.status),['failed','succeeded','succeeded']);
+    const retry=task.timeline?.find(s=>s.kind==='recover' && s.actionId);
+    assert.equal(retry?.state,'recovered');
+    assert.equal(retry?.actionId,task.actions?.[0].id);
+    assert.equal(retry?.recoveredBy,task.actions?.[2].id);
 });

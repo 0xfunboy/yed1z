@@ -101,7 +101,8 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
             (current.editorFolder.device && editor.machineIdentity !== 'machine-sha256:' + current.editorFolder.device)) return [];
     } else if (current.targetId !== run.spec?.targetId) return [];
     const providers = new Map(catalog.store.all<Provider>('provider').map(p => [p.id,p]));
-    const visible = catalog.models(actor);
+    const smart=run.routing?.intelligent;
+    const visible = catalog.models(actor).filter(route=>smart?.preference!=='local-only' || localInferenceSource(providers.get(route.providerId)!));
     const automatic = run.spec?.balancedTeam;
     const defaults = automatic?.pools.length ? projectDefaults(current, balancedTeam(catalog,actor,visible)) : undefined;
     const currentPool = (role: WorkerRole) => current.taskModelPool?.[role] ??
@@ -125,7 +126,7 @@ export function availableTaskModels(catalog: Catalog, user: User, run: Run, conc
             return result;
         };
         const allowed = deployments(entry.current), requested = deployments(entry.captured);
-        const missionRequirements={purpose:role,ownCodexOnly:automatic?.pools.includes(role),accessUse:'orchestration' as const,isolatedMission:true,nativeAllowed:local,...plannedTaskRequirements(run)};
+        const missionRequirements={localOnly:smart?.preference==='local-only',reservePercent:smart?.saveQuota ? smart.reservePercent : undefined,purpose:role,ownCodexOnly:automatic?.pools.includes(role),accessUse:'orchestration' as const,isolatedMission:true,nativeAllowed:local,...plannedTaskRequirements(run)};
         const fixedObservations=new Map(router.availability(actor,missionRequirements).map(report=>[report.routeId,report.status]));
         const rotatingObservations=new Map(router.availability(actor,{...missionRequirements,accountSelection:'same-model'}).map(report=>[report.routeId,report.status]));
         const observations=new Map<string,string>();

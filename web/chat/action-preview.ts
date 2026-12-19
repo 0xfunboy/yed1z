@@ -13,9 +13,11 @@ type Controls = Pick<ViewControls, 'document'|'el'|'button'|'pill'> & {
 };
 
 const outcomes = new Map<string,[string,string]>([
-    ['dispatched',['Inviato','Dispatched']], ['running',['In corso','Running']], ['awaiting_approval',['In attesa di approvazione','Awaiting approval']],
-    ['pending',['In attesa','Pending']], ['succeeded',['Completato','Completed']],
-    ['failed',['Errore','Failed']], ['denied',['Rifiutato','Denied']], ['cancelled',['Interrotto','Cancelled']],
+    ['dispatched',['In corso','Running']], ['running',['In corso','Running']], ['awaiting_approval',['In attesa di approvazione','Awaiting approval']],
+    ['pending',['In coda','Queued']], ['succeeded',['Completato','Completed']],
+    ['failed',['Tentativo fallito','Attempt failed']], ['denied',['Rifiutato','Denied']], ['cancelled',['Annullato','Cancelled']],
+    ['retrying',['Fallito, ma ritento','Failed, retrying']], ['recovered',['Recuperato','Recovered']],
+    ['final',['Fallito definitivamente','Failed permanently']],
     ['expired',['Approvazione scaduta','Approval expired']],
     ['uncertain',['Esito incerto','Outcome unknown']], ['reconciled',['Verificato','Reconciled']],
 ]);
@@ -204,7 +206,7 @@ export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): H
 /** Never synthesize a shell command from a tool name. On older turns the
  * actual command may only be available in the selected execution receipt. */
 export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number,
-    info = describeAction(action, !!scope.liveStatus), media?: StepMedia): HTMLDetailsElement {
+    info = describeAction(action, !!scope.liveStatus), media?: StepMedia, display = info.state): HTMLDetailsElement {
     const en = ui.document.documentElement.lang === 'en';
     const index = en ? 1 : 0;
     const card = ui.el('details','trace-tool');
@@ -223,7 +225,9 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     };
     setPreview(listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
         !action.terminal && !!action.proposedCommand);
-    header.append(caption,preview,ui.pill(state, outcomes.get(state)?.[index] ?? (en ? 'Recorded' : 'Osservato')));
+    const tone = display === 'recovered' ? 'succeeded' : display === 'final' ? 'failed' : display === 'dispatched' ? 'running'
+        : display === 'retrying' || display === 'awaiting_approval' ? 'pending' : display === 'pending' ? 'queued' : display;
+    header.append(caption,preview,ui.pill(tone, outcomes.get(display)?.[index] ?? (en ? 'Recorded' : 'Osservato')));
     card.append(header);
     const mount = (previousMedia?: HTMLElement) => {
         if (card.childElementCount > 1) return;
@@ -336,7 +340,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.
     const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
-    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
+    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,display,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
     card.addEventListener('toggle',()=>{
         if (card.open) mount();
         else if (media) for (const video of card.querySelectorAll('video')) if (!video.paused) video.pause();

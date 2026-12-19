@@ -8,8 +8,8 @@
 .status-stamp, .status-note, .status-engine, .status-account-name, .status-traffic {
   color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5;
 }
-.status-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border: 1px solid var(--room-divider); }
-.status-filters button { min-block-size: var(--room-control); background: var(--nav); color: var(--muted); }
+.status-filters { display: flex; flex-wrap: wrap; border: 1px solid var(--room-divider); }
+.status-filters button { flex: 1 1 74px; overflow-wrap: anywhere; min-block-size: var(--room-control); background: var(--nav); color: var(--muted); }
 .status-filters button + button { border-inline-start: 1px solid var(--room-divider); }
 .status-filters button:hover { background: var(--hover); color: var(--text); }
 .status-filters button[aria-pressed=true] {

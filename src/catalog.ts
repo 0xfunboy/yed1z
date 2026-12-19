@@ -919,9 +919,9 @@ export class Catalog {
             this.store.put('account', current);
         }
     }
-    embedder(user: User, routeId: string): (texts: string[], signal: AbortSignal) => Promise<number[][]> {
+    embedder(user: User, routeId: string, localOnly=false): (texts: string[], signal: AbortSignal) => Promise<number[][]> {
         return async (texts, signal) => {
-            const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: 'embedding', strategy: 'pinned', automaticSwitch:true, priority: 'background', maxWaitMs: 5000, signal });
+            const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: 'embedding', localOnly, strategy: 'pinned', automaticSwitch:true, priority: 'background', maxWaitMs: 5000, signal });
             try {
                 await this.activate(lease.provider.id, signal, undefined, { userId: user.id, automaticSwitch:lease.automaticSwitch });
                 const maxEmbeddingChars = this.config.providers.find(provider => provider.id === lease.provider.id)?.maxEmbeddingChars;

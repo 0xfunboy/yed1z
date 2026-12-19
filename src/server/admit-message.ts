@@ -90,7 +90,8 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         const auto = routing?.strategy !== 'pinned' && (routing?.intentRouting ?? conversationIntentRouting(conversation,
             projectConversationIntentRouting(project.routing, Boolean(app.config.defaultConversationModel))));
         const intent = classifyRequest(b.text, { mode, media, attachmentCount: attachmentIds.length, workspaceTools: !!editorScope?.proof });
-        if (auto && !intent.service && intent.terminal?.kind !== 'trash' && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
+        const smart=routing?.intelligent ?? conversation.intelligence ?? user.intelligence ?? project.routing?.intelligent;
+        if (smart?.preference!=='local-only' && auto && !intent.service && intent.terminal?.kind !== 'trash' && user.role !== 'viewer' && (intent.mode === 'chat' || ['admin', 'operator'].includes(user.role))) {
             classifierWorkload = await app.intentClassifier.classify(b.text, intent.mode === 'mission', options.signal);
         }
     }

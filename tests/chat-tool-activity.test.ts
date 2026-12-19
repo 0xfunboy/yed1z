@@ -195,6 +195,7 @@ test('mission workspace changes appear before the answer, persist across updates
     ...write, id:'extra-' + i, evidenceId:'extra-proof-' + i, fileChanges:[{path:`src/file-${i}.ts`,kind:'created' as const}],
   }))];
   task.actions = [{title:'read_file',status:'succeeded',evidenceId:'other'}];
+  task.timeline = [{id:'delegate',kind:'delegate',at:now,afterActions:0,model:'Helper',state:'completed'}];
   api.state.runs.push(run);
   const original = api.request.bind(api);
   let requests = 0, toolRequests = 0;
@@ -242,6 +243,8 @@ test('mission workspace changes appear before the answer, persist across updates
   assert.equal(steps.open,false);
   assert.equal(toolRequests,0);
   assert.ok(steps.querySelector('summary')!.textContent!.includes(task.label));
+  assert.match(steps.querySelector('[data-step="1"] .trace-event')!.textContent!,/Delega.*Helper/);
+  assert.ok(steps.querySelector('[data-step="2"] .trace-tool'));
   steps.querySelector('summary')!.click();
   await flush();
   assert.equal(toolRequests,0);
@@ -727,6 +730,7 @@ test('completed turns filter failed attempts without renumbering or losing recei
   filter().click();
   assert.equal(steps().open,true);
   assert.deepEqual(visible().map(step=>step.value),Array.from({length:15},(_,i)=>8*(i+1)));
+  assert.equal(visible()[0]!.querySelector('.pill')?.textContent,'Fallito definitivamente');
   visible()[0]!.querySelector('summary')!.click();
   await flush();
   assert.match(visible()[0]!.textContent!,/receipt 7/);
@@ -773,6 +777,7 @@ test('only verified repeats recover a failed step and a later edit remains disti
   assert.equal(heading().dataset.tone,'active');
   assert.doesNotMatch(heading().textContent!,/Turno completato/);
   assert.equal(reference().textContent?.trim(),'File aggiornato al passaggio 2');
+  assert.equal(root.querySelector('[data-step="1"] .pill')?.textContent,'Tentativo fallito');
   filter().click();
   assert.ok(root.querySelector('[data-step="2"][hidden]'));
   reference().click();
@@ -780,12 +785,20 @@ test('only verified repeats recover a failed step and a later edit remains disti
   assert.equal(filter().getAttribute('aria-pressed'),'false');
   assert.equal(root.querySelector<HTMLDetailsElement>('[data-step="2"] details')!.open,true);
   run.operations[1]!.digest=first.digest;
+  run.operations[1]!.state='running';
+  Object.assign(task.actions[2]!,{status:'running',evidenceId:undefined});
+  await app.refresh();
+  assert.equal(root.querySelector('[data-step="1"] .pill')?.textContent,'Fallito, ma ritento');
+  assert.equal(reference().textContent?.trim(),'Nuovo tentativo al passaggio 2');
+  run.operations[1]!.state='succeeded';
+  Object.assign(task.actions[2]!,{status:'succeeded',evidenceId:'b'});
   run.status='succeeded';
   Object.assign(answer,{status:'complete',text:'Completato.'});
   await app.refresh();
   assert.equal(heading().dataset.tone,'success');
   assert.match(heading().textContent!,/Turno completato.*1 tentativo fallito · 1 recuperato/);
   assert.equal(reference().textContent?.trim(),'Recuperato al passaggio 2');
+  assert.equal(root.querySelector('[data-step="1"] .pill')?.textContent,'Recuperato');
   assert.equal(actionSteps(root).open,false);
   run.operations[1]!.taskId='not-the-same-task';
   await app.refresh();

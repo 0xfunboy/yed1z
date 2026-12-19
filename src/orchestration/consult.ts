@@ -203,11 +203,15 @@ export async function prepareConsult(ctx:ConsultContext,name:string,raw:Record<s
         if (sent) return receipt(ctx,title,started,failure('denied','Consultazione già avviata.'));
         sent=true;
         if (!jobs.length) return receipt(ctx,title,started,failed ?? failure('denied','Indica almeno un modello.'));
-        const results=await Promise.all(jobs.map(async job=>{
+        const perform=async (job:typeof jobs[number])=>{
             const outcome=job.issue ?? failed ?? await dispatch!(job.selected!,signal);
             return receipt(fanout ? {...ctx,digest:undefined} : ctx,fanout ? 'ask_model' : title,started,{...outcome,
                 model:job.selected?.model ?? safeModel(job.target),...input?.metadata},input);
-        }));
+        };
+        const results:ConsultResult[]=[];
+        if(ctx.run.routing?.intelligent?.parallel===false) {
+            for(const job of jobs) results.push(await perform(job));
+        } else results.push(...await Promise.all(jobs.map(perform)));
         if (!fanout) return results[0];
         const successes=results.filter(item=>item.ok).length;
         return receipt(ctx,title,started,{ok:successes===results.length,

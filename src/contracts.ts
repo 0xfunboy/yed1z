@@ -26,7 +26,19 @@ export type { TeamProfile, RoleDefinition, TeamLimits, TaskWorktree, TaskIntegra
 export type { ProviderAccessPolicy, ProviderAccessIssue } from './provider-access.ts';
 export type { RunCapability, RunGrant, RunAccess, RunAccessView } from './run-access.ts';
 export type RequestedMode = 'auto' | 'chat' | 'mission';
+export interface IntelligentPolicy {
+    preference: 'balanced' | 'prefer-local' | 'local-only';
+    saveQuota: boolean;
+    switchModel: boolean;
+    parallel: boolean;
+    resume: boolean;
+    compact: boolean;
+    reevaluateSeconds: number;
+    reservePercent: number;
+}
 export interface RoutingPreferences {
+    waitOnly?: boolean;
+    intelligent?: IntelligentPolicy;
     intentRouting?: boolean;
     accountSelection?: 'same-model';
     strategy: 'auto' | 'pinned';
@@ -41,6 +53,7 @@ export interface RoutingPreferences {
  * runtime state stores only the normalized RoutingPreferences. */
 export type RoutingPreferencesInput = Partial<Omit<RoutingPreferences,
     'maxWaitMs' | 'inputTokensEstimate' | 'outputTokensEstimate' | 'minimumQualityTier' | 'optimization'>> & {
+    turnOnly?: boolean;
     maxWaitMs?: number | null;
     inputTokensEstimate?: number | null;
     outputTokensEstimate?: number | null;
@@ -53,6 +66,7 @@ export interface Appearance {
     motion?: 'on' | 'off';
 }
 export interface User {
+    intelligence?: IntelligentPolicy;
     appearance?: Appearance;
     id: string;
     name: string;
@@ -462,6 +476,8 @@ export interface ProjectJourneyDetail extends ProjectJourneyPage<ProjectJourneyR
 export type ConversationVisibility = 'private' | 'project';
 export type ConversationScope = 'mine' | 'team';
 export interface Conversation {
+    waitOnly?: boolean;
+    intelligence?: IntelligentPolicy;
     /** Coordinator archive projection for server navigation, including shared read-only transcripts. */
     serverId?: string;
     editorChatFolder?: import('./editor-workspace-protocol.ts').EditorChatFolder;
@@ -621,7 +637,22 @@ export interface RunWorktree {
     promotedBy?: string;
     removedAt?: string;
 }
+export interface TaskStep {
+    id: string;
+    kind: string;
+    afterActions: number;
+    at: string;
+    state?: string;
+    title?: string;
+    reason?: string;
+    previous?: string;
+    model?: string;
+    durationMs?: number;
+    actionId?: string;
+    recoveredBy?: string;
+}
 export interface AgentTask {
+    timeline?: TaskStep[];
     /** Internal boundary between attempts of one chat turn. Never an executable proposal. */
     chatResume?: {at:string;actionCount:number;evidenceCount:number;partialText?:string;reason?:string;modelChanged?:true};
     roleId?: string;
@@ -665,6 +696,7 @@ export interface AgentTask {
     routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface Run {
+    selectionReason?: string;
     delivery?: import('./orchestration/delivery.ts').Delivery;
     guidance?: Array<{id:string;text:string;createdAt:string}>;
     /** A run which used private host capabilities cannot be delegated. */

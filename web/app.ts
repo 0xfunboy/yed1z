@@ -1,3 +1,6 @@
+import { turnOrchestration } from './status-orchestration.ts';
+import { defaultIntelligence } from '../src/shared/intelligent.ts';
+import type { IntelligentPolicy } from '../src/contracts.ts';
 import { asksForWorkStatus, expiredDownloadPaths, workStatus } from './chat/work-status.ts';
 import { consultationLimits, defaultConsultationPolicy } from '../src/shared/consultation-policy.ts';
 import { ApprovalAlerts } from './chat/approval-alerts.ts';
@@ -250,6 +253,8 @@ export class ControlRoom {
   private manualKey = '';
   private manualTopic = '';
   private discovering = new Set<string>();
+  // Temporary preferences are intentionally absent from shared drafts.
+  private nextRouting = new Map<string, RoutingDraft>();
   private routingOverrides = new Map<string, RoutingDraft>();
   private streamFrame?: number;
   private packetTimer?: ReturnType<typeof setTimeout>;
@@ -1039,10 +1044,14 @@ export class ControlRoom {
       this.canUseSubscription(account) && !account?.accessIssue && this.routeCompatible(route) &&
       this.availability(route.id, true)?.quotaLimited === true;
   }
-  private quotaFallbackLabel(alternatives: string[]): string {
-    const fallback = !alternatives.length && this.route(this.data?.conversationDefaults?.preferredRouteId);
-    if (fallback) return this.english ? `Quota limit · will try ${fallback.label}` : `Limite di quota · verrà tentato ${fallback.label}`;
-    if (alternatives.length) return this.english ? 'Quota limit · will try an authorized alternative' : 'Limite di quota · verrà tentata un’alternativa autorizzata';
+  private quotaFallbackLabel(policy:RoutingDraft,model:ModelRoute,accountFixed=false): string {
+    if (policy.waitOnly) return this.english ? 'Quota reached · waiting for this model' : 'Quota esaurita · attesa del modello selezionato';
+    const fixed = accountFixed || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate===false;
+    if (policy.fallbackRouteIds.length || !fixed && policy.intelligent?.switchModel)
+      return this.english ? 'Quota reached · an authorized alternative may be used' : 'Quota esaurita · possibile alternativa autorizzata';
+    const fallback = fixed && this.route(this.data?.conversationDefaults?.preferredRouteId);
+    if (fallback && inferenceOrigin(this.provider(fallback.providerId))==='local') return this.english
+      ? 'Quota reached · may continue on '+fallback.label : 'Quota esaurita · possibile passaggio a '+fallback.label;
     return this.english ? 'Quota limit reached' : 'Limite di quota raggiunto';
   }
   private personalSubscriptionReason(route: ModelRoute): string | undefined {
@@ -1093,25 +1102,28 @@ export class ControlRoom {
   }
   private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }
   private get routing(): RoutingDraft {
+    return this.nextRouting.get(this.routingKey) ?? this.chatRouting();
+  }
+  private chatRouting(): RoutingDraft {
     const explicit = this.routingOverrides.get(this.routingKey);
     if (!this.automaticModel && this.fixedPersonalChat(this.route(this.routeId))) {
-      const {accountSelection: _, ...preferences} = explicit ?? this.projectModelRouting();
-      return {...preferences,strategy:'pinned',intentRouting:false};
+      const {accountSelection: _, intelligent: __, ...preferences} = explicit ?? this.projectModelRouting();
+      return {...preferences,...(!explicit && this.conversation?.waitOnly && {waitOnly:true}),strategy:'pinned',intentRouting:false};
     }
     if (explicit) return explicit;
-    if (this.conversation?.accountSelection === 'pinned') return {strategy:'pinned',fallbackRouteIds:[]};
-    if (this.conversation?.accountSelection === 'same-model' && (!this.data?.conversationDefaults || this.conversation?.intentRouting !== true))
+    const chat = this.conversation;
+    if (chat?.intelligence) return {strategy:'auto', intelligent:chat.intelligence, fallbackRouteIds:[], intentRouting:this.automaticModel};
+    if (chat?.accountSelection === 'pinned') return {strategy:'pinned',fallbackRouteIds:[],...(chat.waitOnly && {waitOnly:true})};
+    if (chat?.accountSelection === 'same-model' && (!this.data?.conversationDefaults || chat.intentRouting !== true))
       return {strategy:'auto',accountSelection:'same-model',fallbackRouteIds:[]};
     return this.projectModelRouting();
   }
   private projectModelRouting(): RoutingDraft {
     const configured = this.project?.routing;
-    if (configured && (configured.strategy === 'pinned' || configured.fallbackRouteIds.length ||
+    if (configured && (configured.intelligent || configured.strategy === 'pinned' || configured.fallbackRouteIds.length ||
         configured.accountSelection === 'same-model' && !configured.intentRouting)) return configured;
-    // A concrete choice waits for its account. Team auto-selection is applied
-    // separately in turnSettings and must not enable rotation for manual picks.
-    const {accountSelection: _, intentRouting: __, ...limits} = configured ?? {};
-    return {...limits,strategy:'pinned',fallbackRouteIds:[]};
+    const {accountSelection: _, ...limits} = configured ?? {};
+    return {...limits,strategy:'auto',intelligent:this.data?.user.intelligence ?? defaultIntelligence(),fallbackRouteIds:[]};
   }
   private get automaticModel(): boolean {
     if (!this.data?.teamModels || this.shortcutProvider) return false;
@@ -1306,6 +1318,116 @@ export class ControlRoom {
     }
     body.append(this.button(this.t('Scegli modello per la conversazione'), () => { this.modelDialog(); }, { className: 'button small' }));
   }
+  private intelligenceLabel(policy: IntelligentPolicy): string {
+    return policy.preference === 'local-only' ? this.english ? 'Local only' : 'Solo locale'
+      : policy.preference === 'prefer-local' ? this.english ? 'Prefer local' : 'Preferisci locale'
+      : this.english ? 'Balanced' : 'Bilanciato';
+  }
+
+  private intelligenceFields(initial: IntelligentPolicy) {
+    const t = (it:string,en:string) => this.english ? en : it;
+    const fields = this.el('fieldset','routing-choice-group intelligent-fields');
+    fields.append(this.el('legend','',t('Priorità','Priority')));
+    const preferences = this.el('div','routing-choice-grid');
+    const name = 'preference-'+Math.random().toString(36).slice(2);
+    const priorities = [
+      ['balanced',t('Valuta capacità, disponibilità e quota.','Weigh capabilities, availability and quota.')],
+      ['prefer-local',t('Usa il cloud se serve.','Use cloud when needed.')],
+      ['local-only',t('Escludi i modelli cloud.','Exclude cloud models.')]
+    ] as const;
+    for (const [value,help] of priorities) {
+      const radio = this.input('radio',value);
+      radio.name = name;
+      radio.checked = value === initial.preference;
+      const label = this.el('label','routing-choice');
+      const title = this.intelligenceLabel({...initial, preference:value});
+      radio.setAttribute('aria-label',title);
+      const copy = this.el('span','routing-choice-copy');
+      copy.append(this.el('strong','',title),this.el('small','',help));
+      label.append(radio,copy);
+      preferences.append(label);
+    }
+    const flags = this.el('div','intelligent-flags');
+    const options = [
+      ['saveQuota',t('Preserva le quote cloud','Preserve cloud quotas')],
+      ['switchModel',t('Cambia modello se necessario','Switch models when needed')],
+      ['parallel',t('Esegui in parallelo i compiti indipendenti','Run independent work in parallel')],
+      ['resume',t('Riprendi automaticamente quando è sicuro','Resume automatically when safe')],
+      ['compact',t('Compatta il contesto nelle attività lunghe','Compact context for long tasks')],
+    ] as const;
+    for (const [key,title] of options) {
+      const label = this.el('label','routing-choice');
+      const input = this.input('checkbox');
+      input.name = key; input.checked = initial[key];
+      label.append(input,this.el('span','',title));
+      flags.append(label);
+    }
+    const limits = this.el('div','routing-limits');
+    const numeric = (key:'reevaluateSeconds'|'reservePercent',min:number,max:number,title:string,help:string) => {
+      const input = this.input('number',String(initial[key]));
+      input.name = key; input.required = true;
+      input.min = String(min); input.max = String(max); input.step = '1';
+      limits.append(this.field(title,input,help));
+      return input;
+    };
+    const seconds = numeric('reevaluateSeconds',1,120,t('Rivaluta dopo (secondi)','Reassess after (seconds)'),
+      t('Da 1 a 120, se il modello è occupato.','From 1 to 120 when the model is busy.'));
+    const reserve = numeric('reservePercent',0,100,t('Riserva cloud (%)','Cloud reserve (%)'),
+      t('Si applica alle quote note.','Applies to known quotas.'));
+    fields.append(preferences,flags,limits);
+    const protect = flags.querySelector<HTMLInputElement>('input[name="saveQuota"]')!;
+    const sync = () => {
+      protect.disabled = !!preferences.querySelector('input[value="local-only"]:checked');
+      if ((protect.disabled || !protect.checked) && !reserve.validity.valid) reserve.value = String(initial.reservePercent);
+      reserve.disabled = protect.disabled || !protect.checked;
+    };
+    fields.addEventListener('change',sync); sync();
+    const value = (): IntelligentPolicy => {
+      const result = {...initial};
+      result.preference = preferences.querySelector<HTMLInputElement>('input:checked')!.value as IntelligentPolicy['preference'];
+      for (const [key] of options) result[key] = flags.querySelector<HTMLInputElement>('input[name="'+key+'"]')!.checked;
+      result.reevaluateSeconds = seconds.valueAsNumber;
+      result.reservePercent = reserve.valueAsNumber;
+      return result;
+    };
+    return { fields, value };
+  }
+
+  private intelligenceSettings(): HTMLElement {
+    const t = (it:string,en:string) => this.english ? en : it;
+    const group = this.el('div','routing-editor intelligence-settings');
+    const intro = this.el('p','fine-print',t(
+      'Valido per il tuo profilo su web e VS Code. Le regole esplicite del progetto e della chat hanno la precedenza.',
+      'Applies to your profile on web and VS Code. Explicit project and chat settings take precedence.'));
+    const controls = this.intelligenceFields(this.data?.user.intelligence ?? defaultIntelligence());
+    const actions = this.el('div','dialog-actions');
+    const error = this.el('p','form-error'); error.hidden = true;
+    const epoch = this.identityEpoch;
+    const save = async (value:IntelligentPolicy|null) => {
+      if (!this.data || this.disposed || epoch !== this.identityEpoch || !group.isConnected) return;
+      if (value && controls.fields.querySelector<HTMLInputElement>('input:invalid')?.reportValidity() === false) return;
+      reset.disabled = submit.disabled = true;
+      try {
+        const response = await this.api.request<{intelligence:IntelligentPolicy|null}>('PATCH','/api/me/intelligence',{intelligence:value});
+        if (!this.data || this.disposed || epoch !== this.identityEpoch) return;
+        this.data.user.intelligence = response.intelligence ?? undefined;
+        this.settingsPanel = undefined;
+        if (this.view === 'settings') {
+          this.renderPage();
+          const panel = this.root.querySelector<HTMLDetailsElement>('#settings-orchestration');
+          if (panel) panel.open = true;
+        }
+        this.updateComposer();
+        this.toast(t('Preferenze di orchestrazione salvate.','Orchestration settings saved.'));
+      } finally { reset.disabled = submit.disabled = false; }
+    };
+    const reset = this.button(t('Ripristina predefiniti','Restore defaults'),() => this.formAction(reset,error,()=>save(null)),{className:'button subtle'});
+    const submit = this.button(t('Salva preferenze','Save preferences'),() => this.formAction(submit,error,()=>save(controls.value())),{className:'button primary',icon:'check'});
+    actions.append(reset,submit);
+    group.append(intro,controls.fields,error,actions);
+    return group;
+  }
+
   private routingEditor(initial: RoutingDraft, onChange: (value: RoutingDraft) => void, behaviorLabel = this.t('Se il modello è occupato')): HTMLElement {
     const wrapper = this.el('section', 'routing-editor');
     const radioGroup = <T extends string>(title: string, className: string,
@@ -1331,11 +1453,14 @@ export class ControlRoom {
       fieldset.append(this.el('legend', '', title), choices);
       return {fieldset, value: () => (fieldset.querySelector<HTMLInputElement>('input:checked')?.value ?? selected) as T};
     };
+    const intelligent = this.intelligenceFields(initial.intelligent ?? this.data?.user.intelligence ?? defaultIntelligence());
     const strategy = radioGroup(behaviorLabel, 'routing-strategy', [
+      {value:'intelligent', label:this.english ? 'Smart management' : 'Gestione intelligente', help:this.english
+        ? 'Selects compatible alternatives among authorized resources.' : 'Valuta le alternative compatibili tra le risorse autorizzate.'},
       {value:'pinned', label:this.t('Attendi il modello'), help:this.t('Attendi che il modello si liberi sullo stesso account.')},
       {value:'same-model', label:this.t('Account diverso'), help:this.t('Usa lo stesso modello con un altro account autorizzato del provider.')},
       {value:'auto', label:this.t('Alternativa autorizzata'), help:this.t('Usa un modello dall’elenco che autorizzi.')},
-    ], initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
+    ], initial.intelligent ? 'intelligent' : initial.accountSelection === 'same-model' ? 'same-model' : initial.strategy);
     const optimization = radioGroup(this.t('Fra le rotte libere'), 'routing-optimization', [
       {value:'ordered', label:this.t('Ordine delle alternative')},
       {value:'least-cost', label:this.t('Costo stimato minore')},
@@ -1367,17 +1492,21 @@ export class ControlRoom {
     const help = this.el('p', 'fine-print', this.t('Solo i modelli che autorizzi qui. Il servizio non sposta il contesto su altri provider senza questa scelta.'));
     alternatives.append(this.el('h4', '', this.t('Alternative autorizzate')), choices, help, optimization.fieldset,
       this.el('p', 'fine-print', this.t('Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l’ordine.')));
-    wrapper.append(strategy.fieldset, alternatives, limits);
+    wrapper.append(strategy.fieldset, alternatives, limits, intelligent.fields);
     const syncAlternatives = () => {
+      intelligent.fields.disabled = intelligent.fields.hidden = strategy.value() !== 'intelligent';
       alternatives.hidden = strategy.value() !== 'auto';
+      limits.hidden = wait.disabled = quality.disabled = !intelligent.fields.hidden;
       optimization.fieldset.disabled = alternatives.hidden;
     };
     const update = () => {
       syncAlternatives();
-      if (!wait.validity.valid || !quality.validity.valid) return;
+      if (wrapper.querySelector('input:invalid')) return;
       const behavior = strategy.value();
       onChange({
-        ...initial, optimization: optimization.value(), minimumQualityTier: quality.value ? quality.valueAsNumber : null,
+        ...initial, intelligent:behavior === 'intelligent' ? intelligent.value() : undefined,
+        waitOnly:behavior === 'pinned' ? true : undefined,
+        optimization: optimization.value(), minimumQualityTier: quality.value ? quality.valueAsNumber : null,
         strategy: behavior === 'pinned' ? 'pinned' : 'auto',
         ...(behavior === 'pinned' && initial.intentRouting ? {intentRouting:false} : {}),
         accountSelection: behavior === 'same-model' ? 'same-model' : undefined,
@@ -1386,7 +1515,7 @@ export class ControlRoom {
       });
     };
     wrapper.addEventListener('change', update);
-    quality.addEventListener('input', update); wait.addEventListener('input', update);
+    wrapper.addEventListener('input', event => { if ((event.target as HTMLInputElement).type === 'number') update(); });
     syncAlternatives();
     return wrapper;
   }
@@ -2874,7 +3003,7 @@ export class ControlRoom {
   }
 
   private forgetDraft(key: string): void {
-    this.routingOverrides.delete(key);
+    this.routingOverrides.delete(key); this.nextRouting.delete(key);
     this.draftEfforts.delete(key);
     this.drafts.delete(key);
     if (this.draftTimerKey === key) { clearTimeout(this.draftTimer); this.draftTimer = undefined; this.draftTimerKey = undefined; }
@@ -3247,7 +3376,7 @@ export class ControlRoom {
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
     if (changed) this.threadOpening = !!conversation;
-    const inspecting = messages.querySelector('details.model-progress[open] details.trace-tool[open]:focus-within');
+    const inspecting = messages.querySelector('details.model-progress[open] :is(details.trace-tool[open],details.trace-event[open]):focus-within');
     const scrollAtBottom = changed || this.threadOpening || (!inspecting && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100);
     this.renderedConversationId = this.conversationId;
     this.renderedHistoryRevision = historyRevision;
@@ -3351,7 +3480,7 @@ export class ControlRoom {
           run.worktree?.reviewArtifactId, run.worktree?.changedFiles,
           run.tasks.map(task => [task.id, task.label, task.status, task.control, task.startedAt, task.reasoningSummary,
             task.reasoningStartedAt ?? reasoningStarts.get(task.id), task.thinkingMs, task.metrics,
-            !!task.output, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions]),
+            !!task.output, task.worktree?.reviewArtifactId, task.worktree?.changedFiles, task.actions, task.timeline]),
           run.webQuery, run.webResearch, run.phase, turnReceipts?.map(proof => proof.id)
         ] : undefined;
         const currentTask = run?.mode === 'chat' ? run.tasks.at(-1) : undefined;
@@ -3781,10 +3910,12 @@ export class ControlRoom {
         text.readOnly = true; this.sending = true; syncSubmit(); this.updateComposer();
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
+          const scope = this.routingKey, temporary = this.nextRouting.get(scope);
           const run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
             ...this.turnSettings(intent), expectedWorkspace, text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
             messageId, attachmentIds, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
           });
+          if (this.nextRouting.get(scope) === temporary) this.nextRouting.delete(scope);
           if (this.nextApproval === approval) this.nextApproval = undefined;
           if (!stillViewing()) return;
           if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined;
@@ -3944,6 +4075,8 @@ export class ControlRoom {
         const {dialog,body} = this.modal(this.english ? 'Model status' : 'Stato dei modelli','','chat-status-dialog');
         showChatStatus(dialog,body,this.api,{
           catalog:() => this.data,
+          turn:()=>this.stopTarget ?? this.latestRun(),
+          usage:()=>void this.usageDialog(),
           language:this.english ? 'en' : 'it', conversationId:this.conversationId,
           media:this.data?.mediaModels ? () => this.media.refresh() : undefined,
           limits:this.project?.chatLimits,
@@ -4129,12 +4262,12 @@ export class ControlRoom {
     this.composerBlockerKey = blockerKey;
   }
 
-  private updateModelQuota(): void {
-    const route=this.route(this.routeId);
+  private updateModelQuota(activeRoute?:ModelRoute): void {
+    const route=this.automaticModel ? activeRoute : this.route(this.routeId);
     const provider=this.provider(route?.providerId), account=this.account(route?.accountId);
     const user=this.data?.user;
     this.modelQuota.select(user && this.view==='control' && !this.choosingHome && this.project && this.canWrite &&
-      !this.readingSharedChat && !this.automaticModel && route?.enabled && !route.archived && provider?.enabled &&
+      !this.readingSharedChat && route?.enabled && !route.archived && provider?.enabled &&
       route.discoveryStatus!=='missing' && account && account.providerId===provider.id && !account.removedAt && !account.accessIssue &&
       (account.status==='ready' || account.status==='cooldown') && inferenceOrigin(provider)==='cloud'
         ? {owner:user.id,id:route.id,providerId:route.providerId,accountId:route.accountId,model:route.model,
@@ -4196,12 +4329,20 @@ export class ControlRoom {
         : (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
       : this.t('Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.');
     const automatic = this.automaticModel, modelLabel = this.q('#model-label'), modelPicker = this.q('#model-picker');
-    const showAccount = this.routing.strategy === 'pinned' && !account?.teamSubscription && provider?.kind !== 'antigravity' && !provider?.claudeSubscription;
+    const routing = this.routing;
+    const showAccount = routing.strategy === 'pinned' && !account?.teamSubscription && provider?.kind !== 'antigravity' && !provider?.claudeSubscription;
     const modelName = this.inferenceModelLabel(route, route && (showAccount || !provider ? route.label : modelPresentation(route, provider).label));
     const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(' · ') : modelName;
-    modelLabel.textContent = automatic ? this.t('Modello automatico') : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
-    modelPicker.title = modelLabel.textContent;
-    this.updateModelQuota();
+    const agents = active?.tasks.filter(task=>task.status==='running');
+    const activeRoute = agents?.length === 1 ? this.route(agents[0]!.routeId) : undefined;
+    const preference = routing.intelligent && this.intelligenceLabel(routing.intelligent);
+    const temporary = this.nextRouting.has(this.routingKey) ? this.english ? 'Next turn' : 'Prossimo turno' : '';
+    const display = automatic ? [this.t('Modello automatico'), agents && agents.length > 1
+      ? agents.length + (this.english?' agents':' agenti') : this.inferenceModelLabel(activeRoute) ?? preference].filter(Boolean).join(' · ')
+      : selectedModel ?? (this.shortcutProvider ? this.t('Seleziona modello') : this.t('Collega un modello'));
+    modelLabel.textContent = [temporary,display].filter(Boolean).join(' · ');
+    modelPicker.title = [modelLabel.textContent,!automatic && preference].filter(Boolean).join(' · ');
+    this.updateModelQuota(activeRoute);
     const media = this.q('#media-choice');
     media.hidden = !this.mediaChoice;
     const choice = this.mediaChoice, mediaName = this.data?.mediaModels?.find(model => model.id === choice?.id)?.name ?? choice?.id;
@@ -4211,7 +4352,8 @@ export class ControlRoom {
     clear.title = this.t('Rimuovi il generatore');
     clear.setAttribute('aria-label',clear.title);
     this.updateContextMeter(automatic ? undefined : route, automatic);
-    const currentOrigin = !automatic && route ? inferenceOrigin(provider) : undefined;
+    const currentOrigin = automatic ? activeRoute ? inferenceOrigin(this.provider(activeRoute.providerId)) : undefined
+      : route ? inferenceOrigin(provider) : undefined;
     const badge = modelPicker.querySelector<HTMLElement>('.inference-origin');
     if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
       badge?.remove();
@@ -4411,6 +4553,11 @@ export class ControlRoom {
       const active = runningChat;
       return {text: active.phase, label: this.t('Annulla attesa e scegli modello'), action: () => { void this.changeQueuedChatModel(active); }};
     }
+    if (this.routing.intelligent?.preference === 'local-only' && (this.automaticModel
+      ? !this.data?.models.some(model=>this.usableRoute(model) && inferenceOrigin(this.provider(model.providerId))==='local')
+      : route && inferenceOrigin(this.provider(route.providerId)) !== 'local'))
+      return {text:this.english ? 'Local only is active. Select a local model or change priority.' : 'È attivo Solo locale. Scegli un modello locale o cambia priorità.',
+        label:this.t('Scegli modello'),action:()=>this.modelDialog()};
     if (this.automaticModel && this.data?.models.some(model => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
       if (!this.queueAvailable && intent.mode === 'chat' && runningChat) return { text: this.t('Una risposta è già in corso in questa conversazione.'), label: this.t('Mostra attività'), action: () => this.openRun(runningChat, 'control') };
       if (intent.mode === 'mission' && this.activeMission) return { text: this.t('In questa conversazione c’è già una missione aperta.'), label: this.t('Apri missione'), action: () => this.openRun(this.activeMission!, 'control') };
@@ -5921,7 +6068,7 @@ export class ControlRoom {
   }
 
   private renderSettings(page: HTMLElement): void {
-    const key = JSON.stringify([this.identityEpoch, this.english, this.data?.user.id, this.data?.user.role]);
+    const key = JSON.stringify([this.identityEpoch, this.english, this.data?.user.id, this.data?.user.role, this.data?.user.intelligence]);
     if (this.settingsPanel?.key === key && page.firstChild === this.settingsPanel.element) return;
     const previous = this.settingsPanel?.element;
     const groups = this.el('div', 'settings-groups');
@@ -5959,6 +6106,8 @@ export class ControlRoom {
     add('models', 'Modelli e strumenti', 'chip', topics.join(' · '),
       jump('connections', 'Account e connessioni', 'plug'), jump('models', 'Catalogo modelli', 'chip'),
       ...(tools ? [jump('tools', 'Strumenti', 'layers'), jump('mcp', 'Integrazioni MCP', 'plug')] : []));
+    if (tools) add('orchestration', this.english ? 'Orchestration' : 'Orchestrazione', 'sliders',
+      this.english ? 'Model selection, cloud quotas and parallel work' : 'Scelta del modello, quote cloud e attività parallele', this.intelligenceSettings());
     add('infrastructure', 'Infrastruttura', 'server', this.english ? 'Servers and cluster monitoring' : 'Server e monitoraggio del cluster', jump('servers', 'Gestisci server', 'remote'), jump('infrastructure', 'Dashboard cluster', 'activity'));
     if (this.api.native && this.api.configure)
       add('editor', 'VS Code', 'code', this.t('Connessione al gateway di VS Code'), this.button(this.t('Connessione al gateway di VS Code'), () => this.api.configure?.(), { icon: 'plug' }));
@@ -8182,7 +8331,7 @@ export class ControlRoom {
     this.view = 'control'; this.events = []; this.selectedAttachments = []; this.journeyEventId = undefined;
     this.journal.clear(); this.journalLoading.clear(); this.journalErrors.clear();
     this.historyLoading = false; this.historicRuns.clear(); this.historicEvidence.clear(); this.evidencePages.clear(); this.historyCursor = undefined;
-    this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.draftEfforts.clear(); this.routingOverrides.clear();
+    this.threadLimit=24; this.taskProgress.clear(); this.telemetryHistory.clear(); this.drafts.clear(); this.draftEfforts.clear(); this.routingOverrides.clear(); this.nextRouting.clear();
     this.searchResults = undefined; this.searchQuery = ''; this.journeyQuery = ''; this.accountSearch = ''; this.expandedAccountDetails.clear(); this.catalogQuery = ''; this.catalogFamily = ''; this.catalogKind = ''; this.workspacePanel = undefined; this.serversPage = undefined; this.manualKey = ''; this.manualTopic = ''; this.discovering.clear(); this.roleEdits.clear(); this.agentRunFilter='recent'; this.missionLimit=6;
     this.autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 }; this.nextApproval = undefined;
     this.temporaryApprovals.clear();
@@ -8595,7 +8744,7 @@ export class ControlRoom {
     else settings.append(teamModels);
     // Leave inherited team defaults dynamic until the user edits this policy.
     let routing: RoutingDraft | undefined;
-    settings.append(this.routingEditor(project?.routing ?? {strategy:'pinned',fallbackRouteIds:[]}, value => { routing = value; }));
+    settings.append(this.routingEditor(project?.routing ?? {strategy:'auto',intelligent:defaultIntelligence(),fallbackRouteIds:[]}, value => { routing = value; }));
     const server = this.el('details', 'advanced');
     server.append(this.el('summary', '', this.t('Server e cartella')));
     server.open = focus === 'execution';
@@ -8890,12 +9039,13 @@ export class ControlRoom {
     const footer = this.el('div','model-choice-footer');
     const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));
     const currentPolicy = this.routing;
-    const inheritedPolicy: RoutingDraft = !changingPersonalModel ? currentPolicy : currentPolicy.fallbackRouteIds.length
+    const inheritedPolicy: RoutingDraft = !changingPersonalModel || currentPolicy.waitOnly ? currentPolicy : currentPolicy.fallbackRouteIds.length
       ? {...currentPolicy,strategy:'auto'} : this.projectModelRouting();
+    let editedPolicy = false;
     let pendingPolicy: RoutingDraft = accountId ? {strategy:'pinned',fallbackRouteIds:[]} : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
     if (!subject) {
       if (accountId) footer.append(this.el('p', 'fine-print model-policy-summary', this.t('Modello e account fissi. Nessuna rotazione automatica.')));
-      else policyContent.append(this.routingEditor(pendingPolicy, policy => { pendingPolicy = policy; this.modelPickerRender?.(); }, this.t('Comportamento')));
+      else policyContent.append(this.routingEditor(pendingPolicy, policy => { editedPolicy = true; pendingPolicy = policy; this.modelPickerRender?.(); }, this.t('Comportamento')));
     }
     const defaultCheck = this.input('checkbox'); defaultCheck.id = 'make-default-orchestrator';
     const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
@@ -8928,6 +9078,13 @@ export class ControlRoom {
     };
     const current = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
     let selectionPending = false;
+    const saveChatIntelligence = async (value?:IntelligentPolicy) => {
+      const chat = this.conversation;
+      if (!current() || !chat || this.readingSharedChat) return;
+      const response = await this.api.request<{intelligence:IntelligentPolicy|null}>('PATCH',
+        '/api/conversations/'+encodeURIComponent(chat.id),{intelligence:value ?? null});
+      if (current() && this.conversation?.id === chat.id) this.conversation.intelligence = response.intelligence ?? undefined;
+    };
     const selectModel = (model: ModelRoute, button: HTMLButtonElement, feedback = error, accessDialog?: HTMLDialogElement, automatic = false, activate = false) => {
       if (!task && this.choosingHome && !this.project) { accessDialog?.close(); dialog.close(); this.openHome(); return; }
       if (!current() || selectionPending) return;
@@ -8938,6 +9095,11 @@ export class ControlRoom {
         return;
       }
       if (!validateRouting()) { accessDialog?.close(); return; }
+      if (hasRouting && pendingPolicy.intelligent?.preference === 'local-only' && inferenceOrigin(this.provider(model.providerId)) !== 'local') {
+        accessDialog?.close(); showPane(1,true);
+        this.toast(this.english ? 'Local only excludes this model.' : 'Solo locale esclude questo modello.');
+        return;
+      }
       const scope = this.routingKey, epoch = this.identityEpoch, project = this.project;
       selectionPending = true;
       void this.formAction(button,feedback,async () => {
@@ -8958,11 +9120,11 @@ export class ControlRoom {
         }
         if (!current()) return;
         const pinned = Boolean(accountId) || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
-        const {accountSelection: _, ...pinnedPolicy} = pendingPolicy;
-        const policy: RoutingDraft = pinned ? {...pinnedPolicy,strategy:'pinned'} : automatic
-          ? {...pendingPolicy,strategy:'auto',accountSelection:pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model',fallbackRouteIds:[...pendingPolicy.fallbackRouteIds]}
+        const {accountSelection: _, intelligent: __, ...pinnedPolicy} = pendingPolicy;
+        const policy: RoutingDraft = pinned || pendingPolicy.waitOnly ? {...pinnedPolicy,strategy:'pinned'} : automatic
+          ? {...pendingPolicy,strategy:'auto',accountSelection:pendingPolicy.intelligent || pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model',fallbackRouteIds:[...pendingPolicy.fallbackRouteIds]}
           : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
-        if (this.data?.teamModels) policy.intentRouting = false;
+        if (this.data?.teamModels || policy.intentRouting !== undefined) policy.intentRouting = false;
         if (task) await this.api.request('POST',`/api/tasks/${encodeURIComponent(task.id)}/route`,{routeId:model.id,...(!pinned ? {accountSelection:'same-model'} : {}),...this.controlRevision(this.data?.runs.find(run => run.tasks.some(item => item.id === task.id)))});
         else {
           if (defaultCheck.checked && !this.provider(model.providerId)?.claudeSubscription && this.project && this.canWrite) {
@@ -8970,10 +9132,14 @@ export class ControlRoom {
             if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project?.id !== saved.id) return;
             this.project!.routes.primary=saved.routes.primary; this.project!.routing=saved.routing;
           }
+          if (this.conversation && ((editedPolicy && policy.intelligent) || (!policy.intelligent && this.conversation.intelligence))) {
+            await saveChatIntelligence(policy.intelligent);
+            if (!current()) return;
+          }
           if (accountId && (this.view === 'connections' || this.view === 'models')) {
             if (!this.navigateToChat()) { accessDialog?.close(); dialog.close(); return; }
           }
-          this.routeId=model.id; this.routingOverrides.set(this.routingKey,policy);
+          this.routeId=model.id; this.nextRouting.delete(this.routingKey); this.routingOverrides.set(this.routingKey,policy);
           this.recordShortcutSelection(model); this.saveDraft();
         }
         accessDialog?.close(); dialog.close();
@@ -9090,7 +9256,7 @@ export class ControlRoom {
         else if(blocked)facts.push(blocked);
         else if(choice.archivedCatalogueEntry)facts.push(accountModelReason(model, true) ?? (this.english?'Archived':'Archiviato'));
         else if(!permitted)facts.push(this.availability(model.id,personal)?.reason ?? (this.english?'Currently unavailable':'Al momento non disponibile'));
-        else if(quotaSelection)facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+        else if(quotaSelection)facts.push(this.quotaFallbackLabel(pendingPolicy,model,!!accountId));
         else if(choice.busy)facts.push(this.t('Occupato'));
         const toolState=this.data?.connectionHealth?.find(value=>value.routeId===model.id)?.checks.tools.state;
         if(toolState)facts.push((this.english?'Tools: ':'Strumenti: ')+((this.english?{verified:'verified',failed:'unavailable',unavailable:'unavailable',unknown:'unverified',declared:'declared'}:{verified:'verificati',failed:'non disponibili',unavailable:'non disponibili',unknown:'non verificati',declared:'dichiarati'}) as Record<string,string>)[toolState]);
@@ -9106,6 +9272,7 @@ export class ControlRoom {
       opened.dialog.addEventListener('close',()=>{if(dialog.open && ownerButton.isConnected && [this.document.body,this.document.documentElement].includes(this.document.activeElement as HTMLElement))ownerButton.focus();},{once:true});
     };
     const openGroups = new Set<string>();
+    const activity = this.el('details','picker-activity');
     let lastQuery = '';
     const render = () => {
       if (!this.data || !current()) return;
@@ -9179,7 +9346,7 @@ export class ControlRoom {
           else if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english?'Personal chat · fixed account':'Chat personale · account fisso');
           const effort = this.localReasoningDetail(model);
           if (effort && !option.disabled) facts.push(effort);
-          if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+          if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy,model,!!accountId));
           else if (!inactive && !reason && (availability?.status === 'busy' || availability?.status === 'cooldown')) facts.push(availability.reason);
           text.append(this.el('small','model-choice-detail',facts.join(' · ')));
           if (canActivate) text.append(this.el('span','text-button',this.english?'Activate and use in chat':'Attiva e usa in chat'));
@@ -9238,12 +9405,42 @@ export class ControlRoom {
       if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
       summary.textContent = modelCount === 1 ? this.t('1 modello') : this.t`${modelCount} modelli`;
       list.replaceChildren();
+      if (hasRouting && !words.length && !originFilter) {
+        const run = this.stopTarget;
+        if (run?.tasks.length) {
+          const running = run.tasks.filter(task=>task.status==='running').length;
+          activity.replaceChildren(this.el('summary','', (this.english?'Current turn':'Turno attuale') + (running
+            ? ' · ' + running + (this.english?' active':' in corso') : ' · '+run.phase)),
+            turnOrchestration(this.document,this.english,run,this.data));
+          list.append(activity);
+        }
+        if (changingPersonalModel) {
+          list.append(this.el('p','fine-print model-policy-summary', this.english
+            ? 'The current account is fixed. Select a compatible model to use smart management.'
+            : 'Il profilo attuale usa un account fisso. Scegli un modello compatibile per usare la gestione intelligente.'));
+        } else if (pendingPolicy.intelligent) {
+          const policy = pendingPolicy.intelligent;
+          const note = policy.preference === 'local-only' ? this.english ? 'Only local models can be used.' : 'Sono ammessi solo modelli locali.'
+            : policy.switchModel ? this.english ? 'If unavailable, the selected model can be replaced by an authorized alternative.'
+              : 'Se il modello scelto è occupato, YED1Z può usare un’alternativa autorizzata.'
+              : this.english ? 'The selected model stays fixed.' : 'Il modello selezionato resta fisso.';
+          list.append(this.button(note,()=>showPane(1,true),{className:'picker-policy-link',icon:'sliders'}));
+        }
+      }
       if (!subject && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every(word => 'modello automatico automatic model auto'.includes(word))) {
         const option = this.el('button', 'model-option team-auto-option' + (this.automaticModel ? ' selected' : ''));
         option.type = 'button'; option.dataset.modelKey = 'team-auto'; option.setAttribute('aria-pressed', String(this.automaticModel));
         const description = this.el('span', 'model-choice-text');
         description.append(this.el('strong', 'model-choice-name', this.t('Modello automatico')),
           this.el('small', 'model-choice-detail', this.t('Sceglie un modello autorizzato in base alla richiesta.')));
+        if (pendingPolicy.intelligent) {
+          const policy = pendingPolicy.intelligent;
+          description.append(this.el('small','model-choice-detail',[
+            this.intelligenceLabel(policy),
+            policy.saveQuota && policy.preference !== 'local-only' && (this.english ? 'Cloud quota protection' : 'Risparmio quote cloud'),
+            policy.parallel && (this.english ? 'Parallel work' : 'Attività parallele')
+          ].filter(Boolean).join(' · ')));
+        }
         const base = this.route(this.data.conversationDefaults?.preferredRouteId);
         const planner = this.route(this.data.defaultMissionPlannerRouteId);
         const sameDefault = base && planner && base.providerId === planner.providerId && base.model === planner.model &&
@@ -9258,13 +9455,18 @@ export class ControlRoom {
         option.append(description);
         option.addEventListener('click', () => { void this.formAction(option, error, async () => {
           if (!current() || !validateRouting()) return;
-          const policy: RoutingDraft = { ...pendingPolicy, strategy:'auto', accountSelection:pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model', intentRouting:true, fallbackRouteIds:[...pendingPolicy.fallbackRouteIds] };
+          const intelligent = pendingPolicy.strategy === 'pinned' ? this.data?.user.intelligence ?? defaultIntelligence() : pendingPolicy.intelligent;
+          const policy: RoutingDraft = { ...pendingPolicy, intelligent, waitOnly:undefined, strategy:'auto', accountSelection:intelligent || pendingPolicy.fallbackRouteIds.length ? undefined : 'same-model', intentRouting:true, fallbackRouteIds:[...pendingPolicy.fallbackRouteIds] };
           if (defaultCheck.checked && this.project && this.canWrite) {
             const saved = await this.api.request<Project>('PATCH', `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
             if (!current() || this.project?.id !== saved.id) return;
             this.project.routing = saved.routing;
           }
-          this.routingOverrides.set(this.routingKey, policy); this.saveDraft(); dialog.close(); this.updateComposer();
+          if (this.conversation && ((editedPolicy && policy.intelligent) || (!policy.intelligent && this.conversation.intelligence))) {
+            await saveChatIntelligence(policy.intelligent);
+            if (!current()) return;
+          }
+          this.nextRouting.delete(this.routingKey); this.routingOverrides.set(this.routingKey, policy); this.saveDraft(); dialog.close(); this.updateComposer();
         }); });
         list.append(option);
       }
@@ -9367,7 +9569,10 @@ export class ControlRoom {
             const state = this.routeState(model,report);
             if (state && !facts.includes(state)) facts.push(state);
           }
-          if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+          if (hasRouting && pendingPolicy.intelligent?.preference === 'local-only' && !local) {
+            option.disabled = true;
+            facts.push(this.english ? 'Excluded by Local only' : 'Escluso da Solo locale');
+          } else if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy,model,!!accountId));
           if (claude && defaultCheck.checked) facts.push(this.t('La scelta vale per la chat corrente.'));
           if (report && (report.externalActiveRequests !== undefined || report.externalQueuedRequests !== undefined)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? '—'} attive · ${report.externalQueuedRequests ?? '—'} in coda`);
           detail.textContent = facts.join(' · ');
@@ -9458,13 +9663,51 @@ export class ControlRoom {
     if (hasRouting) {
       const actions = this.el('div', 'model-choice-footer model-policy-footer');
       actions.append(this.button(this.t('Scegli un modello'), () => showPane(0, true), {className:'button subtle',icon:'back'}));
-      if (!changingPersonalModel && this.route(this.routeId)) {
-        actions.append(this.button(this.t('Applica alla chat'), () => {
+      if (!changingPersonalModel && (this.route(this.routeId) || this.automaticModel)) {
+        const commit = (temporary:boolean) => {
           if (!current() || !validateRouting()) return;
-          this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
-          this.saveDraft(); dialog.close(); this.updateComposer();
-          this.toast(this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
-        }, {className:'button primary',icon:'check'}));
+          const policy = structuredClone(pendingPolicy);
+          // The picker changes availability rules, independently of the
+          // automatically selected first model. A pin requires a real model.
+          policy.intentRouting = this.automaticModel && policy.strategy !== 'pinned';
+          if (policy.strategy === 'pinned') policy.waitOnly = true;
+          if (policy.strategy === 'pinned' && this.automaticModel) {
+            showPane(0,true);
+            this.toast(this.english ? 'Choose the model to wait for.' : 'Scegli il modello da attendere.');
+            return;
+          }
+          const finish = () => {
+            if (!current()) return;
+            if (temporary) this.nextRouting.set(dialogScope,policy);
+            else {
+              this.nextRouting.delete(dialogScope);
+              this.routingOverrides.set(dialogScope,policy);
+              this.saveDraft();
+            }
+            dialog.close(); this.updateComposer();
+            this.toast(temporary ? this.english ? 'Applies to the next turn only.' : 'Regole attive solo per il prossimo turno.'
+              : this.t('Regole attive per i prossimi messaggi di questa conversazione.'));
+          };
+          if (temporary || !this.conversation || !policy.intelligent && !this.conversation.intelligence) return finish();
+          return this.formAction(apply,error,async () => {
+            await saveChatIntelligence(policy.intelligent);
+            finish();
+          });
+        };
+        const apply = this.button(this.t('Applica alla chat'), () => commit(false), {className:'button primary',icon:'check'});
+        const once = this.button(this.english ? 'Next turn only' : 'Solo prossimo turno',() => commit(true),{className:'button subtle'});
+        actions.append(once,apply);
+        if (this.nextRouting.has(dialogScope) || this.conversation?.intelligence || this.routingOverrides.has(dialogScope)) {
+          const reset = this.button(this.english ? 'Use inherited rules' : 'Usa le regole predefinite', () => this.formAction(reset,error,async () => {
+            if (!current()) return;
+            if (this.conversation?.intelligence) await saveChatIntelligence(undefined);
+            if (!current()) return;
+            this.nextRouting.delete(dialogScope);
+            this.routingOverrides.delete(dialogScope);
+            this.saveDraft(); dialog.close(); this.updateComposer();
+          }), {className:'text-button'});
+          policyContent.append(reset);
+        }
       } else {
         actions.prepend(this.el('p', 'fine-print', this.t('Per applicare le regole, scegli un modello compatibile.')));
       }
@@ -10053,7 +10296,8 @@ export class ControlRoom {
   private turnSettings(intent: RequestIntent) {
     const mission = intent.mode === 'mission';
     const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : undefined;
-    const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
+    const auto = this.automaticModel, autonomy = this.autonomy;
+    const routing = this.nextRouting.has(this.routingKey) ? {...this.routing,turnOnly:true} : this.routing;
     const route = auto ? undefined : this.route(this.routeId);
     const reasoningEffort = route && this.reasoningPreference(route);
     const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
@@ -10065,7 +10309,7 @@ export class ControlRoom {
       routeId: auto ? '' : this.routeId,
       ...(mission && route && (this.q<HTMLSelectElement>('#mode-select').value !== 'mission' || background && this.workspaceTextTools(route)) ? {useSelectedWorkspaceModel:true} : {}),
       ...(reasoningEffort ? {reasoningEffort} : {}),
-      routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
+      routing: auto ? { ...routing, strategy:'auto' as const, intentRouting:true, accountSelection:routing.intelligent || routing.fallbackRouteIds.length ? undefined : 'same-model' as const } : routing,
       permissions: mission ? this.approvalPermissions : { write:!intent.terminal && this.approvalPermissions.write,
         commands:!!editorAutomatic || (!intent.terminal || intent.terminal.kind === 'recipe') && this.approvalPermissions.commands, deploy:false },
       maxIterations: autonomy.maxIterations,
@@ -10177,10 +10421,12 @@ export class ControlRoom {
     if (blocker) { this.updateComposer(); return; }
     const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
     const auto = this.automaticModel;
+    const temporaryPolicy = this.nextRouting.get(this.routingKey);
+    const savedPolicy = this.chatRouting();
     const settings = this.turnSettings(intent);
     const media = this.mediaChoice?.key === this.routingKey ? this.mediaChoice : undefined;
     const approval = this.currentApproval, background = this.nextBackground;
-    const { routeId, routing } = settings;
+    const { routeId } = settings;
     const attachmentIds = this.selectedAttachments.map(item => item.id);
     const sentDraft = { text: input.value, attachmentIds, routeId:this.routeId, expectedWorkspace:settings.expectedWorkspace, ...this.personalPickerDraft() };
     this.saveDraft();
@@ -10202,10 +10448,17 @@ export class ControlRoom {
       if (steer) await this.api.request('POST', `/api/runs/${encodeURIComponent(steer.id)}/steer`, { text, attachmentIds });
       else {
         if (!thread) {
-          const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId, routeId, ...(auto ? {intentRouting:true} : routeId ? {accountSelection:routing.strategy === 'pinned' ? 'pinned' : routing.accountSelection} : {}) });
+          const chatPolicy = this.routingOverrides.get(this.routingKey);
+          const conversation = await this.api.request<Conversation>('POST', '/api/conversations', { projectId, routeId,
+            ...(chatPolicy?.intelligent ? {intelligence:chatPolicy.intelligent} : {}),
+            ...(auto ? {intentRouting:true} : routeId ? {accountSelection:savedPolicy.strategy === 'pinned' ? 'pinned' : savedPolicy.accountSelection} : {}) });
           if (!viewing()) return;
           this.conversationId = conversation.id;
           thread = conversation.id;
+          if (temporaryPolicy && this.nextRouting.get(projectId+'/new')===temporaryPolicy) {
+            this.nextRouting.delete(projectId+'/new');
+            this.nextRouting.set(this.routingKey,temporaryPolicy);
+          }
           if (media && this.mediaChoice === media) media.key = this.routingKey;
           if (approval?.key === `${projectId}/new` && this.nextApproval === approval) {
             if (approval.automatic) {
@@ -10231,6 +10484,8 @@ export class ControlRoom {
       if (mode === 'mission' && viewing() && this.q<HTMLSelectElement>('#mode-select').value === 'mission') this.q<HTMLSelectElement>('#mode-select').value = 'auto';
       if (intent.mode === 'mission') this.nextWorkspaceIsolation = undefined; this.customParallel = false;
       const draftKey = `${projectId}/${originalThread || 'new'}`;
+      const turnKey = projectId+'/'+(thread || 'new');
+      if ((run || submission) && this.nextRouting.get(turnKey) === temporaryPolicy && !steer) this.nextRouting.delete(turnKey);
       const draft = this.drafts.get(draftKey);
       if (draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) {
         this.drafts.delete(draftKey);

@@ -1,4 +1,5 @@
 import { transferSample } from './work-status.ts';
+import { taskEvent, taskEvents } from './task-step.ts';
 import { stepReference } from './activity-filter.ts';
 import type { Attempt } from './attempts.ts';
 import type { StepMedia } from './media.ts';
@@ -25,6 +26,8 @@ interface Progress {
     taskId?: string;
     summary?: ProviderSummary;
     actions?: readonly ChatMessageAction[];
+    timeline?: AgentTask['timeline'];
+    finished?: boolean;
     attempts?: ReadonlyMap<number, Attempt>;
     media?: ReadonlyMap<string,StepMedia>;
     liveStatus?: string;
@@ -68,10 +71,15 @@ function stepList(ui: Controls, progress: Progress) {
     const calls = (progress.actions ?? []).map((action,ordinal)=>({action,ordinal})).filter(({action})=>action.kind !== 'status');
     const live = !!progress.liveStatus;
     const groups = new Map<number, HTMLLIElement>();
-    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
+    const newGroup = () => {
         const group = ui.el('li','progress-item');
         group.value = list.childElementCount + 1;
         group.dataset.step = String(group.value);
+        list.append(group);
+        return group;
+    };
+    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
+        const group = newGroup();
         const step = ui.el('div','progress-step progress-' + source);
         step.title = source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
             : (en ? 'Model update' : 'Aggiornamento del modello');
@@ -79,7 +87,6 @@ function stepList(ui: Controls, progress: Progress) {
         step.setAttribute('aria-label',step.title);
         step.append(...content);
         group.append(step);
-        list.append(group);
         return group;
     };
     let start = 0, lastPosition = -1, previousUpdate: string | undefined;
@@ -97,7 +104,19 @@ function stepList(ui: Controls, progress: Progress) {
         start = text.length;
     };
     const attached = new Set<string>();
+    const events = taskEvents(progress.timeline);
+    const recovery = new Map<string, HTMLLIElement>();
+    let cursor = 0;
+    function insertEvents(before: number) {
+        while (cursor < events.length && events[cursor]!.afterActions <= before) {
+            const event = events[cursor++]!;
+            const group = newGroup();
+            taskEvent(ui,group,event,progress.taskId,live);
+            if (event.kind === 'recover') recovery.set(event.id,group);
+        }
+    }
     for (const {action,ordinal} of calls) {
+        insertEvents(ordinal);
         if (ordinal > lastPosition) remaining();
         const offset = action.progressOffset;
         const end = valid(offset) ? offset : start;
@@ -116,8 +135,8 @@ function stepList(ui: Controls, progress: Progress) {
         for (const note of notes) content.push(ui.el('p','',note));
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
+        const waitingForSlot=info.waiting && info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
         if (info.waiting) {
-            const waitingForSlot=info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
             group.dataset.phase = waitingForSlot ? 'pending' : info.state;
             const sample=transferSample(action,en);
             if (sample) group.querySelector('.progress-step')?.append(ui.el('small','transfer-sample',sample));
@@ -128,19 +147,25 @@ function stepList(ui: Controls, progress: Progress) {
         const result = info.tool === 'generate_asset' && action.id && !attached.has(action.id)
             ? progress.media?.get(action.id) : undefined;
         if (result && action.id) attached.add(action.id);
-        entry.append(actionPreview(ui,action,progress,ordinal,info,result));
+        const attempt = progress.attempts?.get(ordinal);
+        const display = waitingForSlot ? 'pending' : attempt?.recoveredBy !== undefined ? 'recovered'
+            : live && attempt?.retrying ? 'retrying'
+            : (attempt || info.state === 'failed') && (progress.finished || attempt?.final) ? 'final'
+            : attempt ? 'failed' : info.state;
+        entry.append(actionPreview(ui,action,progress,ordinal,info,result,display));
         group.append(entry);
     }
+    insertEvents(Infinity);
     remaining();
     if (list.childElementCount > 999) list.dataset.long = '';
     for (const [ordinal,attempt] of progress.attempts ?? []) {
         const group = groups.get(ordinal);
         if (!group) continue;
         const recovered = attempt.recoveredBy !== undefined;
-        group.dataset.attempt = recovered ? 'recovered' : 'failed';
-        const index = attempt.recoveredBy ?? attempt.fileUpdatedBy;
-        const target = index !== undefined && groups.get(index);
-        if (target) group.append(stepReference(ui,target,recovered));
+        group.dataset.attempt = recovered ? 'recovered' : live && attempt.retrying ? 'retrying' : 'failed';
+        const index = attempt.recoveredBy ?? (live ? attempt.retryingAt : undefined) ?? attempt.fileUpdatedBy;
+        const target = index !== undefined ? groups.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
+        if (target) group.append(stepReference(ui,target,recovered,attempt.retrying));
     }
     return {list, updates:list.childElementCount, actions:calls.length};
 }
@@ -161,6 +186,19 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     row.append(label);
     if (liveStatus) {
         const status = ui.el('span','model-progress-state',liveStatus);
+        const executing = list.querySelectorAll('[data-executing]').length;
+        const waiting = list.querySelectorAll('[data-phase]:not([data-executing])').length;
+        const counts = [];
+        if (executing) counts.push(executing + (en ? ' running' : ' in corso'));
+        if (waiting) counts.push(waiting + (en ? ' waiting' : ' in attesa'));
+        if (counts.length) label.append(ui.el('span','progress-count','· ' + counts.join(' · ')));
+        if (waiting && !executing) {
+            status.dataset.waiting = '';
+            status.textContent = list.querySelector('[data-phase=awaiting_approval]')
+                ? (en ? 'Awaiting approval' : 'Da approvare')
+                : list.querySelector('[data-phase=retrying]') ? (en ? 'Retrying' : 'Nuovo tentativo')
+                : (en ? 'Queued' : 'In coda');
+        }
         status.setAttribute('role','status');
         row.append(status);
     }
@@ -186,46 +224,6 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     }
     if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
-}
-// Split only after assigning permanent step numbers and resolving links.
-// A long running tool can precede dozens of settled calls, including errors.
-export function chatActivity(ui: Controls, progress: Progress) {
-    const panel = modelActivity(ui,progress);
-    if (!progress.liveStatus || !panel?.matches('details')) return {panel};
-    const list = panel.querySelector<HTMLOListElement>(':scope > ol.trace-summary')!;
-    const pending = Array.from(list.children).filter(row => row.hasAttribute('data-phase'));
-    if (!pending.length) return {panel};
-    const en = ui.document.documentElement.lang === 'en';
-    const current = ui.el('details','turn-trace model-progress message-tool-activity');
-    current.dataset.traceKey = 'active-steps';
-    current.dataset.liveProgress = '';
-    current.open = true;
-    const activeList = list.cloneNode(false) as HTMLOListElement;
-    activeList.append(...pending);
-    const heading = ui.el('summary');
-    const line = ui.el('span','model-progress-heading');
-    const suffix=progress.taskLabel?' · '+progress.taskLabel:'';
-    const label = ui.el('span','model-progress-title',(en ? 'Steps in progress' : 'Passaggi in corso')+suffix);
-    label.append(' ',ui.el('span','progress-count',String(pending.length)));
-    const phase = panel.querySelector<HTMLElement>('.model-progress-state')!;
-    if (!pending.some(item=>item.hasAttribute('data-executing'))) {
-        phase.dataset.waiting = '';
-        phase.textContent = activeList.querySelector('[data-phase=awaiting_approval]')
-            ? (en ? 'Awaiting approval' : 'Da approvare') : (en ? 'Queued' : 'In coda');
-    }
-    line.append(label,phase);
-    heading.append(line);
-    activeList.setAttribute('aria-label',en ? 'Steps in progress' : 'Passaggi in corso');
-    current.append(heading,activeList);
-    current.addEventListener('toggle',()=>{
-        if (!current.open) for (const video of current.querySelectorAll('video')) if (!video.paused) video.pause();
-    });
-    if (!list.childElementCount) return {panel:current};
-    const title = panel.querySelector<HTMLElement>('.model-progress-title')!;
-    title.replaceChildren((en ? 'Finished steps' : 'Passaggi conclusi')+suffix+' ',ui.el('span','progress-count',String(list.childElementCount)));
-    list.setAttribute('aria-label',en ? 'Finished steps' : 'Passaggi conclusi');
-    (panel as HTMLDetailsElement).open=false;
-    return {panel,current};
 }
 
 export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLElement | undefined {

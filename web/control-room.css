@@ -1,3 +1,31 @@
+/* Shared smart routing controls for the portal and the VS Code panel. */
+.intelligence-settings { grid-column: 1 / -1; }
+.intelligent-fields { min-inline-size: 0; display: grid; gap: var(--room-gap); }
+.intelligent-fields[hidden], .routing-editor .routing-limits[hidden] { display: none; }
+.intelligent-fields .intelligent-flags { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); gap: 6px; }
+.intelligent-fields .intelligent-flags .routing-choice {
+  margin: 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
+}
+.routing-editor .routing-strategy .routing-choice-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.model-picker-policy .routing-editor .routing-strategy .routing-choice-grid { gap: 6px; }
+.model-picker-policy .routing-editor .routing-strategy .routing-choice { margin: 0; }
+@container routing-editor (max-width: 470px) {
+  .routing-editor .routing-strategy .routing-choice-grid { grid-template-columns: minmax(0,1fr); }
+}
+.picker-activity, .model-options .picker-policy-link {
+  flex: none; padding: 9px 12px; color: var(--muted); font-size: 12px;
+  min-inline-size: 0; text-align: start; white-space: normal; line-height: 1.5;
+  border: 1px solid var(--room-divider); background: var(--panel); overflow-wrap: anywhere;
+}
+.model-options .picker-policy-link { display: flex; align-items: center; gap: var(--room-gap); }
+.model-options .picker-policy-link:hover, .picker-activity > summary { color: var(--text); }
+.picker-activity > summary { font-size: 13px; font-weight: 600; }
+.turn-orchestration { display: grid; min-inline-size: 0; gap: var(--room-gap); font-size: 13px; overflow-wrap: anywhere; }
+.turn-orchestration > div { display: grid; gap: 4px; padding-block-start: 8px; border-block-start: 1px solid var(--room-divider); }
+.turn-orchestration strong { color: var(--text); font-weight: 600; }
+.turn-orchestration small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.picker-activity .turn-orchestration { margin-block-start: 10px; }
+
 /* The portal, VS Code webview and their top-layer dialogs mount in #app.
    This shared shape rule also covers legacy component and inline styles. */
 #app, #app *, #app *::before, #app *::after { border-radius: 0 !important; }
@@ -1992,3 +2020,28 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 
 .download-review-select { display: flex; align-items: flex-start; gap: 8px; min-inline-size: 0; cursor: pointer; }
 .download-review-select input[type="checkbox"] { flex: 0 0 auto; margin: 3px 0; }
+
+/* Coordinator decisions share the same numbered list as tool receipts. */
+.trace-event { container: trace-action / inline-size; border: 1px solid var(--line); background: var(--panel); min-width: 0; }
+.trace-event[open] > .trace-tool-header { background: var(--hover); border-block-end: 1px solid var(--line); }
+.trace-event .trace-tool-preview:empty { visibility: hidden; }
+.trace-event-detail {
+  display: grid; grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  gap: 5px 14px; padding: 9px 10px; margin: 0; font-size: 12px; line-height: 1.55;
+}
+.trace-event-detail dt { color: var(--muted); }
+.trace-event-detail dd { margin: 0; overflow-wrap: anywhere; }
+.progress-item[data-attempt="retrying"]::before { color: var(--amber); border-color: currentColor; }
+.progress-item[data-attempt="recovered"]::before { color: var(--lime); }
+.progress-item[data-executing] > .progress-record .trace-tool-header > .pill,
+.progress-item[data-executing] > .trace-event .trace-tool-header > .pill { color: var(--accent); }
+.trace-summary > .progress-item { scroll-margin-block: .75rem; }
+.model-progress > .progress-live-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  margin: 0; gap: 5px 10px; padding: 6px var(--message-section-gutter, .75rem); border-block-start: 1px solid var(--line);
+}
+:root[data-theme] .activity-jump { color: var(--accent); max-width: 100%; white-space: normal; font-size: 12px; }
+@container trace-action (max-width: 18rem) {
+  .trace-event-detail { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .trace-event-detail dt:not(:first-child) { margin-block-start: 5px; }
+}

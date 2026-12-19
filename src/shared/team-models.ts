@@ -100,9 +100,12 @@ export function conversationIntentRouting(conversation: Pick<Conversation, 'rout
 
 export function teamWorkload(text: string, mission: boolean): TeamWorkload {
     const value = text.normalize('NFKC').toLowerCase();
-    if (/\b(architettur\w*|architect\w*|migration|migrazion\w*|incident\w*|regression\w*|refactor\w*|multi[- ]?repo|concorren\w*|concurren\w*)\b/u.test(value)) return 'deep';
-    if (/\b(frontend|css|layout|ui|ux|landing|microcopy|copywriting|design system|interfaccia)\b/u.test(value)) return 'frontend';
-    if (mission || /\b(codice|code|debug\w*|patch|bug|test|typescript|python|implement\w*)\b/u.test(value)) return 'coding';
+    // Keep the five categories shared with the optional local classifier.
+    // A long source to summarize doesn't by itself imply a complex task.
+    if (!mission && /^(?:(?:puoi|please|can you|per favore)\s+)?(?:riassum\w*|traduc\w*|riscriv\w*|estrai|classifica|summari[sz]\w*|translate|extract|rewrite)\b/u.test(value.trimStart())) return 'quick';
+    if (/\b(architettur\w*|architect\w*|migration\w*|migrazion\w*|incident\w*|regression\w*|refactor\w*|multi[- ]?repo|concorren\w*|concurren\w*|deadlock|race condition|postmortem|root cause|causa radice|audit|rollback|disaster recovery)\b/u.test(value)) return 'deep';
+    if (/\b(front[- ]?end|css|layout|ui|ux|landing|microcopy|copywriting|design system|interfacc\w*|responsive|webview|wireframe|typography|tipografia|grafica)\b/u.test(value)) return 'frontend';
+    if (mission || /\b(codice|code|debug\w*|patch|bug|tests?|typescript|javascript|python|gdscript|implemen\w*|compil\w*|build|fix\w*|corregg\w*|stack trace|traceback|unit test|commit|pull request|deploy\w*|backend)\b/u.test(value)) return 'coding';
     if (value.length < 950 && /\b(riassum\w*|traduc\w*|riscriv\w*|estrai|format\w*|classific\w*|summari[sz]\w*|translat\w*|extract|rewrite)\b/u.test(value)) return 'quick';
     return 'general';
 }

@@ -51,7 +51,9 @@ export function selectModel(ctx:ConsultContext,target:Target,embedding:boolean,a
     const sources=[...new Set(candidates.map(item=>item.source))].sort();
     requireConsult(sources.length<=1,'Nome ambiguo. Specifica source tra '+sources.join(', ')+'.');
     requireConsult(candidates.length,'Modello assente dal catalogo autorizzato.','unavailable');
-    const req=requirements(embedding,!!args.images?.length);
+    const smart=ctx.run.routing?.intelligent;
+    const req={...requirements(embedding,!!args.images?.length),localOnly:smart?.preference==='local-only',
+        reservePercent:smart?.saveQuota ? smart.reservePercent : undefined};
     const allowed=candidates.filter(({provider,route})=>canConsult(catalog,user,provider,route,embedding));
     requireConsult(allowed.length,'Il profilo non consente deleghe. Usa un modello autorizzato per l’orchestrazione.');
     const rank=['available','unknown','busy','cooldown','unavailable','disabled'];
@@ -130,7 +132,7 @@ export async function consultModel(ctx:ConsultContext,selected:SelectedModel,inp
             guard();
             if (['codex','antigravity'].includes(provider.kind)) {
                 const native=await runNativeAgent({connection,model:selection,signal,isolatedText:true,readOnly:true,cwd:'.',
-                    observedQuotaReservePercent:observedQuotaReservePercent(route,provider),approve:async()=>false,
+                    observedQuotaReservePercent:Math.max(selected.req.reservePercent ?? 0,observedQuotaReservePercent(route,provider)),approve:async()=>false,
                     onEvent:event=>{if (event.type==='quota') onQuota(normalizeNativeQuota(event.quota));},
                     turnTimeoutMs:timeoutMs,prompt:input.prompt,systemInstructions:input.system});
                 return {text:native.text,usage:native.usage,quota:native.quota,toolCalls:native.actions ?? [],finishReason:undefined};

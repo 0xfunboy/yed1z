@@ -1,3 +1,4 @@
+import { localInferenceSource } from './inference-sources.ts';
 import { DEFAULT_CONTEXT_WINDOW } from './shared/context-budget.ts';
 import { accountsForModel } from './model-accounts.ts';
 import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
@@ -22,6 +23,8 @@ import { reserveQuotaAttempt, type InvokeWithCredit } from './quota-lease.ts';
 import { accessPolicyDenial, isAccessQuarantined, type ProviderAccessUse } from './provider-access.ts';
 
 export interface RouteRequirements {
+    localOnly?: boolean;
+    reservePercent?: number;
     /** Set by the trusted caller; missing intent cannot admit a personal runtime. */
     accessUse?: ProviderAccessUse;
     /** Reserve derives this from its strategy; callers cannot downgrade auto routing. */
@@ -125,6 +128,8 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: this.catalog.scheduler.routeGroups([...hardware,accountGroup],provider.id) };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
+        if (options.localOnly && !localInferenceSource(provider))
+            return deny('LOCAL_ONLY','Questa conversazione utilizza esclusivamente modelli locali.');
         if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model
             || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
             return deny('REASONING', 'La rotta non offre il livello selezionato per questo modello.');
@@ -154,7 +159,10 @@ export class RouteRouter {
         if (route.archived || route.discoveryStatus === 'missing') return deny('DISABLED', 'Modello assente dal catalogo corrente.', 'disabled');
         const allowCodexPlanOverage = options.accessUse === 'interactive' && !options.accessAccountRotation
             && options.accountSelection !== 'same-model' && user.id === account.ownerId && !!this.catalog.codexExtraCreditsIdentity(provider, account);
-        const quota = routeQuotaSignal(account, route, Date.now(), {allowCodexPlanOverage, provider});
+        const quota = routeQuotaSignal(account, route, Date.now(), {allowCodexPlanOverage, provider,reservePercent:localInferenceSource(provider)?undefined:options.reservePercent});
+        if (options.reservePercent && !localInferenceSource(provider) && quota.unit==='percent' &&
+            quota.remaining!==undefined && quota.remaining<=options.reservePercent)
+            return deny('QUOTA_RESERVE','Raggiunta la riserva personale del '+options.reservePercent+'%.','cooldown');
         const reserve = quotaReserveDenial(quota, route, provider);
         if (reserve) return deny('QUOTA_RESERVE', reserve + ' Attendi il ripristino o scegli un modello disponibile.', 'cooldown');
         if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny('QUOTA', 'Account in attesa di ripristino quota.', 'cooldown');

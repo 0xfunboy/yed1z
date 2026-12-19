@@ -379,7 +379,7 @@ test('observed steps use outcomes and safe labels across local, native and archi
     const panel = root.querySelector<HTMLDetailsElement>('[data-message-id="m2"] .model-progress')!;
     assert.equal(panel.open,false);
     assert.deepEqual(Array.from(panel.querySelectorAll('.progress-record .pill'),s=>s.textContent),
-        ['Completato','Errore','Rifiutato','Esito incerto']);
+        ['Completato','Tentativo fallito','Rifiutato','Esito incerto']);
     const descriptions = Array.from(panel.querySelectorAll('.progress-explanation'),row=>row.textContent!);
     assert.equal(descriptions.length,4);
     assert.match(descriptions[0],/Leggo «app\.ts»/);
@@ -422,11 +422,11 @@ for (const native of [false,true]) test('every tool gets a localized explanation
     const panel=()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
     const groups = () => root.querySelectorAll<HTMLDetailsElement>('[data-message-id=m2] details.model-progress');
     const descriptions=()=>Array.from(groups()).flatMap(group=>Array.from(group.querySelectorAll('.progress-step.progress-explanation'),row=>row.textContent!));
-    assert.equal(groups().length,2);
-    assert.equal(panel().open,false);
-    assert.equal(groups()[1].open,true);
-    assert.deepEqual(Array.from(groups(),g=>g.querySelectorAll('.progress-explanation + .progress-record').length),[2,6]);
-    assert.deepEqual(Array.from(groups()[1].querySelectorAll<HTMLElement>('[data-executing]'),n=>n.dataset.step),['4','5','6','7','8']);
+    assert.equal(groups().length,1);
+    assert.equal(panel().open,true);
+    assert.equal(panel().querySelectorAll('.progress-explanation + .progress-record').length,8);
+    assert.deepEqual(Array.from(panel().querySelectorAll<HTMLElement>('[data-executing]'),n=>n.dataset.step),['4','5','6','7','8']);
+    assert.match(panel().querySelector('summary')!.textContent!,/5 in corso · 1 in attesa/);
     const steps=descriptions();
     assert.match(steps[0],/Leggo le righe 1–10 di «guida, startLine=99, "test".md»/);
     assert.match(steps[1],/11–20/);
@@ -623,7 +623,7 @@ for (const native of [false,true]) test('inspection diagnostics appear once and 
     assert.equal(article().querySelector('.message-body')!.textContent,reply!.text);
 });
 
-for(const native of [true,false]) test('earlier downloads stay active after later failures, preserving both disclosures '+native,async t=>{
+for(const native of [true,false]) test('one chronological disclosure highlights the real executing step after later failures '+native,async t=>{
     const api=new FixtureApi();
     api.native=native;
     const run=runFixture('executing');
@@ -636,21 +636,79 @@ for(const native of [true,false]) test('earlier downloads stay active after late
     Object.assign(api.state.conversations[0]!.messages[1]!,{status:'streaming',text:'',runId:run.id});
     const {root,app}=await setup(t,api);
     const groups=()=>root.querySelectorAll<HTMLDetailsElement>('[data-message-id=m2] details.model-progress');
-    assert.deepEqual(Array.from(groups(),g=>g.querySelector('.progress-count')?.textContent),['68','1']);
-    assert.equal(groups()[1].querySelector('[data-executing]')?.getAttribute('data-step'),'63');
+    assert.deepEqual(Array.from(groups(),g=>g.querySelector('.progress-count')?.textContent),['69']);
+    assert.equal(groups()[0].querySelector('[data-executing]')?.getAttribute('data-step'),'63');
     assert.equal(groups()[0].querySelector('[data-step="69"]')?.hasAttribute('data-executing'),false);
-    groups()[1].open=false;
-    groups()[0].open=true;
+    groups()[0].open=false;
     task.actions[62].output='43%'; await app.refresh();
-    assert.deepEqual(Array.from(groups(),g=>g.open),[true,false]);
-    groups()[1].open=true;
-    const card=groups()[1].querySelector<HTMLDetailsElement>('details.trace-tool')!;
+    assert.deepEqual(Array.from(groups(),g=>g.open),[false]);
+    root.querySelector<HTMLButtonElement>('.activity-failures')!.click();
+    assert.equal(groups()[0].querySelector<HTMLElement>('[data-executing]')?.hidden,true);
+    root.querySelector<HTMLButtonElement>('.activity-jump')!.click();
+    assert.equal(groups()[0].open,true);
+    assert.equal(groups()[0].querySelector<HTMLElement>('[data-executing]')?.hidden,false);
+    const card=groups()[0].querySelector<HTMLDetailsElement>('[data-step="63"] details.trace-tool')!;
+    assert.equal(root.ownerDocument.activeElement,card.querySelector('summary'));
     card.open=true;card.querySelector('summary')!.focus();
     task.actions[62].status='succeeded'; await app.refresh();
     assert.equal(groups().length,1);
     assert.equal(groups()[0].querySelectorAll('[data-executing]').length,0);
+    assert.equal(root.querySelector('.activity-jump'),null);
     assert.ok(groups()[0].querySelector('[data-step="63"] .trace-tool[open]'));
     assert.equal(groups()[0].querySelectorAll('.progress-item').length,69);
+});
+
+for (const native of [true,false]) test('model handover, queue and retries keep their place through refresh and resume '+native,async t=>{
+    const api = new FixtureApi();
+    api.native = native;
+    const run = runFixture('executing'), task = run.tasks[0]!;
+    run.mode='chat'; run.tasks=[task]; task.status='running';
+    task.timeline = [
+        {id:'select',at:now,kind:'selection',afterActions:0,model:'On-device',state:'completed'},
+        {id:'wait',at:now,kind:'queue',afterActions:2,model:'On-device',reason:'Modello occupato',state:'waiting'},
+    ];
+    task.actions = [{title:'status',kind:'status'}, {id:'first',kind:'tool',title:'read_file',status:'failed',evidenceId:'a'}];
+    api.state.runs.push(run);
+    const reply = api.state.conversations[0]!.messages[1]!;
+    Object.assign(reply,{status:'streaming',text:'',runId:run.id});
+    const {root,app,setLanguage,flush}=await setup(t,api);
+    const panel = ()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
+    const step = (index:number)=>panel().querySelector<HTMLLIElement>('[data-step="'+index+'"]')!;
+    const pills = ()=>Array.from(panel().querySelectorAll('summary > .pill'),pill=>pill.textContent);
+    assert.deepEqual(pills(),['Completato','Tentativo fallito','In attesa']);
+    assert.equal(panel().querySelector('[data-executing]'),null);
+    assert.ok(panel().querySelector('.model-progress-state[data-waiting]'));
+    step(3).querySelector('summary')!.click();
+    task.timeline[1]!.state='completed';
+    task.timeline[1]!.durationMs=1200;
+    task.timeline.push(
+        {id:'switch',at:now,kind:'switch',afterActions:2,previous:'On-device',model:'Backup',state:'completed',reason:'Capacità disponibile'},
+        {id:'retry',at:now,kind:'recover',afterActions:2,actionId:'first',state:'retrying',reason:'Risposta incompleta'},
+    );
+    task.actions.push({id:'second',kind:'tool',title:'read_file',status:'running'});
+    await app.refresh();
+    assert.match(step(3).querySelector('.trace-event[open]')!.textContent!,/1,2 s.*Modello occupato/);
+    assert.match(step(4).textContent!,/On-device → Backup/);
+    assert.deepEqual(pills(),['Completato','Fallito, ma ritento','Completato','Completato','Nuovo tentativo','In corso']);
+    step(2).querySelector<HTMLButtonElement>('.attempt-reference')!.click();
+    assert.match(step(5).querySelector('.trace-event[open]')!.textContent!,/Risposta incompleta/);
+    assert.equal(panel().querySelector('[data-executing]'),step(6));
+    task.timeline[3]!.state='recovered';
+    task.timeline[3]!.recoveredBy='second';
+    Object.assign(task.actions[2]!,{status:'succeeded',evidenceId:'b'});
+    task.timeline.push({id:'resume',at:now,kind:'resume',afterActions:3,model:'Backup',state:'completed'});
+    run.status = task.status = 'succeeded';
+    Object.assign(reply,{status:'complete',text:'Fatto.'});
+    await app.refresh();
+    assert.equal(panel().open,false);
+    assert.equal(pills()[1],'Recuperato');
+    assert.match(step(2).textContent!,/Recuperato al passaggio 6/);
+    setLanguage('en'); await flush();
+    assert.match(step(7).textContent!,/Turn resumed/);
+    assert.equal(pills()[1],'Recovered');
+    run.errorCode='WORKSPACE_READ_REVOKED';
+    await app.refresh();
+    assert.equal(root.querySelector('.trace-event'),null);
 });
 
 test('runner measurements keep hash work, transfers and stale rates distinct',async()=>{

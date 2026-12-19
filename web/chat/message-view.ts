@@ -3,9 +3,9 @@ import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
-import { failureFilter } from './activity-filter.ts';
+import { failureFilter, liveNavigator } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
-import { hasPublicProgress, chatActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
+import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Approval, Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
@@ -209,11 +209,12 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       else if (!result.actionId || !live) unlinked.push(result);
     }
   }
-  const {panel:progress, current:activeSteps} = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? chatActivity(ui, {
+  const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id,
-    liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length)
+    timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
+    liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
-  }) : {};
+  }) : undefined;
   const images = messageImages(message, ui);
   const body = ui.el('div', 'message-body message-content message-section');
   if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
@@ -233,7 +234,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     activity.append(notes);
   }
   if (progress) activity.append(progress);
-  if (activeSteps) activity.append(activeSteps);
   // A legacy receipt without a provable action still belongs to this turn.
   // Never guess a step by matching the model, file name or list position.
   if (unlinked.length) {
@@ -286,6 +286,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const location = live && currentRun && executionNotice(currentRun,english);
     if (location) description.append(ui.el('span','work-location',location));
     heading.append(description);
+    if (live && progress?.matches('details')) liveNavigator(ui,heading,progress as HTMLDetailsElement);
     if ((live || delivery) && currentRun && !revoked && ui.workStatus)
       heading.append(ui.button(english ? 'Status' : 'Stato',()=>ui.workStatus!(currentRun),
         {className:'message-footer-action operation-summary-details work-status',icon:'activity'}));
@@ -483,11 +484,12 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     if (run.errorCode === 'WORKSPACE_READ_REVOKED') break;
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
-    const {panel:summary,current} = chatActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
-      liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length)
+    const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
+      timeline:task.timeline, finished:closedRunStatuses.has(run.status),
+      liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
-    for (const panel of [summary,current]) if (panel) {
-      panel.dataset.traceKey = (panel.dataset.traceKey==='active-steps'?'active-steps-':'summary-') + task.id;
+    if (panel) {
+      panel.dataset.traceKey = 'summary-' + task.id;
       section.append(panel);
     }
   }

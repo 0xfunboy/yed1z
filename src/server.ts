@@ -42,7 +42,7 @@ import { addJourneyNote,continueJourney,journeyDetail,journeyNotes,listJourney,r
 import { assertWorkspaceCompatibility,assertWorkspaceRebindable,bindProjectWorkspace,describeWorkspace,visibleWorkspaces } from './project-workspaces.ts';
 import { guestUser,publicBootstrap,publicTelemetry } from './public-dashboard.ts';
 import { candidates,publishModule,releaseProfile } from './release-candidates.ts';
-import { routingPreferences } from './request-policy.ts';
+import { intelligence, routingPreferences } from './request-policy.ts';
 import { balancedTeam, projectDefaults } from './balanced-team.ts';
 import { RouteRouter } from './routing.ts';
 import { accessibleRun, assertRunRevision, canRunAccess } from './run-access.ts';
@@ -282,6 +282,7 @@ export class Application {
         const c: Conversation = { id: id('conv'), ...(scope && {serverScope:scope}), projectId: project.id, ownerId: user.id,
             automaticTitle, title: automaticTitle ? 'Nuova conversazione' : explicitConversationTitle(b.title),
             routeId: b.routeId as string | undefined, accountSelection: b.accountSelection, ...(b.intentRouting ? {intentRouting:true} : {}), messages: [], createdAt: now(), updatedAt: now() };
+        if (b.intelligence != null) c.intelligence=intelligence(b.intelligence);
         if (editorChatFolder) c.editorChatFolder = editorChatFolder;
         this.store.put('conversation', c);
         if (b.visibility === 'project') setConversationVisibility(this.store,user,c.id,'project',0);
@@ -289,7 +290,7 @@ export class Application {
     }
 
     private async createServerConversation(user: User, serverId: string, input: Record<string,unknown>) {
-        assert(Object.keys(input).every(key => ['title','routeId','intentRouting','accountSelection','visibility','serverPath','editor'].includes(key)),
+        assert(Object.keys(input).every(key => ['title','routeId','intentRouting','accountSelection','visibility','serverPath','editor','intelligence'].includes(key)),
             400,'SERVER_INPUT','Seleziona il server e, se serve, una cartella della conversazione.');
         const signal = AbortSignal.timeout(30000);
         const root = await this.workbench.projectDestination(user,serverId,undefined,signal,false);
@@ -827,6 +828,16 @@ export class Application {
             json(res,200,receipt);
             return;
         }
+        if (pathname === '/api/me/intelligence' && method === 'PATCH') {
+            const input = await body(req);
+            const current = this.store.require<User>('user', user.id);
+            if (input.intelligence === null) delete current.intelligence;
+            else current.intelligence = intelligence(input.intelligence);
+            this.store.put('user', current);
+            this.changed(current);
+            json(res,200,{intelligence:current.intelligence ?? null});
+            return;
+        }
         if (pathname === '/api/me/appearance' && method === 'GET') {
             json(res, 200, user.appearance ?? {});
             return;
@@ -1296,6 +1307,7 @@ export class Application {
             return;
         }
 
+
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'editor-folder' && method === 'PATCH') {
             assert(!session && !isGuest,403,'EDITOR_ACCESS','Usa la finestra locale di VS Code.');
             const input = await body(req);
@@ -1408,6 +1420,15 @@ export class Application {
             }
             const input = method === 'PATCH' ? await body(req) : undefined;
             const c = this.store.own<Conversation>(user, 'conversation', key);
+            if (input && Object.keys(input).length===1 && 'intelligence' in input) {
+                this.store.projectFor(user,c.projectId);
+                if (input.intelligence===null) delete c.intelligence;
+                else c.intelligence=intelligence(input.intelligence);
+                this.store.put('conversation',c);
+                this.changed(user,c.projectId);
+                json(res,200,{intelligence:c.intelligence ?? null});
+                return;
+            }
             if (input) {
                 assert(Object.keys(input).every(k => k === 'title' || k === 'expectedTitle'), 400, 'INVALID', 'Puoi modificare solo il titolo.');
                 const title = explicitConversationTitle(input.title);

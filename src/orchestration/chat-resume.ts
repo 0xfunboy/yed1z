@@ -1,4 +1,5 @@
-import type { Artifact, Conversation, Evidence, Run, User } from '../contracts.ts';
+import { taskStep } from './task-timeline.ts';
+import type { Artifact, Conversation, Evidence, Run, User, ModelRoute } from '../contracts.ts';
 import { ATTACHMENT_IMAGE_TOKENS, estimateTokens } from '../context.ts';
 import { RouteRouter } from '../routing.ts';
 import { canRelayImages } from './chat-media.ts';
@@ -29,7 +30,7 @@ function assertResumeRoute(app:Orchestrator, actor:User, run:Run, routeId:string
     const needVision=images.size>0 && !canRelayImages(run,images,()=>app.catalog.media?.models(actor) ?? []);
     const tokens=estimateTokens(task?.instruction ?? run.goal);
     const [report]=new RouteRouter(app.catalog).availability(actor,{
-        purpose:'chat',accessUse:'interactive',isolatedChat:true,
+        localOnly:run.routing?.intelligent?.preference==='local-only',purpose:'chat',accessUse:'interactive',isolatedChat:true,
         nativeAllowed:!spec.editorWorkspace?.windowRoot && !spec.serverScope && !spec.serverId &&
             ['admin','operator'].includes(actor.role) && app.config.targets.some(t=>t.id===spec.targetId && t.kind==='local'),
         minimumQualityTier:run.routing?.minimumQualityTier,imageAttachments:needVision,creditTokens:Math.max(1,tokens),
@@ -168,6 +169,9 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
             delete previous.thinking;
             thread.updatedAt=new Date(Math.max(Date.now(),Date.parse(thread.updatedAt)+1)).toISOString();
         }
+        taskStep(task,'resume',{title:replacement?'Ripresa con un altro modello':'Ripresa del turno',
+            ...(replacement && {previous:store.get<ModelRoute>('model',previousRouteId)?.label,model:store.get<ModelRoute>('model',replacement)?.label}),
+            reason:'Riparto dalle ricevute registrate rispettando i permessi del turno.'});
         task.status='queued';
         delete task.output;
         delete task.inference;

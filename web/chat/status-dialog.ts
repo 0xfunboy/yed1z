@@ -1,5 +1,6 @@
 import type { ChatStatus, ChatStatusAccount, ChatStatusActivity, ChatStatusModel } from '../../src/chat-status-types.ts';
-import type { Bootstrap } from '../../src/contracts.ts';
+import { turnOrchestration } from '../status-orchestration.ts';
+import type { Bootstrap, Run } from '../../src/contracts.ts';
 import type { ChatLimits } from '../../src/team-contracts.ts';
 import { quotaWindowLabel } from '../../src/shared/account-routing-policy.ts';
 import type { ClientApi } from '../api.ts';
@@ -16,6 +17,8 @@ interface StatusContext {
   limits?: ChatLimits;
   media?: () => void;
   catalog?: () => Bootstrap | undefined;
+  turn?: () => Run | undefined;
+  usage?: () => void;
   current(): boolean;
   chatTitle?(id: string): string | undefined;
   openChat?(id: string): void;
@@ -65,7 +68,7 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
   toolbar.append(stamp,refresh);
   const filters=el('div','status-filters');
   filters.setAttribute('role','group');
-  filters.setAttribute('aria-label',t('Filtra per origine','Filter by source'));
+  filters.setAttribute('aria-label',t('Sezioni dello stato','Status sections'));
   dialog.querySelector('.dialog-header')!.append(toolbar,filters);
   const error=el('div','status-error');
   error.setAttribute('role','alert');
@@ -94,8 +97,8 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
   body.append(error,list);
   let snapshot:ChatStatus|undefined;
   let local:MediaSnapshot|undefined;
-  let filter:'all'|'cloud'|'local'='all';
-  const tabs=[['all',t('Tutti','All')],['cloud','Cloud'],['local',t('Locali','Local')]] as const;
+  let filter:'all'|'cloud'|'local'|'turn'|'usage'='all';
+  const tabs=[['all',t('Tutti','All')],['cloud','Cloud'],['local',t('Locali','Local')],['turn',t('Attività','Activity')],['usage',t('Consumi','Usage')]] as const;
   for (const [value,name] of tabs) {
     const tab=el('button','',name);
     tab.type='button';
@@ -103,7 +106,7 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     tab.addEventListener('click',()=>{
       filter=value;
       for(const row of filters.children) row.setAttribute('aria-pressed',String(row===tab));
-      if(snapshot) render(snapshot);
+      render(snapshot);
       body.scrollTop=0;
     });
     filters.append(tab);
@@ -347,7 +350,85 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     return cards;
   }
 
-  function render(data:ChatStatus) {
+  function usage(data:ChatStatus) {
+    const cards:HTMLElement[]=[];
+    const resources=el('section','status-account status-usage');
+    resources.append(el('h3','',t('Le tue chiamate · ultima ora','Your calls · last hour')));
+    let count=0,localCount=0,chatCount=0;
+    const accounts=new Map(data.accounts.map(account=>[account.id,account]));
+    for (const model of data.models) {
+      const account=accounts.get(model.accountId);
+      if(!model.recent?.mine || !account) continue;
+      const here=model.recent.mineByChat?.find(item=>item.conversationId===context.conversationId)?.calls ?? 0;
+      const row=el('div','status-model');
+      const heading=el('div','status-row');
+      heading.append(el('strong','',model.label || model.model),badge(account.local?t('Locale','Local'):'Cloud'));
+      row.append(heading,note([account.providerLabel,account.label,t('Chiamate ','Calls ')+fmt.format(model.recent.mine),
+        here?t('Questa chat ','This chat ')+fmt.format(here):''].filter(Boolean).join(' · ')));
+      resources.append(row);
+      count+=model.recent.mine;
+      chatCount+=here;
+      if(account.local) localCount+=model.recent.mine;
+    }
+    const totals = note(count ? [t('Locali ','Local ')+fmt.format(localCount),'Cloud '+fmt.format(count-localCount),
+      t('Questa chat ','This chat ')+fmt.format(chatCount)].join(' · ') : t('Nessuna chiamata registrata.','No recorded calls.'));
+    resources.firstElementChild!.after(totals);
+    if(context.usage) {
+      const more = el('button','button subtle',t('Consumi e token del profilo','Profile usage and tokens'));
+      more.type='button';
+      more.addEventListener('click',()=>{if(alive())context.usage?.();});
+      resources.append(more);
+    }
+    cards.push(resources);
+    return cards;
+  }
+
+  function orchestration() {
+    const cards:HTMLElement[]=[];
+    const run=context.turn?.(), catalog=context.catalog?.();
+    if(run && catalog && run.conversationId===context.conversationId && run.ownerId===catalog.user.id) {
+      const active=el('section','status-account');
+      active.append(el('h3','',t('Ultimo turno della chat','Latest chat turn')), turnOrchestration(doc,english,run,catalog));
+      cards.push(active);
+    } else cards.push(note(t('Nessun turno in questa chat.','No turns in this chat.')));
+    const devices=el('section','status-account');
+    devices.append(el('h3','',t('Risorse locali','Local resources')));
+    const gib=(bytes:number)=>fmt.format(Math.round(bytes/2**30*10)/10);
+    for(const node of catalog?.nodes ?? []) {
+      const telemetry=catalog?.telemetry?.find(entry=>entry.nodeId===node.id);
+      if(!telemetry) continue;
+      const row=el('div','status-model');
+      const heading=el('div','status-row');
+      heading.append(el('strong','',node.label));
+      const measured=telemetry.status==='online' && telemetry.quality==='measured';
+      if(!measured) heading.append(badge(telemetry.status==='offline'?'Offline':t('Misure non aggiornate','No current measurements')));
+      row.append(heading);
+      if(measured) {
+        const usage=[
+          telemetry.cpuPercent!=null && 'CPU '+fmt.format(telemetry.cpuPercent)+'%',
+          telemetry.gpuPercent!=null && 'GPU '+fmt.format(telemetry.gpuPercent)+'%',
+          telemetry.ramUsedBytes!=null && telemetry.ramTotalBytes && 'RAM '+gib(telemetry.ramUsedBytes)+' / '+gib(telemetry.ramTotalBytes)+' GiB',
+          telemetry.gpuMemoryUsedBytes!=null && telemetry.gpuMemoryTotalBytes && 'VRAM '+gib(telemetry.gpuMemoryUsedBytes)+' / '+gib(telemetry.gpuMemoryTotalBytes)+' GiB',
+          telemetry.observedAt && when(telemetry.observedAt)
+        ].filter(Boolean);
+        if(usage.length) row.append(note(usage.join(' · ')));
+      }
+      devices.append(row);
+    }
+    if(devices.childElementCount>1) cards.push(devices);
+    return cards;
+  }
+
+  function render(data?:ChatStatus) {
+    const limits=body.querySelector<HTMLElement>('.status-chat-limits');
+    if(limits) limits.hidden=filter!=='all';
+    const cards=filter==='turn'?orchestration():!data?[]:filter==='usage'?usage(data):providers(data);
+    // Keep an open panel stable during polling, including text selections.
+    if(cards.length!==list.children.length) list.replaceChildren(...cards);
+    else cards.forEach((card,i)=>{const prev=list.children[i]!; if(!card.isEqualNode(prev)) prev.replaceWith(card);});
+  }
+
+  function providers(data:ChatStatus) {
     const now=Date.parse(data.observedAt);
     const selected=data.models.find(m=>m.id===context.modelId)?.accountId;
     // Use placement only as a label. Never create an account from bootstrap
@@ -372,9 +453,7 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     if(context.media && filter!=='cloud' && (!local || local.models.length || local.jobs.some(job=>job.conversationId===context.conversationId)))
       cards.push(...mediaCards());
     if(!cards.length) cards.push(note(t('Nessun provider disponibile in questa sezione.','No providers available in this section.')));
-    // Keep an open panel stable during polling, including text selections.
-    if(cards.length!==list.children.length) list.replaceChildren(...cards);
-    else cards.forEach((card,i)=>{const prev=list.children[i]!; if(!card.isEqualNode(prev)) prev.replaceWith(card);});
+    return cards;
   }
 
   let pending=false;
@@ -403,7 +482,7 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
     } catch {
       if(!alive()) return;
       snapshot=undefined;
-      list.replaceChildren();
+      render();
       stamp.textContent=t('Dati non disponibili','Data unavailable');
       error.textContent=t('Impossibile leggere lo stato. Riprovo tra 5 secondi.','Cannot read model status. Retrying in 5 seconds.');
     } finally {

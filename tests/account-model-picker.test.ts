@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelRoute } from '../src/contracts.ts';
+import { defaultIntelligence } from '../src/shared/intelligent.ts';
 import { teamModelProfiles } from '../src/shared/team-models.ts';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 
@@ -32,16 +33,18 @@ function connectionCard(root: HTMLElement): HTMLElement {
   return Array.from(root.querySelectorAll<HTMLElement>('.connection-card')).find(card=>card.querySelector('h3')?.textContent==='Antigravity fixture')!;
 }
 
-for (const native of [false, true]) test(`explicit model waits on its account unless rotation was selected in ${native ? 'VS Code' : 'Web'}`, async t => {
+for (const native of [false, true]) test(`explicit model uses smart management while respecting manual pins and prior rules in ${native ? 'VS Code' : 'Web'}`, async t => {
   for (const [choice,initial,selection,maxWaitMs] of [
-    ['default',       'pinned',     'pinned',     undefined],
+    ['default',       'intelligent','intelligent',undefined],
+    ['saved-pin',     'pinned',     'pinned',     undefined],
     ['saved-project', 'same-model', 'same-model', 15000],
     ['saved-chat',    'same-model', 'same-model', undefined],
-    ['change',        'pinned',     'same-model', null],
+    ['change',        'intelligent','same-model', null],
     ['reset',         'auto',       'pinned',     0],
   ] as const) {
     const api = new FixtureApi();
     api.native = native;
+    if (choice === 'saved-pin') api.state.projects[0]!.routing = {strategy:'pinned', fallbackRouteIds:[]};
     if (choice === 'saved-chat') api.state.conversations[0]!.accountSelection = 'same-model';
     if (choice === 'saved-project') api.state.projects[0]!.routing = {strategy:'auto', accountSelection:'same-model', fallbackRouteIds:[], maxWaitMs:15000};
     if (choice === 'reset') api.state.projects[0]!.routing = {strategy:'auto', intentRouting:true, fallbackRouteIds:['qwen'], maxWaitMs:0};
@@ -60,7 +63,9 @@ for (const native of [false, true]) test(`explicit model waits on its account un
     const pin = selection === 'pinned';
     assert.equal(routeId,'remote');
     assert.equal(routing.strategy,pin ? 'pinned' : 'auto');
-    assert.equal(routing.accountSelection,pin ? undefined : 'same-model');
+    assert.equal(routing.waitOnly,choice==='reset' ? true : undefined);
+    assert.equal(routing.accountSelection,selection === 'same-model' ? 'same-model' : undefined);
+    assert.deepEqual(routing.intelligent,selection === 'intelligent' ? defaultIntelligence() : undefined);
     assert.deepEqual(routing.fallbackRouteIds,[]);
     assert.notEqual(routing.intentRouting,true);
     assert.equal(routing.maxWaitMs,maxWaitMs,choice);
@@ -426,7 +431,7 @@ for (const native of [false, true]) test(`Codex submits included chat with a pin
   assert.match(ui.root.querySelector('#model-label')!.textContent!,/Qwen/);
   assert.equal(mode.querySelector<HTMLOptionElement>('[value=auto]')!.disabled,false);
   ui.click('#model-picker');
-  assert.equal(ui.root.querySelector<HTMLInputElement>('dialog[open] .routing-strategy input:checked')!.value,'pinned');
+  assert.equal(ui.root.querySelector<HTMLInputElement>('dialog[open] .routing-strategy input:checked')!.value,'intelligent');
   ui.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
   ui.click('[data-view="connections"]');
   assert.equal(ui.root.querySelector('a[href="https://chatgpt.com/settings/usage"]')?.textContent,'Utilizzo e crediti Codex');
@@ -794,4 +799,118 @@ for (const errorCode of ['TOOL_LIMIT','BUDGET','INFERENCE_INTERRUPTED']) test('c
   assert.doesNotMatch(input.value,/query precedente|Esegui azione iniziale/);
   assert.equal(ui.root.querySelector('dialog[open]'),null);
   assert.equal(api.calls.some(c=>c.method==='POST' && c.path.endsWith('/messages')),false);
+});
+
+class IntelligentPickerApi extends FixtureApi {
+  override async request<T>(method: string, path: string, body?: any): Promise<T> {
+    if (method === 'PATCH' && (path === '/api/me/intelligence' || path === '/api/conversations/c1') && 'intelligence' in body) {
+      this.calls.push({method,path,body});
+      const target = path.endsWith('c1') ? this.state.conversations[0]! : this.state.user;
+      target.intelligence = body.intelligence ?? undefined;
+      return structuredClone(body) as T;
+    }
+    return super.request<T>(method,path,body);
+  }
+}
+
+for (const native of [false,true]) test((native?'VS Code':'Web')+' orchestration settings inherit across clients and local-only can be overridden per chat', async t=>{
+  const api = new IntelligentPickerApi(); api.native = native;
+  api.state.teamModels = teamModelProfiles(api.state.models,api.state.providers);
+  api.state.conversations[0]!.intentRouting = true;
+  const first = await setup(t,api);
+  first.click('#app-settings');
+  first.click('#settings-orchestration > summary');
+  first.click('#settings-orchestration input[value="local-only"]');
+  first.click('#settings-orchestration input[name="parallel"]');
+  first.buttonText('Salva preferenze').click(); await first.flush();
+  assert.deepEqual(api.state.user.intelligence,{...defaultIntelligence(),preference:'local-only',parallel:false});
+  assert.equal(api.calls.some(c=>c.path==='/api/conversations/c1' && c.method==='PATCH'),false);
+  api.native = !native;
+  const ui = await setup(t,api);
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico · Solo locale/);
+  ui.click('#model-picker');
+  assert.equal(ui.root.querySelector<HTMLButtonElement>('[data-route-id="remote"]')!.disabled,true);
+  ui.click('.model-picker-tabs [aria-controls$="-pane-1"]');
+  ui.click('.intelligent-fields input[value="prefer-local"]');
+  const reserve = ui.root.querySelector<HTMLInputElement>('.intelligent-fields input[name="reservePercent"]')!;
+  reserve.value='102'; reserve.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));
+  ui.buttonText('Applica alla chat').click(); await ui.flush();
+  assert.ok(ui.root.querySelector('dialog[open]'));
+  assert.equal(api.state.conversations[0]!.intelligence,undefined);
+  reserve.value='25'; reserve.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));
+  ui.buttonText('Applica alla chat').click(); await ui.flush();
+  assert.deepEqual(api.state.conversations[0]!.intelligence,{...defaultIntelligence(),preference:'prefer-local',parallel:false,reservePercent:25});
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico · Preferisci locale/);
+  ui.click('#model-picker');
+  ui.click('.model-picker-tabs [aria-controls$="-pane-1"]');
+  ui.buttonText('Usa le regole predefinite').click(); await ui.flush();
+  assert.equal(api.state.conversations[0]!.intelligence,undefined);
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Modello automatico · Solo locale/);
+});
+
+for (const native of [false,true]) test((native?'VS Code':'Web')+' a one-turn change survives a failed send and never persists to the user or chat', async t=>{
+  const api = new IntelligentPickerApi(); api.native = native;
+  api.state.teamModels = teamModelProfiles(api.state.models,api.state.providers);
+  api.state.conversations[0]!.intentRouting = true;
+  const ui = await setup(t,api);
+  ui.click('#model-picker');
+  ui.click('.model-picker-tabs [aria-controls$="-pane-1"]');
+  ui.click('.intelligent-fields input[value="prefer-local"]');
+  ui.buttonText('Solo prossimo turno').click(); await ui.flush();
+  const input=ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const send = async () => {
+    input.value='Spiegami il contesto';
+    input.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));
+    ui.root.querySelector('form#composer')!.dispatchEvent(new ui.dom.window.Event('submit',{cancelable:true}));
+    await ui.flush();
+  };
+  api.fault=(_method,path)=>path.endsWith('/messages')?new Error('Offline'):undefined;
+  await send();
+  assert.match(ui.root.querySelector('#model-label')!.textContent!,/Prossimo turno.*Preferisci locale/);
+  api.fault=undefined;
+  await send();
+  const requests=api.calls.filter(call=>call.path.endsWith('/messages'));
+  assert.equal(requests.length,2);
+  for (const {body} of requests) {
+    assert.equal(body.routeId,'');
+    assert.equal(body.routing.intentRouting,true);
+    assert.deepEqual(body.routing.intelligent,{...defaultIntelligence(),preference:'prefer-local'});
+    assert.equal(body.routing.turnOnly,true);
+    assert.equal(body.routing.accountSelection,undefined);
+  }
+  assert.equal(api.calls.some(c=>c.method==='PATCH' && c.body?.intelligence),false);
+  assert.doesNotMatch(ui.root.querySelector('#model-label')!.textContent!,/Prossimo turno|Preferisci locale/);
+});
+
+test('explicit wait survives reloading the chat while an automatic turn shows its active workers and safe reasons', async t=>{
+  const api=new IntelligentPickerApi();
+  api.state.conversations[0]!.accountSelection = 'pinned';
+  api.state.conversations[0]!.waitOnly = true;
+  const ui=await setup(t,api);
+  ui.click('#model-picker');
+  assert.equal(ui.root.querySelector<HTMLInputElement>('.routing-strategy input:checked')?.value,'pinned');
+  ui.root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  const input=ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Spiegami il contesto';
+  input.dispatchEvent(new ui.dom.window.Event('input',{bubbles:true}));
+  ui.root.querySelector('form#composer')!.dispatchEvent(new ui.dom.window.Event('submit',{cancelable:true}));
+  await ui.flush();
+  assert.equal(api.calls.find(call=>call.path.endsWith('/messages'))?.body.routing.waitOnly,true);
+
+  const active=new IntelligentPickerApi();
+  active.state.teamModels=teamModelProfiles(active.state.models,active.state.providers);
+  active.state.conversations[0]!.intentRouting=true;
+  const run=runFixture('executing');
+  for(const task of run.tasks) task.status='running';
+  run.tasks[0]!.timeline=[{id:'choice',at:now,kind:'model',model:'Qwen',reason:'Modello locale disponibile',afterActions:0}];
+  run.tasks[0]!.thinking='Private reasoning';
+  active.state.runs=[run];
+  const next=await setup(t,active);
+  assert.match(next.root.querySelector('#model-label')!.textContent!,/Modello automatico · 2 agenti/);
+  next.click('#model-picker');
+  next.click('.picker-activity > summary');
+  const panel=next.root.querySelector('.picker-activity[open]')!;
+  assert.match(panel.textContent!,/Modello locale disponibile/);
+  assert.equal(panel.querySelectorAll('.turn-orchestration > div').length,2);
+  assert.doesNotMatch(panel.textContent!,/Private reasoning/);
 });

@@ -97,3 +97,14 @@ test('a known official subscription reserve persists to its reset across polls',
     assert.deepEqual(evaluate({...official,windows:[{...window,usedPercent:40,observedAt:iso(-1_000)}]}),
         {source:'observed',unit:'percent',remaining:60,blocked:false});
 });
+
+test('personal reserve preserves low official observations until reset and cannot lower the operator floor',()=>{
+    const provider={kind:'codex'} as const;
+    const observed=quota({observationSource:'official-runtime',observedAt:iso(-301_000),
+        windows:[{label:'weekly',usedPercent:92,resetAt:iso(600_000)}]});
+    const account = {quota:observed,status:'ready'} as const;
+    assert.equal(routeQuotaSignal(account,{},at,{provider}).source,'unknown');
+    assert.equal(routeQuotaSignal(account,{},at,{provider,reservePercent:10}).blocked,true);
+    assert.equal(routeQuotaSignal(account,{accountRouting:policy},at,{provider,reservePercent:1}).blocked,true);
+    assert.equal(routeQuotaSignal(account,{},at+600_001,{provider,reservePercent:10}).blocked,false);
+});

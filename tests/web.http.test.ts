@@ -21,11 +21,11 @@ async function eventually(predicate: () => boolean, description: string): Promis
 
 /** JSDOM supplies DOM; requests, cookies and SSE reach the real server on loopback. */
 async function realUi(t: test.TestContext, role: 'admin' | 'member' = 'member', reply = 'Risposta dalla fixture HTTP',
-  catalog: 'current' | 'legacy-projects' = 'current') {
+  catalog: 'current' | 'legacy-projects' = 'current', vision=false) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'yed1z-web-http-'));
   const config = defaultConfig(); config.port = 0; config.telemetryIntervalMs = 300000;
   if (catalog === 'current') config.targets.push({id:'local',kind:'local',nodeId:'strix01',workspaceRoot:await mkdtemp(path.join(directory,'work-')),commands:[]});
-  config.providers = [{ id: 'fixture', label: 'Inference fixture', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: 'fixture-chat', label: 'Fixture chat', capabilities: ['chat'] }] }];
+  config.providers = [{ id: 'fixture', label: 'Inference fixture', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: [], enabled: true, models: [{ model: 'fixture-chat', label: 'Fixture chat', capabilities: vision ? ['chat','vision'] : ['chat'] }] }];
   const app = new Application({ directory, config, complete: async request => { request.onText(reply); return { text: reply, toolCalls: [], usage: { inputTokens: 5, outputTokens: 4 }, metrics: { totalMs: 12, sources: { usage: 'provider', ttft: 'gateway', prefill: 'unknown', decode: 'unknown', context: 'unknown' } }, quota: { state: 'unknown', source: 'unknown', observedAt: new Date().toISOString() } }; } });
   const administrator = app.store.createUser('Operatore', 'admin'); app.catalog.seed(administrator.user);
   const identity = role === 'admin' ? administrator : app.store.createUser('Utente web', 'member');
@@ -193,7 +193,7 @@ test('a chat link reveals the exact new file in the server tree after a warm sta
 });
 
 test('successive image pastes retain all files in order as private chat attachments over HTTP',async t=>{
-  const f = await realUi(t,'admin');
+  const f = await realUi(t,'admin',undefined,'current',true);
   f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
   f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
   await eventually(()=>f.dom.window.location.hash.includes('conversation='),'Chat did not open');

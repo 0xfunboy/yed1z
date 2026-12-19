@@ -72,6 +72,10 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind==='tool')
             downloads.set(action.id,action.evidenceId && proofs.get(action.evidenceId)?.ok!==false ? action.status ?? '' : '');
         const result = observe(action.status,action.evidenceId,key,action.terminal);
+        if (!result && (action.status === 'running' || action.status === 'dispatched' || action.status === 'inProgress')
+            && (operation?.state === 'running' || operation?.state === 'dispatched')) {
+            steps.push({ordinal:index,action,operation,failed:false});
+        }
         if (!result || shown.has(key)) return;
         shown.add(key);
         steps.push({ordinal:index,action,operation,proof:action.evidenceId ? proofs.get(action.evidenceId) : undefined,failed:result === 'failed'});
@@ -87,7 +91,8 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     if (research?.evidenceId) observe('succeeded', research.evidenceId, research.evidenceId);
     if (run?.phase === 'Ricerca sul web' && activeRunStatuses.has(run.status)) { running = true; hasActivity = true; }
     for (const id of failures) recorded.delete(id);
-    const attempts = failures.size ? failedAttempts(steps) : new Map<number,Attempt>();
+    const timeline = run?.mode === 'chat' ? run.tasks.at(-1)?.timeline : undefined;
+    const attempts = failures.size ? failedAttempts(steps,timeline) : new Map<number,Attempt>();
     const recovered = [...attempts.values()].filter(item => item.recoveredBy !== undefined).length;
     const turnFailed = run?.status === 'failed' || message.status === 'error';
     const turnInterrupted = run?.status === 'interrupted';

@@ -56,3 +56,19 @@ test('media success requires an authorized job from this chat with a real matchi
     assert.equal(verifiedMedia(request,{...job,metrics:{...job.metrics,clip_duration_s:1}}),false);
     assert.equal(delivery(request,[],[],{})?.verified,0);
 });
+
+test('retry limits cover non-file observations, require new evidence and never turn a denial into permission',()=>{
+    const objective=new ChatObjective(false);
+    const failed={ok:false,output:'unavailable',evidence:[]};
+    objective.recordRead('service_status','service',failed,'first',false);
+    objective.recordRead('list_files','denied',{...failed,denied:true},'permission',false);
+    objective.recordRead('run_command','command',failed,'second',true);
+    assert.equal(objective.failedRead('service')?.evidenceId,'first');
+    objective.recordRead('run_command','command',{...failed,ok:true},'third',true);
+    assert.equal(objective.failedRead('service'),undefined);
+    assert.equal(objective.retryOf('service'),'first');
+    objective.recordRead('service_status','service',failed,'fourth',false);
+    objective.recordRead('run_command','command',{...failed,ok:true},'fifth',true);
+    assert.equal(objective.failedRead('service')?.attempts,2);
+    assert.equal(objective.failedRead('denied')?.evidenceId,'permission');
+});

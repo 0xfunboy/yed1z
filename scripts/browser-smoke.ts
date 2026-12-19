@@ -2351,13 +2351,14 @@ try {
                 const language = summarized ? 'it' : 'en';
                 await panel.first().waitFor();
                 await switchLanguage(ui,language);
-                const history = panel.first();
-                const current = reply.locator('[data-trace-key="active-steps"]');
-                assert.equal(await panel.count(),2);
-                assert.equal(await history.getAttribute('open'),null);
-                assert.equal(await current.locator('[data-executing]').getAttribute('data-step'),String(selected+1));
+                assert.equal(await panel.count(),1);
+                assert.notEqual(await panel.getAttribute('open'),null);
+                assert.equal(await panel.locator('[data-executing]').getAttribute('data-step'),String(selected+1));
                 await layout(ui,screenshot+'-active-'+width);
-                await history.locator(':scope > summary').press('Enter');
+                await panel.locator(':scope > summary').press('Enter');
+                assert.equal(await panel.getAttribute('open'),null);
+                await reply.locator('.activity-jump').click();
+                assert.equal(await panel.locator('[data-executing] summary:focus').count(),1);
                 const rows = await closedActions(panel,count);
                 const partial = panel.locator('li.progress-item').nth(count);
                 const hasMore = summarized ? width===1366 : width===360;
@@ -2674,6 +2675,38 @@ try {
             }
             return result;
         });
+        await check(`picker-smart-${width}`,async()=>{
+            const modelPicker=page.locator('#model-picker');
+            const original=await modelPicker.innerText();
+            const dialog=page.locator('.model-choice-dialog[open]');
+            await modelPicker.click();
+            await dialog.getByRole('tab',{name:'Se il modello è occupato'}).click();
+            const smart=dialog.getByRole('radio',{name:'Gestione intelligente',exact:true});
+            if(width===1366) assert.ok(await smart.isChecked());
+            await smart.check();
+            assert.ok(await dialog.getByRole('radio',{name:'Bilanciato',exact:true}).isChecked());
+            assert.equal(await dialog.locator('[name=reevaluateSeconds]').inputValue(),'30');
+            assert.equal(await dialog.locator('[name=reservePercent]').inputValue(),'10');
+            await dialog.getByRole('radio',{name:'Solo locale',exact:true}).check();
+            assert.ok(await dialog.locator('[name=reservePercent]').isDisabled());
+            await dialog.getByRole('radio',{name:'Preferisci locale',exact:true}).check();
+            assert.ok(await dialog.locator('[name=reservePercent]').isEnabled());
+            await dialog.locator('[name=parallel]').uncheck();
+            await layout(page,`picker-smart-${width}`);
+            if (width===1366) {
+                await dialog.getByRole('button',{name:'Solo prossimo turno',exact:true}).click();
+                await dialog.waitFor({state:'detached'});
+                assert.match(await modelPicker.innerText(),/Prossimo turno/);
+                await modelPicker.click();
+                await dialog.getByRole('tab',{name:'Se il modello è occupato'}).click();
+                assert.ok(await dialog.getByRole('radio',{name:'Preferisci locale',exact:true}).isChecked());
+                assert.equal(await dialog.locator('[name=parallel]').isChecked(),false);
+                await dialog.getByRole('button',{name:'Usa le regole predefinite',exact:true}).click();
+            } else await page.keyboard.press('Escape');
+            await dialog.waitFor({state:'detached'});
+            assert.equal(await modelPicker.innerText(),original);
+            return {smartPreferences:true,localOnlyDisablesCloudQuota:true,temporaryAndReset:width===1366};
+        });
         await check(`picker-routing-${width}`,async()=>{
             await page.locator('#model-picker').click();
             const dialog=page.locator('.model-choice-dialog');
@@ -2752,7 +2785,7 @@ try {
             assert.ok(await routing.getByRole('group',{name:'Comportamento'}).isVisible());
             assert.equal(await routing.locator('details, select').count(),0);
             const modes = routing.locator('.routing-strategy input[type=radio]');
-            assert.deepEqual(await modes.evaluateAll((choices:HTMLInputElement[])=>choices.map(input=>input.value)),['pinned','same-model','auto']);
+            assert.deepEqual(await modes.evaluateAll((choices:HTMLInputElement[])=>choices.map(input=>input.value)),['intelligent','pinned','same-model','auto']);
             if (width===1366) assert.ok(await modes.first().isChecked());
             await routing.getByRole('radio',{name:'Account diverso',exact:true}).check();
             await routing.getByRole('radio',{name:'Attendi il modello',exact:true}).check();

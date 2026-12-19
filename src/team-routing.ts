@@ -1,4 +1,5 @@
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, reservedResponseTokens } from './shared/context-budget.ts';
+import { adaptiveRoute, type SelectionRequirements } from './adaptive-routing.ts';
 import type { Catalog } from './catalog.ts';
 import type { ModelRoute, Project, Provider, RoutingPreferences, User } from './contracts.ts';
 import { estimateTokens, promptTokenBudget } from './context.ts';
@@ -23,8 +24,10 @@ function preference(route: ModelRoute, provider: Provider, profile: TeamModelPro
 /** Match intent before dispatch. The existing router remains responsible for
  * the account, quota reservation, atomic leases and any later admission race. */
 export function chooseTeamRoute(catalog: Catalog, user: User, project: Project, models: ModelRoute[], text: string,
-    workload: TeamWorkload, mission: boolean, routing: RoutingPreferences, engineReady: (providerId: string) => boolean):
-    { route: ModelRoute; fallbackRouteIds: string[]; policy?: 'conversation-default' } | undefined {
+    workload: TeamWorkload, mission: boolean, routing: RoutingPreferences, engineReady: (providerId: string) => boolean,
+    requirements: SelectionRequirements = {}):
+    { route: ModelRoute; fallbackRouteIds: string[]; policy?: 'conversation-default'; reason?: string; score?: number } | undefined {
+    if (routing.intelligent) return adaptiveRoute(catalog, user, project, models, text, workload, mission, routing, engineReady, requirements);
     const accounts = catalog.accounts(user);
     const providers = catalog.store.all<Provider>('provider');
     const profiles = teamModelProfiles(models, providers);

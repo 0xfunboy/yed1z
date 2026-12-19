@@ -44,13 +44,17 @@ export function antigravityQuotaApplies(bucketId: string | undefined, model: str
 
 /** A quota is evidence about a particular window, never a count of free worker slots. */
 export function routeQuotaSignal(account: Pick<Account,'quota'|'status'>, route: QuotaPolicyRoute, at = Date.now(),
-    { allowCodexPlanOverage = false, provider }: { allowCodexPlanOverage?: boolean; provider?: QuotaPolicyProvider } = {}): RouteQuotaSignal {
+    { allowCodexPlanOverage = false, provider, reservePercent = 0 }:
+    { allowCodexPlanOverage?: boolean; provider?: QuotaPolicyProvider; reservePercent?: number } = {}): RouteQuotaSignal {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? '');
     const fresh = Number.isFinite(observed) && at >= observed && at - observed <= 300_000;
     const subscription = usesSubscriptionQuota(provider);
-    const reserve = observedQuotaReservePercent(route, provider);
-    const manualReserve = route.accountRouting?.reservePercent ?? 0;
+    // A personal routing preference can only strengthen the configured
+    // account floor. It must apply before aging out official quota windows.
+    const floor = Number.isFinite(reservePercent) ? reservePercent : 0;
+    const reserve = Math.max(observedQuotaReservePercent(route, provider), floor);
+    const manualReserve = Math.max(route.accountRouting?.reservePercent ?? 0, floor);
     const amount = (remaining: number, unit: 'percent'|'requests'|'tokens', source: 'observed'|'manual'): RouteQuotaSignal =>
         ({source, remaining, unit, blocked: remaining <= 0 || unit === 'percent' && remaining <= (source === 'observed' ? reserve : manualReserve)});
 
