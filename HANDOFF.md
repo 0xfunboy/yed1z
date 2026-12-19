@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Percorsi verificati e ripresa con un altro modello**
+
+Sorgenti `cd0e0c011895`, runtime `bd7a140bb898`, VSIX `a27975dc7425`. Il [verbale di verifica](release/evidence/yed1z-links-resume-2026-12-19/validation.json) distingue i test automatici, le prove interattive con modelli simulati e i controlli in sola lettura su quattro host SSH.
+
+I link abbreviati verificano il percorso completo prima di offrire una scelta. Per le cartelle di output protette il nuovo runner espone `chat-destination-v1` per verificare i metadati. VS Code seleziona un eseguibile senza avviarlo. Nel sito si vedono la cartella e il percorso verificato.
+
+Dopo una quota esaurita si può usare **Riprendi con altro modello**. La scelta vale per il turno corrente. Il coordinatore verifica l’accesso e il workspace prima di proseguire con le ricevute già registrate. Restano le protezioni per le operazioni dall’esito incerto.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Continuità del lavoro e attività parallele**
 
 Candidato su `feat/continuous-work`, base `c9a525cad3d0`. La scaletta nel web e in VS Code separa attività in corso e cronologia mantenendo i numeri. **Stato**, le integrazioni esplicite della coda e le approvazioni personali seguono il lavoro già autorizzato. Il coordinatore distingue ricevute ed esito della consegna. Per ambiti e limiti vedi [Lavori lunghi](docs/TOOL-CALLING.md) e [invarianti](docs/PRODUCT-INVARIANTS.md).

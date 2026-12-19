@@ -3,213 +3,14 @@
   // <define:__YED1Z_MANUAL_API__>
   var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations da 1 a 32, maxParallel da 1 a 16 entro il limite della squadra, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "POST /api/conversations/:id/git/state": { description: "Verifica expectedWorkspace e legge il checkout della conversazione. In una sottocartella esclude profili, origini e ricevute della radice.", rc2: false }, "POST /api/conversations/:id/git/profile": { description: "Verifica expectedWorkspace e seleziona profileId nella cartella iniziale.", rc2: false }, "POST /api/conversations/:id/git/sync": { description: "Verifica expectedWorkspace e applica le azioni di sincronizzazione descritte sotto, solo nella cartella iniziale.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
 
-  // src/shared/consultation-policy.ts
-  var defaultConsultationPolicy = Object.freeze({
-    dataPolicy: "ask",
-    maxCalls: 10,
-    maxTokens: 1e5
-  });
-  var consultationLimits = { maxCalls: 100, maxTokens: 2e6 };
-
-  // web/workbench/loading.ts
-  var ServerPreparation = class {
-    indicator;
-    surface;
-    label;
-    active;
-    constructor(surface) {
-      this.surface = surface;
-      const doc = surface.ownerDocument;
-      this.indicator = doc.createElement("div");
-      this.indicator.id = "workbench-loading";
-      this.indicator.className = "boot workbench-loading";
-      this.indicator.setAttribute("role", "status");
-      this.indicator.setAttribute("aria-atomic", "true");
-      this.label = doc.createElement("span");
-      this.indicator.append(this.label);
-      this.indicator.hidden = true;
-    }
-    get ready() {
-      return this.active?.ready;
-    }
-    reset() {
-      this.active?.end();
-      this.active = void 0;
-      this.indicator.hidden = true;
-      this.label.textContent = "";
-    }
-    start(server, key, label2, startup, load) {
-      if (this.active?.key === key) return;
-      const show = !startup && (this.active?.server !== server || !this.indicator.hidden);
-      this.reset();
-      this.label.textContent = label2;
-      this.indicator.hidden = !show;
-      if (show) this.surface.inert = true;
-      let resolve;
-      const promise = new Promise((done) => {
-        resolve = done;
-      });
-      const end = () => {
-        clearTimeout(timer);
-        if (this.active?.ready === promise && !this.indicator.hidden) {
-          this.indicator.hidden = true;
-          if (!this.surface.hidden) this.surface.inert = false;
-        }
-        resolve();
-      };
-      let git;
-      const waitForGit = () => {
-        const remaining = git && !git.finished ? git.lastProgress + 3e4 - Date.now() : 0;
-        if (remaining > 0) timer = setTimeout(waitForGit, remaining);
-        else end();
-      };
-      let timer = setTimeout(() => {
-        if (git && !git.finished) void git.done.then(end, end);
-        waitForGit();
-      }, 6e3);
-      this.active = { server, key, ready: promise, end };
-      void Promise.resolve().then(() => {
-        if (this.active?.ready !== promise) return;
-        const tasks = load();
-        git = tasks.git;
-        return Promise.allSettled(tasks.work);
-      }).then(end, end);
-      if (show) void promise.then(() => {
-        if (this.active?.ready !== promise || this.surface.hidden || this.surface.inert) return;
-        const doc = this.surface.ownerDocument;
-        if (doc.activeElement !== doc.body || doc.querySelector("dialog[open]")) return;
-        const title = this.surface.querySelector("#native-start-title");
-        (title?.getClientRects().length ? title : this.surface.querySelector("#page-title"))?.focus({ preventScroll: true });
-      });
-    }
-  };
-
-  // src/shared/turn-limits.ts
-  var DEFAULT_REVIEW_CYCLES = 12;
-  var MAX_REVIEW_CYCLES = 32;
-  var DEFAULT_TOOL_ROUNDS = 128;
-  var MAX_TOOL_ROUNDS = 256;
-
-  // src/shared/context-budget.ts
-  var DEFAULT_CONTEXT_WINDOW = 16384;
-  var CHAT_OUTPUT_LIMIT = 4096;
-  var promptTokenBudget = (contextWindow, reservedTokens) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
-  function reservedResponseTokens(window2, maxOutputTokens) {
-    return Math.min(maxOutputTokens ?? CHAT_OUTPUT_LIMIT, Math.floor(window2 / 3));
+  // web/agents/status.ts
+  var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
+  var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
+  function taskPaused(task) {
+    return "control" in task && task.control === "paused";
   }
-
-  // src/shared/conversation-destination.ts
-  function conversationDestination(project2, chat) {
-    const scope = chat?.serverScope;
-    const directory = project2.serverDirectory;
-    const editor = project2.editorFolder;
-    const folder = chat?.editorChatFolder;
-    return JSON.stringify([
-      1,
-      project2.id,
-      project2.serverId,
-      project2.targetId,
-      project2.workspace,
-      directory && [directory.path, directory.machineIdentity, directory.directoryIdentity],
-      scope && [scope.serverId, scope.targetId, scope.path, scope.machineIdentity, scope.directoryIdentity],
-      editor && [editor.host, editor.device, editor.path],
-      folder && [folder.rootIdentity, folder.path, folder.directoryIdentity]
-    ]);
-  }
-
-  // src/shared/chat-resume.ts
-  function chatCanResume(run) {
-    if (run.mode !== "chat" || run.spec?.terminal?.kind === "trash") return false;
-    if (run.operations?.some((op) => !["succeeded", "failed", "reconciled", "denied"].includes(op.state))) return false;
-    if (run.status === "paused" || run.status === "interrupted") return true;
-    if (run.status === "failed" && run.errorCode === "CONTEXT") return !!run.tasks.at(-1)?.evidenceIds?.length;
-    return run.status === "failed" && ["TOOL_LIMIT", "BUDGET", "MODEL_STREAM_INCOMPLETE", "MODEL_IDLE_TIMEOUT", "OUTPUT_LIMIT", "INFERENCE_INTERRUPTED"].includes(run.errorCode ?? "");
-  }
-  function chatResumeNeedsBudget(run) {
-    const b = run.budget;
-    return b.callsUsed >= b.maxModelCalls || b.maxOutputTokens - b.outputTokensUsed < 128;
-  }
-
-  // src/shared/conversation-archive.ts
-  function archivedProjectServer(project2, servers, device, mountDevice) {
-    const folder = project2.editorFolder;
-    if (folder) {
-      if (project2.serverId || project2.targetId || folder.deviceRoot || !device) return;
-      return (folder.device ?? mountDevice) === device ? "desktop" : void 0;
-    }
-    const available = servers.filter((server) => server.canBrowse && server.state !== "archived");
-    if (available.some((server) => project2.serverId ? project2.serverId === server.id : !!project2.targetId && project2.targetId === server.targetId)) return;
-    const identity2 = project2.serverDirectory?.machineIdentity;
-    if (identity2) {
-      const verified = available.find((server) => server.observation?.machineIdentity === identity2 && server.observation.targetId === server.targetId);
-      if (verified) return verified.id;
-    }
-    if (!project2.serverId || !project2.targetId) return;
-    const sameTarget = available.filter((server) => server.targetId === project2.targetId);
-    if (!sameTarget.length || identity2 && sameTarget.some((server) => server.observation && server.observation.machineIdentity !== identity2)) return;
-    return new Set(sameTarget.map((server) => server.machineKey ?? server.id)).size === 1 ? sameTarget[0].id : void 0;
-  }
-
-  // web/chat/followup-queue.ts
-  function followupRequest(win, key, input, enqueue, afterRunId) {
-    const storageKey = "yed1z.followup." + key;
-    const value = JSON.stringify(input);
-    let digest = 2166136261;
-    for (let i = 0; i < value.length; i++) digest = Math.imul(digest ^ value.charCodeAt(i), 16777619);
-    const fingerprint = value.length + "/" + (digest >>> 0);
-    let pending;
-    try {
-      pending = JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null") ?? void 0;
-    } catch {
-    }
-    if (!pending || pending.fingerprint !== fingerprint) {
-      if (!enqueue) return;
-      const id2 = Array.from(win.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-      pending = { id: id2, fingerprint, afterRunId };
-      try {
-        win.sessionStorage.setItem(storageKey, JSON.stringify(pending));
-      } catch {
-      }
-    }
-    const { id } = pending;
-    return { queue: { id, afterRunId: pending.afterRunId }, clear() {
-      try {
-        if (JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null")?.id === id) win.sessionStorage.removeItem(storageKey);
-      } catch {
-      }
-    } };
-  }
-  function renderFollowups(panel, state, waiting, english, thread, ui) {
-    const items = state?.items ?? [];
-    panel.hidden = !waiting && !items.length;
-    const key = JSON.stringify([english, thread, state, waiting, !!ui.resume]);
-    if (key === panel.dataset.render) return;
-    panel.dataset.render = key;
-    panel.replaceChildren();
-    if (panel.hidden) return;
-    const doc = panel.ownerDocument;
-    const title = doc.createElement("span");
-    title.textContent = items.length ? (english ? "Queued messages" : "Messaggi in coda") + " \xB7 " + items.length : english ? "Your next message will be queued." : "Il prossimo messaggio verr\xE0 messo in coda.";
-    panel.append(title);
-    if (state?.paused) {
-      const reason = doc.createElement("p");
-      reason.textContent = (english ? "Queue paused \xB7 " : "Coda in pausa \xB7 ") + state.paused;
-      panel.append(reason);
-      if (ui.resume) panel.append(ui.button(english ? "Resume queue" : "Riprendi coda", ui.resume));
-    }
-    if (!items.length) return;
-    const list = doc.createElement("ol");
-    for (const item of items) {
-      const row = doc.createElement("li"), preview = doc.createElement("span");
-      preview.textContent = item.text;
-      row.append(
-        preview,
-        ui.button(english ? "Edit" : "Modifica", () => ui.edit(item.id)),
-        ui.button(english ? "Remove" : "Rimuovi", () => ui.remove(item.id, item.revision))
-      );
-      list.append(row);
-    }
-    panel.append(list);
+  function statusTone(status) {
+    return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
   }
 
   // src/shared/turn-trace.ts
@@ -593,6 +394,657 @@
       default:
         return (en ? "I\u2019ll " + english : present) + ".";
     }
+  }
+
+  // web/chat/attempts.ts
+  function identity(step) {
+    const { action, operation, proof } = step;
+    if (!action.evidenceId || action.observation?.alreadyApplied || action.terminal?.interruption || proof?.details?.confirmedOperationId || proof?.details?.actionRejected) return;
+    if (operation) {
+      if (operation.state !== (step.failed ? "failed" : "succeeded") || operation.evidenceId !== action.evidenceId || !operation.taskId || !/^[a-f0-9]{64}$/.test(operation.digest)) return;
+      return JSON.stringify([operation.taskId, operation.kind, operation.digest]);
+    }
+    const meta = proof?.details?.action;
+    if (!proof || !meta || !proof.taskId || proof.taskId !== meta.taskId || proof.runId !== meta.runId || proof.ok === step.failed || typeof meta.tool !== "string" || !meta.tool || !meta.ownerId || typeof meta.argumentDigest !== "string" || !/^[a-f0-9]{64}$/.test(meta.argumentDigest)) return;
+    return JSON.stringify([meta.taskId, meta.ownerId, meta.serverId, meta.targetId, meta.workspace, meta.tool, meta.argumentDigest]);
+  }
+  function failedAttempts(steps) {
+    const attempts = /* @__PURE__ */ new Map();
+    const successes = /* @__PURE__ */ new Map();
+    const files = /* @__PURE__ */ new Map();
+    for (let i = steps.length - 1; i >= 0; --i) {
+      const step = steps[i];
+      const { action, operation, ordinal, failed } = step;
+      const key = identity(step);
+      if (!failed) {
+        if (!key || action.terminal && action.terminal.exitCode !== 0) continue;
+        successes.set(key, step);
+        if (operation?.kind === "write") {
+          for (const change of operation.fileChanges ?? []) {
+            if (change.kind === "created" || change.kind === "modified")
+              files.set(JSON.stringify([operation.taskId, change.path]), step);
+          }
+        }
+        continue;
+      }
+      const attempt = {};
+      attempts.set(ordinal, attempt);
+      if (!key) continue;
+      const next = successes.get(key);
+      if (next && next.action.evidenceId !== action.evidenceId) attempt.recoveredBy = next.ordinal;
+      else if (operation?.kind === "write") {
+        const path = selectors(action.invocation).get("path");
+        if (typeof path !== "string" || !path || /…|\[redacted\]/.test(path)) continue;
+        const update = files.get(JSON.stringify([operation.taskId, path]));
+        if (update && update.action.evidenceId !== action.evidenceId) attempt.fileUpdatedBy = update.ordinal;
+      }
+    }
+    return attempts;
+  }
+
+  // web/chat/operation-summary.ts
+  function withReconciliations(actions, run, approvals) {
+    if (!actions || !run?.operations?.some((op) => op.state === "reconciled" || op.state === "denied")) return actions;
+    const expired = new Map(approvals?.filter((a) => a.runId === run.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
+    const overrides = /* @__PURE__ */ new Map();
+    for (const op of run.operations) {
+      if (op.state === "reconciled") overrides.set(op.id, "reconciled");
+      if (op.state === "denied" && (op.approvalExpired || op.approvalIds?.some((id) => expired.get(id) === op.id))) overrides.set(op.id, "expired");
+    }
+    return actions.map((action) => action.id && overrides.has(action.id) ? { ...action, status: overrides.get(action.id) } : action);
+  }
+  function operationSummary(message, run, evidence, english, actions) {
+    const recorded = /* @__PURE__ */ new Set();
+    const proofs = new Map(evidence.filter((proof) => proof.runId === message.runId).map((proof) => [proof.id, proof]));
+    const operations = run?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
+    const byId = new Map(operations.map((op) => [op.id, op]));
+    const steps = [];
+    const failures = /* @__PURE__ */ new Set();
+    const shown = /* @__PURE__ */ new Set();
+    let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
+    const expiredIds = /* @__PURE__ */ new Set();
+    const downloads = /* @__PURE__ */ new Map();
+    const expiredOperations = new Set(actions.filter((a) => a.status === "expired").map((a) => a.id));
+    let hasActivity = false, reconciled = false;
+    function observe(status, evidenceId, key, terminal) {
+      hasActivity = true;
+      const proof = evidenceId ? proofs.get(evidenceId) : void 0;
+      if (status === "uncertain") uncertain = true;
+      else if (status === "reconciled") reconciled = true;
+      else if (status === "awaiting_approval") waiting = true;
+      else if (status === "pending") queued = true;
+      else if (status === "running" || status === "inProgress" || status === "dispatched") running = true;
+      else if (status === "denied") denied = true;
+      else if (status === "expired") expired = true;
+      else if (status === "cancelled") cancelled = true;
+      else if (proof?.details?.actionRejected) rejected = true;
+      else if (status === "failed" || proof?.ok === false || terminal?.exitCode !== void 0 && terminal.exitCode !== null && terminal.exitCode !== 0) {
+        failures.add(evidenceId ?? key);
+        return "failed";
+      } else if (status === "succeeded" || status === "completed") {
+        if (evidenceId || terminal?.exitCode === 0) {
+          recorded.add(evidenceId ?? key);
+          return "recorded";
+        } else unreceipted = true;
+      } else unreceipted = true;
+    }
+    actions.forEach((action, index) => {
+      if (action.kind === "status") return;
+      const operation = action.id ? byId.get(action.id) : void 0;
+      const key = action.evidenceId ?? action.id ?? "saved-terminal-" + index;
+      if (action.status === "expired") expiredIds.add(action.id ?? key);
+      if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind === "tool")
+        downloads.set(action.id, action.evidenceId && proofs.get(action.evidenceId)?.ok !== false ? action.status ?? "" : "");
+      const result2 = observe(action.status, action.evidenceId, key, action.terminal);
+      if (!result2 || shown.has(key)) return;
+      shown.add(key);
+      steps.push({ ordinal: index, action, operation, proof: action.evidenceId ? proofs.get(action.evidenceId) : void 0, failed: result2 === "failed" });
+    });
+    for (const operation of operations) {
+      const timedOut = operation.state === "denied" && (operation.approvalExpired || expiredOperations.has(operation.id));
+      if (timedOut) expiredIds.add(operation.id);
+      observe(timedOut ? "expired" : operation.state, operation.evidenceId, operation.id);
+    }
+    const requestedQuery = run?.webQuery;
+    const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : void 0;
+    if (research?.evidenceId) observe("succeeded", research.evidenceId, research.evidenceId);
+    if (run?.phase === "Ricerca sul web" && activeRunStatuses.has(run.status)) {
+      running = true;
+      hasActivity = true;
+    }
+    for (const id of failures) recorded.delete(id);
+    const attempts = failures.size ? failedAttempts(steps) : /* @__PURE__ */ new Map();
+    const recovered = [...attempts.values()].filter((item) => item.recoveredBy !== void 0).length;
+    const turnFailed = run?.status === "failed" || message.status === "error";
+    const turnInterrupted = run?.status === "interrupted";
+    const turnCancelled = run?.status === "cancelled" || message.status === "cancelled";
+    const active = message.status === "streaming" || !!run && activeRunStatuses.has(run.status);
+    const warnings = uncertain || denied || expired || failures.size > recovered || rejected || cancelled || unreceipted;
+    const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running && message.status === "complete" && (!run || run.status === "succeeded") && hasActivity;
+    const parts = [];
+    if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
+    if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
+    else if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
+    else if (turnCancelled) parts.push(english ? "Turn cancelled" : "Turno annullato");
+    else if (complete && !uncertain) {
+      if (run?.delivery?.status === "partial" || run?.delivery?.status === "blocked") parts.push(english ? "Turn ended" : "Turno concluso");
+      else if (warnings) parts.push(english ? "Turn completed with warnings" : "Turno completato con avvisi");
+      else parts.push(english ? "Turn completed" : "Turno completato");
+    } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? "In progress" : "In corso");
+    if (reconciled && !uncertain) parts.push(english ? "Outcome verified" : "Esito verificato");
+    if (denied) parts.push(english ? "Proposal denied" : "Proposta rifiutata");
+    if (downloads.size > 1) {
+      const done = [...downloads.values()].filter((status) => status === "succeeded" || status === "completed").length;
+      parts.push(english ? `${done}/${downloads.size} downloads completed` : `Download completati ${done}/${downloads.size}`);
+    }
+    if (expired) parts.push(expiredIds.size > 1 ? english ? `${expiredIds.size} approvals expired` : `${expiredIds.size} approvazioni scadute` : english ? "Approval expired" : "Approvazione scaduta");
+    if (rejected) parts.push(english ? "Call rejected" : "Chiamata rifiutata");
+    const other = failures.size - attempts.size;
+    if (other) parts.push(english ? `${other} failed ${other === 1 ? "operation" : "operations"}` : `${other} ${other === 1 ? "operazione non riuscita" : "operazioni non riuscite"}`);
+    if (cancelled) parts.push(english ? "Action cancelled" : "Azione annullata");
+    if (waiting) parts.push(english ? "Awaiting approval" : "In attesa di approvazione");
+    if (running && !waiting) parts.push(english ? "Action in progress" : "Azione in corso");
+    if (queued && !running && !waiting) parts.push(english ? "Action queued" : "Azione in attesa");
+    if (recorded.size && attempts.size) parts.push(english ? `${recorded.size} successful ${recorded.size === 1 ? "action" : "actions"}` : `${recorded.size} ${recorded.size === 1 ? "azione riuscita" : "azioni riuscite"}`);
+    else if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? "action" : "actions"} with receipts` : `${recorded.size} ${recorded.size === 1 ? "azione con ricevuta" : "azioni con ricevuta"}`);
+    if (unreceipted) parts.push(english ? "Activity without a receipt" : "Attivit\xE0 senza ricevuta");
+    const unavailable = !run && message.actions === void 0;
+    if (!hasActivity) parts.push(unavailable ? english ? "Turn activity not loaded" : "Attivit\xE0 del turno non caricata" : message.status === "streaming" ? english ? "No tools executed yet" : "Nessuno strumento eseguito finora" : english ? "No tools executed" : "Nessuno strumento eseguito");
+    return {
+      text: parts.join(" \xB7 "),
+      hasActivity,
+      attempts,
+      recovered,
+      tone: turnInterrupted || uncertain ? "warning" : turnFailed ? "danger" : turnCancelled ? "warning" : active || waiting || queued || running ? "active" : warnings ? "warning" : complete ? "success" : void 0,
+      state: uncertain ? "uncertain" : turnFailed || turnInterrupted || turnCancelled || warnings ? "warning" : waiting || queued || running ? "pending" : recorded.size || reconciled ? "recorded" : unavailable ? "unavailable" : "empty"
+    };
+  }
+
+  // web/chat/work-status.ts
+  function asksForWorkStatus(text) {
+    return text.length <= 100 && /^(?:(?:adesso|ora) )?(?:(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come procede|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(text.trim().replace(/\s+/gu, " ").replace(/ +([?!.])/gu, "$1"));
+  }
+  function executionNotice(run, en) {
+    const spec = run.spec;
+    if (spec?.editorWorkspace || spec?.editorChatFolder) return en ? "This PC \xB7 Keep VS Code open for local tools" : "Questo PC \xB7 Tieni aperto VS Code per gli strumenti locali";
+    if (spec?.serverScope || spec?.serverId || spec?.targetId) return en ? "Server \xB7 You can close VS Code or the browser. Approvals can expire." : "Server \xB7 Puoi chiudere VS Code o il browser. Le conferme possono scadere.";
+  }
+  var MiB = 1024 ** 2;
+  var size = (bytes) => (bytes / MiB).toFixed(1) + " MiB";
+  function downloadMeasurement(a) {
+    if (!a.output || a.status !== "running" || describeAction(a, true).tool !== "download_file") return;
+    const prefix = /^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte confermati(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
+    if (prefix) {
+      const read2 = Number(prefix[1]) / MiB, total2 = Number(prefix[2]) / MiB;
+      if (total2 && read2 > total2) return;
+      return { read: read2, total: total2, percent: total2 ? (100 * read2 / total2).toFixed(1) : void 0, speed: Number(prefix[3]) };
+    }
+    const match = /^Download .+ · (\d{1,9}\.\d) MiB(?: \/ (\d{1,9}\.\d) MiB · (\d{1,3}\.\d)%)?(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
+    if (!match) return;
+    const [, read, total, percent, speed] = match;
+    if (total && (Number(read) > Number(total) || Number(percent) > 100)) return;
+    return { read: Number(read), total: Number(total), percent, speed: Number(speed) };
+  }
+  function transferSample(a, en = false, now = Date.now()) {
+    if (!a.output || a.status !== "running") return;
+    const elapsed = now - Date.parse(a.measuredAt ?? "");
+    const fresh2 = elapsed >= 0 && elapsed < 45e3;
+    const stale = elapsed >= 45e3 ? " \xB7 " + (en ? "last reading " : "ultimo dato ") + Math.floor(elapsed / 1e3) + (en ? " s ago" : " s fa") : "";
+    if (describeAction(a, true).tool === "inspect_file") {
+      const hash = /^SHA-256 · (\d{1,12}) \/ (\d{1,12}) byte$/u.exec(a.output);
+      if (hash && Number(hash[1]) <= Number(hash[2])) return "SHA-256 \xB7 " + size(Number(hash[1])) + " / " + size(Number(hash[2])) + stale;
+      return;
+    }
+    if (describeAction(a, true).tool === "download_file" && a.output.endsWith(" \xB7 in attesa di uno spazio libero"))
+      return en ? "Waiting for a transfer slot" : "In attesa di uno slot di trasferimento";
+    const sample = downloadMeasurement(a);
+    if (!sample) return;
+    const { read, total, percent, speed } = sample;
+    const eta = total && speed > 0 && read < total ? Math.ceil((total - read) / speed) : 0;
+    const rate = fresh2 && speed > 0 ? " \xB7 " + speed.toFixed(2) + " MiB/s" + (eta ? " \xB7 \u2248 " + (eta >= 120 ? Math.ceil(eta / 60) + " min" : eta + " s") : "") : "";
+    return read.toFixed(1) + " MiB" + (percent ? " / " + total.toFixed(1) + " MiB \xB7 " + percent + "%" : "") + rate + stale;
+  }
+  function totals(files, en) {
+    let checked = 0, received = 0, known = true;
+    for (const a of files) {
+      const bytes = a.observation?.fileBytes;
+      if (bytes && a.evidenceId && ["succeeded", "completed"].includes(a.status ?? "")) {
+        if (a.observation?.checksumVerified) checked += bytes;
+        if (a.observation?.fileChange === "created") received += bytes;
+      } else if (a.status === "succeeded" || a.status === "completed") known = false;
+      else received += (downloadMeasurement(a)?.read ?? 0) * MiB;
+    }
+    if (!checked && !received) return;
+    return (!known ? en ? "Known samples \xB7 " : "Dati disponibili \xB7 " : "") + (en ? "Received" : "Ricevuti") + " \u2248 " + size(received) + (checked || known ? " \xB7 " + (en ? "Verified" : "Verificati") + " " + size(checked) : "");
+  }
+  function deliveryLabel(run, en) {
+    const delivery = run.delivery;
+    if (!delivery || !delivery.expected) return;
+    const label2 = delivery.status === "verified" ? en ? "Delivery verified" : "Consegna verificata" : delivery.status === "blocked" ? en ? "Action required" : "Intervento richiesto" : delivery.status === "partial" ? en ? "Partial delivery" : "Consegna parziale" : en ? "Verified results" : "Risultati verificati";
+    return label2 + " \xB7 " + delivery.verified + "/" + delivery.expected;
+  }
+  function expiredDownloadPaths(run, approvals, history) {
+    const wanted = /* @__PURE__ */ new Set(), excluded = /* @__PURE__ */ new Set();
+    for (const entry of [run, ...history]) {
+      if (entry !== run && (entry.id === run.id || entry.ownerId !== run.ownerId || entry.projectId !== run.projectId || entry.conversationId !== run.conversationId || entry.createdAt < run.createdAt)) continue;
+      const actions = withReconciliations(entry.tasks.flatMap((task) => task.actions ?? []), entry, approvals) ?? [];
+      for (const action of actions) {
+        if (action.kind !== "tool" || describeAction(action, false).tool !== "download_file") continue;
+        const path = selectors(action.invocation).get("path");
+        if (typeof path !== "string" || !path || /[\p{Cc}\p{Cf}…]|\[redacted\]/iu.test(path) || path.split(/[\\/]/u).some((part) => !part || part === "." || part === "..")) continue;
+        if (entry === run && action.status === "expired") wanted.add(path);
+        else excluded.add(path);
+      }
+    }
+    for (const a of approvals) {
+      if (a.runId === run.id && a.status !== "expired" && a.download) excluded.add(a.download.path);
+    }
+    return [...wanted].filter((path) => !excluded.has(path));
+  }
+  function workStatus(ui, run, en, review) {
+    const box = ui.el("section", "work-snapshot");
+    const active = activeRunStatuses.has(run.status);
+    const notice = active && executionNotice(run, en);
+    const title = deliveryLabel(run, en);
+    const recorded = withReconciliations(run.tasks.flatMap((t) => t.actions ?? []), run) ?? [];
+    const files = recorded.filter((a) => describeAction(a, active).tool === "download_file" && a.kind === "tool");
+    const done = files.filter((a) => a.evidenceId && (a.status === "succeeded" || a.status === "completed")).length;
+    const expired = files.filter((a) => a.status === "expired").length;
+    const text = files.length ? (en ? "Completed downloads" : "Download completati") + " \xB7 " + done + "/" + files.length : active ? en ? "In progress" : "In corso" : run.status === "succeeded" ? en ? "Turn ended" : "Turno concluso" : en ? "Turn interrupted" : "Turno interrotto";
+    box.append(ui.el("strong", "", text));
+    const bytes = totals(files, en);
+    if (bytes) box.append(ui.el("p", "transfer-sample", bytes));
+    if (title) box.append(ui.el("p", "", title));
+    if (notice) box.append(ui.el("p", "work-location", notice));
+    if (expired) box.append(ui.el("p", "work-warning", (en ? "Expired approvals" : "Conferme scadute") + " \xB7 " + expired + ". " + (en ? "These files need fresh approval." : "Per questi file serve una nuova autorizzazione.")));
+    if (review) {
+      const button = ui.el("button", "button small subtle review-expired", en ? "Review missing files" : "Rivedi i mancanti");
+      button.type = "button";
+      button.onclick = review;
+      box.append(button, ui.el("small", "fine-print", en ? "Prepare a draft for expired requests only. Review it before sending." : "Prepara una bozza per le sole richieste scadute. Potrai modificarla prima di inviarla."));
+    }
+    const items = ui.el("ul");
+    for (const a of recorded) {
+      const isFile = files.includes(a);
+      if (!isFile && (!active || !["running", "inProgress", "awaiting_approval", "dispatched", "pending"].includes(a.status ?? ""))) continue;
+      const line = ui.el("li");
+      const file = isFile && selectors(a.invocation).get("path");
+      const state = a.status ?? "";
+      const labels3 = en ? { succeeded: "Completed", completed: "Completed", expired: "Expired", failed: "Failed", denied: "Denied", awaiting_approval: "Awaiting approval", pending: "Queued", running: "Running", dispatched: "Dispatched", inProgress: "Running" } : { succeeded: "Completato", completed: "Completato", expired: "Scaduta", failed: "Errore", denied: "Rifiutato", awaiting_approval: "Da approvare", pending: "In coda", running: "In corso", dispatched: "Inviato", inProgress: "In corso" };
+      const status = !active && ["running", "inProgress", "pending", "awaiting_approval", "dispatched"].includes(state) || !Object.hasOwn(labels3, state) ? en ? "Check outcome" : "Da verificare" : labels3[state];
+      line.append(ui.el("code", "", file ? String(file) : a.title), ui.el("span", "", active && transferSample(a, en) || (isFile && a.observation?.fileBytes ? status + " \xB7 " + size(a.observation.fileBytes) : status)));
+      items.append(line);
+    }
+    if (items.childElementCount) box.append(items);
+    else if (active) box.append(ui.el("p", "", run.phase));
+    if (run.delivery?.items.length) {
+      const list = ui.el("ul");
+      for (const item of run.delivery.items) {
+        if (item.kind === "download" && files.length) continue;
+        const label2 = item.status === "verified" ? en ? "Verified" : "Verificato" : en ? "Not verified" : "Da verificare";
+        const row = ui.el("li");
+        row.append(ui.el("span", "", item.label), ui.el("span", "", label2));
+        list.append(row);
+      }
+      if (list.childElementCount) box.append(list);
+    }
+    box.append(ui.el("small", "fine-print", (en ? "Last saved update" : "Ultimo aggiornamento registrato") + " \xB7 " + new Date(run.updatedAt).toLocaleString(en ? "en-GB" : "it-IT")));
+    return box;
+  }
+
+  // src/shared/consultation-policy.ts
+  var defaultConsultationPolicy = Object.freeze({
+    dataPolicy: "ask",
+    maxCalls: 10,
+    maxTokens: 1e5
+  });
+  var consultationLimits = { maxCalls: 100, maxTokens: 2e6 };
+
+  // web/chat/approval-alerts.ts
+  var ApprovalAlerts = class {
+    owner;
+    enabled = false;
+    english = false;
+    changed = false;
+    pending;
+    win;
+    api;
+    toast;
+    constructor(win, api, toast) {
+      this.win = win;
+      this.api = api;
+      this.toast = toast;
+      win.document.addEventListener("visibilitychange", this.onReturn);
+    }
+    onReturn = () => {
+      if (!this.changed || this.win.document.hidden) return;
+      this.changed = false;
+      this.toast((this.english ? "Approvals updated \xB7 Pending requests" : "Conferme aggiornate \xB7 In attesa") + " \xB7 " + (this.pending?.size ?? 0));
+    };
+    sync() {
+      for (const input of this.win.document.querySelectorAll(".approval-notify")) input.checked = this.enabled;
+    }
+    control(english) {
+      const C2 = this.win.Notification;
+      if (!C2 && !this.api.notifyApproval) return;
+      const label2 = this.win.document.createElement("label");
+      const input = this.win.document.createElement("input");
+      input.type = "checkbox";
+      input.className = "approval-notify";
+      input.checked = this.enabled;
+      label2.append(input, english ? "Alert me to new approvals in the background for this session" : "Avvisami delle nuove conferme in background per questa sessione");
+      input.onchange = async () => {
+        const owner = this.owner;
+        if (!input.checked) {
+          this.enabled = false;
+          this.sync();
+          return;
+        }
+        input.disabled = true;
+        try {
+          const allowed = !!this.api.notifyApproval || C2?.permission === "granted" || C2?.permission === "default" && await C2.requestPermission() === "granted";
+          if (!allowed) throw Error();
+          if (owner && owner === this.owner) this.enabled = true;
+        } catch {
+          if (owner === this.owner) this.fallback();
+        } finally {
+          input.disabled = false;
+          this.sync();
+        }
+      };
+      return label2;
+    }
+    fallback() {
+      this.enabled = false;
+      this.sync();
+      this.toast(this.english ? "Alerts are only available inside YED1Z." : "Avvisi disponibili solo dentro YED1Z.");
+    }
+    update(owner, ids, english) {
+      this.english = english;
+      if (owner !== this.owner) {
+        this.owner = owner;
+        this.enabled = false;
+        this.changed = false;
+        this.pending = void 0;
+        this.sync();
+      }
+      const before = this.pending;
+      this.pending = new Set(ids);
+      if (!owner || !before || !this.win.document.hidden) return;
+      const fresh2 = ids.filter((id) => !before.has(id));
+      if (fresh2.length || before.size !== ids.length) this.changed = true;
+      if (fresh2.length && this.enabled) this.notify(owner, fresh2);
+    }
+    notify(owner, ids) {
+      const send = () => {
+        if (!this.enabled || this.owner !== owner || !this.win.document.hidden || !ids.some((id) => this.pending?.has(id))) return;
+        const key = "yed1z.approval-alert.sent";
+        try {
+          if (Date.now() - Number(this.win.localStorage.getItem(key)) < 2e3) return;
+        } catch {
+        }
+        try {
+          if (this.api.notifyApproval) this.api.notifyApproval(this.english);
+          else {
+            const C2 = this.win.Notification;
+            if (!C2 || C2.permission !== "granted") throw Error();
+            new C2("YED1Z", { body: this.english ? "Approval required." : "Serve la tua approvazione.", tag: "yed1z-approval" });
+          }
+        } catch {
+          this.fallback();
+          return;
+        }
+        try {
+          this.win.localStorage.setItem(key, String(Date.now()));
+        } catch {
+        }
+      };
+      if (this.win.navigator.locks) void this.win.navigator.locks.request("yed1z-approval", send).catch(send);
+      else send();
+    }
+    dispose() {
+      this.enabled = false;
+      this.owner = void 0;
+      this.win.document.removeEventListener("visibilitychange", this.onReturn);
+    }
+  };
+
+  // web/workbench/loading.ts
+  var ServerPreparation = class {
+    indicator;
+    surface;
+    label;
+    boot;
+    active;
+    constructor(surface, privateBoot) {
+      this.boot = privateBoot;
+      this.surface = surface;
+      const doc = surface.ownerDocument;
+      this.indicator = doc.createElement("div");
+      this.indicator.id = "workbench-loading";
+      this.indicator.className = "boot workbench-loading";
+      this.indicator.setAttribute("role", "status");
+      this.indicator.setAttribute("aria-atomic", "true");
+      this.label = doc.createElement("span");
+      this.indicator.append(this.label);
+      this.indicator.hidden = true;
+    }
+    get ready() {
+      return this.active?.ready;
+    }
+    reset() {
+      this.active?.end();
+      this.active = void 0;
+      this.indicator.hidden = true;
+      this.label.textContent = "";
+    }
+    start(server, key, label2, startup, load) {
+      if (this.active?.key === key) return;
+      const show = !startup && (this.active?.server !== server || !this.indicator.hidden);
+      this.reset();
+      this.label.textContent = label2;
+      this.indicator.hidden = !show;
+      if (show) this.surface.inert = true;
+      let resolve;
+      const promise = new Promise((done) => {
+        resolve = done;
+      });
+      const enter = this.surface.ownerDocument.createElement("button");
+      enter.type = "button";
+      enter.className = "button server-enter";
+      const end = () => {
+        clearTimeout(timer);
+        clearTimeout(offer);
+        clearTimeout(slow);
+        enter.remove();
+        if (this.active?.ready === promise && !this.indicator.hidden) {
+          this.indicator.hidden = true;
+          if (!this.surface.hidden) this.surface.inert = false;
+        }
+        resolve();
+      };
+      let git;
+      const timer = setTimeout(end, 3e4);
+      const offer = setTimeout(() => {
+        if (!git || git.finished || this.active?.ready !== promise) return;
+        const holder = startup ? this.boot : show ? this.label : void 0;
+        if (!holder || holder.hidden) return;
+        enter.textContent = holder.ownerDocument.documentElement.lang === "en" ? "Enter while Git continues" : "Entra mentre Git continua";
+        enter.onclick = end;
+        holder.append(enter);
+        void git.done.then(() => enter.remove(), () => enter.remove());
+      }, 3e3);
+      const slow = setTimeout(() => {
+        if (git && !git.finished) void git.done.then(end, end);
+        else end();
+      }, 6e3);
+      this.active = { server, key, ready: promise, end };
+      void Promise.resolve().then(() => {
+        if (this.active?.ready !== promise) return;
+        const tasks = load();
+        git = tasks.git;
+        return Promise.allSettled(tasks.work);
+      }).then(end, end);
+      if (show) void promise.then(() => {
+        if (this.active?.ready !== promise || this.surface.hidden || this.surface.inert) return;
+        const doc = this.surface.ownerDocument;
+        if (doc.activeElement !== doc.body || doc.querySelector("dialog[open]")) return;
+        const title = this.surface.querySelector("#native-start-title");
+        (title?.getClientRects().length ? title : this.surface.querySelector("#page-title"))?.focus({ preventScroll: true });
+      });
+    }
+  };
+
+  // src/shared/turn-limits.ts
+  var DEFAULT_REVIEW_CYCLES = 12;
+  var MAX_REVIEW_CYCLES = 32;
+  var DEFAULT_TOOL_ROUNDS = 128;
+  var MAX_TOOL_ROUNDS = 256;
+
+  // src/shared/context-budget.ts
+  var DEFAULT_CONTEXT_WINDOW = 16384;
+  var CHAT_OUTPUT_LIMIT = 4096;
+  var promptTokenBudget = (contextWindow, reservedTokens) => Math.max(1, Math.floor(contextWindow * 0.85) - reservedTokens);
+  function reservedResponseTokens(window2, maxOutputTokens) {
+    return Math.min(maxOutputTokens ?? CHAT_OUTPUT_LIMIT, Math.floor(window2 / 3));
+  }
+
+  // src/shared/conversation-destination.ts
+  function conversationDestination(project2, chat) {
+    const scope = chat?.serverScope;
+    const directory = project2.serverDirectory;
+    const editor = project2.editorFolder;
+    const folder = chat?.editorChatFolder;
+    return JSON.stringify([
+      1,
+      project2.id,
+      project2.serverId,
+      project2.targetId,
+      project2.workspace,
+      directory && [directory.path, directory.machineIdentity, directory.directoryIdentity],
+      scope && [scope.serverId, scope.targetId, scope.path, scope.machineIdentity, scope.directoryIdentity],
+      editor && [editor.host, editor.device, editor.path],
+      folder && [folder.rootIdentity, folder.path, folder.directoryIdentity]
+    ]);
+  }
+
+  // src/shared/chat-resume.ts
+  function chatCanResume(run) {
+    if (run.mode !== "chat" || run.spec?.terminal?.kind === "trash") return false;
+    if (run.operations?.some((op) => !["succeeded", "failed", "reconciled", "denied"].includes(op.state))) return false;
+    if (run.status === "paused" || run.status === "interrupted") return true;
+    if (run.status === "failed" && run.errorCode === "CONTEXT") return !!run.tasks.at(-1)?.evidenceIds?.length;
+    if (run.status !== "failed") return false;
+    if (!run.errorCode) return /^(?:(?:Codex|Claude Code) ha raggiunto un limite del provider\.|(?:Provider|Ollama) returned HTTP 429[.:])/u.test(run.error ?? "");
+    return [
+      "TOOL_LIMIT",
+      "BUDGET",
+      "MODEL_STREAM_INCOMPLETE",
+      "MODEL_IDLE_TIMEOUT",
+      "OUTPUT_LIMIT",
+      "INFERENCE_INTERRUPTED",
+      "QUOTA",
+      "QUOTA_RESERVE",
+      "429",
+      "INCLUDED_USAGE_ONLY",
+      "MODEL_CAPACITY",
+      "QUEUE_TIMEOUT"
+    ].includes(run.errorCode);
+  }
+  function chatResumeNeedsBudget(run) {
+    const b = run.budget;
+    return b.callsUsed >= b.maxModelCalls || b.maxOutputTokens - b.outputTokensUsed < 128;
+  }
+
+  // src/shared/conversation-archive.ts
+  function archivedProjectServer(project2, servers, device, mountDevice) {
+    const folder = project2.editorFolder;
+    if (folder) {
+      if (project2.serverId || project2.targetId || folder.deviceRoot || !device) return;
+      return (folder.device ?? mountDevice) === device ? "desktop" : void 0;
+    }
+    const available = servers.filter((server) => server.canBrowse && server.state !== "archived");
+    if (available.some((server) => project2.serverId ? project2.serverId === server.id : !!project2.targetId && project2.targetId === server.targetId)) return;
+    const identity2 = project2.serverDirectory?.machineIdentity;
+    if (identity2) {
+      const verified = available.find((server) => server.observation?.machineIdentity === identity2 && server.observation.targetId === server.targetId);
+      if (verified) return verified.id;
+    }
+    if (!project2.serverId || !project2.targetId) return;
+    const sameTarget = available.filter((server) => server.targetId === project2.targetId);
+    if (!sameTarget.length || identity2 && sameTarget.some((server) => server.observation && server.observation.machineIdentity !== identity2)) return;
+    return new Set(sameTarget.map((server) => server.machineKey ?? server.id)).size === 1 ? sameTarget[0].id : void 0;
+  }
+
+  // web/chat/followup-queue.ts
+  function followupRequest(win, key, input, enqueue, afterRunId) {
+    const storageKey = "yed1z.followup." + key;
+    const value = JSON.stringify(input);
+    let digest = 2166136261;
+    for (let i = 0; i < value.length; i++) digest = Math.imul(digest ^ value.charCodeAt(i), 16777619);
+    const fingerprint = value.length + "/" + (digest >>> 0);
+    let pending;
+    try {
+      pending = JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null") ?? void 0;
+    } catch {
+    }
+    if (!pending || pending.fingerprint !== fingerprint) {
+      if (!enqueue) return;
+      const id2 = Array.from(win.crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      pending = { id: id2, fingerprint, afterRunId };
+      try {
+        win.sessionStorage.setItem(storageKey, JSON.stringify(pending));
+      } catch {
+      }
+    }
+    const { id } = pending;
+    return { queue: { id, afterRunId: pending.afterRunId }, clear() {
+      try {
+        if (JSON.parse(win.sessionStorage.getItem(storageKey) ?? "null")?.id === id) win.sessionStorage.removeItem(storageKey);
+      } catch {
+      }
+    } };
+  }
+  function renderFollowups(panel, state, waiting, english, thread, ui) {
+    const items = state?.items ?? [];
+    panel.hidden = !waiting && !items.length;
+    const key = JSON.stringify([english, thread, state, waiting, !!ui.resume, !!ui.guide]);
+    if (key === panel.dataset.render) return;
+    panel.dataset.render = key;
+    panel.replaceChildren();
+    if (panel.hidden) return;
+    const doc = panel.ownerDocument;
+    const title = doc.createElement("span");
+    title.textContent = items.length ? (english ? "Queued messages" : "Messaggi in coda") + " \xB7 " + items.length : english ? "Your next message will be queued." : "Il prossimo messaggio verr\xE0 messo in coda.";
+    panel.append(title);
+    if (state?.paused) {
+      const reason = doc.createElement("p");
+      reason.textContent = (english ? "Queue paused \xB7 " : "Coda in pausa \xB7 ") + state.paused;
+      panel.append(reason);
+      if (ui.resume) panel.append(ui.button(english ? "Resume queue" : "Riprendi coda", ui.resume));
+    }
+    if (!items.length) return;
+    const list = doc.createElement("ol");
+    for (const item of items) {
+      const row = doc.createElement("li"), preview = doc.createElement("span");
+      preview.textContent = item.text;
+      row.append(
+        preview,
+        ui.button(english ? "Edit" : "Modifica", () => ui.edit(item.id)),
+        ui.button(english ? "Remove" : "Rimuovi", () => ui.remove(item.id, item.revision))
+      );
+      if (item === items[0] && waiting && ui.guide && item.canGuide && !state?.paused) {
+        const label2 = item.guideRun ? english ? "Send later" : "Invia dopo" : english ? "Add to current work" : "Aggiungi al lavoro";
+        row.append(ui.button(label2, () => ui.guide(item.id, item.revision, !!item.guideRun)));
+        if (item.guideRun) {
+          const status = doc.createElement("small");
+          status.textContent = english ? " At the next available step, otherwise sent afterwards." : " Al prossimo passaggio utile, altrimenti nel turno successivo.";
+          row.append(status);
+        }
+      }
+      list.append(row);
+    }
+    panel.append(list);
   }
 
   // web/chat/action-outcome.ts
@@ -1094,6 +1546,7 @@
     return (method === "PUT" || method === "GET") && /^\/api\/projects\/[a-zA-Z0-9_-]+\/drafts\/[a-zA-Z0-9_-]+$/.test(path) || (method === "PATCH" || method === "GET") && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/queue\/[a-zA-Z0-9_-]+$/.test(path) || method === "POST" && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path);
   }
   function gatewayTimeoutMs(method, path) {
+    if (method === "GET" && typeof path === "string" && /^\/api\/bootstrap(?:\?|$)/u.test(path)) return 2e4;
     return isConversationTransfer(method, path) ? 3e5 : 12e4;
   }
 
@@ -2789,21 +3242,32 @@
       windowedHistory: true,
       async request(method, path, body) {
         assertApiPath(path);
-        const response = await win.fetch(path, {
-          method,
-          credentials: "same-origin",
-          redirect: "error",
-          ...method === "PATCH" && path === "/api/me/position" ? { keepalive: true } : {},
-          headers: { Accept: "application/json", ...body === void 0 ? {} : { "Content-Type": "application/json" } },
-          ...body === void 0 ? {} : { body: JSON.stringify(body) }
-        });
-        const data = await response.json();
-        if (!response.ok) throw new ApiError(
-          typeof data.error === "string" ? data.error : t`Richiesta non riuscita (${response.status}).`,
-          response.status,
-          typeof data.code === "string" ? data.code : void 0
-        );
-        return data;
+        const controller = method === "GET" && /^\/api\/bootstrap(?:\?|$)/u.test(path) ? new AbortController() : void 0;
+        const timer = controller && setTimeout(() => controller.abort(), gatewayTimeoutMs(method, path));
+        try {
+          const response = await win.fetch(path, {
+            ...controller && { signal: controller.signal },
+            method,
+            credentials: "same-origin",
+            redirect: "error",
+            ...method === "PATCH" && path === "/api/me/position" ? { keepalive: true } : {},
+            headers: { Accept: "application/json", ...body === void 0 ? {} : { "Content-Type": "application/json" } },
+            ...body === void 0 ? {} : { body: JSON.stringify(body) }
+          });
+          const data = await response.json().catch(() => void 0);
+          if (!response.ok) throw new ApiError(
+            typeof data?.error === "string" ? data.error : t`Richiesta non riuscita (${response.status}).`,
+            response.status,
+            typeof data?.code === "string" ? data.code : void 0
+          );
+          if (data === void 0) throw new ApiError(t`Richiesta non riuscita (${response.status}).`, response.status, "invalid_response");
+          return data;
+        } catch (error) {
+          if (controller?.signal.aborted) throw new ApiError(t("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione."), 504, "timeout");
+          throw error;
+        } finally {
+          clearTimeout(timer);
+        }
       },
       async downloadFile(path, name) {
         if (!isDeliveryDownload(path)) throw new Error(t("Percorso di download non valido."));
@@ -2870,7 +3334,7 @@
         clearTimeout(pending.timeout);
         if (value.ok) pending.resolve(value.data);
         else pending.reject(new ApiError(value.data?.error ?? value.error ?? t("Richiesta non riuscita."), Number(value.status) || 500, value.data?.code));
-      } else if (value.type === "desktop-terminal-event" && (value.event?.type === "terminal.output" || value.event?.type === "terminal.closed")) {
+      } else if (value.type === "desktop-terminal-event" && (value.event?.type === "terminal.output" || value.event?.type === "terminal.closed" || value.event?.type === "terminal.idle")) {
         for (const handler of terminalEvents) handler(value.event);
       } else if (value.type === "event" && value.event && typeof value.event.type === "string") {
         for (const handler of events) handler(value.event);
@@ -2942,6 +3406,7 @@
         };
       },
       configure: (mode) => host.postMessage({ type: "configure", portal: mode === "portal" }),
+      notifyApproval: (english) => host.postMessage({ type: "notifyApproval", english }),
       attachSelection: (requestId) => host.postMessage({ type: "attachSelection", requestId }),
       openAuth: (url) => host.postMessage({ type: "openAuth", url }),
       openCockpit: (path) => host.postMessage({ type: "openCockpit", path }),
@@ -3108,6 +3573,8 @@
       }
     }
     if (/[\p{Cc}\p{Cf}<>|?*"\x23]/u.test(path) || path.trim() !== path) return;
+    if (!uri && /^[a-z]:[\\/]/i.test(root) && /^[^\\/]+(?:\\\\[^\\/]+)+([\\]{2})?$/u.test(path))
+      path = path.replaceAll("\\\\", "\\");
     path = path.replaceAll("\\", "/");
     const base = root.replaceAll("\\", "/").replace(/\/+$/, "") + "/";
     if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);
@@ -3705,9 +4172,9 @@
       const expanded = ui.el("img");
       expanded.alt = image.alt;
       expanded.src = image.src;
-      const size = bytes < 1024 ? bytes + " B" : bytes < 1024 ** 2 ? ui.formatNumber(bytes / 1024, 1) + " KiB" : ui.formatNumber(bytes / 1024 ** 2, 1) + " MiB";
+      const size2 = bytes < 1024 ? bytes + " B" : bytes < 1024 ** 2 ? ui.formatNumber(bytes / 1024, 1) + " KiB" : ui.formatNumber(bytes / 1024 ** 2, 1) + " MiB";
       const footer = ui.el("div", "message-image-caption");
-      footer.append(ui.el("span", "", image.naturalWidth + " \xD7 " + image.naturalHeight + " px \xB7 " + size));
+      footer.append(ui.el("span", "", image.naturalWidth + " \xD7 " + image.naturalHeight + " px \xB7 " + size2));
       if (canDownload) footer.append(ui.button(en ? "Download" : "Scarica", save, { className: "button small message-image-download", icon: "download" }));
       body.append(expanded, footer);
       const watch = new ui.document.defaultView.MutationObserver(() => {
@@ -5525,9 +5992,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       } else if (char === "`") {
         const start = i;
         while (row[i + 1] === "`") i++;
-        const size = i - start + 1;
-        if (!codeFence) codeFence = size;
-        else if (size === codeFence) codeFence = 0;
+        const size2 = i - start + 1;
+        if (!codeFence) codeFence = size2;
+        else if (size2 === codeFence) codeFence = 0;
         value += row.slice(start, i + 1);
       } else if (char === "|" && !codeFence) {
         cells.push(value.trim());
@@ -5569,6 +6036,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!previous && sameWorkspace && (key === "summary-" || key === "processing")) {
         const alternate = previousTrace.get(key === "summary-" ? "processing" : "summary-");
         if (alternate?.hasAttribute("data-live-progress")) previous = alternate;
+        if (!previous && !replacement.querySelector('[data-trace-key="active-steps"]')) previous = previousTrace.get("active-steps");
       }
       if (completed || previous?.hasAttribute("data-live-progress") && !live && current2.hasAttribute("data-activity-run-id")) {
         panel.open = false;
@@ -5581,8 +6049,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (element.scrollTop || element.scrollLeft) outputs.push({ element, top: element.scrollTop, left: element.scrollLeft });
       }
       if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous, viewport) ?? traceFocus;
+      const priorActive = previousTrace.get(key?.startsWith("summary-") && key !== "summary-" ? "active-steps-" + key.slice("summary-".length) : "active-steps");
+      if (viewport && sameWorkspace && priorActive && priorActive !== previous && key !== "active-steps") {
+        const transferred = preserveStepOutputs(priorActive, viewport);
+        if (transferred) {
+          traceFocus = transferred;
+          panel.open = true;
+        }
+      }
       if (previous?.hasAttribute("data-live-progress")) {
-        if (sameWorkspace) panel.open = previous.open;
+        if (sameWorkspace && !panel.contains(traceFocus)) panel.open = previous.open;
       } else if (previous?.open) {
         const source = previous.querySelector(":scope > .trace-receipt[data-loaded]");
         const target = panel.querySelector(":scope > .trace-receipt");
@@ -7241,6 +7717,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     unavailable(key) {
       return this.disposed || this.forgotten.has(key);
     }
+    unsaved(key) {
+      return this.dirty.has(key) && !this.unavailable(key);
+    }
     conflictFor(key) {
       return this.conflicts.get(key);
     }
@@ -7570,6 +8049,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Ogni nuovo contenuto del modello rinnova l\u2019attesa. Dopo un\u2019azione, la chat tollera fino a dieci minuti di inattivit\xE0. I limiti del team e dei singoli comandi restano validi. Se il turno si interrompe, controlla i passaggi prima di riprendere il lavoro rimasto.", "New model output renews the wait. After an action, chat allows up to ten minutes of inactivity. Team and command limits still apply. If the turn stops, check the steps before resuming the remaining work."),
         c("Con modelli locali e cloud ogni turno ha fino a 7 giorni, 32.768 chiamate e 67.108.864 token di uscita complessivi. Usa /status per vedere i limiti del progetto. Le chat esistenti li adottano al prossimo invio o alla ripresa manuale. Restano valide le quote del provider e le scadenze delle singole operazioni. Dopo otto cicli consecutivi senza nuovi risultati o all\u2019ultima chiamata disponibile, YED1Z chiede al modello di riassumere il lavoro verificato e ci\xF2 che manca.", "With local and cloud models, each turn allows up to 7 days, 32,768 calls and 67,108,864 total output tokens. Use /status to check project limits. Existing chats pick them up on the next message or manual resume. Provider quotas and individual operation timeouts still apply. After eight consecutive rounds without new results or on the last available call, YED1Z asks the model to summarize verified work and remaining tasks."),
         c("Per continuare l\u2019ultimo turno, controlla i passaggi e scegli \xABRiprendi turno\xBB. I risultati salvati restano nello stesso messaggio e puoi riaprire le risposte parziali. Se il budget \xE8 esaurito, la ripresa ne autorizza uno nuovo. Le bozze restano separate.", "To continue the latest turn, review its steps and select \u201CResume turn\u201D. The saved results stay in the same message and you can expand earlier partial replies. Resuming with an exhausted budget authorizes a new allowance. Drafts stay separate."),
+        c("Se raggiungi la quota o il turno si interrompe, scegli \xABRiprendi con altro modello\xBB. Seleziona un modello cloud o locale, poi conferma con \xABRiprendi turno\xBB. Il nuovo modello riceve la richiesta e i progressi salvati. La scelta vale soltanto per questo turno.", "If you reach a quota limit or the turn stops, choose \u201CResume with another model\u201D. Select a cloud or local model, then confirm with \u201CResume turn\u201D. The new model receives the request and saved progress. Your choice applies only to this turn."),
         c("Usa \xABChiudi turno\xBB se preferisci proseguire con una nuova domanda. Se un\u2019operazione \xE8 incerta, prima usa \xABVerifica esito\xBB. Per i vecchi turni senza dati sufficienti puoi scegliere \xABPrepara continuazione\xBB e inviare la bozza dopo averla controllata.", "Choose \u201CClose turn\u201D to move on to a new question. If an operation is uncertain, use \u201CVerify outcome\u201D first. For older turns with missing records, use \u201CDraft a continuation\u201D and review the draft before sending it."),
         c("Se una risposta si interrompe prima di eseguire modifiche, usa Recupera domanda per riaprire la bozza. L\u2019invio resta a te. Se sono gi\xE0 partiti comandi o scritture, verifica le ricevute prima di continuare.", "If a response stops before any changes, use Recover question to restore your draft. You decide when to send it. If commands or writes have already started, review the receipts before continuing."),
         c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
@@ -8761,6 +9241,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const changes = (count2) => count2 === 0 ? t("Nessuna modifica", "No changes") : count2 === 1 ? t("1 file modificato", "1 file changed") : t(count2 + " file modificati", count2 + " files changed");
     function list() {
       if (!result2) return;
+      const focused = tree.contains(doc.activeElement) ? doc.activeElement.dataset.repositoryId : void 0;
+      const top = tree.scrollTop;
       tree.replaceChildren();
       const query = filter.value.trim().toLocaleLowerCase();
       for (const repo of result2.entries) {
@@ -8778,7 +9260,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         const summary = [repo.branch ?? repo.commit?.slice(0, 12), repo.changedFiles === void 0 ? void 0 : changes(repo.changedFiles)].filter(Boolean).join(" \xB7 ");
         tree.append(repositoryRow(button, summary || t("Stato Git non disponibile", "Git status unavailable")));
+        if (focused === repo.id) button.focus({ preventScroll: true });
       }
+      tree.scrollTop = top;
       if (!tree.childElementCount && !result2.nextCursor) tree.append(el("p", "wb-help", query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : empty));
       if (result2.nextCursor) tree.append(el("p", "wb-help", t("Ricerca in corso\u2026", "Searching\u2026")));
       else if (result2.truncated) tree.append(el("p", "wb-help", partial));
@@ -10656,7 +11140,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         <span id="workspace-context-destination" class="sr-only"></span><span id="workspace-context-path" class="sr-only"></span>
       </div>`;
     return `<a class="skip-link" href="#message-input">All'orchestratore</a>
-      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server e conversazioni">
+      <div class="shell control-room-shell workbench-shell" id="shell"><header class="wb-menubar" id="wb-menubar" aria-label="Menu applicazione"><button id="approval-inbox" class="wb-button" type="button" aria-haspopup="dialog" aria-live="polite" hidden></button><span class="wb-connection-warning" id="connection-state" role="status" hidden></span></header><nav class="wb-activitybar" id="wb-activitybar" aria-label="Barra attivit\xE0"></nav><aside class="sidebar" id="navigation-sidebar" aria-label="Server e conversazioni">
       <div class="wb-context-heading"><span id="wb-context-title">Server</span><div class="sidebar-heading-actions">${newProject}<button type="button" id="close-navigation" class="icon-button" aria-label="Chiudi navigazione" title="Chiudi navigazione"></button></div></div>
       <nav id="wb-mobile-activities" class="wb-mobile-activities" aria-label="Barra attivit\xE0"></nav>
       <div class="sidebar-content">
@@ -10682,9 +11166,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // src/shared/chat-destination.ts
   var binaryFile = /\.(?:exe|msi|dll|so|dylib|bin|pck|zip|7z|gz|bz2|xz|tar|rar|dmg|apk|pkg|vsix|wasm|pdf|docx?|pptx?|xlsx?|glb|fbx|blend|mp[34]|mov|webm|wav|ogg|flac|mkv|avi|ttf|woff2?)$/i;
+  var buildDirectory = /(?:^|\/)(?:build|dist)(?:\/|$)/i;
 
   // web/workbench/chat-destination.ts
-  var buildDirectory = /(?:^|\/)(?:build|dist)(?:\/|$)/i;
   function missing(error) {
     return error instanceof ApiError && (error.code === "chat_file_missing" || error.status === 404 && error.code === "PATH_NOT_FOUND" || error.status === 400 && error.code === "DIRECTORY");
   }
@@ -10710,31 +11194,29 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (!ref.exact && ref.fallbackPath && await attempt(ref.fallbackPath)) return;
     const name = ref.path.split("/").at(-1);
     const unavailable = () => new Error(t("Percorso non trovato nella cartella della chat", "Path not found in the chat folder") + " \xB7 " + ref.path);
-    if (ref.exact || name.length < 2 || name.length > 120 || !current2()) throw unavailable();
-    const parts = ref.path.split("/");
-    const blocked = parts.findIndex((part) => buildDirectory.test(part));
-    const visible = blocked < 0 ? ref.path : parts.slice(0, blocked).join("/");
-    if (!visible || visible.split("/").at(-1).length < 2) throw unavailable();
-    const result2 = await find(visible.length <= 500 && visible.split("/").length <= 32 ? visible : visible.split("/").at(-1));
+    if (ref.exact || name.length < 2 || name.length > 255 || !current2()) throw unavailable();
+    const generated = [ref.suggestedPath, ref.fallbackPath].find((path) => path && buildDirectory.test(path) && path.endsWith("/" + ref.path));
+    const query = !ref.path.includes("/") && generated ? generated : ref.path;
+    const result2 = await find(query.length <= 500 && query.split("/").length <= 32 ? query : name);
     if (!current2()) return;
     const windows = /^[a-z]:[\\/]/i.test(root);
     const normalize2 = (s) => windows ? s.replaceAll("\\", "/").toLowerCase() : s;
     if ((windows || root.startsWith("/")) && normalize2(result2.rootPath) !== normalize2(root))
       throw new Error(t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
     const prefix = normalize2(result2.rootPath).replace(/\/$/, "") + "/";
-    const suffix = "/" + normalize2(visible);
-    const matches = /* @__PURE__ */ new Set();
+    const suffix = "/" + normalize2(query);
+    const matches = /* @__PURE__ */ new Map();
     for (const entry of result2.entries) {
-      if (entry.restriction || entry.kind !== (blocked >= 0 || ref.directory ? "directory" : "file") || !normalize2(entry.path).startsWith(prefix) || !normalize2(entry.path).endsWith(suffix)) continue;
-      const relative = entry.path.slice(prefix.length).replaceAll("\\", "/") + ref.path.slice(visible.length);
-      if (!attempts.has(relative) && fileReference(relative, root, "record")?.path === relative) matches.add(relative);
+      if (entry.restriction || entry.kind !== (ref.directory ? "directory" : "file") || !normalize2(entry.path).startsWith(prefix) || !normalize2(entry.path).endsWith(suffix)) continue;
+      const relative = entry.path.slice(prefix.length).replaceAll("\\", "/");
+      if (!attempts.has(relative) && fileReference(relative, root, "record")?.path === relative) matches.set(normalize2(relative), relative);
     }
     if (!matches.size && result2.truncated) throw new Error(t(
       "Ricerca incompleta. Indica il percorso relativo alla cartella della chat.",
       "Search incomplete. Use the full path relative to the chat folder."
     ));
     if (matches.size) {
-      const paths2 = [...matches].sort();
+      const paths2 = [...matches.values()].sort();
       const path = paths2.length === 1 ? paths2[0] : await choose(paths2, result2.truncated);
       if (!path || !current2() || await attempt(path)) return;
     }
@@ -10981,8 +11463,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const count2 = offsets.length;
     const meta = doc.createElement("span");
     meta.className = "wb-reader-info";
-    const size = file.bytes < 1024 ? file.bytes + " B" : Math.ceil(file.bytes / 1024) + " KiB";
-    meta.textContent = [language ?? t("Testo", "Text"), count2 + " " + (count2 === 1 ? t("riga", "line") : t("righe", "lines")), size].join(" \xB7 ");
+    const size2 = file.bytes < 1024 ? file.bytes + " B" : Math.ceil(file.bytes / 1024) + " KiB";
+    meta.textContent = [language ?? t("Testo", "Text"), count2 + " " + (count2 === 1 ? t("riga", "line") : t("righe", "lines")), size2].join(" \xB7 ");
     actions.append(meta);
     const control = (label3, icon, action) => {
       const button = doc.createElement("button");
@@ -11157,8 +11639,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     image.addEventListener("error", failed, { once: true });
     image.addEventListener("load", () => {
       const format = imageMime.slice(6).replace("x-icon", "ico").toUpperCase();
-      const size = file.bytes < 1024 ? file.bytes + " B" : Math.ceil(file.bytes / 1024) + " KiB";
-      status.textContent = [format, image.naturalWidth + " \xD7 " + image.naturalHeight + " px", size].join(" \xB7 ");
+      const size2 = file.bytes < 1024 ? file.bytes + " B" : Math.ceil(file.bytes / 1024) + " KiB";
+      status.textContent = [format, image.naturalWidth + " \xD7 " + image.naturalHeight + " px", size2].join(" \xB7 ");
     }, { once: true });
     image.src = "data:" + imageMime + ";base64," + content2;
     return figure;
@@ -12006,6 +12488,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           entry.inputError = t("Invio interrotto.", "Input interrupted.");
         } else {
           try {
+            entry.idleWarning = false;
             if (activeDesktop) await api.desktopPty(activeDesktop, { action: "input", sessionId, data });
             else await api.request("POST", `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
             return;
@@ -12021,6 +12504,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!current2 || current2.session.status !== "running" || !visible) return;
       const { cols, rows } = measureGrid();
       if (cols === current2.session.cols && rows === current2.session.rows) return;
+      current2.idleWarning = false;
       current2.session.cols = cols;
       current2.session.rows = rows;
       current2.emulator.resize(cols, rows);
@@ -12223,6 +12707,32 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         sessionsTrigger.title = t("Sessioni terminale", "Terminal sessions");
         sessionsTrigger.setAttribute("aria-label", sessionsTrigger.title);
         sessionsBody.replaceChildren(sessionList(available));
+        if (current2) {
+          const transcript = () => Array.from(screen.children, (line) => line.textContent?.trimEnd()).join("\n").trimEnd();
+          sessionsBody.append(button(t("Copia log disponibile", "Copy available log"), () => {
+            sessionsMenu.open = false;
+            if (current2 === activeEntry()) void copy(transcript());
+          }, "copy"));
+          if (!api.native || api.saveFile) sessionsBody.append(button(t("Salva log disponibile\u2026", "Save available log\u2026"), () => {
+            sessionsMenu.open = false;
+            if (current2 !== activeEntry()) return;
+            const name = "terminal.txt", text = transcript();
+            if (api.native) void api.saveFile(name, text, "text/plain").catch(() => {
+              if (current2 === activeEntry()) {
+                viewError = t("Log non salvato.", "Log not saved.");
+                scheduleRender();
+              }
+            });
+            else {
+              const link = doc.createElement("a");
+              const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+              link.href = url;
+              link.download = name;
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1e3);
+            }
+          }, "download"));
+        }
         actions.append(launch, sessionsMenu);
       } else {
         sessionsMenu.open = false;
@@ -12269,8 +12779,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         "Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.",
         "Some input may be missing. Select Reconnect and check the command line before continuing."
       ) : "";
+      const idleNotice = current2?.session.closeReason === "idle" ? t("Chiuso dopo 30 minuti di inattivit\xE0.", "Closed after 30 minutes of inactivity.") : current2?.idleWarning && current2.session.status === "running" ? t("Chiusura per inattivit\xE0 fra 2 minuti. Puoi copiare il log dal menu Sessioni.", "Closing in 2 minutes due to inactivity. Copy the log from Sessions.") : "";
       statusBanner.textContent = [
         viewError,
+        idleNotice,
         inputNotice,
         current2?.inputError,
         current2?.syncError,
@@ -12547,8 +13059,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!data || typeof data.sessionId !== "string") return;
       const entry = sessions.get(data.sessionId);
       if (!entry) return;
+      if (event.type === "terminal.idle") {
+        entry.idleWarning = true;
+        scheduleRender();
+        return;
+      }
       if (event.type === "terminal.output" && typeof data.chunk === "string" && typeof data.seq === "number") {
         if (data.seq <= entry.seq) return;
+        entry.idleWarning = false;
         if (entry.gap || data.seq !== entry.seq + 1) {
           const gap = entry.gap;
           if (gap && data.seq <= gap.through + gap.tail.length) return;
@@ -12570,6 +13088,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         scheduleRender();
       } else if (event.type === "terminal.closed") {
         entry.session.status = "closed";
+        if (data.closeReason === "idle") entry.session.closeReason = "idle";
         entry.session.exitCode = typeof data.exitCode === "number" || data.exitCode === null ? data.exitCode : void 0;
         entry.session.signal = typeof data.signal === "string" || data.signal === null ? data.signal : void 0;
         const code = entry.session.exitCode ?? entry.session.signal ?? 0;
@@ -13040,7 +13559,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
       const menu = q2("#wb-menubar");
-      const connection = q2("#connection-state");
+      const connection = q2("#connection-state"), approvals = q2("#approval-inbox");
       const focusedMenu = Array.from(menu.querySelectorAll(".wb-menu > summary")).indexOf(doc.activeElement);
       const brand = el("div", void 0, "wb-brand");
       const mark = el("span", void 0, "wb-mark");
@@ -13109,7 +13628,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const settings = iconButton(t("Impostazioni app", "App settings"), () => navigate("settings"), "settings");
       settings.id = "app-settings";
-      menu.append(inspector, settings, connection);
+      menu.append(approvals, inspector, settings, connection);
       const profile = options.profile;
       if (user && user.id !== "guest" && profile) {
         const { details, summary, list } = appendMenu(user.name, [
@@ -13193,13 +13712,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else navigate("control");
       }));
     }
+    function refreshFiles() {
+      if (currentFile) void refreshPreview(currentFile);
+      directory = void 0;
+      treePages.clear();
+      void renderProjectFiles();
+    }
     function explorerToolbar(target, path) {
       const toolbar = el("div", void 0, "wb-panel-toolbar wb-explorer-toolbar");
-      const refresh = () => {
-        directory = void 0;
-        treePages.clear();
-        void renderProjectFiles();
-      };
+      const refresh = refreshFiles;
       const location = "id" in target ? el("code", path, "wb-explorer-path") : el("button", void 0, "wb-button wb-explorer-path");
       if (location instanceof win.HTMLButtonElement) {
         toolbar.classList.add("wb-editor-explorer", "wb-editor-files");
@@ -13363,11 +13884,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       const toolbar = el("div", void 0, "wb-panel-toolbar");
-      toolbar.append(iconButton(t("Aggiorna file", "Refresh files"), () => {
-        directory = void 0;
-        treePages.clear();
-        void renderProjectFiles();
-      }, "refresh"), button(t("Apri cartella\u2026", "Open folder\u2026"), () => {
+      toolbar.append(iconButton(t("Aggiorna file", "Refresh files"), refreshFiles, "refresh"), button(t("Apri cartella\u2026", "Open folder\u2026"), () => {
         void openFolderPicker({ projectId: project2?.id });
       }, "folder"));
       if ((options.bindEditor || api.editorFolder) && api.native) toolbar.append(button(t("Usa cartella dell\u2019editor", "Use editor folder"), () => {
@@ -13397,10 +13914,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       const find = async (query, locate = false) => {
         if (desktop) {
-          const result2 = await readDesktop(desktop, locate ? query.includes("/") ? "locatePath" : "locate" : "find", query);
+          const result2 = await readDesktop(desktop, locate ? buildDirectory.test(query) ? "locateOutput" : query.includes("/") ? "locatePath" : "locate" : "find", query);
           return { ...result2, truncated: "truncated" in result2 && result2.truncated === true };
         }
-        return api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, view: "explorer", ...locate ? { locate: "1" } : {}, ...server && rootPath ? { path: rootPath } : {} }));
+        return api.request("GET", base + (server ? "/files/find?" : "/find?") + new URLSearchParams({ q: query, view: "explorer", ...locate ? { locate: locate === "exact" ? "exact" : "1" } : {}, ...server && rootPath ? { path: rootPath } : {} }));
       };
       return { selected, server, desktop, target, rootPath, base, fetchPage, find };
     }
@@ -13646,8 +14163,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
                 row.addEventListener("keydown", (event) => {
                   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
                     event.preventDefault();
-                    if (event.key === "ArrowRight" && !child.hidden) child.querySelector(".wb-tree-row")?.focus();
-                    else if (event.key === "ArrowLeft" && child.hidden) row.parentElement?.previousElementSibling instanceof win.HTMLElement && row.parentElement.previousElementSibling.focus();
+                    if (event.key === "ArrowRight" && !child.hidden) focusTreeRow(row, child.querySelector(".wb-tree-row"));
+                    else if (event.key === "ArrowLeft" && child.hidden) focusTreeRow(row, row.parentElement?.previousElementSibling);
                     else toggle(event.key === "ArrowRight");
                   }
                 });
@@ -13738,8 +14255,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           action.disabled = true;
           void api.request("POST", base + "/trash", { path: relative, identity: verified.identity }).then((result2) => {
             if (!validPane() || !modal.isConnected) return;
-            files.delete(entry.path);
-            if (currentFile === entry.path || currentFile?.startsWith(entry.path + "/")) showFile(void 0);
+            ++previewRequest;
+            const removed = (name) => name === entry.path || name.startsWith(entry.path + "/");
+            for (const name of files.keys()) if (removed(name)) files.delete(name);
+            showFile(currentFile && !removed(currentFile) ? currentFile : void 0);
             if (folderKey === relative || folderKey.startsWith(relative + "/")) folderKey = relative.split("/").slice(0, -1).join("/");
             refresh();
             body.replaceChildren(
@@ -13825,6 +14344,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current2 = () => valid3(captured) && revision === paneRevision;
       const render = () => {
         if (!found || !current2()) return;
+        const focused = tree.contains(doc.activeElement) ? doc.activeElement.title : void 0;
+        const top = tree.scrollTop;
         tree.replaceChildren();
         const query = filter.value.trim().toLocaleLowerCase();
         const results = found.entries.filter((entry) => !query || entry.path.toLocaleLowerCase().includes(query));
@@ -13873,7 +14394,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const relative = relativePath(entry.path, found.rootPath);
           const detail = active ? serverMode() ? t("Cartella in uso", "Current folder") : t("Repository del progetto", "Project repository") : relative && relative !== entry.name ? relative : entry.path;
           tree.append(repositoryRow(open, detail));
+          if (focused === entry.path) open.focus({ preventScroll: true });
         }
+        tree.scrollTop = top;
         if (!results.length && !found.nextCursor) info(tree, query ? t("Nessun repository corrisponde alla ricerca.", "No repositories match.") : t("Nessun repository trovato in questa root.", "No repositories found in this root."));
         if (found.nextCursor) info(tree, t("Ricerca in corso\u2026", "Searching\u2026"));
         else if (found.truncated) info(tree, t(
@@ -13966,6 +14489,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       return row;
     }
+    function focusTreeRow(row, target) {
+      if (!(target instanceof win.HTMLElement) || !target.matches(".wb-tree-row")) return;
+      const tree = row.closest('[role="tree"]') ?? row.parentElement;
+      tree?.querySelectorAll('.wb-tree-row[tabindex="0"]').forEach((item) => {
+        item.tabIndex = -1;
+      });
+      target.tabIndex = 0;
+      target.focus();
+    }
     function renderTree(parent, result2, open, actions, partialNotice, onRow, append2 = false) {
       if (!append2) parent.replaceChildren();
       for (const entry of result2.entries) {
@@ -13982,11 +14514,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (event.key === "ArrowUp") target = rows[Math.max(at2 - 1, 0)];
           if (event.key === "Home") target = rows[0];
           if (event.key === "End") target = rows.at(-1);
+          if (event.key === "ArrowLeft" && !row.hasAttribute("aria-expanded") && parent.getAttribute("role") === "group") {
+            event.preventDefault();
+            focusTreeRow(row, parent.previousElementSibling);
+          }
           if (target) {
             event.preventDefault();
-            row.tabIndex = -1;
-            target.tabIndex = 0;
-            target.focus();
+            focusTreeRow(row, target);
           }
           if (event.key === "ArrowRight" && !restriction && folder && !onRow) {
             event.preventDefault();
@@ -14023,6 +14557,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!current2() || !source) return false;
         const parts = path.split("/");
         const blocked = parts.findIndex((part) => buildDirectory.test(part));
+        if (blocked >= 0) {
+          const verified = await source.find(path, "exact");
+          if (!current2()) return false;
+          if (target.path.startsWith("/") && verified.rootPath !== target.path.replace(/\/$/, "")) throw new Error(t("La cartella \xE8 cambiata. Aggiorna la vista.", "The folder changed. Refresh the view."));
+          if (!verified.entries.some((entry) => !entry.restriction && entry.path === verified.rootPath.replace(/\/$/, "") + "/" + path && entry.kind === (ref.directory ? "directory" : "file"))) throw new ApiError(t("Percorso non trovato", "Path not found"), 404, "PATH_NOT_FOUND");
+        }
         const key2 = parts.slice(0, blocked >= 0 ? blocked : ref.directory ? parts.length : -1).join("/");
         const select = blocked >= 0 ? parts[blocked] : ref.directory ? void 0 : parts.at(-1);
         treePages.invalidate(key2);
@@ -14040,7 +14580,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         if (!current2()) return false;
         if (!found) throw new ApiError(t("Percorso non trovato", "Path not found"), 404, "PATH_NOT_FOUND");
-        fileLocation = select ? { name: select, path: absolute(path), notice: blocked >= 0 ? t("Cartella protetta. Percorso indicato nella chat", "Protected folder. Path shown in chat") : t("File senza anteprima", "File without a preview") } : void 0;
+        fileLocation = select ? { name: select, path: absolute(path), notice: blocked >= 0 ? t("Percorso verificato nella cartella protetta", "Verified path in protected folder") : t("File senza anteprima", "File without a preview") } : void 0;
         return show(key2, select ? [key2, select].filter(Boolean).join("/") : void 0);
       };
       const open = async (path) => {
@@ -14156,6 +14696,36 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
       }, "edit");
     }
+    async function refreshPreview(path) {
+      const cached = files.get(path);
+      if (!cached || currentFile !== path || !project2 && !fileServer) return;
+      const request = ++previewRequest, captured = epoch;
+      const local = !fileServer && desktopTerminal;
+      const relative = relativePath(path, local ? local.path : directory?.rootPath ?? serverRoot ?? projectPath());
+      const current2 = () => valid3(captured) && request === previewRequest && currentFile === path && files.get(path) === cached;
+      const toolbar = editor.querySelector(".wb-file-toolbar");
+      const status = el("span", t("Aggiornamento\u2026", "Refreshing\u2026"), "wb-preview-state");
+      status.setAttribute("role", "status");
+      toolbar?.querySelector(".wb-preview-state")?.remove();
+      toolbar?.append(status);
+      try {
+        const file = local ? cached.imageMime ? await api.desktopImage(local, relative) : await api.desktopText(local, relative) : await readFile(path, relative);
+        if (!current2()) return;
+        if (file.sha256 === cached.sha256) {
+          status.remove();
+          return;
+        }
+        const focus = doc.activeElement;
+        const tab = focus?.closest("#wb-document-tabs"), reload = focus === toolbar?.querySelector(".wb-refresh-preview");
+        const scroll = editor.scrollTop;
+        files.set(path, file);
+        showFile(path);
+        editor.scrollTop = scroll;
+        if (tab || reload) (reload ? editor.querySelector(".wb-refresh-preview") : tabs.querySelector('[aria-selected="true"]'))?.focus({ preventScroll: true });
+      } catch {
+        if (current2()) status.textContent = t("Anteprima non aggiornata", "Preview out of date");
+      }
+    }
     function showFile(path, ref) {
       ++previewRequest;
       if (path && !ref) selectOpenedFile(relativePath(path, selectedDesktopRoot ?? directory?.rootPath ?? serverRoot ?? projectPath()));
@@ -14181,6 +14751,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const tab = button(name.split(/[\\/]/u).at(-1), () => {
             if (currentView !== "explorer") options.navigate("explorer");
             showFile(name);
+            void refreshPreview(name);
             tabs.querySelector('[aria-selected="true"]')?.focus();
           }, preview.imageMime ? "image" : "file");
           item.setAttribute("role", "presentation");
@@ -14214,7 +14785,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (local && !file.imageMime) toolbar.append(nativeFileButton(local, relative));
         const digest = iconButton(t("Copia SHA-256", "Copy SHA-256"), () => void copy(file.sha256), "shield");
         digest.title += " \xB7 " + file.sha256;
-        toolbar.append(digest);
+        const reload = iconButton(t("Ricarica anteprima", "Reload preview"), () => void refreshPreview(path), "refresh");
+        reload.classList.add("wb-refresh-preview");
+        toolbar.append(digest, reload);
         const preview = filePreview(doc, file, t, ref);
         editor.append(toolbar, preview);
         tabs.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -15713,6 +16286,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
       const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
+      if (info.waiting) {
+        const waitingForSlot = info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
+        group.dataset.phase = waitingForSlot ? "pending" : info.state;
+        const sample = transferSample(action, en);
+        if (sample) group.querySelector(".progress-step")?.append(ui.el("small", "transfer-sample", sample));
+        if (!waitingForSlot && (info.state === "running" || info.state === "dispatched")) group.dataset.executing = "";
+      }
       if (progress.attempts?.size) groups2.set(ordinal, group);
       const entry = ui.el("div", "progress-record");
       const result2 = info.tool === "generate_asset" && action.id && !attached.has(action.id) ? progress.media?.get(action.id) : void 0;
@@ -15776,6 +16356,45 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
+  }
+  function chatActivity(ui, progress) {
+    const panel = modelActivity(ui, progress);
+    if (!progress.liveStatus || !panel?.matches("details")) return { panel };
+    const list = panel.querySelector(":scope > ol.trace-summary");
+    const pending = Array.from(list.children).filter((row) => row.hasAttribute("data-phase"));
+    if (!pending.length) return { panel };
+    const en = ui.document.documentElement.lang === "en";
+    const current2 = ui.el("details", "turn-trace model-progress message-tool-activity");
+    current2.dataset.traceKey = "active-steps";
+    current2.dataset.liveProgress = "";
+    current2.open = true;
+    const activeList = list.cloneNode(false);
+    activeList.append(...pending);
+    const heading = ui.el("summary");
+    const line = ui.el("span", "model-progress-heading");
+    const suffix = progress.taskLabel ? " \xB7 " + progress.taskLabel : "";
+    const label2 = ui.el("span", "model-progress-title", (en ? "Steps in progress" : "Passaggi in corso") + suffix);
+    label2.append(" ", ui.el("span", "progress-count", String(pending.length)));
+    const phase = panel.querySelector(".model-progress-state");
+    if (!pending.some((item) => item.hasAttribute("data-executing"))) {
+      phase.dataset.waiting = "";
+      phase.textContent = activeList.querySelector("[data-phase=awaiting_approval]") ? en ? "Awaiting approval" : "Da approvare" : en ? "Queued" : "In coda";
+    }
+    line.append(label2, phase);
+    heading.append(line);
+    activeList.setAttribute("aria-label", en ? "Steps in progress" : "Passaggi in corso");
+    current2.append(heading, activeList);
+    current2.addEventListener("toggle", () => {
+      if (!current2.open) {
+        for (const video of current2.querySelectorAll("video")) if (!video.paused) video.pause();
+      }
+    });
+    if (!list.childElementCount) return { panel: current2 };
+    const title = panel.querySelector(".model-progress-title");
+    title.replaceChildren((en ? "Finished steps" : "Passaggi conclusi") + suffix + " ", ui.el("span", "progress-count", String(list.childElementCount)));
+    list.setAttribute("aria-label", en ? "Finished steps" : "Passaggi conclusi");
+    panel.open = false;
+    return { panel, current: current2 };
   }
   var states = {
     dispatched: ["Inviata", "Dispatched"],
@@ -15976,179 +16595,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
-  // web/chat/attempts.ts
-  function identity(step) {
-    const { action, operation, proof } = step;
-    if (!action.evidenceId || action.observation?.alreadyApplied || action.terminal?.interruption || proof?.details?.confirmedOperationId || proof?.details?.actionRejected) return;
-    if (operation) {
-      if (operation.state !== (step.failed ? "failed" : "succeeded") || operation.evidenceId !== action.evidenceId || !operation.taskId || !/^[a-f0-9]{64}$/.test(operation.digest)) return;
-      return JSON.stringify([operation.taskId, operation.kind, operation.digest]);
-    }
-    const meta = proof?.details?.action;
-    if (!proof || !meta || !proof.taskId || proof.taskId !== meta.taskId || proof.runId !== meta.runId || proof.ok === step.failed || typeof meta.tool !== "string" || !meta.tool || !meta.ownerId || typeof meta.argumentDigest !== "string" || !/^[a-f0-9]{64}$/.test(meta.argumentDigest)) return;
-    return JSON.stringify([meta.taskId, meta.ownerId, meta.serverId, meta.targetId, meta.workspace, meta.tool, meta.argumentDigest]);
-  }
-  function failedAttempts(steps) {
-    const attempts = /* @__PURE__ */ new Map();
-    const successes = /* @__PURE__ */ new Map();
-    const files = /* @__PURE__ */ new Map();
-    for (let i = steps.length - 1; i >= 0; --i) {
-      const step = steps[i];
-      const { action, operation, ordinal, failed } = step;
-      const key = identity(step);
-      if (!failed) {
-        if (!key || action.terminal && action.terminal.exitCode !== 0) continue;
-        successes.set(key, step);
-        if (operation?.kind === "write") {
-          for (const change of operation.fileChanges ?? []) {
-            if (change.kind === "created" || change.kind === "modified")
-              files.set(JSON.stringify([operation.taskId, change.path]), step);
-          }
-        }
-        continue;
-      }
-      const attempt = {};
-      attempts.set(ordinal, attempt);
-      if (!key) continue;
-      const next = successes.get(key);
-      if (next && next.action.evidenceId !== action.evidenceId) attempt.recoveredBy = next.ordinal;
-      else if (operation?.kind === "write") {
-        const path = selectors(action.invocation).get("path");
-        if (typeof path !== "string" || !path || /…|\[redacted\]/.test(path)) continue;
-        const update = files.get(JSON.stringify([operation.taskId, path]));
-        if (update && update.action.evidenceId !== action.evidenceId) attempt.fileUpdatedBy = update.ordinal;
-      }
-    }
-    return attempts;
-  }
-
-  // web/agents/status.ts
-  var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
-  var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
-  function taskPaused(task) {
-    return "control" in task && task.control === "paused";
-  }
-  function statusTone(status) {
-    return ["online", "succeeded", "ready", "approved"].includes(status) ? "good" : ["running", "executing", "planning", "reviewing", "verifying", "deploying", "streaming"].includes(status) ? "active" : ["paused", "blocked", "cooldown", "stale", "pending", "awaiting_release", "candidate", "interrupted"].includes(status) ? "warning" : ["failed", "error", "offline", "denied", "expired"].includes(status) ? "error" : "";
-  }
-
-  // web/chat/operation-summary.ts
-  function withReconciliations(actions, run, approvals) {
-    if (!actions || !run?.operations?.some((op) => op.state === "reconciled" || op.state === "denied")) return actions;
-    const expired = new Map(approvals?.filter((a) => a.runId === run.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
-    const overrides = /* @__PURE__ */ new Map();
-    for (const op of run.operations) {
-      if (op.state === "reconciled") overrides.set(op.id, "reconciled");
-      if (op.state === "denied" && (op.approvalExpired || op.approvalIds?.some((id) => expired.get(id) === op.id))) overrides.set(op.id, "expired");
-    }
-    return actions.map((action) => action.id && overrides.has(action.id) ? { ...action, status: overrides.get(action.id) } : action);
-  }
-  function operationSummary(message, run, evidence, english, actions) {
-    const recorded = /* @__PURE__ */ new Set();
-    const proofs = new Map(evidence.filter((proof) => proof.runId === message.runId).map((proof) => [proof.id, proof]));
-    const operations = run?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
-    const byId = new Map(operations.map((op) => [op.id, op]));
-    const steps = [];
-    const failures = /* @__PURE__ */ new Set();
-    const shown = /* @__PURE__ */ new Set();
-    let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
-    const expiredIds = /* @__PURE__ */ new Set();
-    const downloads = /* @__PURE__ */ new Map();
-    const expiredOperations = new Set(actions.filter((a) => a.status === "expired").map((a) => a.id));
-    let hasActivity = false, reconciled = false;
-    function observe(status, evidenceId, key, terminal) {
-      hasActivity = true;
-      const proof = evidenceId ? proofs.get(evidenceId) : void 0;
-      if (status === "uncertain") uncertain = true;
-      else if (status === "reconciled") reconciled = true;
-      else if (status === "awaiting_approval") waiting = true;
-      else if (status === "pending") queued = true;
-      else if (status === "running" || status === "inProgress" || status === "dispatched") running = true;
-      else if (status === "denied") denied = true;
-      else if (status === "expired") expired = true;
-      else if (status === "cancelled") cancelled = true;
-      else if (proof?.details?.actionRejected) rejected = true;
-      else if (status === "failed" || proof?.ok === false || terminal?.exitCode !== void 0 && terminal.exitCode !== null && terminal.exitCode !== 0) {
-        failures.add(evidenceId ?? key);
-        return "failed";
-      } else if (status === "succeeded" || status === "completed") {
-        if (evidenceId || terminal?.exitCode === 0) {
-          recorded.add(evidenceId ?? key);
-          return "recorded";
-        } else unreceipted = true;
-      } else unreceipted = true;
-    }
-    actions.forEach((action, index) => {
-      if (action.kind === "status") return;
-      const operation = action.id ? byId.get(action.id) : void 0;
-      const key = action.evidenceId ?? action.id ?? "saved-terminal-" + index;
-      if (action.status === "expired") expiredIds.add(action.id ?? key);
-      if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind === "tool")
-        downloads.set(action.id, action.evidenceId && proofs.get(action.evidenceId)?.ok !== false ? action.status ?? "" : "");
-      const result2 = observe(action.status, action.evidenceId, key, action.terminal);
-      if (!result2 || shown.has(key)) return;
-      shown.add(key);
-      steps.push({ ordinal: index, action, operation, proof: action.evidenceId ? proofs.get(action.evidenceId) : void 0, failed: result2 === "failed" });
-    });
-    for (const operation of operations) {
-      const timedOut = operation.state === "denied" && (operation.approvalExpired || expiredOperations.has(operation.id));
-      if (timedOut) expiredIds.add(operation.id);
-      observe(timedOut ? "expired" : operation.state, operation.evidenceId, operation.id);
-    }
-    const requestedQuery = run?.webQuery;
-    const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : void 0;
-    if (research?.evidenceId) observe("succeeded", research.evidenceId, research.evidenceId);
-    if (run?.phase === "Ricerca sul web" && activeRunStatuses.has(run.status)) {
-      running = true;
-      hasActivity = true;
-    }
-    for (const id of failures) recorded.delete(id);
-    const attempts = failures.size ? failedAttempts(steps) : /* @__PURE__ */ new Map();
-    const recovered = [...attempts.values()].filter((item) => item.recoveredBy !== void 0).length;
-    const turnFailed = run?.status === "failed" || message.status === "error";
-    const turnInterrupted = run?.status === "interrupted";
-    const turnCancelled = run?.status === "cancelled" || message.status === "cancelled";
-    const active = message.status === "streaming" || !!run && activeRunStatuses.has(run.status);
-    const warnings = uncertain || denied || expired || failures.size > recovered || rejected || cancelled || unreceipted;
-    const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running && message.status === "complete" && (!run || run.status === "succeeded") && hasActivity;
-    const parts = [];
-    if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
-    if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
-    else if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
-    else if (turnCancelled) parts.push(english ? "Turn cancelled" : "Turno annullato");
-    else if (complete && !uncertain) {
-      if (warnings) parts.push(english ? "Turn completed with warnings" : "Turno completato con avvisi");
-      else parts.push(english ? "Turn completed" : "Turno completato");
-    } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? "In progress" : "In corso");
-    if (reconciled && !uncertain) parts.push(english ? "Outcome verified" : "Esito verificato");
-    if (denied) parts.push(english ? "Proposal denied" : "Proposta rifiutata");
-    if (downloads.size > 1) {
-      const done = [...downloads.values()].filter((status) => status === "succeeded" || status === "completed").length;
-      parts.push(english ? `${done}/${downloads.size} downloads completed` : `Download completati ${done}/${downloads.size}`);
-    }
-    if (expired) parts.push(expiredIds.size > 1 ? english ? `${expiredIds.size} approvals expired` : `${expiredIds.size} approvazioni scadute` : english ? "Approval expired" : "Approvazione scaduta");
-    if (rejected) parts.push(english ? "Call rejected" : "Chiamata rifiutata");
-    const other = failures.size - attempts.size;
-    if (other) parts.push(english ? `${other} failed ${other === 1 ? "operation" : "operations"}` : `${other} ${other === 1 ? "operazione non riuscita" : "operazioni non riuscite"}`);
-    if (cancelled) parts.push(english ? "Action cancelled" : "Azione annullata");
-    if (waiting) parts.push(english ? "Awaiting approval" : "In attesa di approvazione");
-    if (running && !waiting) parts.push(english ? "Action in progress" : "Azione in corso");
-    if (queued && !running && !waiting) parts.push(english ? "Action queued" : "Azione in attesa");
-    if (recorded.size && attempts.size) parts.push(english ? `${recorded.size} successful ${recorded.size === 1 ? "action" : "actions"}` : `${recorded.size} ${recorded.size === 1 ? "azione riuscita" : "azioni riuscite"}`);
-    else if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? "action" : "actions"} with receipts` : `${recorded.size} ${recorded.size === 1 ? "azione con ricevuta" : "azioni con ricevuta"}`);
-    if (unreceipted) parts.push(english ? "Activity without a receipt" : "Attivit\xE0 senza ricevuta");
-    const unavailable = !run && message.actions === void 0;
-    if (!hasActivity) parts.push(unavailable ? english ? "Turn activity not loaded" : "Attivit\xE0 del turno non caricata" : message.status === "streaming" ? english ? "No tools executed yet" : "Nessuno strumento eseguito finora" : english ? "No tools executed" : "Nessuno strumento eseguito");
-    return {
-      text: parts.join(" \xB7 "),
-      hasActivity,
-      attempts,
-      recovered,
-      tone: turnInterrupted || uncertain ? "warning" : turnFailed ? "danger" : turnCancelled ? "warning" : active || waiting || queued || running ? "active" : warnings ? "warning" : complete ? "success" : void 0,
-      state: uncertain ? "uncertain" : turnFailed || turnInterrupted || turnCancelled || warnings ? "warning" : waiting || queued || running ? "pending" : recorded.size || reconciled ? "recorded" : unavailable ? "unavailable" : "empty"
-    };
-  }
-
   // src/shared/local-tool-answer.ts
   var opening = "<tool_call>";
   var closing = "</tool_call>";
@@ -16287,6 +16733,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       { className: "button small primary chat-turn-resume", icon: "play" }
     );
   }
+  function resumeWithModelButton(ui, english, action) {
+    const button = ui.button(
+      english ? "Resume with another model" : "Riprendi con altro modello",
+      action,
+      { className: "button small chat-turn-switch", icon: "chip" }
+    );
+    button.setAttribute("aria-haspopup", "dialog");
+    return button;
+  }
   function recoverInComposer(code) {
     return incompleteGeneration(code) || code === "TOOL_FORMAT" || code === "ACTION_ARGUMENTS_INVALID" || code === "WORKSPACE_NOT_INSPECTED" || code === "WEB_SOURCE_NOT_OBSERVED" || !!code?.startsWith("WEB_SEARCH_") || !!code?.startsWith("TERMINAL_");
   }
@@ -16384,7 +16839,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else if (!result2.actionId || !live) unlinked.push(result2);
       }
     }
-    const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
+    const { panel: progress, current: activeSteps } = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? chatActivity(ui, {
       summary,
       actions: recorded,
       attempts: observed?.attempts,
@@ -16392,7 +16847,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       runId: message.runId,
       taskId: chatTask?.id,
       liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
-    }) : void 0;
+    }) : {};
     const images = messageImages(message, ui);
     const body = ui.el("div", "message-body message-content message-section");
     if (message.routingNotice === "cloud-quota-local" || message.routingNotice === "cloud-quota-alternative") {
@@ -16404,7 +16859,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     else if (live && !progress) body.append(ui.el("p", "", pendingText));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
     if (canCopy) addCodeCopy(body, ui);
+    if (assistant && !revoked && currentRun?.guidance?.length) {
+      const notes = ui.el("details", "turn-trace work-guidance");
+      notes.dataset.traceKey = "work-guidance";
+      notes.append(ui.el("summary", "", (english ? "Additional instructions" : "Indicazioni aggiunte") + " \xB7 " + currentRun.guidance.length));
+      for (const note of currentRun.guidance) notes.append(ui.el("p", "progress-step", ui.time(note.createdAt) + " \xB7 " + note.text));
+      activity.append(notes);
+    }
     if (progress) activity.append(progress);
+    if (activeSteps) activity.append(activeSteps);
     if (unlinked.length) {
       const panel = ui.el("details", "turn-trace turn-media");
       panel.dataset.traceKey = "media";
@@ -16447,7 +16910,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (message.status === "error" || message.status === "cancelled") {
         description.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
       }
+      const delivery = currentRun && !revoked ? deliveryLabel(currentRun, english) : void 0;
+      if (delivery) {
+        description.append(ui.el("strong", "work-verdict", delivery));
+        if (currentRun?.delivery?.status === "partial" || currentRun?.delivery?.status === "blocked") heading.dataset.tone = "warning";
+      }
+      const location = live && currentRun && executionNotice(currentRun, english);
+      if (location) description.append(ui.el("span", "work-location", location));
       heading.append(description);
+      if ((live || delivery) && currentRun && !revoked && ui.workStatus)
+        heading.append(ui.button(
+          english ? "Status" : "Stato",
+          () => ui.workStatus(currentRun),
+          { className: "message-footer-action operation-summary-details work-status", icon: "activity" }
+        ));
       if (observed?.attempts.size && progress?.matches("details")) {
         heading.append(failureFilter(ui, progress, observed));
       }
@@ -16482,7 +16958,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const limit = reachedChatLimit(ui.run);
       const notice = ui.el("div", "chat-failure");
-      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : limit ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "Model stopped responding" : "Il modello ha smesso di rispondere" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : ui.run?.errorCode === "QUOTA" || ui.run?.errorCode === "QUOTA_RESERVE" ? english ? "Model quota limit reached" : "Limite di quota del modello raggiunto" : limit ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "Model stopped responding" : "Il modello ha smesso di rispondere" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : queueTimeout ? ui.t("Il modello \xE8 ancora occupato") : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
       const description = ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === "editor") : partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       if (ui.resumeTurn && ui.run?.error) {
@@ -16499,7 +16975,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         next.append(link);
       }
       if (ui.resumeTurn) {
-        if (ui.resumeTurn !== "editor") next.append(resumeButton(ui, english, ui.resumeTurn));
+        if (ui.resumeTurn !== "editor") {
+          next.append(resumeButton(ui, english, ui.resumeTurn));
+          if (ui.resumeWithModel) next.append(resumeWithModelButton(ui, english, ui.resumeWithModel));
+        }
       } else if (ui.recover && limit) {
         next.append(ui.button(english ? "Draft a continuation" : "Prepara continuazione", ui.recover, { className: "button small", icon: "edit" }));
       } else if (ui.recover && !partial) {
@@ -16623,7 +17102,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (run.errorCode === "WORKSPACE_READ_REVOKED") break;
       const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
       const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
-      const summary = modelActivity(ui, {
+      const { panel: summary, current: current2 } = chatActivity(ui, {
         runId: run.id,
         taskId: task.id,
         summary: task.reasoningSummary,
@@ -16631,9 +17110,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         actions: task.actions,
         liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
-      if (summary) {
-        summary.dataset.traceKey = "summary-" + task.id;
-        section.append(summary);
+      for (const panel of [summary, current2]) if (panel) {
+        panel.dataset.traceKey = (panel.dataset.traceKey === "active-steps" ? "active-steps-" : "summary-") + task.id;
+        section.append(panel);
       }
     }
     const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : void 0, ui);
@@ -16833,7 +17312,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     drain(message, pending) {
       pending.frames.sort((a, b) => a.offset - b.offset);
       pending.frames = pending.frames.filter((frame) => append(message, frame, this.previews) === "gap");
-      pending.size = pending.frames.reduce((size, frame) => size + frame.delta.length, 0);
+      pending.size = pending.frames.reduce((size2, frame) => size2 + frame.delta.length, 0);
       if (!pending.frames.length) this.waiting.delete(message.id);
     }
   };
@@ -17210,15 +17689,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function range(id, type) {
       const field2 = gltf.accessors[offset(id)];
       const block = gltf.bufferViews[offset(field2.bufferView)];
-      const size = field2.componentType === 5125 ? 4 : field2.componentType === 5123 ? 2 : field2.componentType === 5121 ? 1 : 0;
-      valid(!field2.sparse && !field2.normalized && !block.extensions && block.buffer === 0 && field2.type === type && (type === "SCALAR" ? size : field2.componentType === 5126));
-      const width = type === "VEC3" ? 12 : type === "VEC2" ? 8 : size;
+      const size2 = field2.componentType === 5125 ? 4 : field2.componentType === 5123 ? 2 : field2.componentType === 5121 ? 1 : 0;
+      valid(!field2.sparse && !field2.normalized && !block.extensions && block.buffer === 0 && field2.type === type && (type === "SCALAR" ? size2 : field2.componentType === 5126));
+      const width = type === "VEC3" ? 12 : type === "VEC2" ? 8 : size2;
       const stride = offset(block.byteStride ?? width);
       const start = offset(block.byteOffset ?? 0);
       const shift = offset(field2.byteOffset ?? 0);
       const count3 = offset(field2.count);
       valid(stride >= width && stride <= 252 && start + offset(block.byteLength) <= data.byteLength && count3 > 0 && count3 <= (type === "SCALAR" ? 12e5 : 4e5) && shift + (count3 - 1) * stride + width <= block.byteLength);
-      return { start: bin + start + shift, count: count3, stride, size };
+      return { start: bin + start + shift, count: count3, stride, size: size2 };
     }
     const pos = range(mesh.attributes.POSITION, "VEC3");
     const vertices = new Float32Array(3 * pos.count);
@@ -17285,17 +17764,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return 0.88 / Math.max(extent, 1);
   }
   function draw(ctx, indices, frame, zoom, texture) {
-    const size = ctx.canvas.width;
+    const size2 = ctx.canvas.width;
     const { points } = frame;
     if (texture?.render?.(points, zoom)) return true;
-    const scale = size * zoom / 2;
-    for (let i = 0; i < points.length; i++) points[i] = points[i] * scale + (i % 3 === 2 ? 0 : size / 2);
-    const image = frame.image ??= ctx.createImageData(size, size);
-    const depth = frame.depth ??= new Float32Array(size * size);
+    const scale = size2 * zoom / 2;
+    for (let i = 0; i < points.length; i++) points[i] = points[i] * scale + (i % 3 === 2 ? 0 : size2 / 2);
+    const image = frame.image ??= ctx.createImageData(size2, size2);
+    const depth = frame.depth ??= new Float32Array(size2 * size2);
     image.data.fill(0);
     depth.fill(-Infinity);
     const pixel = (x2, y2, z2, shade, u, v2) => {
-      const i = size * y2 + x2;
+      const i = size2 * y2 + x2;
       if (depth[i] >= z2) return;
       depth[i] = z2;
       if (texture && u !== void 0 && v2 !== void 0) {
@@ -17620,8 +18099,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const unavailable = en ? "Preview unavailable. Download the MP4 to play it." : "Anteprima non disponibile. Scarica il file MP4 per riprodurlo.";
             card.append(mediaPlayer(ui, file, read, unavailable));
           }
-          const size = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024, 1) + " KiB" : ui.formatNumber(file.bytes / 1024 ** 2, 1) + " MiB";
-          controls.append(button(file.name + " \xB7 " + size, download, { className: "button small", icon: "download" }));
+          const size2 = file.bytes < 1024 ** 2 ? ui.formatNumber(file.bytes / 1024, 1) + " KiB" : ui.formatNumber(file.bytes / 1024 ** 2, 1) + " MiB";
+          controls.append(button(file.name + " \xB7 " + size2, download, { className: "button small", icon: "download" }));
         }
       }
       if (gallery.childElementCount) card.append(gallery);
@@ -18428,7 +18907,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const list = el("div", "status-list");
     if (context.limits) {
       const { maxDurationMs, maxModelCalls, maxOutputTokens } = context.limits;
-      const [unit, ms] = [["day", 864e5], ["hour", 36e5], ["minute", 6e4]].find(([, size]) => maxDurationMs % size === 0) ?? ["second", 1e3];
+      const [unit, ms] = [["day", 864e5], ["hour", 36e5], ["minute", 6e4]].find(([, size2]) => maxDurationMs % size2 === 0) ?? ["second", 1e3];
       const duration = new Intl.NumberFormat(context.language, { style: "unit", unit, unitDisplay: "long" }).format(maxDurationMs / ms);
       const limits = el("section", "status-chat-limits");
       limits.append(el("h3", "", t("Limiti per turno di chat", "Limits per chat turn")));
@@ -18515,12 +18994,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         windowCard(label2, value, w2.resetAt, w2.observedAt ?? q2.observedAt, left);
       }
       if (q2) {
-        for (const [label2, value, until] of [
-          [t("Richieste residue", "Requests left"), q2.remainingRequests, q2.requestResetAt],
-          [t("Token residui", "Tokens left"), q2.remainingTokens, q2.tokenResetAt],
-          [t("Token progetto residui", "Project tokens left"), q2.remainingProjectTokens, q2.projectTokenResetAt]
+        for (const [label2, field2, until] of [
+          [t("Richieste residue", "Requests left"), "remainingRequests", q2.requestResetAt],
+          [t("Token residui", "Tokens left"), "remainingTokens", q2.tokenResetAt],
+          [t("Token progetto residui", "Project tokens left"), "remainingProjectTokens", q2.projectTokenResetAt]
         ]) {
-          if (value !== void 0) windowCard(label2, fmt.format(value), until ?? q2.resetAt, q2.observedAt);
+          const value = q2[field2];
+          if (value !== void 0) windowCard(label2, fmt.format(account.available?.[field2] ?? value), until ?? q2.resetAt, q2.observedAt);
         }
       }
       const check = account.usageCheck;
@@ -18552,7 +19032,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const id of mine) {
           const here = id === context.conversationId;
           const position = queued && a.positions.find((p) => p.conversationId === id)?.position;
-          detail.append(el("div", here ? "status-here" : "", chatName(id) + (position ? t(" \xB7 posizione ", " \xB7 position ") + position : "")));
+          const label2 = chatName(id) + (position ? t(" \xB7 posizione ", " \xB7 position ") + position : "");
+          if (!context.openChat) detail.append(el("div", here ? "status-here" : "", label2));
+          else {
+            const link = el("button", here ? "text-button status-chat status-here" : "text-button status-chat", label2);
+            link.type = "button";
+            link.onclick = () => {
+              if (context.current()) {
+                dialog.close();
+                context.openChat(id);
+              }
+            };
+            detail.append(link);
+          }
         }
         if (other) detail.append(el("div", "", t("Chat di altri utenti", "Other users\u2019 chats") + " \xB7 " + other));
         if (gateway) detail.append(el("div", "", "API \xB7 " + gateway));
@@ -18904,13 +19396,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const now = data && valid2(data.observedAt) ? Date.parse(data.observedAt) + Math.max(0, Date.now() - this.received) : Date.now();
       const windows = quota?.windows ?? [];
       const relevant = (bucket) => !!bucket && !!model?.quotaBucketIds?.includes(bucket);
-      const dominant = windows.filter((w2) => relevant(w2.bucketId) && measured(w2) && fresh(w2.observedAt ?? quota.observedAt, now) && current(w2.resetAt, now)).sort((a, b) => b.usedPercent - a.usedPercent)[0];
+      const measuredWindow = windows.filter((w2) => relevant(w2.bucketId) && measured(w2) && fresh(w2.observedAt ?? quota.observedAt, now) && current(w2.resetAt, now)).sort((a, b) => b.usedPercent - a.usedPercent)[0];
       const counters = quota ? [
         [t("Richieste residue", "Requests left"), quota.remainingRequests, quota.requestResetAt],
         [t("Token residui", "Tokens left"), quota.remainingTokens, quota.tokenResetAt],
         [t("Token progetto residui", "Project tokens left"), quota.remainingProjectTokens, quota.projectTokenResetAt]
-      ].flatMap(([label2, value, reset]) => value !== void 0 && Number.isFinite(value) && value >= 0 ? [{ label: label2, value, reset: reset ?? quota.resetAt }] : []) : [];
-      const counter = counters.find((c2) => current(c2.reset, now) && fresh(quota.observedAt, now));
+      ].flatMap(([label2, reported, reset], i) => {
+        if (reported === void 0 || !Number.isFinite(reported) || reported < 0) return [];
+        const field2 = ["remainingRequests", "remainingTokens", "remainingProjectTokens"][i];
+        const value = account?.available?.[field2] ?? reported;
+        return [{ label: label2, value, reported, reset: reset ?? quota.resetAt }];
+      }) : [];
+      const live = counters.filter((c2) => current(c2.reset, now) && fresh(quota.observedAt, now));
+      const counter = live.find((c2) => c2.value < 1) ?? live[0];
+      const dominant = counter && counter.value < 1 ? void 0 : measuredWindow;
       const period = (w2) => quotaWindowLabel(w2, selected.language);
       const used = t("usato", "used");
       const doc = this.doc;
@@ -18926,7 +19425,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const hint = dominant ? period(dominant) + " \xB7 " + amount + " " + used : counter ? counter.label + " \xB7 " + fmt.format(counter.value) : !data && this.pending ? t("Lettura quote\u2026", "Reading quotas\u2026") : t("Consumo non disponibile", "Usage unavailable");
       this.button.title = caption + " \xB7 " + hint;
       this.button.setAttribute("aria-label", this.button.title);
-      this.button.classList.toggle("quota-low", !!dominant && dominant.usedPercent >= 90 || counter?.value === 0 && !dominant);
+      this.button.classList.toggle("quota-low", !!dominant && dominant.usedPercent >= 90 || !!counter && counter.value < 1 && !dominant);
       this.button.replaceChildren(createIcon(doc, "activity"), el("span", "quota-amount", dominant || counter ? amount : "Quota"));
       if (dominant || counter) this.button.append(el("span", "quota-caption", dominant ? used : t("residui", "left")));
       if (!this.detail) return;
@@ -18965,7 +19464,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           row.append(progress, note(percent(100 - n) + t(" residuo", " left")));
         }
         if (reset) row.append(note(t("Rinnovo ", "Resets ") + stamp(reset)));
-        if (old || seen !== quota?.observedAt) row.append(note(t("Ultimo dato ", "Last reported ") + stamp(seen)));
+        row.append(note(t("Ultimo dato ", "Last reported ") + stamp(seen)));
         return row;
       }
       const groups2 = [...new Set(windows.map((w2) => w2.bucketId))].sort((a, b) => Number(relevant(b)) - Number(relevant(a)));
@@ -18988,7 +19487,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (counters.length) {
         const section = el("section", "quota-group");
         const grid = el("div", "status-windows");
-        for (const c2 of counters) grid.append(windowCard(c2.label, fmt.format(c2.value), quota.observedAt, c2.reset));
+        for (const c2 of counters) {
+          const card = windowCard(c2.label, fmt.format(c2.value), quota.observedAt, c2.reset);
+          if (c2.value !== c2.reported && current(c2.reset, now)) card.append(note(t("Prima delle prenotazioni \xB7 ", "Before reservations \xB7 ") + fmt.format(c2.reported)));
+          grid.append(card);
+        }
         section.append(el("strong", "quota-models", t("Quota account", "Account quota")), grid);
         parts.push(section);
       }
@@ -19033,6 +19536,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return [...groups2.values()].filter((group) => group.length > 1 && new Set(group.map((d) => d.destination)).size === group.length && new Set(group.map((d) => d.id)).size === group.length && new Set(group.map((d) => d.operationId)).size === group.length);
   }
+  function downloadCapacityNote(en) {
+    return en ? "Size is checked after approval when the source reports it. Up to 256 GiB per file. The runner keeps 4 GiB free and checks reservations for concurrent resumable transfers." : "La dimensione si verifica dopo il consenso, se comunicata dalla fonte. Massimo 256 GiB per file. Il runner mantiene liberi 4 GiB e controlla le prenotazioni dei trasferimenti riprendibili simultanei.";
+  }
   function downloadReviewButton({ root, ui, files, server, current: current2, approve, refresh }) {
     const { el, button, t } = ui;
     const en = ui.document.documentElement.lang === "en";
@@ -19051,31 +19557,40 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const row = el("li");
         const heading = el("div", "inline-approval-heading");
         const status = el("span", "fine-print", (en ? "Expires " : "Scade ") + ui.dateTime(file.expiresAt));
-        heading.append(el("bdi", "", file.path.split("/").at(-1)), status);
+        const label2 = el("label", "download-review-select");
+        const include = el("input");
+        include.type = "checkbox";
+        include.checked = true;
+        include.setAttribute("aria-label", (en ? "Include " : "Includi ") + file.destination);
+        label2.append(include, el("bdi", "", file.path.split("/").at(-1)));
+        heading.append(label2, status);
         const folder = el("div", "download-review-folder");
         folder.append(ui.icon("folder"), el("bdi", "", file.destination.slice(0, file.destination.lastIndexOf("/") + 1)));
         folder.title = file.destination;
         const details = el("details", "inline-approval-preview");
         const summary = el("summary", "fine-print", (en ? "Source" : "Origine") + " \xB7 " + new URL(file.url).hostname + " \xB7 SHA-256");
         const fields = el("dl");
-        for (const [label2, value] of [["URL", file.url], ["SHA-256", file.sha256]]) {
+        for (const [label3, value] of [["URL", file.url], ["SHA-256", file.sha256]]) {
           const valueNode = el("dd", "", value);
           valueNode.dir = "ltr";
-          fields.append(el("dt", "fine-print", label2), valueNode);
+          fields.append(el("dt", "fine-print", label3), valueNode);
         }
         details.append(summary, fields);
         row.append(heading, folder, details);
         list.append(row);
-        return { file, status };
+        return { file, status, include };
       });
       const result2 = el("p", "fine-print");
       result2.setAttribute("role", "status");
-      result2.textContent = en ? "Up to 256 GiB per file. New requests will require a separate decision." : "Massimo 256 GiB per file. Le nuove richieste richiederanno una decisione separata.";
+      result2.textContent = en ? "New requests will require a separate decision." : "Le nuove richieste richiederanno una decisione separata.";
       const footer = el("footer", "download-review-footer");
       const actions = el("div", "dialog-actions");
       const cancel = button(t("Annulla"), () => dialog.close(), { className: "button subtle" });
       const confirm = button(en ? "Approve " + files.length + " downloads" : "Approva " + files.length + " download", async () => {
         if (!dialog.open || !confirm.isConnected) return;
+        const selected = rows.filter((row) => row.include.checked);
+        if (!selected.length) return;
+        for (const row of rows) row.include.disabled = true;
         confirm.remove();
         cancel.textContent = t("Chiudi");
         cancel.focus();
@@ -19083,7 +19598,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const expired = en ? "Expired" : "Scaduta";
         const unavailable = en ? "No longer available" : "Non pi\xF9 disponibile";
         const unknown = en ? "Decision unconfirmed" : "Decisione non confermata";
-        const decisions = await Promise.all(rows.map(async ({ file, status }) => {
+        const decisions = await Promise.all(selected.map(async ({ file, status }) => {
           status.className = "inline-approval-status";
           if (Date.parse(file.expiresAt) <= Date.now()) {
             status.textContent = expired;
@@ -19108,16 +19623,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return false;
         }));
         const count2 = decisions.filter(Boolean).length;
-        const message = en ? "Approvals confirmed \xB7 " + count2 + " of " + files.length : "Approvazioni confermate \xB7 " + count2 + " su " + files.length;
-        if (count2 === files.length) dialog.close();
+        const message = en ? "Approvals confirmed \xB7 " + count2 + " of " + selected.length : "Approvazioni confermate \xB7 " + count2 + " su " + selected.length;
+        if (count2 === selected.length) dialog.close();
         else {
           result2.textContent = message + (en ? ". Check remaining requests in chat." : ". Controlla in chat le richieste rimaste.");
           dialog.scrollTop = body.scrollTop = 0;
         }
         await refresh(dialog.open ? void 0 : message);
       }, { className: "button primary" });
+      for (const { include } of rows) include.onchange = () => {
+        const count2 = rows.filter((row) => row.include.checked).length;
+        confirm.disabled = !count2;
+        confirm.textContent = en ? "Approve " + count2 + (count2 === 1 ? " download" : " downloads") : "Approva " + count2 + " download";
+        result2.textContent = (en ? "Selected \xB7 " : "Selezionati \xB7 ") + count2 + "/" + rows.length + (en ? ". Excluded files stay pending." : ". I file esclusi restano in attesa.");
+      };
       actions.append(cancel, confirm);
-      body.append(target, list);
+      body.append(target, el("p", "fine-print", downloadCapacityNote(en)), list);
       footer.append(result2, actions);
       dialog.append(footer);
     }, { className: "button subtle download-review", icon: "download" });
@@ -19455,7 +19976,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function renderAgentDetail(target, ui, options) {
     const { run, historical } = options;
     const sameTask = target.dataset.detailTask === options.selectedTaskId;
-    const previous = sameTask ? target.querySelector("details.model-progress") : null;
+    const previousGroups = sameTask ? Array.from(target.querySelectorAll("details.model-progress")) : [];
     const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
     const routingOpened = !options.drawer && options.tab === "routing" && (!sameTask || target.dataset.detailTab !== options.tab);
     const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement : void 0;
@@ -19562,7 +20083,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     target.append(tabs);
     if (!historical && tab === "output" && run.errorCode !== "WORKSPACE_READ_REVOKED") {
       const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
-      const steps = modelActivity({
+      const { panel, current: current2 } = chatActivity({
         ...ui,
         readEvidence: options.readEvidence,
         copyText: options.copyText,
@@ -19574,7 +20095,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         summary: task.reasoningSummary,
         liveStatus: live ? en ? "In progress" : "In corso" : void 0
       });
-      if (steps) {
+      for (const steps of [panel, current2]) if (steps) {
+        const previous = previousGroups.find((p) => p.dataset.traceKey === "active-steps" === (steps.dataset.traceKey === "active-steps"));
         steps.dataset.detailSection = "progress";
         if (previous && steps.tagName === "DETAILS" && previous.hasAttribute("data-live-progress") === live) {
           steps.open = previous.open;
@@ -20238,6 +20760,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     root;
     boot;
     preparation;
+    approvalAlerts;
+    approvalExpiry;
+    approvalList;
     interface;
     api;
     document;
@@ -20271,6 +20796,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     // Only the active route is synced. Keep other choices while comparing models in one unsent draft.
     draftEfforts = /* @__PURE__ */ new Map();
     draftSync;
+    // Memory only. Restore after an expired session on the same host and for the
+    // same owner. DraftSync will surface concurrent edits as normal conflicts.
+    interruptedDrafts;
     draftTimer;
     draftTimerKey;
     remotePosition;
@@ -20412,12 +20940,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
       for (const select of this.interface.querySelectorAll("select")) prepareSelectLabel(select);
       this.beginStartup();
-      this.preparation = new ServerPreparation(this.interface);
+      this.preparation = new ServerPreparation(this.interface, this.boot);
       this.disposers.push(() => {
         this.preparation.reset();
         this.clearDesktopGit();
+        clearTimeout(this.approvalExpiry);
       });
       root.replaceChildren(this.boot, this.interface, this.preparation.indicator);
+      this.approvalAlerts = new ApprovalAlerts(this.win, this.api, (text) => this.toast(text));
+      this.disposers.push(() => this.approvalAlerts.dispose());
+      this.q("#approval-inbox").onclick = () => this.showApprovalList();
       const findConversation = (id) => this.data?.conversations.find((c2) => c2.id === id);
       this.conversationHistory = new ConversationHistory(this.q("#history"), (id) => {
         const c2 = findConversation(id);
@@ -21864,7 +22396,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
             this.requireLogin();
           } else if (this.interface.hidden) this.startupError(error);
-          else this.showBanner(this.errorMessage(error), true, "transient-refresh");
+          else {
+            this.showBanner(this.errorMessage(error), true, "transient-refresh");
+            const retry = this.button(this.t("Riprova"), () => this.refresh(), { className: "button small subtle", icon: "refresh" });
+            retry.classList.add("retry-refresh");
+            this.q("#banner").append(retry);
+          }
         } finally {
           if (epoch === this.identityEpoch) this.loading = void 0;
         }
@@ -22331,7 +22868,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.scheduleRefresh();
         return;
       }
-      if (event.type === "terminal.output" || event.type === "terminal.closed") {
+      if (event.type === "terminal.output" || event.type === "terminal.closed" || event.type === "terminal.idle") {
         this.workbench?.onTerminalEvent(event);
         return;
       }
@@ -23683,7 +24220,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       messages2.scrollTop = messages2.scrollHeight;
       this.threadOpening = false;
     }
+    updateWorkStatus;
     renderMessages(reply) {
+      this.updateWorkStatus?.();
       this.pendingReply = void 0;
       const messages2 = this.q("#messages");
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
@@ -24147,6 +24686,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         modelLabel: servers && provider && inference ? servers.displayLabel(inference.modelLabel, provider, route) : inference?.modelLabel ?? route?.label,
         providerLabel: inference && provider ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
+        workStatus: !this.readingSharedChat ? (run2) => this.showWorkStatus(run2) : void 0,
         observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : void 0,
         workspaceConversation: !!project2?.targetId || !!project2?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
         localInference: inference?.origin === "local",
@@ -24175,6 +24715,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         verifyAccount,
         privateTurn: chat?.ownerId === this.data?.user.id,
         resumeTurn: resume === "ready" && run ? () => this.changeStoppedTurn(run, "resume") : resume === "editor" ? "editor" : void 0,
+        resumeWithModel: resume === "ready" && run ? () => this.resumeModelDialog(run) : void 0,
         loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat, message) : void 0,
         turnContext: turnContext ? () => {
           const report = this.data?.runs.find((item) => item.id === message.runId)?.tasks[0]?.context;
@@ -24406,7 +24947,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (last.id !== run.sourceMessageId && !(last.role === "assistant" && last.status === "error" && task)) return;
       return run.spec.editorWorkspace?.sessionId && !this.api.native ? "editor" : "ready";
     }
-    async changeStoppedTurn(run, action) {
+    resumeModelDialog(run) {
+      if (this.chatResumeAvailability(run) !== "ready" || this.changingTurns.has(run.conversationId)) return;
+      this.modelDialog({ resumeFor: run });
+    }
+    async changeStoppedTurn(run, action, routeId) {
       const chat = this.conversation, current2 = this.data?.runs.find((item) => item.id === run.id);
       if (!chat || chat.id !== run.conversationId || !current2 || current2.updatedAt !== run.updatedAt || current2.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current2) || (action === "resume" ? this.chatResumeAvailability(current2) !== "ready" : this.stoppedChat?.id !== run.id)) return;
       const epoch = this.identityEpoch;
@@ -24418,6 +24963,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const body = action === "cancel" ? this.controlRevision(current2) : {
         expectedUpdatedAt: current2.updatedAt,
         permissions,
+        ...routeId ? { routeId } : {},
         ...editor ? {
           editorScope: null,
           editorProjectId: current2.projectId,
@@ -24471,6 +25017,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             media: this.data?.mediaModels ? () => this.media.refresh() : void 0,
             limits: this.project?.chatLimits,
             modelId: this.openChat?.routeId || this.routeId,
+            openChat: (id) => void this.returnToChat(id),
             chatTitle: (id) => this.data?.conversations.find((c2) => c2.id === id && c2.ownerId === this.data?.user.id)?.title,
             current: () => !this.disposed && epoch === this.identityEpoch && this.canWrite && scope === this.routingKey && !this.readingSharedChat
           });
@@ -24562,6 +25109,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const stopped = this.stoppedChat;
       renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.openChat && !stopped, this.english, chatId, {
         button: (label2, action) => this.button(label2, action, { className: "button small subtle", disabled: !this.canWrite }),
+        guide: !this.openChat || this.usesEditorWorkspace ? void 0 : async (id, revision, undo) => {
+          const run = this.openChat;
+          if (!run || !current2()) return;
+          const apply = async () => {
+            if (!current2() || this.openChat?.id !== run.id) return;
+            await this.api.request("PATCH", path + "/" + encodeURIComponent(id), { revision, guideRun: undo ? "" : run.id });
+            await this.refreshThreads();
+          };
+          if (undo) return apply();
+          const { dialog, body } = this.modal(
+            this.english ? "Add to current work" : "Aggiungi al lavoro",
+            this.english ? "At the next available step the current model will receive this instruction. Further workspace changes will require confirmation. If the turn ends first, the message stays queued." : "Al prossimo passaggio utile il modello attuale ricever\xE0 questa indicazione. Le nuove modifiche richiederanno conferma. Se il turno finisce prima, il messaggio rester\xE0 in coda."
+          );
+          body.append(this.button(this.english ? "Add instruction" : "Aggiungi indicazione", async () => {
+            await apply();
+            dialog.close();
+          }, { className: "button primary" }));
+        },
         edit: async (id) => {
           const url = path + "/" + encodeURIComponent(id);
           const item = await this.api.request("GET", url);
@@ -24603,11 +25168,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.saveDraft();
     }
     updateSendControls(input, intent, guide) {
-      const blocker = this.composerBlocker(intent, guide);
+      const status = this.statusRequest(input.value);
+      const blocker = status ? void 0 : this.composerBlocker(intent, guide);
       const service = intent.kind === "service";
       const sendButton = this.q("#send");
       const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
-      const title = this.sending ? this.english ? "Sending\u2026" : "Invio in corso\u2026" : enqueue ? this.english ? "Queue message" : "Accoda messaggio" : guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
+      const title = this.sending ? this.english ? "Sending\u2026" : "Invio in corso\u2026" : status ? this.english ? "Show work status" : "Mostra stato del lavoro" : enqueue ? this.english ? "Queue message" : "Accoda messaggio" : guide ? this.t("Invia una nuova istruzione alla squadra") : service ? this.t("Invia al servizio YED1Z") : this.t("Invia all\u2019orchestratore");
       if (sendButton.hasAttribute("aria-busy") !== this.sending) {
         if (this.sending) sendButton.setAttribute("aria-busy", "true");
         else sendButton.removeAttribute("aria-busy");
@@ -24620,7 +25186,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const disabled = this.sending || !this.canWrite || !!blocker || !input.value.trim();
       if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
       const next = this.q("#composer-next");
-      const notice = blocker ?? (!guide && !this.readingSharedChat ? this.uncertainTurnNotice() : void 0);
+      const notice = blocker ?? (!guide && !this.readingSharedChat ? this.uncertainTurnNotice() ?? this.unansweredTurnNotice() : void 0);
       const hidden = !notice || this.data?.user.id === "guest";
       if (next.hidden !== hidden) next.hidden = hidden;
       const blockerKey = notice ? JSON.stringify([this.routingKey, this.turnWorkspace(), notice.text, notice.label, notice.key]) : "";
@@ -24628,9 +25194,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         next.replaceChildren();
         if (notice) next.append(this.el("span", "", notice.text));
         next.classList.toggle("has-turn-actions", !!(notice?.resume || notice?.verify));
-        if (notice?.turn && (notice.action || notice.verify)) {
+        if (notice?.turn && (notice.action || notice.verify || notice.resume)) {
           const actions = this.el("div", "chat-turn-actions");
           if (notice.resume) actions.append(resumeButton(this.viewControls(), this.english, notice.resume));
+          if (notice.resumeWithModel) actions.append(resumeWithModelButton(this.viewControls(), this.english, notice.resumeWithModel));
           if (notice.verify) actions.append(this.button(
             this.english ? "Verify outcome" : "Verifica esito",
             notice.verify,
@@ -24790,6 +25357,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return policy.accountSelection === "same-model" ? providerModelIdentity(route, provider, this.data?.resourceGroups) === providerModelIdentity(reviewer, source, this.data?.resourceGroups) : policy.fallbackRouteIds.includes(route.id);
       });
     }
+    // A failure before the first assistant message has no inline recovery card.
+    // Leave the composer usable, just like other settled failures.
+    unansweredTurnNotice() {
+      const last = this.conversation?.messages.at(-1);
+      if (last?.role !== "user" || !last.runId) return;
+      const run = this.data?.runs.find((item) => item.id === last.runId);
+      if (run?.status !== "failed") return;
+      const resume = this.chatResumeAvailability(run);
+      if (!resume) return;
+      return {
+        turn: true,
+        text: resumeHint(run, this.english, resume === "editor"),
+        label: "",
+        key: JSON.stringify([run.id, run.updatedAt, resume]),
+        resume: resume === "ready" ? () => this.changeStoppedTurn(run, "resume") : void 0,
+        resumeWithModel: resume === "ready" ? () => this.resumeModelDialog(run) : void 0
+      };
+    }
     uncertainTurnNotice() {
       const run = this.stoppedChat;
       const operation = run?.operations?.find((item) => item.state === "uncertain");
@@ -24822,6 +25407,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           label: this.english ? "Close turn" : "Chiudi turno",
           key: JSON.stringify([stopped.id, stopped.updatedAt, resume, canClose]),
           resume: resume === "ready" ? () => this.changeStoppedTurn(stopped, "resume") : void 0,
+          resumeWithModel: resume === "ready" ? () => this.resumeModelDialog(stopped) : void 0,
           action: canClose ? () => this.changeStoppedTurn(stopped, "cancel") : void 0
         };
       }
@@ -25072,7 +25658,118 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       });
     }
+    async returnToChat(id, approval) {
+      const data = this.data;
+      if (!data || !this.canWrite) return;
+      const owner = data.user.id, epoch = this.identityEpoch, key = this.routingKey, view = this.view;
+      const current2 = () => !this.disposed && epoch === this.identityEpoch && key === this.routingKey && this.view === view && this.data?.user.id === owner;
+      try {
+        const loaded = data.conversations.find((chat2) => chat2.id === id);
+        if (!loaded && !data.chatArchive?.ids.includes(id)) throw new Error();
+        const [chat, run] = await Promise.all([
+          loaded ?? this.api.request("GET", "/api/conversations/" + encodeURIComponent(id) + "/window"),
+          approval && (data.runs.find((run2) => run2.id === approval.runId) ?? this.api.request("GET", "/api/runs/" + encodeURIComponent(approval.runId)))
+        ]);
+        if (!current2()) return;
+        const latest = this.data;
+        if (chat?.id !== id || chat.ownerId !== owner || !latest.projects.some((project2) => project2.id === chat.projectId) || latest.chatArchive && !latest.chatArchive.ids.includes(id)) throw new Error();
+        if (approval && (!run || run.id !== approval.runId || run.conversationId !== id || run.projectId !== chat.projectId || run.ownerId !== owner || !this.canControlRun(run, "approve"))) throw new Error();
+        if (!latest.conversations.some((item) => item.id === id)) latest.conversations.push(chat);
+        if (run && !latest.runs.some((item) => item.id === run.id)) latest.runs.push(run);
+        this.selectConversation(latest.conversations.find((item) => item.id === id));
+        if (!approval) return;
+        await this.preparation.ready;
+        if (this.disposed || this.identityEpoch !== epoch || this.conversationId !== id) return;
+        const card = Array.from(this.q("#inline-approvals").querySelectorAll("[data-approval-id]")).find((node) => node.dataset.approvalId === approval.id);
+        if (!card) {
+          this.toast(this.english ? "Request no longer pending." : "La richiesta non \xE8 pi\xF9 in attesa.");
+          return;
+        }
+        card.scrollIntoView?.({ block: "nearest" });
+        card.querySelector("summary")?.focus({ preventScroll: true });
+      } catch {
+        if (current2()) this.showBanner(this.t("Conversazione non disponibile."), true);
+      }
+    }
+    personalApprovals() {
+      const data = this.data;
+      if (!data || !this.operator) return [];
+      const runs = new Map(data.runs.map((run) => [run.id, run]));
+      const other = new Map(data.approvalThreads?.map((item) => [item.runId, item.conversationId]));
+      return data.approvals.flatMap((a) => {
+        if (a.ownerId !== data.user.id || a.status !== "pending" || !(Date.parse(a.expiresAt) > Date.now())) return [];
+        const run = runs.get(a.runId);
+        if (run && (run.projectId !== a.projectId || run.ownerId !== data.user.id)) return [];
+        const chat = run?.conversationId ?? other.get(a.runId);
+        return chat ? [{ a, chat, run }] : [];
+      }).sort((a, b) => Date.parse(a.a.expiresAt) - Date.parse(b.a.expiresAt));
+    }
+    showApprovalList() {
+      const epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(this.english ? "Awaiting approval" : "Da approvare", "", "approval-inbox-list");
+      const alerts = this.approvalAlerts.control(this.english);
+      if (alerts) body.append(alerts);
+      const render = () => {
+        if (epoch !== this.identityEpoch || !dialog.open || !this.operator) {
+          dialog.close();
+          return;
+        }
+        const pending = this.personalApprovals();
+        const entries = new Set(pending.map((item) => item.a.id));
+        for (const row of body.querySelectorAll("[data-request]")) {
+          if (entries.has(row.dataset.request) || row.disabled) continue;
+          const item = this.data?.approvals.find((a) => a.id === row.dataset.request);
+          row.disabled = true;
+          row.textContent = item?.status === "approved" ? this.english ? "Approved" : "Approvata" : item?.status === "denied" ? this.english ? "Denied" : "Negata" : item && (item.status === "expired" || Date.parse(item.expiresAt) <= Date.now()) ? this.english ? "Expired" : "Scaduta" : this.english ? "Request unavailable" : "Richiesta non disponibile";
+          row.setAttribute("role", "status");
+        }
+        for (const { a, chat, run } of pending) {
+          if (Array.from(body.querySelectorAll("[data-request]")).some((row) => row.dataset.request === a.id)) continue;
+          const title = this.data?.conversations.find((c2) => c2.id === chat)?.title || (this.english ? "Open chat" : "Apri chat");
+          const project2 = this.data?.projects.find((p) => p.id === a.projectId);
+          const label2 = run && this.serverLabels.runTarget(run) || project2?.name;
+          const button = this.el("button", "approval-inbox-item");
+          button.type = "button";
+          button.dataset.request = a.id;
+          button.append(
+            this.el("strong", "", [title, label2].filter(Boolean).join(" \xB7 ")),
+            this.el("bdi", "", a.title),
+            this.el("small", "", (this.english ? "Expires " : "Scade ") + this.dateTime(a.expiresAt))
+          );
+          button.onclick = () => {
+            dialog.close();
+            void this.returnToChat(chat, a);
+          };
+          body.append(button);
+        }
+      };
+      this.approvalList = render;
+      dialog.addEventListener("close", () => {
+        if (this.approvalList === render) this.approvalList = void 0;
+      }, { once: true });
+      render();
+    }
+    renderApprovalInbox() {
+      clearTimeout(this.approvalExpiry);
+      const button = this.q("#approval-inbox");
+      const items = this.personalApprovals(), first = items[0]?.a;
+      this.approvalAlerts.update(this.operator ? this.data?.user.id : void 0, items.map((item) => item.a.id), this.english);
+      button.hidden = !first;
+      if (first) {
+        const label2 = this.english ? "Awaiting approval" : "Da approvare";
+        const expiry = (this.english ? "Expires " : "Scade ") + this.dateTime(first.expiresAt);
+        const title = label2 + " \xB7 " + items.length + " \xB7 " + expiry;
+        if (button.title !== title || !button.childElementCount) {
+          button.title = title;
+          button.setAttribute("aria-label", title);
+          button.replaceChildren(this.icon("shield"), this.el("span", "", label2), this.el("strong", "", String(items.length)), this.el("small", "", expiry));
+        }
+        this.approvalExpiry = setTimeout(() => this.renderInlineApprovals(), Math.min(2147483647, Math.max(1, Date.parse(first.expiresAt) - Date.now())));
+      }
+      this.approvalList?.();
+    }
     renderInlineApprovals() {
+      this.renderApprovalInbox();
       const panel = this.q("#inline-approvals");
       const approvals = this.data?.approvals.filter((item) => this.canApproveInComposer(item)) ?? [];
       panel.hidden = !approvals.length;
@@ -25111,7 +25808,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     canApproveInComposer(approval) {
-      if (approval.status !== "pending" || this.view !== "control" || this.choosingHome || this.readingSharedChat) return false;
+      if (approval.status !== "pending" || Date.parse(approval.expiresAt) <= Date.now() || this.view !== "control" || this.choosingHome || this.readingSharedChat) return false;
       const run = this.data?.runs.find((run2) => run2.id === approval.runId && run2.projectId === this.projectId && (run2.conversationId === this.conversationId || run2.id === this.runId));
       const capability = ["release", "promotion", "cleanup"].includes(approval.kind) ? "release" : "approve";
       return this.canControlRun(run, capability);
@@ -25150,9 +25847,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (workspace) card.append(this.el("strong", "approval-workspace", "Workspace \xB7 " + workspace));
         card.append(this.el("h3", "", approval.title), this.el("p", "", this.t`${approval.kind === "release" ? this.t("Rilascio") : this.t("Azione")} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
       }
+      if (file) card.append(this.el("p", "fine-print", downloadCapacityNote(this.document.documentElement.lang === "en")));
       const buttons = this.el("div", inline ? "inline-approval-actions" : "row");
       for (const approved of [false, true]) {
         buttons.append(this.button(approved ? this.t("Approva") : this.t("Nega"), async () => {
+          const live = this.data?.approvals.find((item) => item.id === approval.id);
+          if (!live || live.status !== "pending" || Date.parse(live.expiresAt) <= Date.now() || live.runId !== approval.runId || inline && !this.canApproveInComposer(live)) {
+            this.renderInlineApprovals();
+            return;
+          }
           await this.decideApproval(approval.id, approved);
           await this.refresh();
         }, { className: `button small ${approved ? "primary" : "subtle"}`, disabled: !this.canWrite || approval.kind === "release" && !this.operator }));
@@ -26292,9 +26995,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const actions = el("div", "dialog-actions share-note-actions");
       actions.append(count2, submit);
       const check = () => {
-        const size = text.value.trim().length;
-        count2.textContent = size + " / 8000";
-        submit.disabled = !size || size > 8e3;
+        const size2 = text.value.trim().length;
+        count2.textContent = size2 + " / 8000";
+        submit.disabled = !size2 || size2 > 8e3;
       };
       text.addEventListener("input", () => {
         requestId = teamRequestId(this.win);
@@ -26605,7 +27308,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       const appearance = this.button(this.t("Aspetto"), () => this.appearanceDialog(), { icon: "appearance" });
       appearance.id = "appearance-settings";
-      add("general", "Generali", "appearance", this.english ? "Language and appearance" : "Lingua e aspetto", this.field(this.t("Lingua"), language), appearance);
+      const alerts = this.operator && this.approvalAlerts.control(this.english);
+      add("general", "Generali", "appearance", this.english ? "Language and appearance" : "Lingua e aspetto", this.field(this.t("Lingua"), language), appearance, ...alerts ? [alerts] : []);
       const tools = this.canWrite && this.data?.user.id !== "guest";
       const topics2 = [this.t("Account e connessioni"), this.t("Catalogo modelli")];
       if (tools) topics2.push(this.t("Strumenti"), this.t("Integrazioni MCP"));
@@ -28977,8 +29681,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const legacy of report.legacy) {
         const details = this.el("details", "advanced usage-import");
         details.append(this.el("summary", "", this.t`Storico importato · ${this.dateTime(legacy.importedAt)}`), this.el("p", "fine-print", legacy.source));
-        const totals = legacy.totals && typeof legacy.totals === "object" ? Object.entries(legacy.totals).filter(([, amount]) => typeof amount === "number") : [];
-        details.append(this.table([this.t("Misura nell\u2019archivio"), this.t("Valore")], totals.map(([key, amount]) => [key.replaceAll("_", " "), this.value(amount)])));
+        const totals2 = legacy.totals && typeof legacy.totals === "object" ? Object.entries(legacy.totals).filter(([, amount]) => typeof amount === "number") : [];
+        details.append(this.table([this.t("Misura nell\u2019archivio"), this.t("Valore")], totals2.map(([key, amount]) => [key.replaceAll("_", " "), this.value(amount)])));
         if (legacy.days && typeof legacy.days === "object") details.append(this.el("p", "fine-print", this.t`${Object.keys(legacy.days).length} giorni registrati`));
         body.append(details);
       }
@@ -29113,7 +29817,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (note) body.append(this.el("p", "record-details-note", note));
       return dialog;
     }
-    requireLogin() {
+    requireLogin(expired = true) {
+      if (expired && this.data && this.canWrite && !this.sending) {
+        this.saveDraft();
+        this.interruptedDrafts = { user: this.data.user.id, endpoint: this.host?.endpoint, drafts: new Map(
+          [...this.drafts].filter(([key, draft]) => (draft.text || draft.attachmentIds.length) && this.draftSync?.unsaved(key))
+        ) };
+      } else this.interruptedDrafts = void 0;
       if (this.data) this.clearPrivateView();
       this.finishStartup(false);
       this.showLogin();
@@ -29194,6 +29904,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.historyArchived = false;
       this.gitIdentity.update(void 0);
       this.modelQuota.select();
+      clearTimeout(this.approvalExpiry);
+      this.approvalList = void 0;
+      this.approvalAlerts.update(void 0, [], false);
+      this.q("#approval-inbox").hidden = true;
+      this.q("#approval-inbox").replaceChildren();
       this.homeServerId = "";
       this.desktopChoice = void 0;
       this.identityEpoch++;
@@ -29303,7 +30018,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async logout() {
       try {
         await this.api.request("POST", "/api/logout", {});
-        this.requireLogin();
+        this.requireLogin(false);
       } catch (error) {
         this.showBanner(this.errorMessage(error), true);
       }
@@ -30044,19 +30759,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       group.append(notice);
     }
-    modelDialog(task, accountId, providerFilter, origin) {
+    modelDialog(subject2, accountId, providerFilter, origin) {
+      const task = subject2 && !("resumeFor" in subject2) ? subject2 : void 0;
+      const resumeFor = subject2 && "resumeFor" in subject2 ? subject2.resumeFor : void 0;
+      const previousId = resumeFor?.tasks.at(-1)?.routeId ?? resumeFor?.routeId;
+      let resumeSelection;
       const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
       const { dialog, body } = this.modal(
-        task ? this.t`Modello per ${task.label}` : this.t("Seleziona modello"),
-        accountId ? this.t("Modelli di questa connessione. La scelta mantiene questo account.") : "",
-        "model-choice-dialog"
+        resumeFor ? this.english ? "Resume with another model" : "Riprendi con altro modello" : task ? this.t`Modello per ${task.label}` : this.t("Seleziona modello"),
+        resumeFor ? this.english ? "This turn only. The new model will receive the request and the saved progress." : "Solo per questo turno. Il modello scelto ricever\xE0 la richiesta e i progressi salvati." : accountId ? this.t("Modelli di questa connessione. La scelta mantiene questo account.") : "",
+        resumeFor ? "model-choice-dialog resume-model-dialog" : "model-choice-dialog"
       );
       if (origin) this.enableConversationBack(dialog, origin);
       const catalogue = this.el("div", "model-picker-pane model-picker-catalogue");
       const policyPane = this.el("div", "model-picker-pane model-picker-policy");
       const policyContent = this.el("div", "model-picker-policy-content");
       const list = this.el("div", "model-options");
-      const hasRouting = !task && !accountId;
+      const hasRouting = !subject2 && !accountId;
       const tabs = [];
       let catalogueScroll = 0;
       let cataloguePanelScroll = 0;
@@ -30136,7 +30855,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const currentPolicy = this.routing;
       const inheritedPolicy = !changingPersonalModel ? currentPolicy : currentPolicy.fallbackRouteIds.length ? { ...currentPolicy, strategy: "auto" } : this.projectModelRouting();
       let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
-      if (!task) {
+      if (!subject2) {
         if (accountId) footer.append(this.el("p", "fine-print model-policy-summary", this.t("Modello e account fissi. Nessuna rotazione automatica.")));
         else policyContent.append(this.routingEditor(pendingPolicy, (policy) => {
           pendingPolicy = policy;
@@ -30147,7 +30866,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       defaultCheck.id = "make-default-orchestrator";
       const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
       const serverDefaults = this.project?.serverConversationHome || this.project?.editorFolder?.deviceRoot;
-      if (!task && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
+      if (!subject2 && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
         const label2 = this.el("label", "default-checkbox-label");
         const copy = this.el("span", "routing-choice-copy");
         copy.append(
@@ -30187,6 +30906,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           return;
         }
         if (!current2() || selectionPending) return;
+        if (resumeFor) {
+          resumeSelection = model;
+          accessDialog?.close();
+          render();
+          return;
+        }
         if (!validateRouting()) {
           accessDialog?.close();
           return;
@@ -30249,7 +30974,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!task && this.quotaLimitedChat(model)) return;
         if ((!task || !this.isolatedMission(model)) && (this.includedCodex(provider) || provider?.claudeSubscription)) return this.personalSubscriptionReason(model);
         if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
-        if (!task && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
+        if (!subject2 && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
           if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
             return this.english ? "Personal chat only; not available for missions" : "Solo chat personale; non disponibile per missioni";
           const tools = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools;
@@ -30283,10 +31008,44 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         return compatibilityReason(model);
       };
+      const canResumeWith = (route) => {
+        const report = this.availability(route.id, true);
+        const features = route.effectiveCapabilities ?? route.capabilities;
+        const chat = features.includes("chat") || !features.length && (!route.capabilitySource || route.capabilitySource === "unknown");
+        const minimum = resumeFor?.routing?.minimumQualityTier;
+        return route.id !== previousId && chat && (minimum === void 0 || (route.routingEstimate?.qualityTier ?? -1) >= minimum) && this.usableRoute(route) && !report?.quotaLimited && !report?.lifecycleUncertain && (!report || ["available", "busy", "unknown"].includes(report.status)) && !accountModelReason(route);
+      };
+      let updateResumeFooter;
+      if (resumeFor) {
+        const status = this.el("span", "model-resume-selection");
+        status.setAttribute("role", "status");
+        const selection = () => {
+          const active = this.data?.runs.find((r) => r.id === resumeFor.id);
+          const ready = active && active.updatedAt === resumeFor.updatedAt && active.status === resumeFor.status && this.chatResumeAvailability(active) === "ready" && !this.changingTurns.has(resumeFor.conversationId);
+          const choice = this.route(resumeSelection?.id);
+          const model = choice && resumeSelection && choice.model === resumeSelection.model && choice.accountId === resumeSelection.accountId && choice.providerId === resumeSelection.providerId && canResumeWith(choice) ? choice : void 0;
+          return { ready, model };
+        };
+        const confirm = this.button(this.english ? "Resume turn" : "Riprendi turno", async () => {
+          const { ready, model } = selection();
+          if (!current2() || !ready || !model || selectionPending) return;
+          selectionPending = true;
+          dialog.close();
+          await this.changeStoppedTurn(resumeFor, "resume", model.id);
+        }, { className: "button primary confirm-turn-switch", icon: "play", disabled: true });
+        footer.append(status, confirm);
+        updateResumeFooter = (directory) => {
+          const { ready, model } = selection();
+          const section = model && directory.sectionFor(model);
+          const text = !ready ? this.english ? "The turn changed. Close this window and review it." : "Il turno \xE8 cambiato. Chiudi la finestra e controlla lo stato." : model && section ? section.title + " \xB7 " + directory.modelLabel(model, sectionModelLabel(model.label, section)) : resumeSelection ? this.english ? "Selection no longer available. Choose again." : "Scelta non pi\xF9 disponibile. Scegli un altro modello." : this.english ? "Choose a model to continue." : "Scegli un modello per continuare.";
+          if (status.textContent !== text) status.textContent = text;
+          confirm.disabled = !model || !ready;
+        };
+      }
       const chooseAccess = (label2, choices, ownerButton) => {
         const opened = this.modal(
           this.english ? `Access to ${label2}` : `Accesso a ${label2}`,
-          this.english ? "Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation." : "Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.",
+          resumeFor ? this.english ? "Choose an authorized connection for this turn." : "Scegli una connessione autorizzata per questo turno." : this.english ? "Automatic routing uses authorized API accounts. Personal profiles require an explicit choice and remain fixed for this conversation." : "Il routing automatico usa gli account API autorizzati. I profili personali richiedono una scelta esplicita e restano fissi per questa conversazione.",
           "model-access-dialog"
         );
         const options = this.el("div", "model-options"), feedback = this.el("p", "form-error");
@@ -30440,14 +31199,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           list.scrollTop = scroll;
           return;
         }
+        updateResumeFooter?.(directory);
         const routes = source.filter((route) => {
+          if (resumeFor) return canResumeWith(route);
           const provider = this.provider(route.providerId), account = this.account(route.accountId);
           if (task && account?.accessPolicy?.permissions.orchestrate === false) return false;
           return this.usableRoute(route, taskWrites, !task) || !task && this.quotaLimitedChat(route) || !task && this.canUseSubscription(account) && (this.includedCodex(provider) || provider?.claudeSubscription === true);
         });
-        const selectedId = task?.routeId ?? this.routeId;
-        const pinnedRoute = this.routingOverrides.get(this.routingKey)?.strategy === "pinned" ? this.route(this.routeId) : this.conversation?.accountSelection === "pinned" ? this.route(this.conversation.routeId) : void 0;
-        const archivedPersonal = !task && this.operator ? source.filter((route) => {
+        const selectedId = resumeFor ? resumeSelection?.id : task?.routeId ?? this.routeId;
+        const pinnedRoute = resumeFor ? this.route(previousId) : this.routingOverrides.get(this.routingKey)?.strategy === "pinned" ? this.route(this.routeId) : this.conversation?.accountSelection === "pinned" ? this.route(this.conversation.routeId) : void 0;
+        const archivedPersonal = !subject2 && this.operator ? source.filter((route) => {
           const account = this.account(route.accountId);
           return route.archived && route.discoveryStatus === "present" && canEditInferenceAccount(this.data, account, this.provider(route.providerId)) && account?.status === "ready" && !account.accessIssue && account.accessPolicy?.permissions.rotate === false && this.provider(route.providerId)?.enabled;
         }) : [];
@@ -30457,13 +31218,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const keywords2 = [choice.label, choice.keywords, routeTerms(section, choice.model, this.english), this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
           return (!originFilter || choice.origins.has(originFilter)) && words.every((word2) => keywords2.includes(word2));
         });
-        const teamCloud = !task && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
-        const generators = !task && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words, this.english) : [];
+        const teamCloud = !subject2 && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
+        const generators = !subject2 && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words, this.english) : [];
         const modelCount = choices.length + generators.length + teamCloud.reduce((count2, group) => count2 + group.models.length, 0);
         if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
         summary.textContent = modelCount === 1 ? this.t("1 modello") : this.t`${modelCount} modelli`;
         list.replaceChildren();
-        if (!task && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word2) => "modello automatico automatic model auto".includes(word2))) {
+        if (!subject2 && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word2) => "modello automatico automatic model auto".includes(word2))) {
           const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
           option.type = "button";
           option.dataset.modelKey = "team-auto";
@@ -30528,7 +31289,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             option.type = "button";
             option.dataset.modelKey = choice.key;
             option.dataset.routeId = model.id;
-            const chatAccess = needsAccessChoice && (this.fixedPersonalChat(model) || this.requestIntent().mode !== "mission");
+            const chatAccess = needsAccessChoice && (resumeFor || this.fixedPersonalChat(model) || this.requestIntent().mode !== "mission");
             const quotaSelection = !task && this.quotaLimitedChat(model);
             option.setAttribute("aria-pressed", String(selected));
             option.disabled = !chatAccess && !quotaSelection && (!choice.compatible || !choice.eligibleAccounts);
@@ -30636,7 +31397,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (!group.models.length) section.append(this.el("p", "fine-print", this.cloudCatalogueStatus()));
           chat.add(section, group.label, group.models.length);
         }
-        const claudeHandoff = !teamCloud.some((group) => group.provider === "claude") && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !task && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words);
+        const claudeHandoff = !teamCloud.some((group) => group.provider === "claude") && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !subject2 && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words);
         if (claudeHandoff) {
           const { group: section, heading } = pickerGroup({ id: "claude:subscription", title: "Claude Code", order: 0 });
           heading.append(this.inferenceBadge("cloud"));
@@ -30680,7 +31441,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           list.append(group);
         }
-        if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
+        if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : resumeFor ? this.english ? "No other chat model is currently available." : "Al momento non ci sono altri modelli disponibili per questa chat." : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
           if (this.canConfigureTeam() && !this.usesEditorWorkspace) hint.append(" ", this.button(this.t("Configura workspace"), () => {
@@ -30730,7 +31491,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (current2()) this.editAccountDialog(scopedProvider, scopedAccount);
         }, { className: "button small subtle" }));
         footer.append(details);
-      } else if (!accountId && this.canWrite) footerActions.append(this.button(this.t("Collega un account"), () => {
+      } else if (!resumeFor && !accountId && this.canWrite) footerActions.append(this.button(this.t("Collega un account"), () => {
         this.connectionDialog();
       }, { className: "button small subtle", icon: "plug" }));
       if (providerFilter) footer.append(this.button(this.t("Tutti i modelli"), () => {
@@ -31506,6 +32267,73 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         } : {}
       };
     }
+    statusRequest(text) {
+      if (this.selectedAttachments.length || this.readingSharedChat || !asksForWorkStatus(text) || !["auto", "chat"].includes(this.q("#mode-select").value)) return;
+      const run = this.openChat ?? this.activeMission ?? this.latestRun();
+      if (run?.ownerId === this.data?.user.id && run && (run.tasks.some((t) => t.actions?.length) || run.delivery || activeRunStatuses.has(run.status))) return run;
+    }
+    showWorkStatus(run) {
+      const epoch = this.identityEpoch;
+      const { dialog, body } = this.modal(this.english ? "Work status" : "Stato del lavoro", this.observedRunWorkspace(run), "work-status-dialog");
+      const ui = this.viewControls();
+      const snapshot = this.el("div");
+      const destination = this.turnWorkspace();
+      const eligible = (item) => this.operator && !this.readingSharedChat && item.ownerId === this.data?.user.id && item.conversationId === this.conversationId && item.projectId === this.projectId && destination === this.turnWorkspace();
+      const missing2 = (item) => eligible(item) ? expiredDownloadPaths(item, this.data.approvals, this.conversationRuns) : [];
+      const render = (item) => {
+        const offered = missing2(item);
+        return workStatus(ui, item, this.english, offered.length ? () => {
+          if (!dialog.open || epoch !== this.identityEpoch || !eligible(item)) return;
+          const latest = this.data?.runs.find((r) => r.id === item.id);
+          const live = missing2(latest && latest.updatedAt >= item.updatedAt ? latest : item);
+          const paths2 = offered.filter((path) => live.includes(path));
+          if (!paths2.length) {
+            snapshot.replaceChildren(this.el("p", "", this.english ? "No expired files still need review." : "Nessun file scaduto ancora da rivedere."));
+            return;
+          }
+          const text = (this.english ? "Review only the following paths with expired download approvals. Check the original manifest, destination, disk space and SHA-256. For files still missing, propose new approvals. Skip refused, active and verified files. Do not start any download without a new approval." : "Rivedi solo questi percorsi con autorizzazione di download scaduta. Verifica manifest originale, destinazione, spazio e SHA-256. Per i file ancora mancanti proponi nuove autorizzazioni. Escludi i file rifiutati, in corso o gi\xE0 verificati. Non avviare download senza una nuova conferma.") + "\n" + JSON.stringify(paths2);
+          const input = this.q("#message-input");
+          if (input.value.trim() || this.selectedAttachments.length || this.uploadingDraft || this.sending || text.length > STANDARD_MESSAGE_CHARS) {
+            const preview = this.el("textarea", "full");
+            preview.value = text;
+            preview.rows = 6;
+            const note = this.english ? "Your draft is unchanged. Edit and copy this request when ready." : "La bozza \xE8 invariata. Modifica e copia la richiesta quando vuoi.";
+            preview.setAttribute("aria-label", note);
+            snapshot.replaceChildren(this.el("p", "", note), preview);
+            preview.focus();
+            preview.select();
+            return;
+          }
+          dialog.close();
+          input.value = text;
+          this.saveDraft();
+          this.updateComposer();
+          input.focus();
+        } : void 0);
+      };
+      let displayed = run;
+      snapshot.append(render(displayed));
+      const show = (next, explicit = false) => {
+        if (!dialog.open || epoch !== this.identityEpoch || next.id !== run.id || next.conversationId !== run.conversationId || next.projectId !== run.projectId || next.ownerId !== run.ownerId || next.updatedAt < displayed.updatedAt || !explicit && next.updatedAt === displayed.updatedAt || snapshot.querySelector("textarea")) return;
+        const active = snapshot.contains(snapshot.ownerDocument.activeElement);
+        displayed = next;
+        snapshot.replaceChildren(render(displayed));
+        if (active) (snapshot.querySelector("button") ?? body.querySelector("button"))?.focus({ preventScroll: true });
+      };
+      const update = () => {
+        const next = this.data?.runs.find((r) => r.id === run.id);
+        if (next) show(next);
+      };
+      this.updateWorkStatus = update;
+      dialog.addEventListener("close", () => {
+        if (this.updateWorkStatus === update) this.updateWorkStatus = void 0;
+      }, { once: true });
+      const refresh = async () => {
+        const next = await this.api.request("GET", "/api/runs/" + encodeURIComponent(run.id));
+        show(next, true);
+      };
+      body.append(snapshot, this.button(this.english ? "Refresh" : "Aggiorna", refresh, { icon: "refresh", className: "button small subtle" }));
+    }
     async send() {
       if (this.data?.user.id === "guest") {
         this.showLogin();
@@ -31521,6 +32349,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const text = input.value;
       if (!text.trim()) return;
       const mode = this.q("#mode-select").value;
+      const statusRun = this.statusRequest(text);
+      if (statusRun) {
+        this.showWorkStatus(statusRun);
+        input.value = "";
+        this.saveDraft();
+        this.updateComposer();
+        return;
+      }
       const { intent, mode: requestMode } = this.classifyComposerText(text, this.selectedAttachments.length);
       const mission = this.activeMission;
       const steer = mode === "steer" && intent.kind !== "service" ? mission : void 0;
@@ -31582,7 +32418,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const waiting = !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length);
           if (this.queueAvailable && thread === originalThread)
             submission = followupRequest(this.win, this.data.user.id + "/" + thread, request, waiting, this.openChat?.id);
-          if (submission) await this.api.request("POST", path, { ...request, queue: submission.queue });
+          if (submission) await this.api.request("POST", path, { ...request, queue: { ...submission.queue, offerGuidance: !this.usesEditorWorkspace } });
           else run = await this.api.request("POST", path, request);
         }
         if (epoch !== this.identityEpoch) return;
@@ -31688,6 +32524,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }, (key) => {
         if (epoch === this.identityEpoch && !this.disposed && key === this.routingKey) this.renderDraftConflict();
       }, this.data?.workbenchFeatures?.personalPicker === true);
+      const recovery = this.interruptedDrafts;
+      this.interruptedDrafts = void 0;
+      if (this.data && recovery?.user === this.data.user.id && recovery.endpoint === this.host?.endpoint && this.canWrite) {
+        const allowed = new Set(this.data.chatArchive?.ids ?? this.data.conversations.map((c2) => c2.id));
+        for (const [key, draft] of recovery.drafts) {
+          const [project2, chat] = key.split("/");
+          if (!this.data.projects.some((p) => p.id === project2) || chat !== "new" && (!allowed.has(chat) || this.data.chatArchive?.sharedIds?.includes(chat))) continue;
+          this.drafts.set(key, draft);
+          this.draftSync.change(key, draft);
+        }
+      }
       if (!this.root.querySelector("#draft-conflict")) {
         const button = this.button("", () => this.draftConflictDialog(), { className: "icon-button", icon: "layers" });
         button.id = "draft-conflict";
@@ -32022,6 +32869,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return;
       }
       if (!scope.edit && scope.attach && scope.key === this.routingKey) this.saveDraft();
+      const uploaded = [];
       for (const file of files) {
         try {
           if (scope.epoch !== this.identityEpoch || this.disposed || scope.edit && !scope.edit.current()) return;
@@ -32034,7 +32882,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             for (let offset2 = 0; offset2 < bytes.length; offset2 += 32768) {
               raw += String.fromCharCode(...bytes.subarray(offset2, offset2 + 32768));
             }
-            await this.uploadAttachment(name, this.win.btoa(raw), scope, "base64");
+            await this.uploadAttachment(name, this.win.btoa(raw), scope, "base64", uploaded);
           } else {
             if (file.size > MAX_TEXT_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
             const bytes = await file.arrayBuffer();
@@ -32045,14 +32893,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`);
             }
             if (content2.includes("\0")) throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`);
-            await this.uploadAttachment(file.name, content2, scope);
+            await this.uploadAttachment(file.name, content2, scope, void 0, uploaded);
           }
         } catch (error) {
           this.uploadProblem(scope, error);
         }
       }
+      if (!uploaded.length || scope.epoch !== this.identityEpoch || this.disposed) return;
+      await this.refresh();
+      if (scope.epoch !== this.identityEpoch || this.disposed || scope.attach && scope.key !== this.routingKey) return;
+      const added = uploaded.length === 1 ? this.t`File aggiunto: ${uploaded[0].name}` : (this.english ? "Files added" : "File aggiunti") + " \xB7 " + uploaded.length + "/" + files.length;
+      this.toast(uploaded.some((a) => a.textAvailability === "unavailable") ? added + ". " + this.t("Testo non disponibile. Puoi scaricare l\u2019originale.") : added);
     }
-    async uploadAttachment(name, content2, scope, encoding) {
+    async uploadAttachment(name, content2, scope, encoding, uploaded) {
       if (!scope.projectId) {
         this.toast(this.t("Scegli prima un progetto."), true);
         return;
@@ -32093,14 +32946,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.saveDraft();
             this.renderAttachments();
           } else {
-            const previous = this.drafts.get(key);
-            if (previous && !previous.attachmentIds.includes(artifact.id)) {
+            const previous = this.drafts.get(key) ?? { text: "", attachmentIds: [], routeId: "" };
+            if (!previous.attachmentIds.includes(artifact.id)) {
               const draft = { ...previous, attachmentIds: [...previous.attachmentIds, artifact.id] };
               this.drafts.set(key, draft);
               this.draftSync?.change(key, draft);
               await this.draftSync?.save(key);
             }
           }
+        }
+        if (uploaded) {
+          uploaded.push(artifact);
+          return;
         }
         await this.refresh();
         if (scope.epoch === this.identityEpoch && !this.disposed && (!scope.attach || exists && selected())) {
@@ -32711,6 +33568,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       setTimeout(() => toast.remove(), 5500);
     }
     showBanner(message, error = false, kind = "persistent") {
+      this.q("#banner").querySelector(".retry-refresh")?.remove();
       this.bannerKind = kind;
       const banner = this.q("#banner");
       banner.hidden = false;

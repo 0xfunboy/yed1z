@@ -6398,10 +6398,15 @@ body:has(.control-room-interface) { padding: 0; }
 :root[data-theme] .control-room-shell .composer-next.has-turn-actions > span {
   flex: 1 1 200px; max-height: none; overflow: visible;
 }
-.chat-turn-actions { display: flex; gap: 6px; max-inline-size: 100%; }
+.chat-turn-actions { display: flex; flex-wrap: wrap; gap: 6px; max-inline-size: 100%; }
 @container turn-control (max-width: 510px) {
   .chat-turn-actions { inline-size: 100%; }
-  .chat-turn-actions .button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .chat-turn-actions .button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; justify-content: center; }
+  .chat-turn-actions .chat-turn-switch { flex-grow: 1.65; }
+}
+
+@container turn-control (max-width: 390px) {
+  .chat-turn-actions .chat-turn-switch { flex-basis: 100%; order: 1; }
 }
 
 @container room-composer (max-width: 620px) {
@@ -7382,6 +7387,10 @@ fieldset.choice-panel {
   padding: 10px var(--dialog-gutter); border-block-start: 1px solid var(--picker-divider);
 }
 .model-choice-footer:empty { display: none; }
+.model-resume-selection { flex: 1 1 160px; min-inline-size: 0; overflow-wrap: anywhere; }
+@container model-catalogue (max-width: 380px) {
+  .model-choice-footer .confirm-turn-switch { inline-size: 100%; }
+}
 .model-choice-footer > :is(.default-checkbox-label, .advanced) { flex: 1; min-width: 0; }
 .model-choice-footer > p { flex: 1 0 100%; margin: 0; }
 .model-choice-footer .button {
@@ -7531,9 +7540,9 @@ fieldset.choice-panel {
   background: transparent;
 }
 .message-activity-panel > .chat-failure > :last-child { margin-block-end: 0; }
-.chat-failure-actions { container: recovery / inline-size; }
+.chat-failure-actions { container: recovery / inline-size; flex-wrap: wrap; }
 @container recovery (max-width: 430px) {
-  .chat-failure-actions .chat-turn-resume { inline-size: 100%; justify-content: center; }
+  .chat-failure-actions :is(.chat-turn-resume, .chat-turn-switch) { inline-size: 100%; justify-content: center; white-space: normal; overflow-wrap: anywhere; }
 }
 .messages .message > .message-attachments { margin-block-start: var(--message-section-gap); }
 .message-attachments > .response-metrics {
@@ -7602,7 +7611,18 @@ fieldset.choice-panel {
 .progress-item:not(:last-child)::after {
   content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 22px 0; border-inline-start: 1px solid var(--line);
 }
-[data-live-progress] .progress-item:last-child::before { color: var(--accent); border-color: currentColor; }
+/* Illuminate the actual execution, independently of position and expanded state. */
+.progress-item[data-executing]::before { color: var(--accent); border-color: currentColor; }
+.model-progress-state[data-waiting]::before { animation: none; }
+@keyframes step-orbit {
+  0%,100% { border-color: currentColor var(--line) var(--line) var(--line); }
+  25% { border-color: var(--line) currentColor var(--line) var(--line); }
+  50% { border-color: var(--line) var(--line) currentColor var(--line); }
+  75% { border-color: var(--line) var(--line) var(--line) currentColor; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-motion=on] .progress-item[data-executing]::before { animation: step-orbit 1.65s linear infinite; }
+}
 .trace-summary .progress-step > :is(p, ul, ol, blockquote, pre, h2, h3, h4, h5, h6) { font-size: inherit; margin: 0; }
 .trace-summary .progress-step > * + * { margin-block-start: .4rem; }
 .trace-summary :is(ul, ol) { padding-inline-start: 1.4rem; }
@@ -7822,6 +7842,34 @@ code.chat-folder-path {
 .message-rewrite-dialog .attachment-chip .text-button { display:inline-flex; gap:var(--room-gap); align-items:center; min-inline-size:0; white-space:normal; overflow-wrap:anywhere; text-align:start; }
 .message-rewrite-dialog .message-image-preview { max-inline-size:min(100%,16rem); }
 .message-rewrite-dialog .message-image-caption bdi { flex:1; }
+
+.boot .server-enter { display: block; margin: 12px auto 0; white-space: normal; height: auto; min-height: 36px; cursor: pointer; }
+.boot > .server-enter { grid-row: 3; align-self: start; }
+
+#approval-inbox { flex: 0 0 auto; padding: 3px 6px; gap: 5px; color: var(--warn, var(--text)); border: 1px solid var(--room-divider); }
+#approval-inbox strong { font-variant-numeric: tabular-nums; }
+.approval-inbox-list .dialog-body { display: grid; gap: 8px; }
+label:has(> .approval-notify) { display:flex; align-items:center; gap:8px; font-size:var(--room-small, 0.9rem); }
+label > .approval-notify { width:auto; flex:none; margin:0; }
+.approval-inbox-item { display: grid; gap: 5px; padding: 10px 12px; text-align: start; border: 1px solid var(--room-divider); background: var(--panel); color: var(--text); overflow-wrap: anywhere; }
+.approval-inbox-item:not(:disabled):hover { background: var(--hover); cursor:pointer; }
+.approval-inbox-item small { color: var(--muted); }
+.status-traffic .status-chat { display: block; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 860px) { #approval-inbox small { display: none; } }
+@media (max-width: 560px) { #approval-inbox span { display: none; } }
+
+.work-location { display: block; flex-basis:100%; font-size:12px; color:var(--muted); line-height:1.55; }
+.transfer-sample { display:block; font-size:12px; line-height:1.6; font-variant-numeric:tabular-nums; color:var(--accent); }
+.work-snapshot { display:grid; gap:10px; min-width:0; margin-bottom:12px; }
+.work-snapshot p {margin:0}
+.work-snapshot ul {list-style:none;padding:0;margin:0;border:1px solid var(--line)}
+.work-snapshot li {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px;overflow-wrap:anywhere;font-size:13px}
+.work-snapshot li+li {border-top:1px solid var(--line)}
+.work-snapshot li span:last-child {color:var(--accent);font-variant-numeric:tabular-nums}
+.work-snapshot .work-warning {color:var(--amber)}
+
+.download-review-select { display: flex; align-items: flex-start; gap: 8px; min-inline-size: 0; cursor: pointer; }
+.download-review-select input[type="checkbox"] { flex: 0 0 auto; margin: 3px 0; }
 
 .control-room-shell .composer-commands {
   max-height: min(32dvh, 180px);
