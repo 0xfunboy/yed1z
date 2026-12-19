@@ -8,6 +8,8 @@ In Automatico il coordinatore valuta la richiesta e il catalogo autorizzato. La 
 
 **Passaggi** riunisce le attività e mostra le attese, il cambio di modello e il recupero dei tentativi. Il coordinatore può proseguire da ricevute confermate con un modello autorizzato. Le operazioni dall’esito incerto restano da verificare. Una risposta già parzialmente trasmessa e un profilo vincolato richiedono la ripresa esplicita per il cambio di modello.
 
+Il runtime pubblicato in `f093cfe48cc9` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. La CI ha superato le verifiche Linux, macOS e Windows. Sui quattro nodi SSH il runner e le configurazioni restano invariati. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **19 dicembre 2026 · Percorsi verificati e ripresa con un altro modello**

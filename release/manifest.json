@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-19T14:30:55.056Z",
+  "generatedAt": "2026-12-19T14:36:25+00:00",
   "revision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
   "qualificationRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
   "sourceRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
@@ -44,9 +44,10 @@
     "detail": "release/evidence/yed1z-intelligent-2026-12-19/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true,
+    "previousLiveDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a"
   },
   "sourceHistory": {
     "kind": "git",
@@ -122,10 +123,14 @@
   "artifactPublication": {
     "sourceCommit": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
     "status": "qualified",
-    "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1"
+    "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "commit": "f093cfe48cc9db9bd88b6c99abde35f1f8fe9242"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "f093cfe48cc9db9bd88b6c99abde35f1f8fe9242",
+    "observedAt": "2026-12-19T14:36:25+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50499236026"
   },
   "qualificationScope": "intelligent-routing-live-timeline",
   "historicalOperationalConfiguration": {

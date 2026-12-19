@@ -450,5 +450,82 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
-  }
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.151.0",
+      "1.151.1"
+    ],
+    "checkedAt": "2026-12-19T14:32:11.313771+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/f093cfe48cc9db9bd88b6c99abde35f1f8fe9242/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-19T14:31:59+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "publicHealthDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "apiHealthDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "inferenceHealthDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "configChangeScoped": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "07c33a226ce367d9be840f097238bc312dfd649f97178c9641be4437f9d7a752",
+    "verifiedHosts": 4,
+    "verifiedSshTargets": 6,
+    "updatedHosts": 0,
+    "refreshedSshTargets": 0,
+    "configUnchanged": true,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "lastVerifiedAt": "2026-12-19T14:32:05+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-19T14:32:09.116Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a"
+  },
+  "ci": {
+    "status": "success",
+    "commit": "f093cfe48cc9db9bd88b6c99abde35f1f8fe9242",
+    "observedAt": "2026-12-19T14:36:25+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50499236026"
+  },
+  "ciJobs": [
+    {
+      "name": "windows-editor",
+      "id": 155818656595,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 155818656816,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 155818656958,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
 }
