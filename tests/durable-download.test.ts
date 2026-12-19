@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { sshAssetHost } from './ssh-asset-fixture.ts';
 import { RunnerJournal } from '../src/execution/runner-journal.ts';
 import { executeRemote } from '../src/execution/remote.ts';
@@ -33,11 +34,17 @@ async function fixture(t:test.TestContext) {
             const files=await readdir(target.runnerStateDirectory!);
             const part=files.find(f=>f.endsWith('.part'));
             if(part && (await stat(path.join(target.runnerStateDirectory!,part))).size===3){
-                await wait(100);
-                return path.join(target.runnerStateDirectory!,part);
+                // A visible write is not yet a durable checkpoint. Interrupt the
+                // worker only once its fsync and journal update both completed.
+                const journal=new DatabaseSync(path.join(target.runnerStateDirectory!,'receipts.sqlite'),{readOnly:true});
+                try {
+                    const confirmed=journal.prepare(`SELECT 1 FROM download_stages WHERE k=?
+                        AND json_extract(body,'$.prefix.bytes')=3 AND json_extract(body,'$.phase')='running'`);
+                    if(confirmed.get(path.basename(part,'.part')))return path.join(target.runnerStateDirectory!,part);
+                } finally {journal.close();}
             }
         }
-        throw new Error('No confirmed partial');
+        throw new Error(existsSync(log+'.worker')?'Worker started without a durable partial':'Download worker did not start');
     };
     return {log,request,workers,partial,filename,file:path.join(root,'models',filename),approved:()=>approved,control};
 }
@@ -151,7 +158,7 @@ test('missing disk reserve never publishes a file',{timeout:20_000},async t=>{
     assert.equal(existsSync(f.file),false);
 });
 
-test('restart after loss of the coordinator verifies the reservation without replay, then reuses bytes only on a fresh proposal',{timeout:30_000},async t=>{
+test('restart after loss of the coordinator verifies the reservation without replay, then reuses bytes only on a fresh proposal',{timeout:55_000},async t=>{
     const f=await fixture(t);
     const {spawn}=await import('node:child_process');
     const {once}=await import('node:events');
@@ -160,12 +167,18 @@ test('restart after loss of the coordinator verifies the reservation without rep
     const directory=path.join(path.dirname(f.log),'coordinator');
     await mkdir(directory);
     const service=spawn(process.execPath,[path.join(import.meta.dirname,'fixtures/download-service.ts'),directory,
-        JSON.stringify(f.request.target),f.filename],{stdio:['ignore','ignore','inherit']});
+        JSON.stringify(f.request.target),f.filename],{stdio:['ignore','ignore','inherit','ipc']});
     t.after(()=>{if(service.exitCode===null&&!service.killed)service.kill('SIGKILL');});
-    const part=await f.partial();
+    // A cold coordinator also starts the API and negotiates the SSH approval.
+    // Start the ordinary partial-transfer budget only after the actual grant.
     const exit=once(service,'exit');
-    service.kill('SIGKILL');
-    await exit;
+    const interrupted=exit.then(([code,signal])=>{throw new Error('Coordinator exited before checkpoint: '+(signal??code));});
+    const grant=once(service,'message',{signal:AbortSignal.timeout(25_000)});
+    const [stage]=await Promise.race([grant,interrupted]);
+    assert.equal(stage,'approved');
+    const part=await Promise.race([f.partial(),interrupted]);
+    assert.ok(service.kill('SIGKILL'));
+    assert.equal((await exit)[1],'SIGKILL');
     await writeFile(f.log+'.release','');
     for(let i=0;i<100 && (await stat(part)).size!==f.filename.length;i++)await wait(50);
     assert.equal((await stat(part)).size,f.filename.length);

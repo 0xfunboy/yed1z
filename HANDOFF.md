@@ -2,11 +2,13 @@
 
 **19 dicembre 2026 · Esplora file per ruolo**
 
-Sorgenti `35dae8b8bae6`, runtime `4cb1279a4ee5`, VSIX `a7657dbc0a3e`. Il [verbale di verifica](release/evidence/yed1z-admin-explorer-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli sui quattro host SSH.
+Sorgenti `de2e7b2018f7`, runtime `4cb1279a4ee5`, VSIX `a7657dbc0a3e`. Il [verbale di verifica](release/evidence/yed1z-admin-explorer-2026-12-19/validation.json) distingue le prove in ambiente isolato dai controlli sui quattro host SSH.
 
 In **Esplora file** gli amministratori possono sfogliare in sola lettura anche le cartelle protette nella radice autorizzata. I testi e le immagini consentiti nelle cartelle di build e dipendenze hanno l’anteprima. Per i file riservati e gli archivi privati sono visibili solo nomi e metadati. Restano esclusi lo stato del runner, i percorsi fuori dalla radice e le cartelle senza permessi di sistema. I collegamenti simbolici non vengono seguiti.
 
 Gli operatori conservano i lucchetti. Il coordinatore verifica il ruolo a ogni richiesta. VS Code mantiene il proprio Explorer nativo. Approvazioni, strumenti degli agenti, terminali e selezione delle cartelle di lavoro conservano le regole precedenti.
+
+La prova di riavvio del coordinatore attende l’approvazione del download e la registrazione dei primi byte nel journal prima di simulare l’arresto. La prova passa anche con un ritardo di avvio simulato di 11 secondi. Il runtime e il VSIX sono identici a quelli installati.
 
 **Consegne precedenti**
 

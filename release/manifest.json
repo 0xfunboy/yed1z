@@ -17,11 +17,11 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-19T14:57:50.888Z",
-  "revision": "35dae8b8bae600d44adce656722c38a633d382f4",
-  "qualificationRevision": "35dae8b8bae600d44adce656722c38a633d382f4",
-  "sourceRevision": "35dae8b8bae600d44adce656722c38a633d382f4",
-  "sourceTree": "e9f44a74b2dacfc516acf17b619776188b1ddf25",
+  "generatedAt": "2026-12-19T15:14:59+00:00",
+  "revision": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
+  "qualificationRevision": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
+  "sourceRevision": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
+  "sourceTree": "b91284f6affbe7a3c3057b46f489897a6ee57506",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
   "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00",
@@ -50,7 +50,7 @@
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "35dae8b8bae600d44adce656722c38a633d382f4",
+    "head": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
@@ -120,7 +120,7 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "35dae8b8bae600d44adce656722c38a633d382f4",
+    "sourceCommit": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
     "status": "qualified",
     "runtimeArtifactDigest": "4cb1279a4ee54286dde801d94e6485576ba306ab47d88a2f15c9ab37f71ede00"
   },

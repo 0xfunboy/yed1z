@@ -75,9 +75,9 @@
     "vsixSha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4"
   },
   "scope": "admin-explorer-read-only",
-  "qualifiedAt": "2026-12-19T14:57:50.888Z",
-  "sourceRevision": "35dae8b8bae600d44adce656722c38a633d382f4",
-  "sourceTree": "e9f44a74b2dacfc516acf17b619776188b1ddf25",
+  "qualifiedAt": "2026-12-19T15:14:59+00:00",
+  "sourceRevision": "de2e7b2018f719ebe6378bbef1f121db9aa923a9",
+  "sourceTree": "b91284f6affbe7a3c3057b46f489897a6ee57506",
   "sourceTests": {
     "tests": 2267,
     "pass": 2267,
@@ -134,7 +134,7 @@
       "style.css": "7fc8956402f2382c6fabff8ba344c2f5f69c3dd6b248ebd1116f491e720b9473",
       "index.html": "26d406d64105c621953dc7d6c74c4eee03e1b508ee0fd3157ea4abc3db75deaa"
     },
-    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "provenance": "Browser and editor checks used the byte-identical initial candidate. Requalification changed only the coordinator restart test and its fixture.",
     "offlineFixtureResponses": 4,
     "formattedResults": {
       "widths": [
@@ -440,5 +440,17 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "testQualification": {
+    "initialSource": "35dae8b8bae600d44adce656722c38a633d382f4",
+    "initialPublication": "b8cabcc84502180acc65acb591139ccc97aa446f",
+    "changedFiles": [
+      "tests/durable-download.test.ts",
+      "tests/fixtures/download-service.ts"
+    ],
+    "sameRuntimeAndVsixBytes": true,
+    "isolatedPassingDownloadTests": 16,
+    "restartAfterInjectedStartupDelayMs": 11000,
+    "repeatedFullSuite": true
   }
 }
