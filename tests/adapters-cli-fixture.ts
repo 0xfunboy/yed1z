@@ -223,7 +223,8 @@ async function handle(message: Data): Promise<void> {
     notify('item/completed', { item: { id: 'reason-2', type: 'reasoning', summary: ['Checked the working tree.'], content: ['PRIVATE_NEXT_ITEM'] } });
     notify('item/agentMessage/delta', { itemId: 'answer', delta: 'Hello. ' });
     if (mode === 'hang') return;
-    send({ id: 'approval', method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', command: 'git status --short', cwd: process.cwd(), availableDecisions: ['accept', 'decline', 'cancel'] } }); return;
+    send({ id: 'approval', method: 'item/commandExecution/requestApproval', params: { threadId, turnId, itemId: 'command', command: 'git status --short', cwd: process.cwd(),
+      ...(mode==='extra-rights' && {additionalPermissions:{network:{enabled:true}}}), availableDecisions: ['accept', 'decline', 'cancel'] } }); return;
   }
   send({ id: message.id, error: { code: -32601, message: 'PRIVATE_ERROR_TOKEN' } });
 }

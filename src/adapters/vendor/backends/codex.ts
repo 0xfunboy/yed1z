@@ -335,9 +335,13 @@ export class CodexBackend implements ExternalBackend {
         const network = record(params.networkApprovalContext);
         const isNetwork = Object.keys(network).length > 0;
         const item = toolItems.get(string(params.itemId));
+        // A request for additional rights is not covered by a project command
+        // or file grant, even when it arrives on the same RPC method.
+        const extended = params.grantRoot != null || params.additionalPermissions != null;
         const approved = await approveOnce(scopedRequest, {
-          title: isNetwork ? 'Codex requests network access' : fileChange ? 'Codex requests a file change' : 'Codex requests command execution',
-          kind: isNetwork ? 'network' : fileChange ? 'write' : 'command',
+          title: isNetwork ? 'Codex requests network access' : extended ? 'Codex requests additional permissions'
+            : fileChange ? 'Codex requests a file change' : 'Codex requests command execution',
+          kind: isNetwork ? 'network' : extended ? 'other' : fileChange ? 'write' : 'command',
           detail: preview({ reason: params.reason, command: params.command, cwd: params.cwd,
             grantRoot: params.grantRoot, network: isNetwork ? network : undefined,
             changes: fileChange ? item?.changes : undefined,

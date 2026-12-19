@@ -1,5 +1,5 @@
-import type { Conversation, FullAccessGrant, Project, Run, User } from './contracts.ts';
-import { fullAccessCurrent, isFullAccessDuration } from './shared/full-access.ts';
+import type { AgentTask, Conversation, FullAccessGrant, Project, Run, User } from './contracts.ts';
+import { approvalLevel, fullAccessCurrent, isFullAccessDuration } from './shared/full-access.ts';
 import { conversationDestination } from './shared/conversation-destination.ts';
 import type { WorkbenchServers } from './workbench-servers.ts';
 import type { Store } from './store.ts';
@@ -86,7 +86,26 @@ export function assertFullAccess(store:Store,run:Run):void {
     assert(fullAccessActive(store,run),403,'FULL_ACCESS_INVALID',expired);
 }
 
-/** A Full Access process still needs a live editor turn or verified isolation.
+export { approvalLevel };
+
+/** A per-effect ceiling, never a client-provided rank. A revoked grant returns
+ * to Manual even though the original run still has its permission flags. */
+export function turnLevel(store:Store,run:Run,kind:'write'|'command'|'other'|'network') {
+    const allowed = kind==='command' ? run.permissions.commands : kind==='write' && run.permissions.write;
+    if(!allowed)return approvalLevel.manual;
+    if(!run.fullAccess)return approvalLevel.automatic;
+    return fullAccessActive(store,run) ? approvalLevel.full : approvalLevel.manual;
+}
+
+/** Only an assigned checkout replaces the original directory. A parallel
+ * writer never inherits the checkout of a different task. */
+export function approvalWorkspace(run:Run,task:AgentTask):string {
+    if(run.mode==='mission' && run.spec?.workspaceIsolation==='git-worktree' && run.worktree)
+        return task.worktree?.workspace ?? run.worktree.workspace;
+    return run.spec?.workspace || '.';
+}
+
+/** An automatic process still needs a live editor turn or verified isolation.
  * The executor validates the proposal, cwd, protected paths and exact digest.
  * Do not infer consent from the interpreter or try to sandbox script text here. */
 export function projectCommand(input:Record<string,unknown>, gitDirectoryVerified = false):boolean {
@@ -104,17 +123,18 @@ export function projectCommand(input:Record<string,unknown>, gitDirectoryVerifie
         args.some(arg=>/^(?:[\\/]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/iu.test(arg)))return false;
     if(exe!=='git')return true;
 
+    if(args.length===1 && args[0]==='--version')return true;
     const git=projectGit(args);
     if(!git || git.directory && !gitDirectoryVerified)return false;
     const {verb,tail}=git;
-    if(verb==='branch')return tail.length===1 && tail[0]==='--show-current';
+    if(verb==='branch')return tail.every(arg=>['--show-current','--list','-a','--all','-r','--remotes','-v','-vv'].includes(arg));
     if(verb==='commit')return tail.length===2 && tail[0]==='-m' && !!tail[1].trim();
     if(!['status','log','diff','show','ls-files','rev-parse','add'].includes(verb))return false;
     if(verb==='add' && !tail.length)return false;
     return tail.every(arg=>relativeProjectFolder(arg) ||
         (verb==='add' ? ['--','-A','--all','-u','--update'].includes(arg) :
-            ['--','--short','-s','--stat','--staged','--cached','--name-only','--oneline','--show-toplevel','--abbrev-ref','--porcelain','--branch','--no-color','--no-pager','--check'].includes(arg) ||
-            verb==='status' && ['-b','-sb','-bs','--porcelain=v1','--porcelain=v2'].includes(arg) ||
+            ['--','--short','-s','--stat','--staged','--cached','--name-only','--name-status','--numstat','--shortstat','--oneline','--show-toplevel','--abbrev-ref','--porcelain','--branch','--no-color','--no-pager','--check','--color=never','--quiet','--exit-code','--no-ext-diff','-z'].includes(arg) ||
+            verb==='status' && ['-b','-sb','-bs','--porcelain=v1','--porcelain=v2','-u','-uno','-uall','--untracked-files=all','--untracked-files=no','--ignored'].includes(arg) ||
             verb==='log' && (arg==='-n' || /^--max-count=\d{1,3}$/u.test(arg)) ||
             /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
 }

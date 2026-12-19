@@ -1912,6 +1912,37 @@ for (const json of [false,true]) test('chat resume restores a legacy 128-call ch
     assert.equal((await f.api('/api/runs/'+run.id)).data.tasks[0].chatResume,undefined);
 });
 
+test('resuming a stopped chat cannot borrow a new grant or retain a dropped level 3 grant',async t=>{
+    const f=await fixture(t,{complete:async request=>{
+        if(!request.messages.some(message=>message.content.includes('Testo già ricevuto.'))){
+            request.onText('Testo già ricevuto.');
+            throw new AdapterError('Stream failed',200,undefined,'incomplete_stream');
+        }
+        return answer('Risposta completa.');
+    }});
+    const {conversationDestination}=await import('../src/shared/conversation-destination.ts');
+    const permissions={write:true,commands:true};
+    for(const full of [false,true]){
+        const chat=await f.conversation();
+        const issue=async()=> (await f.api('/api/conversations/'+chat.id+'/full-access',{
+            expectedWorkspace:conversationDestination(f.project,chat),durationMinutes:60,confirm:true
+        })).data.grant.id;
+        const fullAccessGrantId=full ? await issue() : undefined;
+        const run=await f.done((await f.send(chat,{mode:'chat',text:'Descrivi il formato CSV.',permissions,fullAccessGrantId})).data);
+        assert.equal(run.status,'failed');
+        const url='/api/runs/'+run.id+'/resume';
+        const updated=await f.api(url,{expectedUpdatedAt:run.updatedAt,permissions,fullAccessGrantId:await issue()});
+        assert.equal(updated.status,409,JSON.stringify(updated.data));
+        assert.equal(updated.data.code,'FULL_ACCESS_CHANGED');
+        const response=await f.api(url,{expectedUpdatedAt:run.updatedAt,permissions});
+        assert.equal(response.status,200,JSON.stringify(response.data));
+        const resumed=await f.done(run);
+        assert.equal(resumed.fullAccess,undefined);
+        if(full)assert.deepEqual(resumed.permissions,{write:false,commands:false,deploy:false});
+        assert.equal(resumed.status,'succeeded',resumed.error);
+    }
+});
+
 test('chat resume preserves partial text in place and refuses to replace a newer turn',async t=>{
     let calls=0;
     const f=await fixture(t,{complete:async request=>{

@@ -36,7 +36,17 @@ Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condi
 
 Quando premi **Invia**, la richiesta e gli allegati appaiono subito in chat. Puoi già scrivere il messaggio successivo. Se manca la conferma di consegna, ritrovi la bozza nel campo di testo. Se stai già scrivendo, usa **Recupera bozza** dopo aver conservato il nuovo testo. La risposta compare appena arrivano i primi frammenti del turno confermato.
 
-Il selettore arancione indica che **Full Access** è attivo nella destinazione confermata. Passa il puntatore sul selettore per vedere la durata. Scegli **Manuale** per revocarlo. Il consenso copre i comandi e gli script del progetto, incluso PowerShell, e le letture Git con `-C` in una sottocartella verificata. I processi locali hanno i permessi del tuo utente, anche fuori dalla cartella. Per operazioni esterne, installazioni di sistema e rilasci resta necessaria una conferma separata.
+**Approvazioni** offre tre livelli, uguali sul Web e nell’estensione.
+
+| Livello | Quando intervieni |
+| --- | --- |
+| 1 · Manuale | Confermi le modifiche e i comandi proposti. È la scelta iniziale. |
+| 2 · Automatica | YED1Z esegue le modifiche, le ricette e i comandi ordinari autorizzati nel turno. Su Questo PC verifica la sessione e la cartella di VS Code. |
+| 3 · Full Access | Include tutto il livello 2 e consente anche comandi diretti e script del progetto sui server con isolamento verificato. Un amministratore lo attiva per una propria chat e per la cartella confermata. |
+
+Il selettore arancione indica che **Full Access** è attivo. Passa il puntatore sul selettore per vedere la durata. Per revocarlo scegli **Manuale** oppure conferma il passaggio ad **Automatica**. Se il consenso scade, le azioni successive tornano in Manuale. Riprendere un turno può solo conservare o ridurre i permessi originali.
+
+I processi locali, incluso PowerShell, hanno i permessi del tuo utente, anche fuori dalla cartella. I riavvii automatici sono limitati ai servizi già autorizzati. Installazioni di sistema, privilegi aggiuntivi e rilasci richiedono una decisione separata.
 
 **Quale Explorer si apre?** Sul sito usi sempre l’albero di YED1Z. Nell’estensione usi Explorer di VS Code quando scegli **Questo PC** o il server verificato su cui è aperta la finestra. Per esempio, da una finestra Remote SSH sul server A, scegliendo il server B vedrai i file di B in YED1Z. Se manca la conferma della macchina, YED1Z mantiene la navigazione interna. Anche i link in chat seguono questa scelta.
 

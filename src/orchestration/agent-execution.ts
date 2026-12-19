@@ -1,4 +1,4 @@
-import { fullAccessActive, assertFullAccess } from '../full-access.ts';
+import { approvalLevel, approvalWorkspace, fullAccessActive, assertFullAccess, turnLevel } from '../full-access.ts';
 import { requestedMediaOutput } from '../shared/intent.ts';
 import { delivery as assessDelivery, deliveryFacts, deliveryGoal, partialMessage, wantsDownloads } from './delivery.ts';
 import { consultAgents, consultAgentsTool } from './consult-agents.ts';
@@ -812,6 +812,20 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 cwd = await realpath(path.resolve(root, project.workspace ?? '.'));
                 assert(cwd === root || cwd.startsWith(root + path.sep), 403, 'WORKSPACE', 'Workspace fuori dal target.');
             }
+            // A direct native writer can change the checkout before the provider asks
+            // about a particular effect. Cover the session before launching it.
+            const nativeWriter = !readOnly && !isolatedText;
+            const nativeScope = !!target && target.id===run.spec?.targetId && (project.workspace || '.')===approvalWorkspace(run,task);
+            const autoWriter = nativeWriter && turnLevel(this.store,run,'write')>=approvalLevel.automatic &&
+                turnLevel(this.store,run,'command')>=approvalLevel.automatic;
+            if(nativeWriter) {
+                assert(nativeScope,409,'WORKSPACE_CHANGED','La sessione nativa richiede la cartella assegnata al task.');
+                if(!autoWriter) {
+                    const approved=await this.approval(run,task,'native','Autorizza sessione di sviluppo · '+provider.label,
+                        'Cartella: '+cwd+'\nQuesta sessione può modificare i file ed eseguire comandi del progetto. Le richieste di accesso aggiuntive restano separate.',signal);
+                    assert(approved,403,'NATIVE_DENIED','Sessione di sviluppo non autorizzata.');
+                }
+            }
             const nativeRole = effectiveTaskRole(this.store, run, task);
             if (nativeRole) assert((readOnly ? NATIVE_READ_TOOLS : NATIVE_WRITE_TOOLS).every(tool => nativeRole.tools.includes(tool)), 409, 'NATIVE_ROLE_SCOPE', 'Il runtime nativo non garantisce un sottoinsieme arbitrario di strumenti. Seleziona un modello HTTP oppure un ruolo con gli strumenti standard.');
             this.reserveCall(run, task);
@@ -829,7 +843,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (nativeWorkspace) await workspaceDigest(nativeWorkspace, before, previous);
             checkAssignment(route.id);
             this.assertCurrentInputs(user, conversation, compiled.report, run);
+            if (autoWriter && run.fullAccess) assertFullAccess(this.store,run);
             const operation = readOnly ? undefined : this.beginOperation(run, task, 'native', provider.label, sha256(JSON.stringify([provider.id, account.id, project.targetId, project.workspace])));
+            if (operation && autoWriter && run.fullAccess) operation.fullAccessApproved=true;
             const nativeWorkspaceTools = target && run.mode==='mission' ? toolDefinitions(target,true) : [];
             const receiptTools=receiptDefinitions();
             const nativeDefinitions = [...nativeWorkspaceTools,...receiptTools,...(nativeRole ? teamToolDefinitions(nativeRole.mayDelegate) : [])];
@@ -875,9 +891,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     requestBudgetTokens:promptTokenBudget(route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, nativeMaximum)};
                 this.store.put('run',run);
                 const result = await reservation.invoke(nativeInput+nativeMaximum,onQuota=>runNativeAgent({ connection, isolatedText, observedQuotaReservePercent: Math.max(personalReserve,observedQuotaReservePercent(route, provider)), model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: nativeMaximum, ...generationEffort(route) }, cwd, prompt: nativePrompt, ...(nativeSystem && {systemInstructions:nativeSystem}), readOnly, workspaceTools, signal, onProgress, approve: async a => {
-                    const granted = run.fullAccess
-                        ? a.kind==='write' && run.permissions.write && fullAccessActive(this.store,run)
-                        : (a.kind === 'write' && run.permissions.write) || (a.kind === 'command' && run.permissions.commands);
+                    const granted = nativeScope && turnLevel(this.store,run,a.kind)>=approvalLevel.automatic;
                     const allowed = await authorizeNativeAction({ readOnly, signal, granted,
                         assertAuthorized: async () => {
                             const role = effectiveTaskRole(this.store, run, task);
@@ -2146,7 +2160,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     this.emit(run,'tool.replay_skipped','Operazione già registrata. Nessuna nuova esecuzione.',{operationId:prior.id},task.id);
                     return;
                 }
-                const install = call.name==='run_command' && (automaticEditor || !!run.fullAccess) && needsInstallationApproval(args);
+                const install = call.name==='run_command' && needsInstallationApproval(args);
                 const missingKey = call.name==='run_command' && typeof args.executable==='string'
                     ? JSON.stringify([args.executable,args.cwd || '.']) : undefined;
                 if (missingKey && missingCommands.has(missingKey)) {
@@ -2243,7 +2257,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             : await executeTool(storage?.call ?? call, { target, workspace: storage?.workspace ?? project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
                                 downloadScope: call.name==='download_file' ? sha256(JSON.stringify([run.ownerId,run.projectId,run.conversationId])) : undefined,
                                 automaticTurn:automaticEditor && !install && call.name==='run_command'
-                                    ? () => (!run.fullAccess || operation?.fullAccessApproved) ? this.editorCommandTurn(run) : undefined
+                                    ? () => operation && !operation.approvalIds?.length && (!run.fullAccess || operation.fullAccessApproved)
+                                        ? this.editorCommandTurn(run) : undefined
                                     : undefined,
                                 assertReadable:()=>{
                                     assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
@@ -2263,7 +2278,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                         assertHostTool(call.name);
                                         if (call.name!=='service_restart' || a.kind!=='command' || a.targetId!==target.id ||
                                             a.workspace!==(project.workspace ?? '.')) return Promise.resolve(false);
-                                        if (run.fullAccess || target.infrastructure?.services?.[String(args.resource)]?.automatic!==true)
+                                        if (target.infrastructure?.services?.[String(args.resource)]?.automatic!==true)
                                             a={...a,requiresExplicitApproval:true};
                                     }
                                     return this.approveExecution(run, task, a, signal, operation, call, install, wait, target.commandSandbox);

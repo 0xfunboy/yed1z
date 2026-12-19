@@ -223,6 +223,18 @@ test('Codex uses fresh official window balances to stop before provider inferenc
   }
 });
 
+test('a native Codex command that requests extra permissions is outside project approval levels', async () => {
+  const a=await account('extra-rights');
+  const kinds:string[]=[];
+  try {
+    const result=await runNativeAgent({connection:a.connection,model:{id:'fixture-model'},cwd:a.home,prompt:'Inspect',readOnly:false,
+      signal:signal(),requestTimeoutMs:1500,turnTimeoutMs:3000,
+      approve:async approval=>{kinds.push(approval.kind);return approval.kind==='command';},onEvent:()=>{}});
+    assert.deepEqual(kinds,['other']);
+    assert.equal(result.text,'Hello. Denied.');
+  } finally {await a.close();}
+});
+
 test('native Codex turn relays approvals, captures usage, captures reasoning and observes quota', async () => {
   const a = await account(); const events: RuntimeEvent[] = []; let approvals = 0;
   try {

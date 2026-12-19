@@ -344,7 +344,9 @@ test('changing node policy during approval never launches a process',unix,async 
     await assert.rejects(readFile(f.effect),{code:'ENOENT'});
 });
 
-for (const {scenario,automatic,commands,decision,failed} of [
+for (const {scenario,automatic,commands,decision,failed,full} of [
+    {scenario:'Full Access inherits the automatic service grant',automatic:true,commands:true,decision:undefined,full:true},
+    {scenario:'Full Access honors manual service policy',automatic:false,commands:true,decision:false,full:true},
     {scenario:'manual approval',automatic:true,commands:false,decision:true},
     {scenario:'automatic grant',automatic:true,commands:true,decision:undefined},
     {scenario:'automatic grant and failed restart',automatic:true,commands:true,decision:undefined,failed:true},
@@ -389,7 +391,11 @@ for (const {scenario,automatic,commands,decision,failed} of [
             return data;
         };
         const {project,conversation} = await api('/api/workbench/servers/configured%3Afixture/conversations',{routeId,visibility:'private'},201);
+        const grant=full ? await api('/api/conversations/'+conversation.id+'/full-access',{
+            confirm:true,expectedWorkspace:conversationDestination(project,conversation),durationMinutes:60
+        },200) : undefined;
         const accepted:Run = await api('/api/conversations/'+conversation.id+'/messages',{
+            fullAccessGrantId:grant?.grant.id,
             text:'Riavvia il servizio demo',routeId,mode:'chat',expectedWorkspace:conversationDestination(project,conversation),
             permissions:{write:commands,commands,deploy:false},routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
         },202);
@@ -413,6 +419,7 @@ for (const {scenario,automatic,commands,decision,failed} of [
         } else assert.equal(approvals().length,0);
         await app.orchestrator.idle(accepted.id);
         const run = current(), expected = failed ? 'uncertain' : decision === false ? 'denied' : 'succeeded';
+        assert.equal(!!run.operations?.[0]?.fullAccessApproved,!!full && decision===undefined);
         const evidence = app.store.all<Evidence>('evidence').filter(proof=>proof.runId===run.id && proof.kind==='tool' && proof.title==='service_restart');
         assert.equal(evidence.length,1,run.error);
         assert.equal(evidence[0].ok,expected === 'succeeded');
@@ -423,7 +430,7 @@ for (const {scenario,automatic,commands,decision,failed} of [
         assert.equal(receipt?.state,expected);
         assert.deepEqual(evidence[0].details?.execution,receipt?.result?.evidence);
         assert.equal(run.tasks[0].actions?.[0].invocation,'service_restart(resource="demo")');
-        const grants = app.store.replay(owner.user.id).filter(event=>event.runId===run.id && event.type==='approval.granted' && event.data?.source==='run-grant');
+        const grants = app.store.replay(owner.user.id).filter(event=>event.runId===run.id && event.type==='approval.granted' && event.data?.source===(full?'full-access':'run-grant'));
         assert.equal(grants.length,decision===undefined?1:0);
         if (expected !== 'denied') {
             assert.equal(run.status,failed?'interrupted':'succeeded',run.error);

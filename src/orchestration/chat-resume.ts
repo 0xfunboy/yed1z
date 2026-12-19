@@ -81,7 +81,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
         bindFullAccess(store,actor,thread,project,requested);
         // A resumed turn may only keep the grant originally signed for it.
         // Never upgrade an older Manual or Automatic run by changing models.
-        assert(!run.fullAccess || requested===run.fullAccess.grantId,409,'FULL_ACCESS_CHANGED',
+        assert(requested===run.fullAccess?.grantId,409,'FULL_ACCESS_CHANGED',
             'Full Access è cambiato. Riprendi in Manuale o avvia un nuovo turno.');
     }
     const old=spec.editorWorkspace;
@@ -144,6 +144,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     }
     if(options) {
         const keepGrant=!run.fullAccess || run.fullAccess.grantId===requested;
+        if(!keepGrant)delete run.fullAccess;
         run.permissions.write &&= keepGrant && options.permissions?.write===true;
         run.permissions.commands &&= keepGrant && options.permissions?.commands===true && (!old?.sessionId || !!automatic);
         run.permissions.deploy=false;

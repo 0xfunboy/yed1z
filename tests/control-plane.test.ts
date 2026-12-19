@@ -1733,6 +1733,16 @@ test('a VS Code request writes from the verified open root independently of its 
   const { id } = f.conversation();
   const body = {text:'Ciao, mi fai una folder test qui?',mode:'auto',routeId:f.routes.planner.id,maxIterations:1,useSelectedWorkspaceModel:true,
     editorScope:{path:f.workspace,machineIdentity:await machineFingerprint()}};
+  const issued=await f.api('/api/conversations/'+id+'/full-access',{body:{
+    confirm:true,durationMinutes:60,expectedWorkspace:conversationDestination(f.project)
+  }});
+  assert.equal(issued.status,200,JSON.stringify(issued.data));
+  const wrongFolder=await f.api('/api/conversations/'+id+'/messages',{body:{
+    ...body,permissions:{write:true,commands:true},fullAccessGrantId:issued.data.grant.id
+  }});
+  assert.equal(wrongFolder.status,409,JSON.stringify(wrongFolder.data));
+  assert.equal(wrongFolder.data.code,'WORKSPACE_CHANGED');
+  await assert.rejects(stat(destination),{code:'ENOENT'});
   const response = await f.api(`/api/conversations/${id}/messages`, {body});
   assert.equal(response.status, 202, JSON.stringify(response.data));
   const runId = response.data.id;
@@ -3800,11 +3810,11 @@ test('independent server reads continue while superseded writes keep the same re
   await checkBlocked();
 });
 
-test('automatic editor commands require a separate installation decision and never replay a denied install', {timeout:20000}, async t=>{
+for (const full of [false,true]) test((full?'Full Access':'automatic')+' editor commands require a separate installation decision and never replay a denied install', {timeout:20000}, async t=>{
   let index=0;
   // An inert shell function stands in for the package manager. The test
   // never invokes an actual installer, even if the approval regresses.
-  const {f,send,poll,perform,pc}=await nativeChatSession(t,async request=>{
+  const {f,send,poll,perform,pc,chat}=await nativeChatSession(t,async request=>{
     if (++index>2) {
       assert.ok(request.messages.some(m=>m.role==='tool' && m.content?.includes('denied')));
       return result('Installazione rifiutata.');
@@ -3813,7 +3823,12 @@ test('automatic editor commands require a separate installation decision and nev
       executable:'/bin/bash',args:['-c','brew() { printf simulated; }; brew install fake-tool > proof.txt']
     })}],finishReason:'tool_calls'};
   },true);
-  const accepted=await send('Controlla se puoi usare lo strumento.',true,'b'.repeat(32));
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const grant=full ? await f.api('/api/conversations/'+chat.id+'/full-access',{body:{
+    confirm:true,durationMinutes:60,expectedWorkspace:conversationDestination(project,chat)
+  }}) : undefined;
+  if(full)assert.equal(grant?.status,200);
+  const accepted=await send('Controlla se puoi usare lo strumento.',true,'b'.repeat(32),undefined,grant?.data.grant.id);
   assert.equal(accepted.status,202);
   const id=accepted.data.id;
   const proposal=await poll(true);

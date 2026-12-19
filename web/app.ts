@@ -7,7 +7,7 @@ import { ApprovalAlerts } from './chat/approval-alerts.ts';
 import { ServerPreparation } from './workbench/loading.ts';
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
-import { fullAccessCurrent, fullAccessMinutes, isFullAccessDuration, type FullAccessDuration } from '../src/shared/full-access.ts';
+import { approvalLevel, fullAccessCurrent, fullAccessMinutes, isFullAccessDuration, type FullAccessDuration } from '../src/shared/full-access.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { chatCanResume } from '../src/shared/chat-resume.ts';
 import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
@@ -750,7 +750,7 @@ export class ControlRoom {
       // Restore the actual selection before showing the dialog. Closing it is always a cancellation.
       this.updateComposer();
       if (!this.operator || !this.project || this.readingSharedChat || approvalMode.disabled) return;
-      if (selected === 'automatic') this.confirmAutomaticApproval();
+      if (selected === 'automatic' && this.canChooseAutomatic) this.confirmAutomaticApproval();
       else if (selected === 'full') this.confirmFullAccess();
       else if (selected === 'manual') {
         if (this.fullAccessGrant) void this.changeFullAccess().catch(error=>this.showBanner(this.errorMessage(error),true));
@@ -966,8 +966,7 @@ export class ControlRoom {
     }
   }
   private get chatAutomatic(): boolean {
-    if (!this.operator || !this.project || !this.conversation || this.readingSharedChat ||
-        (this.usesEditorWorkspace && !this.host?.trusted)) return false;
+    if (!this.conversation || !this.canChooseAutomatic) return false;
     const key = this.approvalStorageKey();
     try {
       const saved = this.temporaryApprovals.get(key) ?? this.win.localStorage.getItem(key);
@@ -1000,8 +999,10 @@ export class ControlRoom {
   }
   private confirmAutomaticApproval(): void {
     const epoch = this.identityEpoch, key = this.approvalStorageKey(), destination = this.approvalDestination;
+    const grantId = this.fullAccessGrant?.id;
     const { dialog, body } = this.modal(this.english ? 'Enable automatic approvals?' : 'Attivare le approvazioni automatiche?',
-      this.english ? 'Only for this chat, until you switch back to Manual.' : 'La scelta vale solo per questa chat, finché non torni a Manuale.',
+      this.english ? `Level ${approvalLevel.automatic} · Only for this chat and folder on this device.`
+        : `Livello ${approvalLevel.automatic} · Solo per questa chat e cartella su questo dispositivo.`,
       'automatic-approval-dialog');
     const warning = this.usesEditorWorkspace
       ? this.english ? 'Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions. Recognized system installers still require approval.'
@@ -1009,35 +1010,43 @@ export class ControlRoom {
       : this.english ? 'File changes and approved command recipes run without further confirmation. Releases require separate approval.'
         : 'Le modifiche ai file e le ricette di comando autorizzate partono senza altre conferme. I rilasci richiedono un’approvazione separata.';
     this.approvalDetails(dialog,body,warning);
-    if (this.fullAccessGrant) body.append(this.el('p','fine-print',this.english
+    if (grantId) body.append(this.el('p','fine-print',this.english
       ? 'This revokes Full Access for the chat.' : 'La scelta revoca Full Access per questa chat.'));
     const actions = this.el('div', 'dialog-actions');
     actions.append(this.button(this.t('Annulla'), () => dialog.close(), {className:'button subtle'}),
       this.button(this.english ? 'Enable' : 'Attiva', () => {
         if (!dialog.open) return;
         dialog.close();
-        if (this.disposed || epoch !== this.identityEpoch || !this.operator || this.readingSharedChat ||
-            key !== this.approvalStorageKey() || destination !== this.approvalDestination || this.sending) return;
-        if (this.fullAccessGrant) return this.changeFullAccess(undefined,true);
+        if (this.disposed || epoch !== this.identityEpoch || !this.canChooseAutomatic ||
+            key !== this.approvalStorageKey() || destination !== this.approvalDestination || this.sending ||
+            this.changingTurns.has(this.conversationId) || this.changingAccess.has(this.conversationId)) return;
+        if (grantId !== this.fullAccessGrant?.id) {
+          this.toast(this.english ? 'Approvals changed. Review the current level.' : 'Permessi cambiati. Verifica il livello attuale.',true);
+          return;
+        }
+        if (grantId) return this.changeFullAccess(undefined,true);
         this.setChatApproval(true);
       }, {className:'button primary'}));
     body.append(actions);
   }
-  private get fullAccessWorkspace(): string | undefined {
+  // Keep the grant revocable even when the editor can no longer prove the
+  // folder. Eligibility to use it is stricter than eligibility to revoke it.
+  private get fullAccessScope(): string | undefined {
     const project = this.project, chat = this.conversation;
     if (!project || !chat || chat.projectId !== project.id || this.readingSharedChat || this.choosingHome ||
         this.data?.user.role !== 'admin' || !this.data.workbenchFeatures?.fullAccess) return;
-    if (this.usesEditorWorkspace) {
-      if (!this.host?.trusted || project.targetId || !project.editorFolder || project.ownerId !== chat.ownerId ||
-          project.editorFolder.deviceRoot && (!chat.editorChatFolder || project.editorFolder.device !== this.host.localDevice)) return;
-    } else if (!project.targetId) return;
-    const location = this.chatWorkspace() ?? this.workspaceDestination(project,this.usesEditorWorkspace);
-    if (location.kind === 'missing' || !location.path || !location.machine) return;
     return conversationDestination(project,chat);
   }
+  private get fullAccessWorkspace(): string | undefined {
+    const project = this.project, scope = this.fullAccessScope;
+    if (!project || !scope || (this.usesEditorWorkspace ? !this.editorApprovalFolder : !project.targetId)) return;
+    const location = this.chatWorkspace() ?? this.workspaceDestination(project,this.usesEditorWorkspace);
+    if (location.kind === 'missing' || !location.path || !location.machine) return;
+    return scope;
+  }
   private get fullAccessGrant() {
-    const workspace = this.fullAccessWorkspace;
-    return workspace ? this.data?.fullAccessGrants?.find(grant => grant.conversationId === this.conversationId &&
+    const workspace = this.fullAccessScope;
+    return workspace ? this.data?.fullAccessGrants?.find(grant => !!grant.id && grant.conversationId === this.conversationId &&
       grant.expectedWorkspace === workspace && fullAccessCurrent(grant.expiresAt)) : undefined;
   }
   private confirmFullAccess(): void {
@@ -1051,15 +1060,15 @@ export class ControlRoom {
     }
     const key = this.approvalStorageKey(), destination = this.approvalDestination, epoch = this.identityEpoch;
     const {dialog,body} = this.modal(this.english ? 'Enable Full Access?' : 'Attivare Full Access?',
-      this.english ? 'Only for this chat and folder. You can revoke access at any time.'
-        : 'Solo per questa chat e questa cartella. Puoi revocare l’accesso in qualsiasi momento.',
+      this.english ? `Level ${approvalLevel.full} · Maximum permissions for this chat and folder. You can revoke access at any time.`
+        : `Livello ${approvalLevel.full} · Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.`,
       'automatic-approval-dialog full-access-dialog');
     this.approvalDetails(dialog,body,this.english
       ? 'YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts.'
       : 'YED1Z può modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.');
     body.append(this.el('p','fine-print',this.english
-      ? 'High-impact actions and releases still require confirmation. Protected files stay protected.'
-      : 'Le operazioni ad alto impatto e i rilasci richiedono ancora conferma. I file riservati restano protetti.'));
+      ? 'System installations, elevated privileges and releases still require separate approval. Protected files stay protected.'
+      : 'Installazioni di sistema, privilegi elevati e rilasci richiedono ancora una conferma separata. I file riservati restano protetti.'));
     if (this.usesEditorWorkspace) body.append(this.el('p','fine-print',this.english
       ? 'Local commands run with your permissions and can access the network and files outside the folder.'
       : 'I comandi locali usano i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.'));
@@ -1074,8 +1083,8 @@ export class ControlRoom {
     const duration=this.select(durations,'60');
     duration.name='durationMinutes';
     const note=this.el('p','fine-print',this.english
-      ? 'No expiry. Access stays active after you restart. Choose Manual to turn it off.'
-      : 'Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Manuale.');
+      ? 'No expiry. Access stays active after you restart. Choose Manual or Automatic to turn it off.'
+      : 'Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Manuale o Automatica.');
     note.id='full-access-duration-note';
     note.hidden=true;
     duration.setAttribute('aria-describedby',note.id);
@@ -1085,7 +1094,7 @@ export class ControlRoom {
       this.button(this.english ? 'Enable Full Access' : 'Attiva Full Access',async()=>{
         if (!dialog.open || this.disposed || epoch !== this.identityEpoch) return;
         if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination ||
-            this.sending || this.fullAccessGrant) throw new Error(this.english
+            this.sending || this.fullAccessGrant || this.changingTurns.has(this.conversationId)) throw new Error(this.english
           ? 'The chat or its permissions changed. Review the current workspace.'
           : 'La chat o i permessi sono cambiati. Verifica la cartella attuale.');
         const selected=duration.value==='always' ? 'always' : Number(duration.value);
@@ -1097,7 +1106,8 @@ export class ControlRoom {
     body.append(this.field(this.english ? 'Duration' : 'Durata',duration),note,actions);
   }
   private async changeFullAccess(durationMinutes?: FullAccessDuration, automatic = false): Promise<void> {
-    const id = this.conversationId, scope = this.fullAccessWorkspace, grant = this.fullAccessGrant;
+    const id = this.conversationId, grant = this.fullAccessGrant;
+    const scope = grant ? this.fullAccessScope : this.fullAccessWorkspace;
     const key = this.approvalStorageKey(), epoch = this.identityEpoch, destination = this.approvalDestination;
     if (!scope || this.changingAccess.has(id) || (grant ? durationMinutes !== undefined : durationMinutes === undefined)) return;
     const url = '/api/conversations/' + encodeURIComponent(id) + '/full-access';
@@ -1153,32 +1163,87 @@ export class ControlRoom {
     const duration=grant.expiresAt===null
       ? this.english ? 'Full Access until revoked' : 'Full Access fino a revoca'
       : (this.english ? 'Full Access until ' : 'Full Access fino al ') + this.dateTime(grant.expiresAt);
-    const text=paused ? (this.english ? 'Full Access · Paused for the next turn' : 'Full Access · Sospeso per il prossimo turno') : '';
+    const text=!paused ? '' : !this.fullAccessWorkspace
+      ? this.english ? 'Full Access paused. Reconnect the original folder.' : 'Full Access sospeso. Ricollega la cartella originale.'
+      : this.english ? 'Full Access · Paused for the next turn' : 'Full Access · Sospeso per il prossimo turno';
     const label=status.querySelector('span')!;
     if (label.textContent!==text) label.textContent=text;
     const revoke=this.q<HTMLButtonElement>('#revoke-full-access');
     revoke.disabled=this.changingAccess.has(this.conversationId);
     revoke.textContent=paused ? (this.english ? 'Revoke' : 'Revoca') : '';
-    return duration + (this.english ? '. Choose Manual to revoke.' : '. Scegli Manuale per revocare.');
+    return duration + (this.english ? '. Choose Manual or Automatic to revoke.' : '. Scegli Manuale o Automatica per revocare.');
   }
   private get currentApproval(): {key:string; destination:string; automatic:boolean; permissions:Run['permissions']; fullAccessGrantId?:string} | undefined {
+    if (!this.canChooseAutomatic) return;
     const choice = this.nextApproval;
-    if (this.operator && choice?.key === this.routingKey && choice.destination === this.approvalDestination) return choice;
+    if (choice?.key === this.routingKey && choice.destination === this.approvalDestination) return choice;
     const full=this.fullAccessGrant;
+    if (full && !this.fullAccessWorkspace) return;
     if (full || this.chatAutomatic) return { key:this.routingKey, destination:this.approvalDestination, automatic:true,
       fullAccessGrantId:full?.id,permissions:{write:true,commands:true,deploy:false} };
   }
   private get approvalPermissions(): Run['permissions'] {
     return this.currentApproval?.permissions ?? { write:false, commands:false, deploy:false };
   }
-  private automaticEditorFolder(automatic: boolean, terminal?: {kind:string}) {
-    const editor = this.project?.editorFolder;
-    // The custom file/recipe checkboxes do not opt into native shell access.
-    if (!automatic || !this.usesEditorWorkspace || !editor || this.project?.targetId ||
-        terminal?.kind === 'trash' || this.nextBackground?.key === this.routingKey) return;
+  private renderApprovalMode(terminal:RequestIntent['terminal'], guide:boolean) {
+    if (this.nextApproval?.key === this.routingKey && (!this.operator || this.nextApproval.destination !== this.approvalDestination)) this.nextApproval = undefined;
+    const select=this.q<HTMLSelectElement>('#approval-mode'), approval=this.currentApproval;
+    const trash=terminal?.kind === 'trash', en=this.english;
+    this.q('#approval-control').hidden = !this.operator || !this.project || this.readingSharedChat || guide;
+    this.q('#approval-label').textContent = this.t('Approvazioni');
+    select.disabled = this.sending || trash || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId);
+    const prefix = en ? 'Level ' : 'Livello ';
+    const levelOption = (value:keyof typeof approvalLevel, name:string) => {
+      const option=select.querySelector<HTMLOptionElement>('option[value='+value+']')!;
+      const label=approvalLevel[value]+' · '+name;
+      if (option.textContent !== label) option.textContent=label;
+      if (option.getAttribute('aria-label') !== prefix + label) option.setAttribute('aria-label',prefix + label);
+      return option;
+    };
+    levelOption('manual',this.t('Manuale'));
+    levelOption('automatic',this.t('Automatica')).disabled = !this.canChooseAutomatic;
+    const full = levelOption('full','Full Access');
+    full.hidden = full.disabled = !this.fullAccessWorkspace;
+    const custom = select.querySelector<HTMLOptionElement>('option[value=custom]')!;
+    custom.textContent = this.t('Personalizzata');
+    const mode = trash || !approval ? 'manual' : approval.fullAccessGrantId ? 'full' : approval.automatic ? 'automatic' : 'custom';
+    // A one-turn exception is not a fourth permission level.
+    custom.hidden = mode !== 'custom';
+    select.value = mode;
+    const accessHint = this.renderFullAccess(mode !== 'full');
+    const hint = mode === 'full' ? (en ? 'Maximum permissions. ' : 'Permessi massimi. ') + accessHint
+      : trash ? (en ? 'Confirm the exact path before moving it to trash.' : 'Conferma il percorso prima di spostarlo nel cestino.')
+      : mode === 'custom' ? (en ? 'Custom permissions for this request only.' : 'Permessi personalizzati solo per questo invio.')
+      : terminal?.kind === 'recipe' ? (approval?.permissions.commands
+        ? en ? 'The authorized command runs automatically.' : 'Il comando autorizzato parte automaticamente.'
+        : en ? 'You can approve the exact command before it runs.' : 'Puoi approvare il comando prima che parta.')
+      : mode === 'manual' ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.')
+      : this.usesEditorWorkspace
+        ? en ? 'File edits and ordinary local commands run automatically.' : 'Modifiche ai file e comandi locali ordinari partono automaticamente.'
+        : en ? 'File edits and authorized recipes run automatically.' : 'Modifiche ai file e ricette autorizzate partono automaticamente.';
+    const level = select.selectedOptions[0]?.getAttribute('aria-label');
+    select.title = level ? level + '. ' + hint : hint;
+    this.q('#approval-mode-hint').textContent = select.title;
+  }
+  private get canChooseAutomatic(): boolean {
+    if (!this.operator || !this.project || this.readingSharedChat) return false;
+    if (this.usesEditorWorkspace) return !!this.editorApprovalFolder;
+    return !this.project.editorFolder || !!this.project.targetId;
+  }
+  // Use one eligibility check in the selector, on submit and on resume.
+  // The host still verifies the actual mount and issues a fresh turn proof.
+  private get editorApprovalFolder() {
+    const project = this.project, editor = project?.editorFolder;
+    if (!this.usesEditorWorkspace || !editor || project.targetId || project.ownerId !== this.data?.user.id ||
+        !this.host?.trusted || this.host.workspaceHost === false || !this.data?.workbenchFeatures?.editorSessions) return;
     const folder = this.conversation?.editorChatFolder;
-    if (folder?.path && folder.directoryIdentity) return {path:folder.path, directoryIdentity:folder.directoryIdentity};
-    if (!folder && !editor.deviceRoot && editor.path) return {path:editor.path};
+    if (editor.deviceRoot) {
+      if (!editor.device || editor.device !== this.host.localDevice || editor.path !== this.host.localServerRoot ||
+          !folder?.path || folder.path === editor.path ||
+          !folder.directoryIdentity || !folder.rootIdentity) return;
+      return {path:folder.path,directoryIdentity:folder.directoryIdentity};
+    }
+    if (!folder && editor.path) return {path:editor.path};
   }
   private route(id?: string): ModelRoute | undefined { return this.data?.models.find(item => item.id === id); }
   private account(id?: string): Account | undefined { return this.data?.accounts.find(item => item.id === id); }
@@ -4243,17 +4308,19 @@ export class ControlRoom {
     const chat = this.conversation, current = this.data?.runs.find(item => item.id === run.id);
     if (!chat || chat.id !== run.conversationId || !current || current.updatedAt !== run.updatedAt ||
         current.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current) ||
-        (action === 'resume' ? this.chatResumeAvailability(current) !== 'ready' : this.stoppedChat?.id !== run.id)) return;
+        (action === 'resume' ? this.changingAccess.has(chat.id) || this.chatResumeAvailability(current) !== 'ready' : this.stoppedChat?.id !== run.id)) return;
     const epoch = this.identityEpoch;
     const signedIn = () => !this.disposed && epoch === this.identityEpoch;
     const editor = this.api.native && !!current.spec?.editorWorkspace?.sessionId;
     const choice = this.currentApproval;
     // A resumed turn may keep its own grant, never borrow a later one.
-    const changed = current.fullAccess?.grantId !== choice?.fullAccessGrantId;
+    const changed = current.fullAccess?.grantId !== choice?.fullAccessGrantId ||
+      !!current.fullAccess && current.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt;
     const fullAccessGrantId = changed ? undefined : choice?.fullAccessGrantId;
     const permissions = {write: !changed && current.permissions.write && !!choice?.permissions.write,
       commands: !changed && current.permissions.commands && !!choice?.permissions.commands};
-    const editorAutomatic = editor && permissions.commands ? this.automaticEditorFolder(!!choice?.automatic,current.spec?.terminal) : undefined;
+    const editorAutomatic = editor && permissions.commands && choice?.automatic && current.spec?.terminal?.kind !== 'trash'
+      ? this.editorApprovalFolder : undefined;
     const body = action === 'cancel' ? this.controlRevision(current) : {
       expectedUpdatedAt: current.updatedAt, permissions, ...(routeId ? {routeId} : {}),
       ...(fullAccessGrantId && current.spec?.terminal?.kind !== 'trash' ? {fullAccessGrantId} : {}),
@@ -4532,34 +4599,7 @@ export class ControlRoom {
     this.updateReasoningSelect(route, guide);
     input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
     this.terminalIntent = intent.terminal?.kind;
-    if (this.nextApproval?.key === this.routingKey && (!this.operator || this.nextApproval.destination !== this.approvalDestination)) this.nextApproval = undefined;
-    const approvalMode = this.q<HTMLSelectElement>('#approval-mode'), approval = this.currentApproval;
-    const trash = intent.terminal?.kind === 'trash';
-    const approveManually = !approval;
-    const approveAutomatically = approval?.automatic === true;
-    this.q('#approval-control').hidden = !this.operator || !this.project || this.readingSharedChat || guide;
-    approvalMode.disabled = this.sending || trash || this.changingAccess.has(this.conversationId);
-    approvalMode.options[0]!.textContent = this.t('Manuale');
-    approvalMode.options[1]!.textContent = this.t('Automatica');
-    const full = approvalMode.querySelector<HTMLOptionElement>('option[value=full]')!;
-    full.hidden = full.disabled = !this.fullAccessWorkspace;
-    const custom = approvalMode.querySelector<HTMLOptionElement>('option[value=custom]')!;
-    custom.textContent = this.t('Personalizzata');
-    custom.hidden = approveManually || approveAutomatically;
-    approvalMode.value = trash || approveManually ? 'manual' : approval.fullAccessGrantId ? 'full' : approveAutomatically ? 'automatic' : 'custom';
-    const accessHint = this.renderFullAccess(approvalMode.value !== 'full');
-    approvalMode.title = approvalMode.value === 'full' ? accessHint : trash ? (this.english ? 'Approval for moving to trash' : 'Approvazione per lo spostamento nel cestino') : intent.terminal?.kind === 'recipe'
-      ? (this.english ? 'Approval for this command' : 'Approvazione per questo comando')
-      : this.english ? 'Approvals for this chat' : 'Approvazioni per questa chat';
-    this.q('#approval-label').textContent = this.t('Approvazioni');
-    this.q('#approval-mode-hint').textContent = approvalMode.value === 'full' ? accessHint : trash
-      ? (this.english ? 'Confirm the exact path before moving it to trash.' : 'Conferma il percorso prima di spostarlo nel cestino.') : intent.terminal?.kind === 'recipe'
-      ? (approval?.permissions.commands
-        ? this.english ? 'The authorized command runs automatically.' : 'Il comando autorizzato parte automaticamente.'
-        : this.english ? 'You can approve the exact command before it runs.' : 'Puoi approvare il comando prima che parta.')
-      : approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.')
-      : approveAutomatically ? (this.english ? 'Automatic approvals are on for this chat until you select Manual.' : 'Approvazioni automatiche attive per questa chat finché non scegli Manuale.')
-      : this.english ? 'This request uses your custom permissions.' : 'La richiesta usa le autorizzazioni personalizzate.';
+    this.renderApprovalMode(intent.terminal,guide);
     mode.title = personalChat
       ? account?.teamSubscription ? (this.english ? 'Team subscription' : 'Abbonamento del team')
         : (this.english ? 'Personal profile · direct chat' : 'Profilo personale · chat diretta')
@@ -10539,7 +10579,9 @@ export class ControlRoom {
     const linkedEditor = this.project?.editorFolder && !this.project.targetId ? this.project.id : undefined;
     const choice = this.currentApproval, fullAccessGrantId = choice?.fullAccessGrantId;
     const approval = choice?.permissions ?? {write:false, commands:false, deploy:false};
-    const editorAutomatic = this.automaticEditorFolder(!!choice?.automatic,intent.terminal);
+    // Custom recipe permissions never opt into native shell access.
+    const editorAutomatic = choice?.automatic && !background && intent.terminal?.kind !== 'trash'
+      ? this.editorApprovalFolder : undefined;
     const editorRootHint = execution && !linkedEditor ? this.editorHostFolder()?.path : undefined;
     return {
       expectedWorkspace: this.turnWorkspace(),

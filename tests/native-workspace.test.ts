@@ -231,6 +231,9 @@ for (const change of ['folder','unselected','trash','custom']) test('no native a
     actions[0]!.click(); actions[1]!.click();
     f.buttonText('Usa questi limiti').click();
     assert.equal(approval.value,'custom');
+  } else if (change==='unselected') {
+    assert.equal(approval.querySelector<HTMLOptionElement>('option[value=automatic]')!.disabled,true);
+    assert.equal(approval.value,'manual');
   } else {
     f.buttonText('Attiva',requestAutomatic(f)).click();
   }

@@ -1,4 +1,4 @@
-import { bindFullAccess, fullAccessActive, projectCommand } from './full-access.ts';
+import { approvalLevel, approvalWorkspace, bindFullAccess, projectCommand, turnLevel } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { resumeChat, recordedTerminal, type ResumeOptions } from './orchestration/chat-resume.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
@@ -279,6 +279,9 @@ export class Orchestrator {
             verifyRecipeIds: [], deploymentRecipeId: undefined, releaseProfile: undefined,
             routes: editorRoot ? Object.fromEntries(Object.entries(selectedProject.routes).filter(([, id]) => models.some(model => model.id === id))) : selectedProject.routes
         } : selectedProject;
+        if (fullAccess && storedProject.targetId) assert(project.targetId===storedProject.targetId &&
+            project.workspace===storedProject.workspace,409,'WORKSPACE_CHANGED',
+            'La cartella di VS Code è diversa da quella autorizzata per Full Access. Verifica la destinazione della chat.');
         const familyRequested = resolvedRouting.accountSelection === 'same-model';
         const savedRoute = boundedWorkspace && !models.some(model => model.id === conversation.routeId) ? undefined : conversation.routeId;
         const savedRouteId = savedRoute && familyRequested ? personalModelId(this.catalog, savedRoute, models) : savedRoute;
@@ -1823,27 +1826,25 @@ export class Orchestrator {
     }
     async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow, sandbox?: ExecutionTarget['commandSandbox']): Promise<boolean> { if (a.kind === 'deployment')
         return false;
+        const level = turnLevel(this.store,run,a.kind);
+        const inScope = a.workspace===approvalWorkspace(run,task) && a.targetId===run.spec?.targetId;
+        const eligible = level>=approvalLevel.automatic && inScope && !installation;
         let explicitCommand = false, scopedCommand = false;
         if (call?.name === 'run_command') {
             try {
                 const args=JSON.parse(call.arguments);
                 explicitCommand=typeof args.executable==='string';
-                // The sandbox confines its processes. On a native host require the editor's
-                // directory proof for Git -C, including when an older editor is connected.
-                scopedCommand=explicitCommand && !!run.fullAccess &&
-                    projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true);
+                // Both levels require the same proof of scope for native Git -C.
+                scopedCommand=explicitCommand && projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true);
             } catch { return false; }
         }
-        const valid = !run.fullAccess || (a.workspace===(run.spec?.workspace || '.') &&
-            a.targetId===run.spec?.targetId && fullAccessActive(this.store,run));
-        const editorGrant = valid && (!run.fullAccess || scopedCommand) && !installation && explicitCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
-            operation?.kind==='command' && a.targetId===editorTargetId(run.projectId) && a.workspace===(run.spec?.workspace || '.') &&
-            this.editorCommandTurn(run);
-        const sandboxGrant = valid && !installation && scopedCommand && operation?.kind==='command' &&
-            a.kind==='command' && a.requiresExplicitApproval && run.permissions.commands &&
-            !run.spec?.editorWorkspace && sandbox==='linux-bwrap-v1';
-        const granted = editorGrant || sandboxGrant || (valid && !installation && !a.requiresExplicitApproval && !explicitCommand &&
-            (a.kind === 'write' ? run.permissions.write : run.permissions.commands));
+        // Full Access inherits every automatic path. Verified server isolation
+        // adds direct processes at level 3. Never substitute it for editor consent.
+        const process = eligible && scopedCommand && a.kind==='command' && a.requiresExplicitApproval===true &&
+            operation?.kind==='command';
+        const editorGrant = process && a.targetId===editorTargetId(run.projectId) && this.editorCommandTurn(run);
+        const sandboxGrant = process && level===approvalLevel.full && !run.spec?.editorWorkspace && sandbox==='linux-bwrap-v1';
+        const granted = editorGrant || sandboxGrant || (eligible && !a.requiresExplicitApproval && !explicitCommand);
         if (granted) {
             if (operation && run.fullAccess) operation.fullAccessApproved=true;
             this.emit(run, 'approval.granted', a.title, {

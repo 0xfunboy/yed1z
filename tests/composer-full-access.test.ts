@@ -59,6 +59,50 @@ async function composer(t:test.TestContext,api=new ApprovalApi()) {
     return {...f,api,mode,full,status,open,choose,send};
 }
 
+for(const native of [false,true]) test('ordered approval levels remain accessible across languages and a downgrade '+native,async t=>{
+    const api=new ApprovalApi();
+    api.native=native;
+    const f=await composer(t,api);
+    const options=()=>Array.from(f.mode.options).filter(option=>!option.hidden);
+    assert.deepEqual(options().map(option=>option.textContent),['1 · Manuale','2 · Automatica','3 · Full Access']);
+    assert.deepEqual(options().map(option=>option.getAttribute('aria-label')),['Livello 1 · Manuale','Livello 2 · Automatica','Livello 3 · Full Access']);
+    assert.match(f.mode.title,/Livello 1 · Manuale/);
+    f.choose('automatic');
+    const automatic=f.root.querySelector<HTMLDialogElement>('.automatic-approval-dialog[open]')!;
+    assert.match(automatic.textContent!,/Livello 2/);
+    f.buttonText('Attiva',automatic).click();
+    assert.match(f.mode.title,/Livello 2 · Automatica/);
+    const full=f.open();
+    assert.match(full.textContent!,/Livello 3 · Permessi massimi/);
+    f.buttonText('Attiva Full Access',full).click();
+    await f.flush();
+    assert.match(f.mode.title,/Livello 3 · Full Access/);
+    f.setLanguage('en');
+    assert.deepEqual(options().map(option=>option.getAttribute('aria-label')),['Level 1 · Manual','Level 2 · Automatic','Level 3 · Full Access']);
+    assert.match(f.mode.title,/Level 3 · Full Access/);
+    f.choose('manual');
+    await f.flush();
+    assert.equal(f.mode.value,'manual');
+    assert.match(f.mode.title,/Level 1 · Manual/);
+    assert.equal(f.status.hidden,true);
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,undefined);
+    assert.deepEqual(msg.permissions,{write:false,commands:false,deploy:false});
+});
+
+test('a stale Automatic dialog cannot revoke a newly activated Full Access grant',async t=>{
+    const f=await composer(t);
+    f.choose('automatic');
+    const dialog=f.root.querySelector<HTMLDialogElement>('.automatic-approval-dialog[open]')!;
+    f.api.enable();
+    await f.app.refresh();
+    f.buttonText('Attiva',dialog).click();
+    await f.flush();
+    assert.equal(f.mode.value,'full');
+    assert.equal(f.api.calls.some(c=>c.path===f.api.grantUrl),false);
+    assert.match(f.root.querySelector('#toasts')!.textContent!,/Permessi cambiati/);
+});
+
 test('Full Access confirms the chat, server, workspace and duration, sends the server grant and revokes while a run is active', async t=>{
     const f=await composer(t);
     assert.equal(f.mode.value,'manual');
@@ -68,6 +112,7 @@ test('Full Access confirms the chat, server, workspace and duration, sends the s
     assert.match(dialog.textContent!,/Portale distribuito/);
     assert.match(dialog.querySelector('.conversation-tool-location')!.textContent!,/Coordinator.*project/);
     assert.match(dialog.textContent!,/rilasci/);
+    assert.match(dialog.textContent!,/PowerShell/);
     const duration=dialog.querySelector<HTMLSelectElement>('[name=durationMinutes]')!;
     assert.equal(duration.value,'60');
     assert.deepEqual(Array.from(duration.options,o=>o.value),['15','60','240','480','1440','always']);
@@ -192,15 +237,29 @@ test('one-turn limits pause Full Access without renewing it, and choosing Automa
     assert.equal(api.calls.filter(c=>c.path===api.grantUrl && c.method==='DELETE').length,1);
 });
 
-for(const original of ['full_hidden','full_old',undefined]) test('resuming a turn only keeps its own Full Access grant, original '+original,async t=>{
-    const api=new ApprovalApi(),grant=api.enable();
+for(const native of [true,false]) for(const original of ['full_hidden','full_old','different-expiry',undefined])
+test('resuming a turn only keeps its own Full Access grant, original '+original+' editor '+native,async t=>{
+    const api=new ApprovalApi();
+    if (native) {
+        api.native=true;
+        Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:true});
+        const project=api.state.projects[0]!;
+        delete project.targetId; delete project.workspace;
+        project.editorFolder={path:'/workspace',host:'Desktop'};
+        Object.assign(api,{onHost(listener:(context:HostContext)=>void){
+            listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true});return()=>{};
+        }});
+    }
+    const grant=api.enable();
     const run=runFixture('interrupted');
     run.mode='chat';
     run.permissions={write:true,commands:true,deploy:false};
     run.errorCode='INFERENCE_INTERRUPTED';
-    if(original)run.fullAccess={grantId:original,expiresAt:grant.expiresAt};
+    if(original)run.fullAccess=original==='different-expiry' ? {grantId:grant.id,expiresAt:null}
+        : {grantId:original,expiresAt:grant.expiresAt};
     run.spec={capturedAt:run.createdAt,targetId:'coordinator',resource:{machineId:'machine',path:'/workspace'},
         routes:{primary:'qwen',reviewer:'remote'},verifyRecipeIds:[]};
+    if(native) run.spec.editorWorkspace={sessionId:'old',machineIdentity:'machine',path:'/workspace',directoryIdentity:'dir'};
     run.tasks=[{...run.tasks[0]!,role:'primary',status:'failed',actions:[
         {id:'a',kind:'tool',title:'read_file',status:'succeeded',invocation:'read_file(path="a.ts")'}
     ]}];
@@ -215,6 +274,7 @@ for(const original of ['full_hidden','full_old',undefined]) test('resuming a tur
     const body=api.calls.find(c=>c.path.endsWith('/resume'))!.body;
     const kept=original===grant.id;
     assert.equal(body.fullAccessGrantId,kept?grant.id:undefined);
+    assert.deepEqual(body.editorAutomatic,native && kept ? {path:'/workspace'} : undefined);
     assert.deepEqual(body.permissions,{write:kept,commands:kept});
 });
 
@@ -234,6 +294,7 @@ test('Full Access in a trusted VS Code chat uses the linked folder proof, and a 
     const dialog=f.open();
     assert.match(dialog.textContent!,/Desktop.*\/home\/operator\/Game/);
     assert.match(dialog.textContent!,/network and files outside the folder/);
+    assert.match(dialog.textContent!,/PowerShell/);
     assert.equal(dialog.querySelector('option[value=always]')?.textContent,'Always');
     f.buttonText('Enable Full Access',dialog).click();
     await f.flush();
@@ -245,6 +306,41 @@ test('Full Access in a trusted VS Code chat uses the linked folder proof, and a 
     await f.flush();
     assert.equal(f.full.hidden,true);
     assert.equal(f.mode.value,'manual');
+});
+
+for (const missing of ['session','identity','device','root','root-changed','none']) test('desktop grants require a usable editor proof and stay revocable without one '+missing,async t=>{
+    const api=new ApprovalApi();
+    api.native=true;
+    Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:missing!=='session'});
+    const project=api.state.projects[0]!,chat=api.state.conversations[0]!,device='a'.repeat(64);
+    delete project.targetId; delete project.workspace;
+    project.editorFolder={path:'C:\\Users',host:'PC',device,deviceRoot:true};
+    chat.editorChatFolder={path:missing==='root' ? project.editorFolder.path : 'C:\\Users\\Cooper\\Source\\Repos',workspace:'Source/Repos',
+        rootIdentity:'root1',directoryIdentity:missing==='identity'?'':'dir1'};
+    Object.assign(api,{onHost(listener:(context:HostContext)=>void){
+        listener({endpoint:'https://yed1z.ai',host:'PC',trusted:true,localServerRoot:missing==='root-changed'?'D:\\Users':project.editorFolder!.path,
+            localDevice:missing==='device'?'b'.repeat(64):device});return()=>{};
+    }});
+    api.enable(null);
+    const f=await composer(t,api), valid=missing==='none';
+    assert.equal(f.mode.value,valid?'full':'manual');
+    assert.equal(f.full.disabled,!valid);
+    assert.equal(f.status.hidden,valid);
+    if (!valid) {
+        f.choose('automatic');
+        assert.equal(f.root.querySelector('.automatic-approval-dialog[open]'),null);
+        assert.match(f.status.textContent!,/Full Access sospeso/);
+    }
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,valid?'full_hidden':undefined);
+    assert.deepEqual(msg.editorAutomatic,valid?{path:chat.editorChatFolder.path,directoryIdentity:'dir1'}:undefined);
+    assert.deepEqual(msg.permissions,{write:valid,commands:valid,deploy:false});
+    if (!valid) {
+        f.click('#revoke-full-access');
+        await f.flush();
+        assert.equal(f.status.hidden,true);
+        assert.equal(api.calls.filter(c=>c.path===api.grantUrl && c.method==='DELETE').length,1);
+    }
 });
 
 test('a recorded Full Access approval is only visible inside its own receipt',async t=>{

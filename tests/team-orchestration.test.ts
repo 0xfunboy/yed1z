@@ -406,7 +406,7 @@ test('runtime delegation is durable, idempotent, budgeted and joins children bef
     try{assert.equal(reopened.require<{text:string}>('task-message',message.id).text,message.text);assert.equal(reopened.require<Run>('run',run.id).tasks.find(task=>task.id===child.id)?.parentTaskId,child.parentTaskId);}finally{reopened.close();}
 });
 
-test('two local writers use separate worktrees and the combined candidate receives real executable verification',async t=>{
+for(const full of [false,true]) test('two local writers use separate worktrees and the combined candidate receives real executable verification, Full Access '+full,{timeout:20000},async t=>{
     let active=0,peak=0;const paths=new Set<string>();
     const f=await fixture(t,async request=>{
         if(roleOf(request)==='primary')return reply(JSON.stringify({tasks:[
@@ -420,7 +420,16 @@ test('two local writers use separate worktrees and the combined candidate receiv
         return reply('',[{id:id('tool'),name:'write_file',arguments:JSON.stringify({path:file,content:file+'\n'})}]);
     },{git:true,verification:'const fs=require("node:fs");for(const f of ["alpha.txt","beta.txt"]){if(fs.readFileSync(f,"utf8")!==f+"\\n")process.exit(7)}console.log("combined artifacts verified")'});
     f.configure([f.role('developer','write')],{maxWriterParallel:2,maxParallel:2});
-    const run=await f.done(f.start('Implement two independent files and verify the combined implementation.',{maxParallel:2}));
+    const {changeFullAccess}=await import('../src/full-access.ts');
+    const {conversationDestination}=await import('../src/shared/conversation-destination.ts');
+    const grant=full ? changeFullAccess(f.app.workbench,f.owner,f.conversation.id,false,{
+        expectedWorkspace:conversationDestination(f.project,f.conversation),durationMinutes:60,confirm:true
+    }).response.grant : undefined;
+    if(full)assert.ok(grant);
+    const run=await f.done(f.start('Implement two independent files and verify the combined implementation.',{maxParallel:2,fullAccessGrantId:grant?.id}));
+    const writes=run.operations?.filter(op=>op.kind==='write');
+    assert.equal(writes?.length,2);
+    assert.ok(writes?.every(op=>!!op.fullAccessApproved===full && !op.approvalIds?.length));
     assert.equal(run.status,'succeeded',run.error);assert.equal(paths.size,2);assert.equal(peak,2);
     const writers=run.tasks.filter(task=>task.roleId==='developer');
     assert.equal(new Set(writers.map(task=>task.worktree?.workspace)).size,2);

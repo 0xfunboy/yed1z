@@ -1151,6 +1151,7 @@ test('Full Access recognizes Windows Git options only inside verified project fo
     assert.equal(projectCommand({executable:'git',args:['status'],cwd:'My Projects\\gioco 2'}),true);
     assert.equal(projectCommand({executable:'git',args:['status'],cwd:'..\\outside'}),false);
     for(const args of [['-C','repo/','branch','--show-current'],['-C','repo','status','--short'],['-C','repo','log','-3','--oneline'],
+        ['-C','repo','status','--porcelain=v1','--untracked-files=all'],['-C','repo','branch','--list'],['-C','repo','diff','--name-status'],
         ['--no-pager','-C','My Repo\\src','log','-n','3','--oneline'],
         ['-C','repo','-C','sub','status','-sb'],['-C','repo','add','src/ok.ts']]) {
         assert.equal(git(args),true,args.join(' '));
@@ -1160,6 +1161,24 @@ test('Full Access recognizes Windows Git options only inside verified project fo
         ['--git-dir','repo','status'],['-C','repo','-C','../outside','log'],['-C','C:\\tmp','status'],
         ['-C','\\\\server\\root','log'],['-C','/tmp','status'],['-C','.ssh','status'],['-C','.git','status']])
         assert.equal(git(args),false,args.join(' '));
+});
+
+test('approval levels are cumulative per effect and a revoked grant returns to manual',async t=>{
+    const f=await fixture(t,async()=>response('Ok.'));
+    const base='/api/conversations/'+f.conversation.id;
+    const grant=(await f.api(base+'/full-access',{expectedWorkspace:f.destination,confirm:true,durationMinutes:60})).data.grant;
+    const admitted=await f.api(base+'/messages',{text:'Verifica il progetto',mode:'chat',permissions:{write:true,commands:true},
+        expectedWorkspace:f.destination,routeId:f.route.id,fullAccessGrantId:grant.id});
+    assert.equal(admitted.status,202);
+    const run=await f.done(admitted.data);
+    const {turnLevel}=await import('../src/full-access.ts');
+    const levels=(r:Run)=>(['write','command','network','other'] as const).map(kind=>turnLevel(f.app.store,r,kind));
+    assert.deepEqual(levels({...run,fullAccess:undefined,permissions:{write:false,commands:false,deploy:false}}),[1,1,1,1]);
+    assert.deepEqual(levels({...run,fullAccess:undefined}),[2,2,1,1]);
+    assert.deepEqual(levels(run),[3,3,1,1]);
+    assert.deepEqual(levels({...run,permissions:{...run.permissions,commands:false}}),[3,1,1,1]);
+    assert.equal((await f.api(base+'/full-access',{grantId:grant.id},f.owner.token,'DELETE')).status,200);
+    assert.deepEqual(levels(run),[1,1,1,1]);
 });
 
 test('Full Access Always persists across coordinator restarts and revocation survives a restart',async t=>{
