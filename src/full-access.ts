@@ -1,4 +1,5 @@
 import type { Conversation, FullAccessGrant, Project, Run, User } from './contracts.ts';
+import { fullAccessCurrent, isFullAccessDuration } from './shared/full-access.ts';
 import { conversationDestination } from './shared/conversation-destination.ts';
 import type { WorkbenchServers } from './workbench-servers.ts';
 import type { Store } from './store.ts';
@@ -12,7 +13,7 @@ const expired='Full Access è scaduto, è stato revocato o la destinazione è ca
 function matches(grant:Grant, user:User, project:Project, chat:Conversation) {
     return user.role==='admin' && user.id===grant.ownerId && user.id===chat.ownerId &&
         chat.id===grant.conversationId && chat.projectId===grant.projectId && project.id===grant.projectId &&
-        Date.parse(grant.expiresAt)>Date.now() && grant.expectedWorkspace===conversationDestination(project,chat);
+        fullAccessCurrent(grant.expiresAt) && grant.expectedWorkspace===conversationDestination(project,chat);
 }
 
 export function changeFullAccess(workbench:WorkbenchServers, user:User, chatId:string, revoke:boolean, input:Record<string,unknown>) {
@@ -32,7 +33,7 @@ export function changeFullAccess(workbench:WorkbenchServers, user:User, chatId:s
         const expectedWorkspace=conversationDestination(project,chat);
         assert(input.expectedWorkspace===expectedWorkspace,409,'WORKSPACE_CHANGED','Controlla la cartella della chat e riprova.');
         const duration=input.durationMinutes;
-        assert(input.confirm===true && typeof duration==='number' && [15,60,240,480,1440].includes(duration),
+        assert(input.confirm===true && isFullAccessDuration(duration),
             400,'FULL_ACCESS_CONFIRM','Conferma la destinazione e la durata di Full Access.');
         const bound=workbench.conversationProject(actor,project,chat.serverScope);
         if(bound.serverId && bound.targetId) {
@@ -45,7 +46,7 @@ export function changeFullAccess(workbench:WorkbenchServers, user:User, chatId:s
         } else assert(project.targetId && project.workspace,409,'FULL_ACCESS_FOLDER',denied);
         for(const grant of previous)store.remove(kind,grant.id);
         const grant:Grant={id:id('full'),ownerId:actor.id,conversationId:chatId,projectId:project.id,expectedWorkspace,
-            createdAt:now(),expiresAt:new Date(Date.now()+duration*60_000).toISOString()};
+            createdAt:now(),expiresAt:duration==='always' ? null : new Date(Date.now()+duration*60_000).toISOString()};
         store.put(kind,grant);
         return {projectId:project.id,response:{grant}};
     });
@@ -54,7 +55,7 @@ export function changeFullAccess(workbench:WorkbenchServers, user:User, chatId:s
 export function fullAccessGrants(store:Store,user:User):FullAccessGrant[] {
     if(user.role!=='admin')return [];
     return store.all<Grant>(kind).filter(grant=>{
-        if(grant.ownerId!==user.id || Date.parse(grant.expiresAt)<=Date.now())return false;
+        if(grant.ownerId!==user.id || !fullAccessCurrent(grant.expiresAt))return false;
         const chat=store.get<Conversation>('conversation',grant.conversationId);
         const project=store.get<Project>('project',grant.projectId);
         return !!chat && !!project && matches(grant,user,project,chat);
@@ -71,7 +72,7 @@ export function bindFullAccess(store:Store, user:User, chat:Conversation, projec
 
 export function fullAccessActive(store:Store,run:Run):boolean {
     const ref=run.fullAccess;
-    if(!ref || Date.parse(ref.expiresAt)<=Date.now())return false;
+    if(!ref || !fullAccessCurrent(ref.expiresAt))return false;
     const grant=store.get<Grant>(kind,ref.grantId);
     if(!grant || grant.ownerId!==run.ownerId || grant.conversationId!==run.conversationId ||
         grant.projectId!==run.projectId || ref.expiresAt!==grant.expiresAt)return false;

@@ -8,14 +8,14 @@ class ApprovalApi extends FixtureApi {
     grantUrl='/api/conversations/c1/full-access';
     constructor() {
         super();
-        this.state.workbenchFeatures={turnWorkspaceBinding:true, fullAccess:true, catalogRefresh:true, workspaceGit:true};
+        this.state.workbenchFeatures={turnWorkspaceBinding:true, fullAccess:true, fullAccessAlways:true, catalogRefresh:true, workspaceGit:true};
         this.state.fullAccessGrants=[];
     }
     get workspace() {
         return conversationDestination(this.state.projects[0]!,this.state.conversations[0]);
     }
-    enable(duration=3600000) {
-        const grant={id:'full_hidden',conversationId:'c1',expectedWorkspace:this.workspace,expiresAt:new Date(Date.now()+duration).toISOString()};
+    enable(duration:number|null=3600000) {
+        const grant={id:'full_hidden',conversationId:'c1',expectedWorkspace:this.workspace,expiresAt:duration===null ? null : new Date(Date.now()+duration).toISOString()};
         this.state.fullAccessGrants=[grant];
         return grant;
     }
@@ -29,7 +29,7 @@ class ApprovalApi extends FixtureApi {
         }
         assert.equal(method,'POST');
         assert.equal(body.expectedWorkspace,this.workspace);
-        return {grant:this.enable(body.durationMinutes*60000)} as T;
+        return {grant:this.enable(body.durationMinutes==='always' ? null : body.durationMinutes*60000)} as T;
     }
 }
 
@@ -70,7 +70,7 @@ test('Full Access confirms the chat, server, workspace and duration, sends the s
     assert.match(dialog.textContent!,/rilasci/);
     const duration=dialog.querySelector<HTMLSelectElement>('[name=durationMinutes]')!;
     assert.equal(duration.value,'60');
-    assert.deepEqual(Array.from(duration.options,o=>o.value),['15','60','240','480','1440']);
+    assert.deepEqual(Array.from(duration.options,o=>o.value),['15','60','240','480','1440','always']);
     f.buttonText('Annulla',dialog).click();
     assert.equal(f.mode.value,'manual');
     assert.equal(f.api.calls.some(c=>c.path===f.api.grantUrl),false);
@@ -233,6 +233,7 @@ test('Full Access in a trusted VS Code chat uses the linked folder proof, and a 
     const dialog=f.open();
     assert.match(dialog.textContent!,/Desktop.*\/home\/operator\/Game/);
     assert.match(dialog.textContent!,/network and files outside the folder/);
+    assert.equal(dialog.querySelector('option[value=always]')?.textContent,'Always');
     f.buttonText('Enable Full Access',dialog).click();
     await f.flush();
     assert.match(f.status.textContent!,/Full Access until/);
@@ -260,4 +261,42 @@ test('a recorded Full Access approval is shown once in the turn summary and only
     assert.match(steps[0]!.textContent!,/Approvazione con Full Access/);
     assert.doesNotMatch(steps[1]!.textContent!,/Full Access/);
     assert.equal(f.mode.value,'manual');
+});
+
+test('Full Access Always is explicit, survives refresh without a deadline and can still be revoked',async t=>{
+    const f=await composer(t);
+    const dialog=f.open();
+    const select=dialog.querySelector<HTMLSelectElement>('[name=durationMinutes]')!;
+    const note=dialog.querySelector<HTMLElement>('#full-access-duration-note')!;
+    assert.equal(select.options[select.length-1]!.textContent,'Sempre');
+    assert.equal(note.hidden,true);
+    select.value='always';
+    select.dispatchEvent(new f.dom.window.Event('change'));
+    assert.equal(note.hidden,false);
+    assert.match(note.textContent!,/Senza scadenza/);
+    assert.equal(f.api.calls.some(c=>c.path===f.api.grantUrl),false);
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.deepEqual(f.api.calls.find(c=>c.path===f.api.grantUrl)?.body,
+        {expectedWorkspace:f.api.workspace,durationMinutes:'always',confirm:true});
+    t.mock.timers.enable({apis:['Date'],now:Date.now()+365*86400000});
+    await f.app.refresh();
+    assert.equal(f.mode.value,'full');
+    assert.match(f.status.textContent!,/Full Access · Sempre/);
+    assert.doesNotMatch(f.status.textContent!,/1970|Invalid|fino al/);
+    assert.equal((await f.send()).fullAccessGrantId,'full_hidden');
+    f.click('#revoke-full-access');
+    await f.flush();
+    assert.equal(f.mode.value,'manual');
+    assert.equal(f.status.hidden,true);
+    assert.doesNotMatch(f.root.querySelector('#toasts')!.textContent!,/scaduto/);
+});
+
+test('older coordinators keep the timed Full Access choices only',async t=>{
+    const api=new ApprovalApi();
+    delete api.state.workbenchFeatures!.fullAccessAlways;
+    const f=await composer(t,api);
+    const select=f.open().querySelector<HTMLSelectElement>('[name=durationMinutes]')!;
+    assert.equal(select.value,'60');
+    assert.equal(select.querySelector('option[value=always]'),null);
 });

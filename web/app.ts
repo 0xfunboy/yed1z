@@ -7,6 +7,7 @@ import { ApprovalAlerts } from './chat/approval-alerts.ts';
 import { ServerPreparation } from './workbench/loading.ts';
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
+import { fullAccessCurrent, fullAccessMinutes, isFullAccessDuration, type FullAccessDuration } from '../src/shared/full-access.ts';
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { chatCanResume } from '../src/shared/chat-resume.ts';
 import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
@@ -217,7 +218,7 @@ export class ControlRoom {
   private autonomy = { maxIterations: DEFAULT_REVIEW_CYCLES, maxParallel: 3 };
   private nextApproval?: { key: string; destination: string; automatic: boolean; permissions: Run['permissions'] };
   private readonly changingAccess = new Set<string>();
-  private accessWatch?: { key: string; id: string; expiresAt: string; timer: ReturnType<typeof setTimeout> };
+  private accessWatch?: { key: string; id: string; expiresAt: FullAccessGrant['expiresAt']; timer?: ReturnType<typeof setTimeout> };
   private readonly temporaryApprovals = new Map<string, string>();
   private inlineApprovalKey = '';
   private readonly decidingApprovals = new Set<string>();
@@ -1023,7 +1024,7 @@ export class ControlRoom {
   private get fullAccessGrant() {
     const workspace = this.fullAccessWorkspace;
     return workspace ? this.data?.fullAccessGrants?.find(grant => grant.conversationId === this.conversationId &&
-      grant.expectedWorkspace === workspace && Date.parse(grant.expiresAt) > Date.now()) : undefined;
+      grant.expectedWorkspace === workspace && fullAccessCurrent(grant.expiresAt)) : undefined;
   }
   private confirmFullAccess(): void {
     const workspace = this.fullAccessWorkspace;
@@ -1048,9 +1049,23 @@ export class ControlRoom {
     if (this.usesEditorWorkspace) body.append(this.el('p','fine-print',this.english
       ? 'Local commands run with your permissions and can access the network and files outside the folder.'
       : 'I comandi locali usano i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.'));
-    const duration=this.select([15,60,240,480,1440].map((minutes,i)=>({value:String(minutes),
-      label:(this.english ? ['15 minutes','1 hour','4 hours','8 hours','24 hours'] : ['15 minuti','1 ora','4 ore','8 ore','24 ore'])[i]})), '60');
+    const durations=fullAccessMinutes.map(minutes=>({
+      value:String(minutes),
+      label:minutes===15 ? this.english ? '15 minutes' : '15 minuti'
+        : minutes===60 ? this.english ? '1 hour' : '1 ora'
+        : String(minutes/60)+(this.english ? ' hours' : ' ore'),
+    }));
+    if (this.data?.workbenchFeatures?.fullAccessAlways)
+      durations.push({value:'always',label:this.english ? 'Always' : 'Sempre'});
+    const duration=this.select(durations,'60');
     duration.name='durationMinutes';
+    const note=this.el('p','fine-print',this.english
+      ? 'No expiry. Access stays active after you restart. Choose Revoke to turn it off.'
+      : 'Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Revoca.');
+    note.id='full-access-duration-note';
+    note.hidden=true;
+    duration.setAttribute('aria-describedby',note.id);
+    duration.addEventListener('change',()=>{note.hidden=duration.value!=='always';});
     const actions = this.el('div','dialog-actions');
     actions.append(this.button(this.t('Annulla'),()=>dialog.close(),{className:'button subtle'}),
       this.button(this.english ? 'Enable Full Access' : 'Attiva Full Access',async()=>{
@@ -1059,13 +1074,15 @@ export class ControlRoom {
             this.sending || this.fullAccessGrant) throw new Error(this.english
           ? 'The chat or its permissions changed. Review the current workspace.'
           : 'La chat o i permessi sono cambiati. Verifica la cartella attuale.');
+        const selected=duration.value==='always' ? 'always' : Number(duration.value);
+        if (!isFullAccessDuration(selected)) return;
         duration.disabled=true;
-        try { await this.changeFullAccess(Number(duration.value)); dialog.close(); }
+        try { await this.changeFullAccess(selected); dialog.close(); }
         finally { duration.disabled=false; }
       },{className:'button primary'}));
-    body.append(this.field(this.english ? 'Duration' : 'Durata',duration),actions);
+    body.append(this.field(this.english ? 'Duration' : 'Durata',duration),note,actions);
   }
-  private async changeFullAccess(durationMinutes?: number, automatic = false): Promise<void> {
+  private async changeFullAccess(durationMinutes?: FullAccessDuration, automatic = false): Promise<void> {
     const id = this.conversationId, scope = this.fullAccessWorkspace, grant = this.fullAccessGrant;
     const key = this.approvalStorageKey(), epoch = this.identityEpoch, destination = this.approvalDestination;
     if (!scope || this.changingAccess.has(id) || (grant ? durationMinutes !== undefined : durationMinutes === undefined)) return;
@@ -1082,7 +1099,7 @@ export class ControlRoom {
         const result=await this.api.request<{grant:FullAccessGrant}>('POST',url,
           {expectedWorkspace:scope,durationMinutes,confirm:true});
         if (!result.grant?.id || result.grant.conversationId!==id || result.grant.expectedWorkspace!==scope ||
-            !(Date.parse(result.grant.expiresAt)>Date.now()))
+            !fullAccessCurrent(result.grant.expiresAt) || (result.grant.expiresAt===null)!==(durationMinutes==='always'))
           throw new Error(this.english ? 'Activation was not confirmed.' : 'Attivazione non confermata.');
         confirmed=result.grant;
       }
@@ -1108,17 +1125,21 @@ export class ControlRoom {
     if (previous && (previous.key!==key || previous.id!==grant?.id || previous.expiresAt!==grant?.expiresAt)) {
       clearTimeout(previous.timer);
       this.accessWatch=undefined;
-      if (previous.key===key && !grant) this.toast(Date.parse(previous.expiresAt)<=Date.now()
+      if (previous.key===key && !grant) this.toast(previous.expiresAt!==null && Date.parse(previous.expiresAt)<=Date.now()
         ? this.english ? 'Full Access expired.' : 'Full Access scaduto.'
         : this.english ? 'Full Access is no longer active.' : 'Full Access non è più attivo.');
     }
     if (!grant) { status.querySelector('span')!.textContent=''; return; }
     if (!this.accessWatch) {
       if (this.chatAutomatic) this.saveChatApproval(key);
-      const timer=setTimeout(()=>this.updateComposer(),Math.max(1,Date.parse(grant.expiresAt)-Date.now()+1));
+      const timer=grant.expiresAt===null ? undefined
+        : setTimeout(()=>this.updateComposer(),Math.max(1,Date.parse(grant.expiresAt)-Date.now()+1));
       this.accessWatch={key,id:grant.id,expiresAt:grant.expiresAt,timer};
     }
-    const text=(this.english ? 'Full Access until ' : 'Full Access fino al ') + this.dateTime(grant.expiresAt) +
+    const duration=grant.expiresAt===null
+      ? this.english ? 'Full Access · Always' : 'Full Access · Sempre'
+      : (this.english ? 'Full Access until ' : 'Full Access fino al ') + this.dateTime(grant.expiresAt);
+    const text=duration +
       (paused ? this.english ? ' · Paused for the next turn' : ' · Sospeso per il prossimo turno' : '');
     const label=status.querySelector('span')!;
     if (label.textContent!==text) label.textContent=text;

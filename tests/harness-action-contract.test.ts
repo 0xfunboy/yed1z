@@ -66,17 +66,23 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
     };
     if (fallback) config.providers.push({...config.providers[0],id:'secondary-provider',label:'Secondary'});
     const calls: InferenceRequest[] = [];
-    const app = new Application({ directory: path.join(root, 'state'), config, complete: async request => {
+    const createApp = () => new Application({ directory: path.join(root, 'state'), config, complete: async request => {
         calls.push(request);
         return complete(request);
     } });
+    let app=createApp();
     t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
     const owner = app.store.createUser('Harness operator', 'admin');
     const other = app.store.createUser('Other operator', 'admin');
     app.catalog.seed(owner.user);
     const route = app.catalog.models(owner.user).find(model=>model.providerId==='contract-provider') as ModelRoute;
     assert.ok(route);
-    const port = await app.listen();
+    let port = await app.listen();
+    const restart = async () => {
+        await app.close();
+        app=createApp();
+        port=await app.listen();
+    };
     const api = async (endpoint: string, body?: unknown, token = owner.token, method?: string) => {
         const reply = await fetch(`http://127.0.0.1:${port}${endpoint}`, {
             method: method ?? (body === undefined ? 'GET' : 'POST'),
@@ -104,7 +110,7 @@ async function fixture(t: test.TestContext, complete: (request: InferenceRequest
         return app.store.require<Run>('run', run.id);
     };
     const tools = (runId: string) => app.store.all<Evidence>('evidence').filter(item => item.runId === runId && item.kind === 'tool');
-    return { workspace, app, calls, route, owner, other, conversation, destination, api, send, done, tools };
+    return { workspace, get app() {return app;}, restart, calls, route, owner, other, conversation, destination, api, send, done, tools };
 }
 
 for(const approved of [false,true]) test(`HTTP ad-hoc terminal remains explicitly approved despite automatic grants: ${approved?'approve':'deny'}`,async t=>{
@@ -1130,4 +1136,36 @@ test('Full Access distinguishes direct project commands from system, destructive
         ['sudo','install'],['python','-c','print(1)'],['git','clean','-f']])
         assert.equal(projectCommand({executable,args}),false);
     assert.equal(projectCommand({executable:'pwd',args:[],cwd:'../'}),false);
+});
+
+test('Full Access Always persists across coordinator restarts and revocation survives a restart',async t=>{
+    const f=await fixture(t,async()=>response('Ok.'));
+    const base='/api/conversations/'+f.conversation.id;
+    const url=base+'/full-access';
+    const input={expectedWorkspace:f.destination,confirm:true,durationMinutes:'always'};
+    for (const durationMinutes of [null,undefined,false,0,-1,'0','forever']) {
+        assert.equal((await f.api(url,{...input,durationMinutes})).status,400);
+    }
+    assert.equal((await f.api(url,{...input,confirm:false})).status,400);
+    const issued=await f.api(url,input);
+    assert.equal(issued.status,200);
+    const grant=issued.data.grant;
+    assert.equal(grant.expiresAt,null);
+    await f.restart();
+    const state=(await f.api('/api/bootstrap')).data;
+    assert.equal(state.workbenchFeatures.fullAccessAlways,true);
+    assert.deepEqual(state.fullAccessGrants,[grant]);
+    const body={text:'Verifica il progetto',mode:'chat',permissions:{write:true,commands:true},
+        expectedWorkspace:f.destination,routeId:f.route.id,fullAccessGrantId:grant.id};
+    const admitted=await f.api(base+'/messages',body);
+    assert.equal(admitted.status,202,JSON.stringify(admitted.data));
+    const run=await f.done(admitted.data);
+    assert.deepEqual(run.fullAccess,{grantId:grant.id,expiresAt:null});
+    const {fullAccessActive}=await import('../src/full-access.ts');
+    assert.equal(fullAccessActive(f.app.store,run),true);
+    assert.equal((await f.api(url,{grantId:grant.id},f.owner.token,'DELETE')).status,200);
+    assert.equal(fullAccessActive(f.app.store,run),false);
+    await f.restart();
+    assert.deepEqual((await f.api('/api/bootstrap')).data.fullAccessGrants,[]);
+    assert.equal((await f.api(base+'/messages',body)).status,403);
 });
