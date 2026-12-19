@@ -86,45 +86,35 @@ export function assertFullAccess(store:Store,run:Run):void {
     assert(fullAccessActive(store,run),403,'FULL_ACCESS_INVALID',expired);
 }
 
-/** Only direct project commands have a scope that the coordinator can assess.
- * Shell programs, free-form scripts and system configuration keep their prompt.
- * OS isolation, command guards and approval receipts are enforced independently. */
+/** A Full Access process still needs a live editor turn or verified isolation.
+ * The executor validates the proposal, cwd, protected paths and exact digest.
+ * Do not infer consent from the interpreter or try to sandbox script text here. */
 export function projectCommand(input:Record<string,unknown>, gitDirectoryVerified = false):boolean {
-    if(typeof input.executable!=='string' || !/^[a-z0-9._+-]+(?:\.exe)?$/i.test(input.executable))return false;
-    const exe=input.executable.replace(/\.exe$/i,'').toLowerCase();
+    if(typeof input.executable!=='string' || /[\x00-\x1f\x7f]/u.test(input.executable))return false;
+    const exe=input.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu,'').toLowerCase();
     const args=input.args??[];
-    if(!Array.isArray(args) || args.some(arg=>typeof arg!=='string' || /[\x00-\x1f\x7f]/.test(arg)))return false;
-    const relative=(part:string)=>/^[a-z0-9_.@][a-z0-9_.@+\-/]*$/i.test(part) &&
-        !part.split('/').some(s=>s==='..' || s.startsWith('.git') || s==='.ssh');
+    if(!exe?.trim() || !Array.isArray(args) || args.some(arg=>typeof arg!=='string' || arg.includes('\0')))return false;
     if(input.cwd!==undefined && (typeof input.cwd!=='string'|| !relativeProjectFolder(input.cwd)))return false;
-    if(exe==='git') {
-        const git=projectGit(args);
-        if (!git || git.directory && !gitDirectoryVerified) return false;
-        const {verb,tail}=git;
-        if(verb==='branch')return tail.length===1 && tail[0]==='--show-current';
-        if(['status','log','diff','show','ls-files','rev-parse'].includes(verb))return tail.every(arg=>
+
+    // Keep distinct confirmations for host administration and external effects.
+    if(['sudo','su','runas','doas','systemctl','shutdown','reboot','rm','rmdir','del','erase'].includes(exe))return false;
+    if(['npm','pnpm','yarn','bun'].includes(exe) &&
+        args.some(arg=>['-g','--global','deploy','publish'].includes(arg)))return false;
+    if(['cat','head','tail','ls','wc','rg'].includes(exe) &&
+        args.some(arg=>/^(?:[\\/]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/iu.test(arg)))return false;
+    if(exe!=='git')return true;
+
+    const git=projectGit(args);
+    if(!git || git.directory && !gitDirectoryVerified)return false;
+    const {verb,tail}=git;
+    if(verb==='branch')return tail.length===1 && tail[0]==='--show-current';
+    if(verb==='commit')return tail.length===2 && tail[0]==='-m' && !!tail[1].trim();
+    if(!['status','log','diff','show','ls-files','rev-parse','add'].includes(verb))return false;
+    if(verb==='add' && !tail.length)return false;
+    return tail.every(arg=>relativeProjectFolder(arg) ||
+        (verb==='add' ? ['--','-A','--all','-u','--update'].includes(arg) :
             ['--','--short','-s','--stat','--staged','--cached','--name-only','--oneline','--show-toplevel','--abbrev-ref','--porcelain','--branch','--no-color','--no-pager','--check'].includes(arg) ||
             verb==='status' && ['-b','-sb','-bs','--porcelain=v1','--porcelain=v2'].includes(arg) ||
             verb==='log' && (arg==='-n' || /^--max-count=\d{1,3}$/u.test(arg)) ||
-            /^-(?:\d{1,3}|n\d{1,3})$/.test(arg) || relative(arg));
-        if(verb==='add')return tail.length>0 && tail.every(arg=>arg==='--'||relative(arg));
-        return verb==='commit' && tail.length===2 && tail[0]==='-m' && !!tail[1].trim();
-    }
-    const [verb,...tail]=args;
-    if(['npm','pnpm','yarn','bun'].includes(exe)) {
-        if(['install','ci','add','i'].includes(verb))return tail.every(arg=>
-            ['-D','--save-dev','--frozen-lockfile','--ignore-scripts','--no-fund','--no-audit','--offline','--prefer-offline'].includes(arg) ||
-            /^(?:@[a-z\d_.-]+\/)?[a-z\d][a-z\d_.-]*(?:@[~^]?\d[\d.a-z-]*)?$/i.test(arg));
-        const script=verb==='run' ? tail.shift() : verb;
-        return ['test','build','check','lint','typecheck','format','verify','smoke'].includes(script) &&
-            tail.every(arg=>['--','--runInBand','--run','--check','--noEmit','--silent'].includes(arg));
-    }
-    if(['node','python','python3','pytest','cargo','go','dotnet','tsc','cmake','rustc','gcc','java'].includes(exe) &&
-        args.length===1 && ['--version','-v'].includes(verb))return true;
-    if(exe==='node')return ['--test','--check'].includes(verb) && tail.every(relative);
-    if(exe==='pytest')return args.every(arg=>arg==='-q' || relative(arg));
-    if(exe==='tsc')return verb==='--noEmit' && !tail.length;
-    if(['cargo','go','dotnet'].includes(exe))return ['test','build','check','fmt'].includes(verb) && !tail.length;
-    return ['pwd','ls','wc','cat','head','tail','rg'].includes(exe) && args.every(arg=>
-        ['-a','-l','-la','-al','-n','-i','--files','--hidden','--'].includes(arg) || relative(arg));
+            /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
 }

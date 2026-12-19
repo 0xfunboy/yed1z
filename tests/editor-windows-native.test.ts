@@ -9,6 +9,8 @@ import { editorNativeShell } from '../src/execution/editor-native-command.ts';
 import { desktopFiles, desktopText } from '../vscode/src/desktop-files.ts';
 import { fileReference } from '../web/chat/file-links.ts';
 import { visitChatDestination } from '../web/workbench/chat-destination.ts';
+import { projectCommand } from '../src/full-access.ts';
+import { needsInstallationApproval } from '../src/orchestration/tool-recovery.ts';
 import { ApiError } from '../web/api.ts';
 
 if (process.env.YED1Z_WINDOWS_SMOKE === '1') assert.equal(process.platform, 'win32');
@@ -75,9 +77,17 @@ if (process.platform !== 'win32') {
         await mkdir(cwd, {recursive:true});
         const folder = await editorChatDirectory(mount, chat);
         const marker = path.join(cwd, 'receipt.txt');
-        const command = "Set-Content -LiteralPath 'receipt.txt' -Value (Get-Location).Path -Encoding UTF8; Write-Output 'chat-ok · città · 東京'";
+        for(const name of ['suburban','roads']) {
+            await mkdir(path.join(cwd,name));
+            await writeFile(path.join(cwd,name,name+'.glb'),'sample');
+        }
+        const listing = "Get-ChildItem 'suburban' -Filter *.glb | Select-Object -ExpandProperty Name; '---ROADS---'; Get-ChildItem 'roads' -Filter *.glb | Select-Object -ExpandProperty Name";
+        const command = listing+"; Set-Content -LiteralPath 'receipt.txt' -Value (Get-Location).Path -Encoding UTF8; Write-Output 'chat-ok · città · 東京'";
         const operation = {kind:'process' as const, executable:nativeShell, cwd:'Source files/Nested', observeChanges:true, timeoutMs:15000,
             args:['-NoProfile', '-NonInteractive', '-Command', command]};
+        assert.equal(projectCommand(operation),true);
+        assert.equal(needsInstallationApproval(operation),false);
+        assert.equal(needsInstallationApproval({...operation,args:['-Command','winget install Example']}),true);
         const job: EditorJob = {id:'prepare', operationId:'op_'+'2'.repeat(32), folder, expiresAt:Date.now()+60000, operation};
         let confirmations = 0;
         const run = (request: EditorJob) => executeEditorJob(mount, 'project', request, AbortSignal.timeout(20000), async () => {
@@ -102,6 +112,7 @@ if (process.platform !== 'win32') {
         assert.equal(confirmations, 1);
         assert.equal((await readFile(marker, 'utf8')).trim(), cwd);
         assert.equal(executed.result.exitCode, 0);
+        assert.match(executed.result.output, /suburban[.]glb[\s\S]*---ROADS---[\s\S]*roads[.]glb/);
         assert.match(executed.result.output, /chat-ok/);
         assert.deepEqual(executed.result.changedFiles, ['Source files/Nested/receipt.txt']);
         const terminal = executed.result.evidence.find(entry => entry.kind === 'process')?.terminal;

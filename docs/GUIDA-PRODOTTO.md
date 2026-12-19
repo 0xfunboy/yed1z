@@ -36,7 +36,7 @@ Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condi
 
 Quando premi **Invia**, la richiesta e gli allegati appaiono subito in chat. Puoi già scrivere il messaggio successivo. Se manca la conferma di consegna, ritrovi la bozza nel campo di testo. Se stai già scrivendo, usa **Recupera bozza** dopo aver conservato il nuovo testo. La risposta compare appena arrivano i primi frammenti del turno confermato.
 
-Il selettore arancione indica che **Full Access** è attivo nella destinazione confermata. Passa il puntatore sul selettore per vedere la durata. Scegli **Manuale** per revocarlo. Le normali letture Git con `-C` in una sottocartella verificata rientrano nel consenso. Per operazioni esterne, installazioni di sistema e rilasci resta necessaria una conferma separata.
+Il selettore arancione indica che **Full Access** è attivo nella destinazione confermata. Passa il puntatore sul selettore per vedere la durata. Scegli **Manuale** per revocarlo. Il consenso copre i comandi e gli script del progetto, incluso PowerShell, e le letture Git con `-C` in una sottocartella verificata. I processi locali hanno i permessi del tuo utente, anche fuori dalla cartella. Per operazioni esterne, installazioni di sistema e rilasci resta necessaria una conferma separata.
 
 **Quale Explorer si apre?** Sul sito usi sempre l’albero di YED1Z. Nell’estensione usi Explorer di VS Code quando scegli **Questo PC** o il server verificato su cui è aperta la finestra. Per esempio, da una finestra Remote SSH sul server A, scegliendo il server B vedrai i file di B in YED1Z. Se manca la conferma della macchina, YED1Z mantiene la navigazione interna. Anche i link in chat seguono questa scelta.
 

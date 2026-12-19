@@ -3501,6 +3501,40 @@ async function nativeChatSession(t:test.TestContext,completion:Completion,automa
   return {f,send,commandTurn,perform,poll,auth,chat,base,pc};
 }
 
+test('Full Access runs successive workspace scripts with the current PC proof and no extra approval',async t=>{
+  const queue=[
+    {executable:process.execPath,args:['-e','console.log(require("fs").readdirSync("suburban").join())']},
+    {executable:process.execPath,args:['-e','console.log(require("fs").readdirSync("roads").join())']}
+  ];
+  const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async ()=>{
+    const command=queue.shift();
+    return command ? {...result(''),toolCalls:[{id:'assets-pc-'+queue.length,name:'run_command',arguments:JSON.stringify({
+      ...command,cwd:'map/assets'
+    })}],finishReason:'tool_calls'} : result('Verificati gli asset.');
+  },true);
+  for(const name of ['suburban','roads']){
+    const dir=path.join(pc,'map','assets',name);
+    await mkdir(dir,{recursive:true});await writeFile(path.join(dir,name+'.glb'),'sample');
+  }
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const grant=await f.api('/api/conversations/'+chat.id+'/full-access',{body:{
+    confirm:true,durationMinutes:'always',expectedWorkspace:conversationDestination(project,chat)
+  }});
+  assert.equal(grant.status,200,JSON.stringify(grant.data));
+  const turn='b'.repeat(32);
+  const start=await send('Controlla con due comandi gli asset in map/assets.',true,turn,undefined,grant.data.grant.id);
+  assert.equal(start.status,202,JSON.stringify(start.data));
+  await commandTurn(start.data.id,turn);
+  await commandTurn(start.data.id,turn);
+  await f.app.orchestrator.idle(start.data.id);
+  const run=f.app.store.require<Run>('run',start.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(run.operations?.map(op=>op.fullAccessApproved),[true,true]);
+  const actions=run.tasks[0].actions?.filter(a=>a.terminal);
+  assert.match(actions?.[0]?.terminal?.output??'',/suburban\.glb/);
+  assert.match(actions?.[1]?.terminal?.output??'',/roads\.glb/);
+});
+
 test('Full Access verifies nested Git status and history without additional PC prompts',async t=>{
   const queue=[['-C','repo','status','--short'],['-C','repo','log','-3','--oneline']];
   const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async ()=>{

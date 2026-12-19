@@ -1093,7 +1093,8 @@ test('Full Access records the authorized process in its turn and still prompts a
     const proceed=Promise.withResolvers<void>();
     const f=await fixture(t,async()=>{
         if(step++===0)return response('',[{id:'syntax',name:'run_command',arguments:JSON.stringify({executable:'node',args:['--check','sample.js']})}]);
-        if(step===2) {
+        if(step===2)return response('',[{id:'list',name:'run_command',arguments:JSON.stringify({executable:'node',args:['-e','console.log(require("fs").readdirSync(".").join())']})}]);
+        if(step===3) {
             await proceed.promise;
             return response('',[{id:'write',name:'write_file',arguments:JSON.stringify({path:'next.txt',content:'not approved'})}]);
         }
@@ -1111,10 +1112,12 @@ test('Full Access records the authorized process in its turn and still prompts a
     const run=()=>f.app.store.require<Run>('run',start.data.id);
     const pending=()=>f.app.store.all<Approval>('approval').find(a=>a.runId===start.data.id && a.status==='pending');
     try {
-        await eventually(()=>step===2 || !!pending() || run().status==='failed',15000);
+        await eventually(()=>step===3 || !!pending() || run().status==='failed',15000);
         assert.equal(pending(),undefined);
         assert.equal(run().operations?.[0]?.fullAccessApproved,true,run().error);
         assert.equal(run().operations?.[0]?.state,'succeeded');
+        assert.equal(run().operations?.[1]?.state,'succeeded',run().error);
+        assert.equal(run().operations?.[1]?.fullAccessApproved,true);
         assert.equal((await f.api(base+'/full-access',{grantId},f.owner.token,'DELETE')).status,200);
         proceed.resolve();
         await eventually(()=>!!pending() || run().status==='failed',15000);
@@ -1126,14 +1129,17 @@ test('Full Access records the authorized process in its turn and still prompts a
     } finally {proceed.resolve();}
 });
 
-test('Full Access distinguishes direct project commands from system, destructive, external and opaque proposals',async()=>{
+test('Full Access covers workspace scripts but preserves separate decisions for high impact proposals',async()=>{
     const {projectCommand}=await import('../src/full-access.ts');
     for(const [executable,...args] of [['git','status','--short'],['npm','ci'],['npm','install','react'],['git','add','src/ok.ts'],
-        ['npm','run','test'],['node','--check','src/index.js'],['node.exe','--version']])
+        ['npm','run','test'],['node','--check','src/index.js'],['node.exe','--version'],
+        ['sh','-c','echo hi'],['node','-e','1'],['python','-c','print(1)'],['dotnet','test','project.sln'],
+        ['powershell.exe','-NoProfile','-NonInteractive','-Command',"Get-ChildItem 'map/assets' -Filter *.glb | Select-Object -ExpandProperty Name"],
+        ['C:\\Program Files\\PowerShell\\7\\pwsh.exe','-Command',"Get-ChildItem 'map/assets'\r\nGet-ChildItem 'map/roads'"]])
         assert.equal(projectCommand({executable,args}),true);
-    for(const [executable,...args] of [['git','reset','--hard'],['rm','-rf','.'],['git','push','--force'],['sh','-c','echo hi'],
-        ['npm','install','--global','react'],['node','-e','1'],['npm','run','deploy'],['git','add','../x'],['cat','/outside'],
-        ['sudo','install'],['python','-c','print(1)'],['git','clean','-f']])
+    for(const [executable,...args] of [['git','reset','--hard'],['rm','-rf','.'],['git','push','--force'],
+        ['npm','install','--global','react'],['npm','run','deploy'],['git','add','../x'],['cat','/outside'],
+        ['sudo','install'],['powershell.exe','-Command','invalid\0script'],['git','clean','-f']])
         assert.equal(projectCommand({executable,args}),false);
     assert.equal(projectCommand({executable:'pwd',args:[],cwd:'../'}),false);
 });

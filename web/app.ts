@@ -209,6 +209,7 @@ export class ControlRoom {
   private disposers: Array<() => void> = [];
   private subscription?: () => void;
   private refreshTimer?: ReturnType<typeof setTimeout>;
+  private urgentRefresh = false;
   private loading?: Promise<void>;
   private loginDialog?: HTMLDialogElement;
   private disposed = false;
@@ -1054,8 +1055,8 @@ export class ControlRoom {
         : 'Solo per questa chat e questa cartella. Puoi revocare l’accesso in qualsiasi momento.',
       'automatic-approval-dialog full-access-dialog');
     this.approvalDetails(dialog,body,this.english
-      ? 'YED1Z can change files, download assets and run allowed commands, including dependency installs, without asking each time.'
-      : 'YED1Z può modificare file, scaricare contenuti ed eseguire i comandi consentiti, incluse le installazioni di dipendenze, senza chiederti ogni volta.');
+      ? 'YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts.'
+      : 'YED1Z può modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.');
     body.append(this.el('p','fine-print',this.english
       ? 'High-impact actions and releases still require confirmation. Protected files stay protected.'
       : 'Le operazioni ad alto impatto e i rilasci richiedono ancora conferma. I file riservati restano protetti.'));
@@ -2271,8 +2272,9 @@ export class ControlRoom {
   }
 
   private scheduleRefresh(immediate = false): void {
-    if (this.disposed || (this.refreshTimer && !immediate)) return;
+    if (this.disposed || (this.refreshTimer && (!immediate || this.urgentRefresh))) return;
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.urgentRefresh = immediate;
     const epoch = this.identityEpoch;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = undefined;
@@ -2360,6 +2362,14 @@ export class ControlRoom {
       this.conversation?.messages.some(message => message.runId === event.runId && message.status === 'streaming') &&
       this.data?.runs.find(run => run.id === event.runId)?.tasks.some(task => task.id === event.taskId)) {
       this.paintStream('full');
+    } else if (event.runId && (event.runId === this.openChat?.id || event.runId === this.activeMission?.id) &&
+      (event.type === 'tool.started' || event.type === 'tool.completed' || event.type === 'operation.updated' ||
+       event.type === 'evidence.created' || event.type === 'approval.created' || event.type === 'approval.decided' ||
+       event.type === 'approval.expired' || (event.type === 'task.status' && typeof event.data?.name === 'string'))) {
+      // Short calls may finish inside the usual 250 ms coalescing window.
+      // Refresh the visible turn on the next tick, without guessing its
+      // state from SSE text or issuing a request per parallel action.
+      this.scheduleRefresh(true);
     } else if (event.type === 'run.updated' && event.runId && event.runId === this.openChat?.id &&
       typeof event.data?.status === 'string' && closedRunStatuses.has(event.data.status)) {
       this.scheduleRefresh(true);

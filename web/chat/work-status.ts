@@ -11,11 +11,9 @@ export function asksForWorkStatus(text:string) {
     return text.length<=100 && /^(?:(?:adesso|ora) )?(?:(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come procede|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(text.trim().replace(/\s+/gu,' ').replace(/ +([?!.])/gu,'$1'));
 }
 
-export function executionNotice(run:Run,en:boolean) {
+function executionNotice(run:Run,en:boolean) {
     const spec=run.spec;
-    if (spec?.editorWorkspace || spec?.editorChatFolder) return en
-        ? 'This PC · Keep VS Code open for local tools'
-        : 'Questo PC · Tieni aperto VS Code per gli strumenti locali';
+    if (spec?.editorWorkspace || spec?.editorChatFolder) return;
     if (spec?.serverScope || spec?.serverId || spec?.targetId) return en
         ? 'Server · You can close VS Code or the browser. Approvals can expire.'
         : 'Server · Puoi chiudere VS Code o il browser. Le conferme possono scadere.';

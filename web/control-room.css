@@ -555,7 +555,6 @@ body:has(.control-room-interface) { padding: 0; }
 #full-access-status > span { flex: 1 1 12em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #full-access-status > button { margin-inline-start: auto; }
 .full-access-dialog .form-field { margin-block-start: var(--room-group-gap); }
-.message-operation-summary .turn-access { color: var(--amber); }
 :root[data-theme] .control-room-shell .composer-tools #draft-conflict {
   color: var(--amber); border: 1px solid var(--room-divider);
 }
@@ -1765,7 +1764,16 @@ fieldset.choice-panel {
 .progress-pending .model-progress-heading { inline-size: 100%; }
 .model-progress-title { overflow-wrap: anywhere; }
 .progress-count { color: var(--muted); font-size: 12px; font-weight: 400; margin-inline-start: .65em; }
-.model-progress-state { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); font-size: 12px; font-weight: 400; }
+.model-progress-state {
+  display: inline-flex; align-items: center; gap: 7px; max-inline-size: 100%; min-width: 0;
+  color: var(--accent); font-size: 12px; font-weight: 400; overflow-wrap: anywhere;
+}
+.model-progress-current {
+  min-width: 0; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 50%, var(--line));
+  background: color-mix(in srgb, currentColor 9%, transparent); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.model-progress-last { min-width: 0; color: var(--muted); border-inline-start: 1px solid var(--line); padding-inline-start: 7px; }
+.model-progress[open] > summary .model-progress-last { display: none; }
 .model-progress-state::before { content: ""; flex: 0 0 6px; height: 6px; background: currentColor; border-radius: 50%; }
 @media (prefers-reduced-motion: no-preference) {
   [data-motion=on] .model-progress-state::before { animation: model-pulse 1.6s ease-in-out infinite; }
@@ -1794,7 +1802,20 @@ fieldset.choice-panel {
   content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 22px 0; border-inline-start: 1px solid var(--line);
 }
 /* Illuminate the actual execution, independently of position and expanded state. */
-.progress-item[data-executing]::before { color: var(--accent); border-color: currentColor; }
+.progress-item[data-executing]::before {
+  color: var(--accent); border: 2px solid currentColor; font-weight: 700;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.progress-item[data-phase]:not([data-executing])::before, .model-progress-state[data-waiting] { color: var(--amber); }
+.progress-item[data-phase]:not([data-executing])::before { border-color: currentColor; }
+.progress-item[data-executing] > .progress-record > .trace-tool,
+.progress-item[data-executing] > .trace-event {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
+  background: var(--room-selection);
+}
+.progress-item[data-executing] .trace-tool-header > .pill {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--accent); font-weight: 600;
+}
 .model-progress-state[data-waiting]::before { animation: none; }
 @keyframes step-orbit {
   0%,100% { border-color: currentColor var(--line) var(--line) var(--line); }
@@ -2065,8 +2086,6 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 .trace-event-detail dd { margin: 0; overflow-wrap: anywhere; }
 .progress-item[data-attempt="retrying"]::before { color: var(--amber); border-color: currentColor; }
 .progress-item[data-attempt="recovered"]::before { color: var(--lime); }
-.progress-item[data-executing] > .progress-record .trace-tool-header > .pill,
-.progress-item[data-executing] > .trace-event .trace-tool-header > .pill { color: var(--accent); }
 .trace-summary > .progress-item { scroll-margin-block: .75rem; }
 .model-progress > .progress-live-footer {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;

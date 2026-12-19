@@ -1,5 +1,5 @@
 import { attachmentButton } from './attachment-preview.ts';
-import { deliveryLabel, executionNotice } from './work-status.ts';
+import { deliveryLabel } from './work-status.ts';
 import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
@@ -214,6 +214,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const authorized = assistant && !revoked ? currentRun?.operations?.filter(op=>op.fullAccessApproved) : undefined;
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, authorized,
+    showLastAction: live && !answer.trim() && chatTask?.status === 'running',
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
@@ -281,16 +282,11 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (message.status === 'error' || message.status === 'cancelled') {
       description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
     }
-    if (authorized?.length) description.append(ui.el('span','turn-access',english
-      ? `${authorized.length} ${authorized.length===1?'action':'actions'} approved with Full Access`
-      : `${authorized.length} ${authorized.length===1?'azione autorizzata':'azioni autorizzate'} con Full Access`));
     const delivery = currentRun && !revoked ? deliveryLabel(currentRun,english) : undefined;
     if (delivery) {
       description.append(ui.el('strong','work-verdict',delivery));
       if (currentRun?.delivery?.status==='partial' || currentRun?.delivery?.status==='blocked') heading.dataset.tone='warning';
     }
-    const location = live && currentRun && executionNotice(currentRun,english);
-    if (location) description.append(ui.el('span','work-location',location));
     heading.append(description);
     if (live && progress?.matches('details')) liveNavigator(ui,heading,progress as HTMLDetailsElement);
     if ((live || delivery) && currentRun && !revoked && ui.workStatus)
@@ -474,7 +470,7 @@ function progressLabel(run: Run | undefined, task: Run['tasks'][number] | undefi
     return en ? 'Using tools' : 'Uso degli strumenti';
   if (task?.status === 'queued') return en ? 'Waiting for model' : 'In attesa del modello';
   if (writing) return en ? 'Writing reply' : 'Scrittura della risposta';
-  if (summary || task?.actions?.length) return en ? 'In progress' : 'In corso';
+  if (summary || task?.actions?.length) return en ? 'Model processing' : 'Elaborazione del modello';
   if (reasoning) return en ? 'Reasoning' : 'Ragionamento in corso';
   return en ? 'Preparing reply' : 'Preparazione della risposta';
 }
@@ -496,6 +492,7 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
       authorized:run.operations?.filter(op=>op.taskId===task.id && op.fullAccessApproved),
+      showLastAction: live && !task.output && task.status === 'running',
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
     if (panel) {

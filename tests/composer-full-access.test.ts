@@ -247,7 +247,7 @@ test('Full Access in a trusted VS Code chat uses the linked folder proof, and a 
     assert.equal(f.mode.value,'manual');
 });
 
-test('a recorded Full Access approval is shown once in the turn summary and only on its own step',async t=>{
+test('a recorded Full Access approval is only visible inside its own receipt',async t=>{
     const api=new ApprovalApi();
     const run=runFixture('succeeded');
     run.mode='chat';
@@ -257,10 +257,17 @@ test('a recorded Full Access approval is shown once in the turn summary and only
     const answer=api.state.conversations[0]!.messages.at(-1)!;
     answer.runId=run.id; answer.status='complete'; answer.actions=run.tasks[1]!.actions;
     const f=await composer(t,api);
-    assert.equal(f.root.querySelector('.message-operation-summary .turn-access')?.textContent,'1 azione autorizzata con Full Access');
-    const steps=f.root.querySelectorAll('.progress-step');
-    assert.match(steps[0]!.textContent!,/Approvazione con Full Access/);
+    const activity=f.root.querySelector('.message-activity-panel')!;
+    assert.doesNotMatch(activity.textContent!,/Full Access/);
+    const steps=activity.querySelectorAll<HTMLDetailsElement>('details.trace-tool');
+    for (const card of steps) {
+        const mounted = new Promise<void>(resolve=>card.addEventListener('toggle',()=>resolve(),{once:true}));
+        card.open=true;
+        await mounted;
+    }
+    assert.equal(steps[0]!.querySelector('.trace-tool-body .full-access-receipt')?.textContent,'Approvazione con Full Access');
     assert.doesNotMatch(steps[1]!.textContent!,/Full Access/);
+    assert.doesNotMatch(activity.querySelector('.message-operation-summary')!.textContent!,/Full Access/);
     assert.equal(f.mode.value,'manual');
 });
 

@@ -54,6 +54,7 @@ for (const native of [false,true]) test('model activity follows the current turn
     await app.refresh();
     assert.ok(panel().open);
     assert.match(panel().textContent!,/Scrittura della risposta/);
+    assert.equal(panel().querySelector('.model-progress-last'),null);
     assert.match(panel().textContent!,/Confronto i test/);
     assert.equal(reply().querySelector('.message-body')?.textContent,answer.text);
     assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
@@ -623,6 +624,45 @@ for (const native of [false,true]) test('inspection diagnostics appear once and 
     assert.equal(article().querySelector('.message-body')!.textContent,reply!.text);
 });
 
+for(const native of [true,false]) test('visible tool events preempt pending refreshes without guessing a step from event text '+native,async t=>{
+    const api=new FixtureApi();
+    api.native=native;
+    const run=runFixture('executing'), task=run.tasks[0]!;
+    run.mode='chat'; run.tasks=[task];
+    Object.assign(run,{spec:{editorWorkspace:{path:'/work'}}});
+    Object.assign(task,{status:'running',startedAt:now,output:undefined});
+    api.state.runs.push(run);
+    Object.assign(api.state.conversations[0]!.messages[1]!,{status:'streaming',text:'',runId:run.id});
+    const {root,flush}=await setup(t,api);
+    const activity=()=>root.querySelector('[data-message-id=m2] .message-activity-panel')!;
+    const snapshots=()=>api.calls.filter(call=>call.path.startsWith('/api/bootstrap')).length;
+    const before=snapshots();
+    api.emit({type:'state.changed'});
+    api.emit({type:'tool.started',runId:'other',text:'UNVERIFIED'});
+    await flush();
+    assert.equal(snapshots(),before);
+    task.actions=[{id:'one',kind:'tool',title:'read_file',status:'running'}];
+    for (const type of ['tool.started','operation.updated','task.status']) {
+        api.emit({type,runId:run.id,taskId:task.id,data:{name:'UNVERIFIED'}});
+    }
+    await flush();
+    assert.equal(snapshots(),before+1);
+    assert.match(activity().querySelector('.model-progress-current')!.textContent!,/#1 · Lettura file/);
+    assert.doesNotMatch(activity().textContent!,/UNVERIFIED|Tieni aperto VS Code/);
+    task.actions[0]!.status='succeeded';
+    api.emit({type:'evidence.created',runId:run.id,taskId:task.id});
+    await flush();
+    assert.equal(activity().querySelector('.model-progress-current, [data-executing]'),null);
+    assert.match(activity().querySelector('.model-progress-state')!.textContent!,/Elaborazione del modello/);
+    assert.equal(activity().querySelector('.model-progress-last')!.textContent,'Ultimo passaggio #1 · Lettura file · Completato');
+    assert.equal(activity().querySelector('.trace-tool-header .pill')!.textContent,'Completato');
+    task.actions.push({id:'two',kind:'command',title:'run_command',status:'awaiting_approval'});
+    api.emit({type:'approval.created',runId:run.id,taskId:task.id});
+    await flush();
+    assert.match(activity().querySelector('.model-progress-state[data-waiting]')!.textContent!,/Da approvare.*#2 · Terminale/);
+    assert.equal(activity().querySelector('[data-executing]'),null);
+});
+
 for(const native of [true,false]) test('one chronological disclosure highlights the real executing step after later failures '+native,async t=>{
     const api=new FixtureApi();
     api.native=native;
@@ -639,9 +679,11 @@ for(const native of [true,false]) test('one chronological disclosure highlights 
     assert.deepEqual(Array.from(groups(),g=>g.querySelector('.progress-count')?.textContent),['69']);
     assert.equal(groups()[0].querySelector('[data-executing]')?.getAttribute('data-step'),'63');
     assert.equal(groups()[0].querySelector('[data-step="69"]')?.hasAttribute('data-executing'),false);
+    assert.equal(groups()[0].querySelector('.progress-live-footer .model-progress-current')?.textContent,'#63 · Download nel progetto');
     groups()[0].open=false;
     task.actions[62].output='43%'; await app.refresh();
     assert.deepEqual(Array.from(groups(),g=>g.open),[false]);
+    assert.equal(groups()[0].querySelector('summary .model-progress-current')?.textContent,'#63 · Download nel progetto');
     root.querySelector<HTMLButtonElement>('.activity-failures')!.click();
     assert.equal(groups()[0].querySelector<HTMLElement>('[data-executing]')?.hidden,true);
     root.querySelector<HTMLButtonElement>('.activity-jump')!.click();
@@ -653,6 +695,8 @@ for(const native of [true,false]) test('one chronological disclosure highlights 
     task.actions[62].status='succeeded'; await app.refresh();
     assert.equal(groups().length,1);
     assert.equal(groups()[0].querySelectorAll('[data-executing]').length,0);
+    assert.equal(groups()[0].querySelector('.model-progress-current'),null);
+    assert.equal(groups()[0].querySelector('.progress-live-footer .model-progress-last')?.textContent,'Ultimo passaggio #69 · Verifica SHA-256 · Tentativo fallito');
     assert.equal(root.querySelector('.activity-jump'),null);
     assert.ok(groups()[0].querySelector('[data-step="63"] .trace-tool[open]'));
     assert.equal(groups()[0].querySelectorAll('.progress-item').length,69);

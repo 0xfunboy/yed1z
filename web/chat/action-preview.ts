@@ -206,7 +206,7 @@ export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): H
 /** Never synthesize a shell command from a tool name. On older turns the
  * actual command may only be available in the selected execution receipt. */
 export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number,
-    info = describeAction(action, !!scope.liveStatus), media?: StepMedia, display = info.state): HTMLDetailsElement {
+    info = describeAction(action, !!scope.liveStatus), media?: StepMedia, display = info.state, fullAccessApproved = false): HTMLDetailsElement {
     const en = ui.document.documentElement.lang === 'en';
     const index = en ? 1 : 0;
     const card = ui.el('details','trace-tool');
@@ -243,6 +243,8 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         const outcome = actionOutcome(action,!!scope.liveStatus,en,info);
         const render = (terminal?: TerminalReceipt, output?: string, historical?: string, source = '') => {
             body.replaceChildren();
+            if (fullAccessApproved) body.append(ui.el('small','fine-print full-access-receipt',
+                en ? 'Approved with Full Access' : 'Approvazione con Full Access'));
             // Terminal receipts already include the exit status and interruption in their metadata.
             if (!listing && terminal?.command) {
                 setPreview(terminal.command);
@@ -340,7 +342,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.
     const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
-    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,display,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
+    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,display,fullAccessApproved,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
     card.addEventListener('toggle',()=>{
         if (card.open) mount();
         else if (media) for (const video of card.querySelectorAll('video')) if (!video.paused) video.pause();
