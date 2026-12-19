@@ -2235,3 +2235,71 @@ test('repeating the same successful lookup cannot renew output recovery indefini
     assert.equal(n,6);
     assert.equal(run.operations?.length??0,0);
 });
+
+test('HTTP 429 after a durable write carries the receipt into an authorized fallback without replay',async t=>{
+    let n=0;
+    const write={name:'write_file',arguments:JSON.stringify({path:'proof.txt',content:'confirmed'})};
+    const f=await fixture(t,{complete:async request=>{
+        n++;
+        if(n===1) return answer('',[{id:'before',...write}]);
+        if(n===2) throw Object.assign(new Error('quota'),{status:429,quota:{state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60000}});
+        assert.equal(request.model.id,'alternate-model');
+        assert.ok(request.messages.some(m=>m.role==='tool' && m.toolCallId==='before' && JSON.parse(m.content).ok));
+        if(n===3) return answer('',[{id:'again',...write}]);
+        assert.equal(JSON.parse(request.messages.findLast(m=>m.role==='tool')!.content).notRepeated,true);
+        return answer('File verificato.');
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const {data}=await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId});
+    const response=await f.send(data.conversation,{text:'Crea proof.txt nel progetto.',mode:'chat',permissions:{write:true},routeId,
+        routing:{strategy:'auto',fallbackRouteIds:[f.routes['alternate-provider'].id]}});
+    const run=await f.done(response.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(n,4);
+    assert.equal(run.operations?.length,1);
+    assert.equal(await readFile(path.join(f.workspace,'proof.txt'),'utf8'),'confirmed');
+    assert.ok(f.app.store.replay(f.owner.user.id).some(event=>event.type==='route.quota_checkpoint' && event.data?.resetAt));
+});
+
+test('ordinary chat can retrieve its own read receipt, not a forged one or receipt of receipt',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        n++;
+        const result=()=>JSON.parse(request.messages.findLast(m=>m.role==='tool')!.content);
+        const ask=(args:Record<string,string>)=>answer('',[{id:'read-'+n,name:'read_turn_evidence',arguments:JSON.stringify(args)}]);
+        if(n===1) return answer('',[{id:'read',name:'read_file',arguments:'{"path":"sample.txt"}'}]);
+        if(n===2) {
+            assert.ok(request.tools?.some(t=>t.name==='read_turn_evidence'));
+            return ask({evidenceId:result().evidenceId});
+        }
+        if(n===3) {assert.match(result().output,/visible marker/);return ask({evidenceId:'ev_'+'4'.repeat(32)});}
+        if(n===4) {assert.equal(result().error,'TURN_EVIDENCE');return ask({});}
+        assert.equal(result().receipts.length,1);
+        return answer('Verifica conclusa.');
+    }});
+    await writeFile(path.join(f.workspace,'sample.txt'),'visible marker');
+    const routeId=f.routes['primary-provider'].id;
+    const {data}=await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId});
+    const response=await f.send(data.conversation,{text:'Controlla il contenuto della cartella e riporta il risultato.',mode:'chat',routeId});
+    const run=await f.done(response.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(n,5);
+});
+
+test('pinned chat reports known quota reset after a write without switching account or repeating the effect',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async ()=>{
+        if(++n===1)return answer('',[{id:'before',name:'write_file',arguments:'{"path":"proof.txt","content":"confirmed"}'}]);
+        throw Object.assign(new Error('quota'),{status:429,quota:{state:'limited',source:'provider-headers',observedAt:now(),retryAfterMs:60000}});
+    }});
+    const routeId=f.routes['primary-provider'].id;
+    const {data}=await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId});
+    const response=await f.send(data.conversation,{text:'Crea proof.txt nel progetto.',mode:'chat',permissions:{write:true},routeId,
+        routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}});
+    const run=await f.done(response.data);
+    assert.equal(n,2);
+    assert.equal(run.operations?.length,1);
+    assert.equal(run.operations?.[0].state,'succeeded');
+    assert.match(run.tasks[0].error??'',/Quota esaurita.+Ripristino indicato/u);
+    assert.equal(run.tasks[0].routeId,routeId);
+});

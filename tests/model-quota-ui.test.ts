@@ -91,6 +91,16 @@ test('provider balances remain unknown when stale, reset, revoked or associated 
   click('#model-quota'); await flush();
   const content=root.querySelector('.quota-details')!;
   assert.match(content.textContent!,/Last reported.*Awaiting new data/);
+  quota.remainingRequests=60;
+  quota.remainingTokens=0;
+  quota.windows![1].observedAt=ago(0);
+  click('.model-quota-dialog .status-refresh'); await flush();
+  assert.match(meter.title,/Tokens left · 0/);
+  assert.ok(meter.classList.contains('quota-low'));
+  assert.match(content.textContent!,/Requests left.*60/);
+  quota.tokenResetAt=ago(1);
+  click('.model-quota-dialog .status-refresh'); await flush();
+  assert.doesNotMatch(meter.title,/Tokens left · 0/);
   quota.remainingRequests=0;
   click('.model-quota-dialog .status-refresh'); await flush();
   assert.match(meter.title,/Requests left · 0/);

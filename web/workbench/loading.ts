@@ -7,8 +7,10 @@ export class ServerPreparation {
   readonly indicator: HTMLElement;
   private readonly surface: HTMLElement;
   private readonly label: HTMLElement;
+  private readonly boot?: HTMLElement;
   private active?: { key:string; server:string; ready:Promise<void>; end:()=>void };
-  constructor(surface:HTMLElement) {
+  constructor(surface:HTMLElement, privateBoot?:HTMLElement) {
+    this.boot=privateBoot;
     this.surface=surface;
     const doc=surface.ownerDocument;
     this.indicator=doc.createElement('div');
@@ -41,8 +43,12 @@ export class ServerPreparation {
     if (show) this.surface.inert=true;
     let resolve!: () => void;
     const promise=new Promise<void>(done=>{ resolve=done; });
+    const enter=this.surface.ownerDocument.createElement('button');
+    enter.type='button';
+    enter.className='button server-enter';
     const end=()=>{
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(offer); clearTimeout(slow);
+      enter.remove();
       if (this.active?.ready===promise && !this.indicator.hidden) {
         this.indicator.hidden=true;
         if (!this.surface.hidden) this.surface.inert=false;
@@ -50,14 +56,21 @@ export class ServerPreparation {
       resolve();
     };
     let git:GitProgress|undefined;
-    const waitForGit=()=>{
-      const remaining=git && !git.finished ? git.lastProgress + 30_000 - Date.now() : 0;
-      if (remaining > 0) timer=setTimeout(waitForGit,remaining);
-      else end();
-    };
-    let timer=setTimeout(()=>{
+    // The target has already passed authentication and selection. Leave the
+    // scan alive even if the user dismisses this overlay or pages keep arriving.
+    const timer=setTimeout(end,30_000);
+    const offer=setTimeout(()=>{
+      if (!git || git.finished || this.active?.ready!==promise) return;
+      const holder=startup ? this.boot : show ? this.label : undefined;
+      if(!holder || holder.hidden) return;
+      enter.textContent=holder.ownerDocument.documentElement.lang==='en' ? 'Enter while Git continues' : 'Entra mentre Git continua';
+      enter.onclick=end;
+      holder.append(enter);
+      void git.done.then(()=>enter.remove(),()=>enter.remove());
+    },3000);
+    const slow=setTimeout(()=>{
       if (git && !git.finished) void git.done.then(end,end);
-      waitForGit();
+      else end();
     },6000);
     this.active={server,key,ready:promise,end};
     // Navigation can synchronously resolve a server, chat and folder in one

@@ -74,7 +74,7 @@ test('server change warms both histories, Explorer, Git and PTY once and ignores
   assert.ok(!api.calls.some(c=>c.path.endsWith('/servers/readonly/terminals')));
 });
 
-test('Git stays under the server spinner while pages advance, then reuses the completed index',async t=>{
+test('Git page progress cannot extend the absolute server deadline, then reuses the completed index',async t=>{
   const pages=[Promise.withResolvers<void>(),Promise.withResolvers<void>()];
   let reads=0;
   class PagedApi extends WorkbenchApi {
@@ -100,8 +100,8 @@ test('Git stays under the server spinner while pages advance, then reuses the co
   pages[0]!.resolve();
   await flush();
   assert.equal(reads,3);
-  t.mock.timers.tick(20_000);
-  assert.equal(loading.hidden,false);
+  t.mock.timers.tick(10_000);
+  assert.equal(loading.hidden,true);
   pages[1]!.resolve();
   await flush();
   assert.equal(loading.hidden,true);
@@ -127,9 +127,11 @@ test('Git releases a stalled spinner and shares the pending scan with the sideba
   t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
   f.click('#native-start [data-start-server="alpha"]');
   await new Promise<void>(resolve=>setImmediate(resolve));
-  t.mock.timers.tick(6000);
+  t.mock.timers.tick(2999);
   assert.equal(loading.hidden,false);
-  t.mock.timers.tick(24_000);
+  assert.ok(!loading.querySelector('button'));
+  t.mock.timers.tick(1);
+  f.click('#workbench-loading .server-enter');
   assert.equal(loading.hidden,true);
   f.click('[data-activity="git"]');
   page.resolve();

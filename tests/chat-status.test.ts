@@ -289,3 +289,16 @@ test('cancelled gateway wait and repeated release leave no phantom calls or leak
     assert.equal(f.calls(),0);
     assert.equal(f.app.scheduler.snapshot().memory,0);
 });
+
+test('cloud quota status respects coordinator reservations without replacing the provider report',async t=>{
+    const f=await fixture(t);
+    const {app,routes,owner}=f;
+    const cloud=app.store.require<Account>('account',routes.cloud.accountId);
+    const quota={observedAt:now(),source:'provider' as const,remainingRequests:60,remainingTokens:45};
+    app.store.put<Account>('account',{...cloud,status:'ready',quota});
+    app.catalog.credits.reserve(cloud,quota,owner.user.id,'chat',45);
+    const status=(await f.status()).accounts.find(a=>a.id===cloud.id)!;
+    assert.equal(status.quota?.remainingRequests,60);
+    assert.deepEqual(status.available,{remainingRequests:59,remainingTokens:0});
+    assert.equal(f.calls(),0);
+});

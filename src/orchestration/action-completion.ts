@@ -1,3 +1,4 @@
+import { softwareItems } from './delivery.ts';
 import type { AgentTask, Evidence, Run } from '../contracts.ts';
 import path from 'node:path';
 import { splitRequestSteps } from '../shared/request-steps.ts';
@@ -80,6 +81,8 @@ export function assessWorkspaceDelivery(run:Run, state:ReturnType<typeof workspa
         const found = [...files].filter(name=>name.startsWith(prefix)).length;
         if (found < count) missing.push(prefix+' ('+found+'/'+count+')');
     }
+    for (const requirement of softwareItems(run.goal,state.current ?? state.mutations,verified,[...files]))
+        if(requirement.status!=='verified') missing.push(requirement.label);
     const missingCount = Math.max(0,minimum-files.size);
     const complete = !missing.length && !missingCount && !refused.size && !expired.size && !failed.size && (files.size+directories.size)>0;
     return {complete, applied:[...files,...directories], missing, missingCount, denied:[...refused], ...(expired.size && {expired:[...expired]}), failed:[...failed]};
@@ -125,7 +128,7 @@ export function workspaceCompletion(run: Run, task: AgentTask, receipts: readonl
             (writes.has(receipt.title) || Array.isArray(receipt.details?.fileChanges) && receipt.details.fileChanges.length > 0);
     });
     return {
-        mutations,
+        current, mutations,
         completed: completed.map(receipt => receipt.id),
         observations: current.map(receipt => ({evidenceId:receipt.id,tool:receipt.title,ok:receipt.ok,
             denied:receipt.details?.denied === true})),

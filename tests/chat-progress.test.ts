@@ -420,9 +420,13 @@ for (const native of [false,true]) test('every tool gets a localized explanation
         ]});
     const {root,app,setLanguage,flush}=await setup(t,api);
     const panel=()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
-    const descriptions=()=>Array.from(panel().querySelectorAll('.progress-step.progress-explanation'),row=>row.textContent!);
-    assert.equal(panel().open,true);
-    assert.equal(panel().querySelectorAll('.progress-explanation + .progress-record').length,8);
+    const groups = () => root.querySelectorAll<HTMLDetailsElement>('[data-message-id=m2] details.model-progress');
+    const descriptions=()=>Array.from(groups()).flatMap(group=>Array.from(group.querySelectorAll('.progress-step.progress-explanation'),row=>row.textContent!));
+    assert.equal(groups().length,2);
+    assert.equal(panel().open,false);
+    assert.equal(groups()[1].open,true);
+    assert.deepEqual(Array.from(groups(),g=>g.querySelectorAll('.progress-explanation + .progress-record').length),[2,6]);
+    assert.deepEqual(Array.from(groups()[1].querySelectorAll<HTMLElement>('[data-executing]'),n=>n.dataset.step),['4','5','6','7','8']);
     const steps=descriptions();
     assert.match(steps[0],/Leggo le righe 1–10 di «guida, startLine=99, "test".md»/);
     assert.match(steps[1],/11–20/);
@@ -617,4 +621,50 @@ for (const native of [false,true]) test('inspection diagnostics appear once and 
     await app.refresh();
     assert.match(article().querySelector('.chat-failure')!.textContent!,/Ricerca web non riuscita/);
     assert.equal(article().querySelector('.message-body')!.textContent,reply!.text);
+});
+
+for(const native of [true,false]) test('earlier downloads stay active after later failures, preserving both disclosures '+native,async t=>{
+    const api=new FixtureApi();
+    api.native=native;
+    const run=runFixture('executing');
+    run.mode='chat'; run.tasks=[run.tasks[0]!];
+    const task=run.tasks[0];
+    task.status='running';
+    task.actions=Array.from({length:69},(_,index)=>({id:'step'+index,kind:'tool',title:'inspect_file',status:index>=63?'failed':'succeeded'}));
+    task.actions[62]={id:'download',title:'download_file',kind:'tool',status:'running',output:'42%'};
+    api.state.runs.push(run);
+    Object.assign(api.state.conversations[0]!.messages[1]!,{status:'streaming',text:'',runId:run.id});
+    const {root,app}=await setup(t,api);
+    const groups=()=>root.querySelectorAll<HTMLDetailsElement>('[data-message-id=m2] details.model-progress');
+    assert.deepEqual(Array.from(groups(),g=>g.querySelector('.progress-count')?.textContent),['68','1']);
+    assert.equal(groups()[1].querySelector('[data-executing]')?.getAttribute('data-step'),'63');
+    assert.equal(groups()[0].querySelector('[data-step="69"]')?.hasAttribute('data-executing'),false);
+    groups()[1].open=false;
+    groups()[0].open=true;
+    task.actions[62].output='43%'; await app.refresh();
+    assert.deepEqual(Array.from(groups(),g=>g.open),[true,false]);
+    groups()[1].open=true;
+    const card=groups()[1].querySelector<HTMLDetailsElement>('details.trace-tool')!;
+    card.open=true;card.querySelector('summary')!.focus();
+    task.actions[62].status='succeeded'; await app.refresh();
+    assert.equal(groups().length,1);
+    assert.equal(groups()[0].querySelectorAll('[data-executing]').length,0);
+    assert.ok(groups()[0].querySelector('[data-step="63"] .trace-tool[open]'));
+    assert.equal(groups()[0].querySelectorAll('.progress-item').length,69);
+});
+
+test('runner measurements keep hash work, transfers and stale rates distinct',async()=>{
+    const {transferSample}=await import('../web/chat/work-status.ts');
+    const measuredAt='2026-03-01T10:00:00Z',now=Date.parse(measuredAt);
+    const a={title:'download_file · /models/part',status:'running',measuredAt,
+        output:'Download part · 42.0 MiB / 100.0 MiB · 42.0% · 2.00 MiB/s'};
+    assert.match(transferSample(a,false,now)!,/≈ 29 s$/u);
+    assert.doesNotMatch(transferSample(a,false,now+60000)!,/MiB\/s|≈/u);
+    assert.match(transferSample(a,false,now+60000)!,/60 s fa/u);
+    assert.equal(transferSample({...a,status:'failed'}),undefined);
+    assert.equal(transferSample({...a,output:'Download part · 1048576 / 2097152 byte confermati · 0.50 MiB/s'},true,now),
+        '1.0 MiB / 2.0 MiB · 50.0% · 0.50 MiB/s · ≈ 2 s');
+    assert.equal(transferSample({...a,title:'read_file'}),undefined);
+    assert.equal(transferSample({...a,title:'inspect_file · /models/part',output:'SHA-256 · 1048576 / 2097152 byte'},true,now),
+        'SHA-256 · 1.0 MiB / 2.0 MiB');
 });

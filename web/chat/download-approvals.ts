@@ -40,6 +40,11 @@ export function downloadGroups(files:Download[]):Download[][] {
     new Set(group.map(d=>d.operationId)).size===group.length);
 }
 
+export function downloadCapacityNote(en:boolean) {
+  return en ? 'Size is checked after approval when the source reports it. Up to 256 GiB per file. The runner keeps 4 GiB free and checks reservations for concurrent resumable transfers.'
+    : 'La dimensione si verifica dopo il consenso, se comunicata dalla fonte. Massimo 256 GiB per file. Il runner mantiene liberi 4 GiB e controlla le prenotazioni dei trasferimenti riprendibili simultanei.';
+}
+
 interface Review {
   root:HTMLElement;
   ui:ViewControls;
@@ -70,7 +75,12 @@ export function downloadReviewButton({root,ui,files,server,current,approve,refre
       const row=el('li');
       const heading=el('div','inline-approval-heading');
       const status=el('span','fine-print',(en?'Expires ':'Scade ')+ui.dateTime(file.expiresAt));
-      heading.append(el('bdi','',file.path.split('/').at(-1)),status);
+      const label=el('label','download-review-select');
+      const include=el('input');
+      include.type='checkbox'; include.checked=true;
+      include.setAttribute('aria-label',(en?'Include ':'Includi ')+file.destination);
+      label.append(include,el('bdi','',file.path.split('/').at(-1)));
+      heading.append(label,status);
       const folder=el('div','download-review-folder');
       folder.append(ui.icon('folder'),el('bdi','',file.destination.slice(0,file.destination.lastIndexOf('/')+1)));
       folder.title=file.destination;
@@ -85,17 +95,20 @@ export function downloadReviewButton({root,ui,files,server,current,approve,refre
       details.append(summary,fields);
       row.append(heading,folder,details);
       list.append(row);
-      return {file,status};
+      return {file,status,include};
     });
     const result=el('p','fine-print');
     result.setAttribute('role','status');
-    result.textContent=en?'Up to 256 GiB per file. New requests will require a separate decision.'
-      :'Massimo 256 GiB per file. Le nuove richieste richiederanno una decisione separata.';
+    result.textContent=en?'New requests will require a separate decision.'
+      :'Le nuove richieste richiederanno una decisione separata.';
     const footer=el('footer','download-review-footer');
     const actions=el('div','dialog-actions');
     const cancel=button(t('Annulla'),()=>dialog.close(),{className:'button subtle'});
     const confirm=button(en?'Approve '+files.length+' downloads':'Approva '+files.length+' download',async()=>{
       if (!dialog.open || !confirm.isConnected) return;
+      const selected=rows.filter(row=>row.include.checked);
+      if(!selected.length) return;
+      for(const row of rows) row.include.disabled=true;
       confirm.remove();
       cancel.textContent=t('Chiudi');
       cancel.focus();
@@ -103,7 +116,7 @@ export function downloadReviewButton({root,ui,files,server,current,approve,refre
       const expired=en?'Expired':'Scaduta';
       const unavailable=en?'No longer available':'Non più disponibile';
       const unknown=en?'Decision unconfirmed':'Decisione non confermata';
-      const decisions=await Promise.all(rows.map(async({file,status})=>{
+      const decisions=await Promise.all(selected.map(async({file,status})=>{
         status.className='inline-approval-status';
         if (Date.parse(file.expiresAt)<=Date.now()) { status.textContent=expired; return false; }
         if (JSON.stringify(file)!==JSON.stringify(current(file.id))) { status.textContent=unavailable; return false; }
@@ -123,16 +136,23 @@ export function downloadReviewButton({root,ui,files,server,current,approve,refre
         return false;
       }));
       const count=decisions.filter(Boolean).length;
-      const message=en?'Approvals confirmed · '+count+' of '+files.length:'Approvazioni confermate · '+count+' su '+files.length;
-      if (count===files.length) dialog.close();
+      const message=en?'Approvals confirmed · '+count+' of '+selected.length:'Approvazioni confermate · '+count+' su '+selected.length;
+      if (count===selected.length) dialog.close();
       else {
         result.textContent=message+(en?'. Check remaining requests in chat.':'. Controlla in chat le richieste rimaste.');
         dialog.scrollTop=body.scrollTop=0;
       }
       await refresh(dialog.open ? undefined : message);
     },{className:'button primary'});
+    for(const {include} of rows) include.onchange=()=>{
+      const count=rows.filter(row=>row.include.checked).length;
+      confirm.disabled=!count;
+      confirm.textContent=en?'Approve '+count+(count===1?' download':' downloads'):'Approva '+count+' download';
+      result.textContent=(en?'Selected · ':'Selezionati · ')+count+'/'+rows.length+
+        (en?'. Excluded files stay pending.':'. I file esclusi restano in attesa.');
+    };
     actions.append(cancel,confirm);
-    body.append(target,list);
+    body.append(target,el('p','fine-print',downloadCapacityNote(en)),list);
     footer.append(result,actions);
     dialog.append(footer);
   },{className:'button subtle download-review',icon:'download'});

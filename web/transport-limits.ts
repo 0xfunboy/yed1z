@@ -7,5 +7,6 @@ export function isConversationTransfer(method: unknown, path: unknown): boolean 
 }
 
 export function gatewayTimeoutMs(method: unknown, path: unknown): number {
+  if (method === 'GET' && typeof path === 'string' && /^\/api\/bootstrap(?:\?|$)/u.test(path)) return 20_000;
   return isConversationTransfer(method, path) ? 300_000 : 120_000;
 }

@@ -1,10 +1,11 @@
+import { deliveryLabel, executionNotice } from './work-status.ts';
 import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
 import { failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
-import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
+import { hasPublicProgress, chatActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Approval, Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
@@ -41,6 +42,7 @@ export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' 
   readEvidence?: TraceAccess['readEvidence'];
   targetName?: TraceAccess['targetName'];
   openRun(run: Run): void;
+  workStatus?(run:Run):void;
   turnContext?: () => void;
   manageRun?: () => void;
   loadActivity?: () => Promise<void>;
@@ -199,11 +201,11 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       else if (!result.actionId || !live) unlinked.push(result);
     }
   }
-  const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
+  const {panel:progress, current:activeSteps} = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? chatActivity(ui, {
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id,
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
-  }) : undefined;
+  }) : {};
   const images = messageImages(message, ui);
   const body = ui.el('div', 'message-body message-content message-section');
   if (message.routingNotice === 'cloud-quota-local' || message.routingNotice === 'cloud-quota-alternative') {
@@ -215,7 +217,15 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
   if (canCopy) addCodeCopy(body,ui);
+  if (assistant && !revoked && currentRun?.guidance?.length) {
+    const notes=ui.el('details','turn-trace work-guidance');
+    notes.dataset.traceKey='work-guidance';
+    notes.append(ui.el('summary','',(english?'Additional instructions':'Indicazioni aggiunte')+' · '+currentRun.guidance.length));
+    for (const note of currentRun.guidance) notes.append(ui.el('p','progress-step',ui.time(note.createdAt)+' · '+note.text));
+    activity.append(notes);
+  }
   if (progress) activity.append(progress);
+  if (activeSteps) activity.append(activeSteps);
   // A legacy receipt without a provable action still belongs to this turn.
   // Never guess a step by matching the model, file name or list position.
   if (unlinked.length) {
@@ -260,7 +270,17 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (message.status === 'error' || message.status === 'cancelled') {
       description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
     }
+    const delivery = currentRun && !revoked ? deliveryLabel(currentRun,english) : undefined;
+    if (delivery) {
+      description.append(ui.el('strong','work-verdict',delivery));
+      if (currentRun?.delivery?.status==='partial' || currentRun?.delivery?.status==='blocked') heading.dataset.tone='warning';
+    }
+    const location = live && currentRun && executionNotice(currentRun,english);
+    if (location) description.append(ui.el('span','work-location',location));
     heading.append(description);
+    if ((live || delivery) && currentRun && !revoked && ui.workStatus)
+      heading.append(ui.button(english ? 'Status' : 'Stato',()=>ui.workStatus!(currentRun),
+        {className:'message-footer-action operation-summary-details work-status',icon:'activity'}));
     if (observed?.attempts.size && progress?.matches('details')) {
       heading.append(failureFilter(ui,progress as HTMLDetailsElement,observed));
     }
@@ -451,10 +471,13 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     if (run.errorCode === 'WORKSPACE_READ_REVOKED') break;
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
-    const summary = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
+    const {panel:summary,current} = chatActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
-    if (summary) { summary.dataset.traceKey = 'summary-' + task.id; section.append(summary); }
+    for (const panel of [summary,current]) if (panel) {
+      panel.dataset.traceKey = (panel.dataset.traceKey==='active-steps'?'active-steps-':'summary-') + task.id;
+      section.append(panel);
+    }
   }
   const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,ui);
   if (sources) section.append(sources);

@@ -2,6 +2,16 @@
 
 ## Seguire il lavoro
 
+Durante l’esecuzione, apri **Passaggi in corso** per vedere le attività ancora aperte. Il bordo luminoso segue ogni numero in esecuzione, anche se un altro passaggio ha già finito. La coda e le conferme in attesa hanno un’etichetta distinta. **Passaggi conclusi** conserva anche i tentativi falliti. Quando finisce il turno ritrovi tutto in ordine di partenza.
+
+Premi **Stato** o scrivi «adesso ha finito?» per leggere i progressi della chat. Guarda la destinazione prima di chiudere VS Code. Per un lavoro sul server il coordinatore e il server devono rimanere attivi. Per gli strumenti che usano direttamente la finestra dell’editor devi tenere aperta quella finestra. Le velocità e i tempi sono stime dai campioni recenti. I byte ricevuti e quelli già verificati restano distinti.
+
+Da **Da approvare** puoi raggiungere le decisioni in altre chat e attivare avvisi facoltativi per la sessione. **Rivedi i mancanti** prepara una bozza per i percorsi scaduti ancora identificabili. Controllala prima di inviarla. La bozza non concede alcun permesso.
+
+In una chat server idonea puoi scegliere **Aggiungi al lavoro** per la prima indicazione di testo in coda. Puoi cambiarla o rimuoverla finché il coordinatore non l’ha acquisita. Se il lavoro termina prima, la richiesta resta in coda. Dopo l’acquisizione le nuove operazioni con effetti richiedono conferma manuale.
+
+Per le richieste riconosciute, consulta la consegna verificata separatamente dai tentativi tecnici. I controlli usano le ultime prove disponibili nel turno. Una modifica esterna successiva può richiedere un’altra verifica.
+
 Apri **File interessati** e seleziona il percorso per vedere la versione associata al passaggio. Puoi ingrandire un’immagine, ruotare un modello GLB o riprodurre audio e video compatibili. Richiudendo il file o l’elenco, la riproduzione si ferma. Per i file di testo trovi le differenze registrate.
 
 Per i risultati esportati dalla chat, YED1Z verifica il file originale del generatore anche quando il nome salvato nel progetto è diverso. Per i file prodotti da comandi, puoi vedere l’anteprima solo se il file è ancora accessibile e coincide con la versione registrata. L’anteprima arriva a 8 MiB. Per i risultati del generatore più grandi usa **Scarica**.
@@ -70,6 +80,12 @@ Per i download SSH indipendenti proposti insieme in chat puoi esaminare le richi
 Partono fino a due trasferimenti per turno. Una verifica dello stesso file attende la fine del trasferimento. Più controlli identici ancora in attesa condividono la lettura finché non interviene una possibile modifica. In **Attività** i download completati sono conteggiati separatamente dalle altre azioni. Una proposta scaduta non viene avviata.
 
 L’operatore abilita `workspaceDownloadHosts` nella definizione SSH del coordinatore e del runner Linux, con gli stessi nomi HTTPS esatti per la fonte e per i suoi eventuali reindirizzamenti. La configurazione predefinita lascia disabilitato lo strumento. Il link iniziale deve essere pubblico, senza credenziali, parametri o frammenti. Il runner accetta solo indirizzi pubblici e controlla ogni reindirizzamento. Ricontrolla lo spazio ogni 64 MiB con una riserva di 4 GiB. Limita ogni file a 256 GiB e sette giorni, entro la durata del turno. Le riprese HTTP nella stessa chiamata hanno un’attesa crescente, fino a sei tentativi consecutivi e 128 in totale. Dopo almeno 1 MiB di nuovi dati si ripristinano i tentativi consecutivi. Per riprendere i byte già ricevuti serve una versione verificabile e una risposta Range coerente.
+
+Per abilitare la ripresa durevole, l’operatore imposta `workspaceDurableDownloads` a `true` sul target SSH e sul corrispondente target Linux. Serve un runner che annunci `workspace-download-resume-v1`, con registro privato sullo stesso filesystem della destinazione e fuori dai progetti modificabili. Il coordinatore usa questa modalità per file con SHA-256 atteso. In caso di configurazione incompatibile il trasferimento durevole non parte.
+
+Il runner ammette due processi di trasferimento per registro e salva il primo blocco e poi i progressi ogni 16 MiB. Se cade SSH, il coordinatore tenta fino a cinque riconnessioni alla stessa operazione. Il processo può aggiornare il parziale privato fino a 45 secondi dall’ultimo rinnovo. Solo il runner collegato può pubblicare, dopo la riconferma dei permessi e la verifica SHA-256 dell’intero file su disco. Un file identico già presente viene segnalato come tale.
+
+Dopo uno stop o un riavvio del coordinatore, chiedi di riprendere nella stessa conversazione. La nuova operazione richiede la normale autorizzazione e può riutilizzare i byte verificati con la stessa origine, impronta, cartella e destinazione. Alla successiva assegnazione il runner elimina i parziali inattivi da oltre 24 ore e conserva al massimo 64 parziali inattivi, fino a 512 GiB complessivi, oltre ai trasferimenti in corso. Se il server non conferma l’intervallo richiesto o il validatore cambia, la ripresa si ferma senza pubblicare.
 
 Il download crea un nuovo file nella cartella esistente senza sovrascrivere o avviare programmi. La ricevuta distingue il digest calcolato da quello verificato usando uno SHA-256 fornito o il digest LFS pubblicato da Hugging Face.
 

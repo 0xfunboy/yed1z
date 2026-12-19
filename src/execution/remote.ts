@@ -10,6 +10,7 @@ import { infrastructureAgreement, restartApproval, validateInfrastructureResult 
 import { rememberPrerequisites } from './infra-prerequisites.ts';
 import { requireInfrastructureOperation, type InfrastructureOperation } from './infrastructure-policy.ts';
 import { isRemoteGit } from './remote-git-types.ts';
+import { setTimeout as wait } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { MAX_OUTPUT_BYTES } from '../output-file.ts';
 import { randomUUID } from 'node:crypto';
@@ -43,6 +44,37 @@ export function executeRemoteAsset(request:AssetExportRequest, read:ResolvedAsse
 /** One-shot SSH runner. The optional asset stream is a correlated reply to an
  * approved, versioned export and cannot be invoked by an ordinary tool request. */
 export async function executeRemote(request: ExecutionRequest, asset?:AssetSender): Promise<ExecutionResult> {
+  if(request.operation.kind!=='download' || !request.operation.sha256 || !request.target.workspaceDurableDownloads)
+    return executeRemoteOnce(request,asset);
+  if(!request.downloadScope || !/^[0-9a-f]{64}$/u.test(request.downloadScope))
+    throw new Error('Missing durable download scope.');
+  const continuity:DownloadAssignment={scope:request.downloadScope,resume:false,retryable:false};
+  for(let attempt=0;;attempt++) {
+    continuity.retryable=false;
+    try {return await executeRemoteOnce(request,asset,continuity);}
+    catch(e) {
+      if(!continuity.intent)throw e;
+      if(!continuity.retryable || request.signal.aborted || attempt>=5 || Date.now()>=continuity.deadline!)
+        throw new RemoteExecutionUncertainError('Collegamento interrotto. Verifica del download sul server necessaria.',request.operationId);
+      continuity.resume=true;
+      request.onEvent?.({type:'execution',targetId:request.target.id,kind:'download',
+        message:'Riconnessione al trasferimento in corso · tentativo '+(attempt+1)});
+      await wait(500*2**attempt,undefined,{signal:request.signal}).catch(()=>{});
+    }
+  }
+}
+interface DownloadAssignment {
+  scope:string;
+  resume:boolean;
+  retryable:boolean;
+  intent?:string;
+  deadline?:number;
+}
+async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,continuity?:DownloadAssignment):Promise<ExecutionResult> {
+  const intent=()=>JSON.stringify([request.operationId,request.workspace,request.target.id,request.target.nodeId,
+    request.target.workspaceRoot,request.target.resourceMachineId,request.target.runnerGeneration,request.downloadScope,
+    sshArguments(request.target),request.operation]);
+  if(continuity?.resume && continuity.intent!==intent())throw new Error('Download assignment changed.');
   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
   const gitOperation = isRemoteGit(request.operation.kind);
   if ((request.operation.kind==='receive-asset' || asset) &&
@@ -66,6 +98,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       throw new Error('Missing authorized download workspace.');
     checkDownload(request.target,download);
     requiredCapabilities.push('workspace-download-v1');
+    if(continuity) requiredCapabilities.push('workspace-download-resume-v1');
   }
   if (request.operation.kind === 'inspect_download') {
     checkDownload(request.target,request.operation.download);
@@ -111,10 +144,12 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       if (!download || !dispatched) return fail(error);
       if (draining || settled) return;
       draining=true;
+      if(continuity && downloadGrantSent)request.onEvent?.({type:'execution',targetId:request.target.id,kind:'download',
+        message:'Stop richiesto. Attendo la conferma del runner.'});
       approvalChannel.abort();
       clearTimeout(timer);
       timer=setTimeout(()=>fail(error),4_000);
-      if (!child.stdin.writableEnded) child.stdin.end();
+      if (!child.stdin.writableEnded) child.stdin.end(continuity ? JSON.stringify({type:'stop-download',operationId})+'\n' : '');
     };
     const onAbort=()=>interrupt(new Error(inspection ? 'File inspection cancelled.' : 'Remote execution interrupted. Side effects may have occurred; verify before retrying.'));
     const timeoutMs = inspection ? INSPECTION_DURATION_MS+60_000 : infrastructure?.kind === 'inspect-infrastructure' ? 45_000 : infrastructure ? 375_000 : 1_800_000;
@@ -168,10 +203,24 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         if (infrastructure && infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed before dispatch.');
         if (request.operation.kind === 'attest-workspace' && request.target.infrastructure && capabilities.includes('infrastructure-inventory-v1'))
           inventoryBinding = infrastructureAgreement(request.target);
-        dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:infrastructure ?? request.operation,inventoryBinding})+'\n');
+        dispatched=true;child.stdin.write(JSON.stringify({type:'start',protocol:2,operationId,workspace:request.workspace??'.',operation:infrastructure ?? request.operation,inventoryBinding,downloadScope:continuity?.scope,resumeDownload:continuity?.resume})+'\n');
       }else if(value.type==='asset-request'){
         if(!asset||!negotiated||!dispatched||done)throw new Error('Unexpected asset request.');
         await asset.transfer(value,child.stdin,approve);
+      }else if(value.type==='download-lease'){
+        if(!continuity?.intent || !download || !negotiated || !dispatched || !downloadGrantSent || !downloadApproved ||
+            done || pending.size || typeof value.id!=='string' || value.id.length>200 ||
+            !isDeepStrictEqual(value.approval,downloadApproval(request.target,request.workspace!,download)))
+          throw new Error('Invalid download renewal.');
+        pending.add(value.id);
+        let allowed=false;
+        try {
+          await request.assertWritable!();
+          checkDownload(request.target,download);
+          allowed=continuity.intent===intent() && Date.now()<continuity.deadline! && !request.signal.aborted;
+        }catch { /* Refuse renewal when access or policy changed. */ }
+        finally {pending.delete(value.id);}
+        if(!settled&&!done&&!draining)child.stdin.write(JSON.stringify({type:'approval',id:value.id,approved:allowed})+'\n');
       }else if(value.type==='approval'){
         if(inspection)throw new Error('Unexpected approval during read-only file verification.');
         if(asset)throw new Error('Unexpected generic approval for asset export.');
@@ -188,7 +237,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
           throw new Error('Invalid download approval.');
         pending.add(value.id);let allowed=false;
         try{
-          allowed=await approve(approval);
+          allowed=continuity?.resume ? continuity.intent===intent() && Date.now()<continuity.deadline! : await approve(approval);
           if(download)downloadApproved=allowed;
           // Approval can wait while another run quarantines the workspace or
           // a source/permission is withdrawn. Revalidate at the effect boundary.
@@ -205,10 +254,15 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
           if(allowed && request.operation.kind==='download'){
             // Once the write is attempted we cannot prove the runner did
             // not receive the grant, even if the SSH pipe immediately fails.
+            if(continuity){
+              if(continuity.resume && continuity.intent!==intent())throw new Error('Download intent changed.');
+              continuity.intent=intent();
+              continuity.deadline??=Date.now()+DOWNLOAD_DURATION_MS;
+            }
             downloadGrantSent=true;
             // Long transfers use the runner's deadline plus a receipt grace period.
             clearTimeout(timer);
-            timer=setTimeout(expire,DOWNLOAD_DURATION_MS+60_000);
+            timer=setTimeout(expire,(continuity?.deadline ? Math.max(0,continuity.deadline-Date.now()) : DOWNLOAD_DURATION_MS)+60_000);
           }
           child.stdin.write(JSON.stringify({type:'approval',id:value.id,approved:allowed})+'\n');
         }
@@ -233,9 +287,11 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         const result=value.result as ExecutionResult;if(!result||typeof result.ok!=='boolean'||typeof result.output!=='string'||!Array.isArray(result.evidence))throw new Error('Invalid remote execution result.');
         if (inspection) validateFileInspection(request,inspection,result);
         if (download && result.ok) {
-          const saved=result.data as {sha256?:string;bytes?:number;beforeSha256?:unknown};
-          if (!downloadGrantSent || !downloadApproved || !isDeepStrictEqual(result.changedFiles,[download.path]) ||
-              saved?.beforeSha256!==null || !Number.isSafeInteger(saved.bytes) || !(saved.bytes!>0) ||
+          const saved=result.data as {sha256?:string;bytes?:number;beforeSha256?:unknown;present?:boolean};
+          const present=!!continuity && saved?.present===true && !!download.sha256;
+          if ((!downloadGrantSent || !downloadApproved) && !(continuity?.resume && continuity.intent===intent()) ||
+              (present ? result.changedFiles!==undefined || saved.beforeSha256!==download.sha256 :
+                !isDeepStrictEqual(result.changedFiles,[download.path]) || saved?.beforeSha256!==null) || !Number.isSafeInteger(saved.bytes) || !(saved.bytes!>0) ||
               !/^[a-f0-9]{64}$/u.test(saved.sha256??'') || download.sha256 && saved.sha256!==download.sha256 ||
               !result.evidence.some(e=>e.kind==='download' && e.targetId===request.target.id && e.workspace===request.workspace))
             throw new Error('Missing confirmed download receipt.');
@@ -246,6 +302,7 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
         done=result;approvalChannel.abort();if(!child.stdin.writableEnded)child.stdin.end();
       }else if(value.type==='error'){
         const code = typeof value.code==='string' && (!infrastructure || safeCodes.has(value.code)) ? value.code : undefined;
+        if(continuity?.resume && code==='RUNNER_STILL_RUNNING')continuity.retryable=true;
         const message = infrastructure ? (code === 'INFRA_POLICY' ? 'Infrastructure target or policy mismatch.' : 'Remote infrastructure operation failed.')
           : typeof value.error==='string' ? value.error.slice(0,1000) : 'Remote execution failed.';
         throw Object.assign(new Error(message),{code,effectDispatched:value.effectDispatched===false?false:undefined});
@@ -265,8 +322,9 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       if(done && code===0) return resolve(done);
       // A download can only perform its GET and publish after this exact
       // channel grants it. This includes automatic workspace approvals.
-      if(download && dispatched && !done && !downloadGrantSent)
+      if(download && dispatched && !done && !downloadGrantSent && !continuity?.resume)
         return resolve({ok:false,output:'Collegamento SSH interrotto prima della conferma al server. Download non avviato.',evidence:[]});
+      if(continuity && !draining)continuity.retryable=true;
       reject(uncertain(new Error(`SSH runner exited ${code ?? 'without status'}${stderr?': '+stderr:''}. Verify target state before retrying.`)));
     });
     request.signal.addEventListener('abort',onAbort,{once:true});

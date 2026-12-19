@@ -219,7 +219,10 @@ test('active and resumable chats outside the history page keep their controls, o
             f.app.store.put('run',r);
         }
     });
+    f.app.store.put('approval',{id:'offpage',runId:'r0000',projectId:'p',ownerId:f.owner.user.id,
+        status:'pending',kind:'write',title:'Off page',detail:'file',createdAt:now(),expiresAt:new Date(Date.now()+60_000).toISOString()});
     const snapshot = (await f.request('GET','/api/bootstrap?threads=index&selected=c')).data;
+    assert.deepEqual(snapshot.approvalThreads,[{runId:'r0000',conversationId:'c'}]);
     assert.equal(snapshot.runs.length,200);
     assert.equal(snapshot.history.runs.total,214);
     const {openIds,nextCursor} = snapshot.history.runs;

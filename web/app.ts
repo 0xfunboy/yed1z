@@ -1,4 +1,6 @@
+import { asksForWorkStatus, expiredDownloadPaths, workStatus } from './chat/work-status.ts';
 import { consultationLimits, defaultConsultationPolicy } from '../src/shared/consultation-policy.ts';
+import { ApprovalAlerts } from './chat/approval-alerts.ts';
 import { ServerPreparation } from './workbench/loading.ts';
 import { DEFAULT_REVIEW_CYCLES, MAX_REVIEW_CYCLES } from '../src/shared/turn-limits.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget, reservedResponseTokens } from '../src/shared/context-budget.ts';
@@ -75,7 +77,7 @@ import { catalogOrder, catalogTitles, creativeGroups } from './catalog-groups.ts
 import { catalogInventory, capabilityLabel, mediaRows, routeTerms } from './catalog-inventory.ts';
 import { showStudio } from './chat/studio.ts';
 import { ModelQuotaIndicator } from './chat/model-quota.ts';
-import { downloadGroups, downloadReviewButton, pendingDownload } from './chat/download-approvals.ts';
+import { downloadCapacityNote, downloadGroups, downloadReviewButton, pendingDownload } from './chat/download-approvals.ts';
 import { showChatStatus } from './chat/status-dialog.ts';
 import { changedFilePreview } from './chat/file-preview.ts';
 import { MediaThread, activeMedia, mediaCard, mediaChoices, mediaDetails, mediaRevision, updateMediaProgress, type StepMedia } from './chat/media.ts';
@@ -149,6 +151,9 @@ export class ControlRoom {
   private readonly root: HTMLElement;
   private readonly boot: HTMLElement;
   private readonly preparation: ServerPreparation;
+  private readonly approvalAlerts:ApprovalAlerts;
+  private approvalExpiry?: ReturnType<typeof setTimeout>;
+  private approvalList?: ()=>void;
   private readonly interface: HTMLElement;
   private readonly api: ClientApi;
   private readonly document: Document;
@@ -182,6 +187,9 @@ export class ControlRoom {
   // Only the active route is synced. Keep other choices while comparing models in one unsent draft.
   private readonly draftEfforts = new Map<string, Map<string, string | null>>();
   private draftSync?: DraftSync;
+  // Memory only. Restore after an expired session on the same host and for the
+  // same owner. DraftSync will surface concurrent edits as normal conflicts.
+  private interruptedDrafts?: {user:string; endpoint?:string; drafts:Map<string,import('./drafts.ts').DraftContent>};
   private draftTimer?: ReturnType<typeof setTimeout>;
   private draftTimerKey?: string;
   private remotePosition?: WorkspacePosition;
@@ -318,9 +326,12 @@ export class ControlRoom {
     this.interface.innerHTML = controlRoomShell(STANDARD_MESSAGE_CHARS);
     for (const select of this.interface.querySelectorAll('select')) prepareSelectLabel(select);
     this.beginStartup();
-    this.preparation = new ServerPreparation(this.interface);
-    this.disposers.push(()=>{this.preparation.reset();this.clearDesktopGit();});
+    this.preparation = new ServerPreparation(this.interface,this.boot);
+    this.disposers.push(()=>{this.preparation.reset();this.clearDesktopGit();clearTimeout(this.approvalExpiry);});
     root.replaceChildren(this.boot, this.interface, this.preparation.indicator);
+    this.approvalAlerts=new ApprovalAlerts(this.win,this.api,text=>this.toast(text));
+    this.disposers.push(()=>this.approvalAlerts.dispose());
+    this.q('#approval-inbox').onclick=()=>this.showApprovalList();
     const findConversation = (id: string) => this.data?.conversations.find(c => c.id === id);
     this.conversationHistory = new ConversationHistory(this.q('#history'), id => {
       const c = findConversation(id); if (c) this.selectConversation(c);
@@ -1597,7 +1608,11 @@ export class ControlRoom {
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           this.requireLogin();
         } else if (this.interface.hidden) this.startupError(error);
-        else this.showBanner(this.errorMessage(error), true, 'transient-refresh');
+        else {
+          this.showBanner(this.errorMessage(error), true, 'transient-refresh');
+          const retry=this.button(this.t('Riprova'),()=>this.refresh(),{className:'button small subtle',icon:'refresh'});
+          retry.classList.add('retry-refresh'); this.q('#banner').append(retry);
+        }
       } finally { if (epoch === this.identityEpoch) this.loading = undefined; }
     })();
     return this.loading;
@@ -1981,7 +1996,7 @@ export class ControlRoom {
         this.scheduleRefresh();
       return;
     }
-    if (event.type === 'terminal.output' || event.type === 'terminal.closed') { this.workbench?.onTerminalEvent(event); return; }
+    if (event.type === 'terminal.output' || event.type === 'terminal.closed' || event.type === 'terminal.idle') { this.workbench?.onTerminalEvent(event); return; }
     if (event.type === 'account.login') { this.loginEvent(event); return; }
     if (event.type === 'state.changed' && event.data?.knowledgeChanged === true && (!event.projectId || event.projectId === this.projectId)) {
       this.knowledgeEpoch++;
@@ -3223,7 +3238,9 @@ export class ControlRoom {
     this.threadOpening = false;
   }
 
+  private updateWorkStatus?: ()=>void;
   private renderMessages(reply?: ChatMessage): void {
+    this.updateWorkStatus?.();
     this.pendingReply = undefined;
     const messages = this.q('#messages');
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
@@ -3629,6 +3646,7 @@ export class ControlRoom {
         : inference?.providerLabel,
       inferenceBadge: inference && message.role === 'assistant' && message.source !== 'service'
         ? this.inferenceBadge(inference.origin) : undefined,
+      workStatus: !this.readingSharedChat ? run=>this.showWorkStatus(run) : undefined,
       observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : undefined,
       workspaceConversation: !!project?.targetId || !!project?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
       localInference: inference?.origin === 'local', turnMetrics,
@@ -3923,6 +3941,7 @@ export class ControlRoom {
           media:this.data?.mediaModels ? () => this.media.refresh() : undefined,
           limits:this.project?.chatLimits,
           modelId:this.openChat?.routeId || this.routeId,
+          openChat:id => void this.returnToChat(id),
           chatTitle:id => this.data?.conversations.find(c=>c.id===id && c.ownerId===this.data?.user.id)?.title,
           current:() => !this.disposed && epoch === this.identityEpoch && this.canWrite && scope === this.routingKey && !this.readingSharedChat
         });
@@ -4009,6 +4028,20 @@ export class ControlRoom {
     const stopped = this.stoppedChat;
     renderFollowups(this.q('#followup-queue'), queue, this.queueAvailable && !!this.openChat && !stopped, this.english, chatId, {
       button:(label, action) => this.button(label, action, {className:'button small subtle', disabled:!this.canWrite}),
+      guide: !this.openChat || this.usesEditorWorkspace ? undefined : async (id,revision,undo)=>{
+        const run=this.openChat;
+        if(!run || !current()) return;
+        const apply=async()=>{
+          if(!current() || this.openChat?.id!==run.id)return;
+          await this.api.request('PATCH',path+'/'+encodeURIComponent(id),{revision,guideRun:undo?'':run.id});
+          await this.refreshThreads();
+        };
+        if (undo) return apply();
+        const {dialog,body}=this.modal(this.english?'Add to current work':'Aggiungi al lavoro',
+          this.english?'At the next available step the current model will receive this instruction. Further workspace changes will require confirmation. If the turn ends first, the message stays queued.':
+            'Al prossimo passaggio utile il modello attuale riceverà questa indicazione. Le nuove modifiche richiederanno conferma. Se il turno finisce prima, il messaggio resterà in coda.');
+        body.append(this.button(this.english?'Add instruction':'Aggiungi indicazione', async()=>{await apply();dialog.close();},{className:'button primary'}));
+      },
       edit: async id => {
         const url = path + '/' + encodeURIComponent(id);
         const item = await this.api.request<{revision:number;text:string}>('GET', url);
@@ -4049,12 +4082,13 @@ export class ControlRoom {
   }
 
   private updateSendControls(input: HTMLTextAreaElement, intent: RequestIntent, guide: boolean): void {
-    const blocker = this.composerBlocker(intent, guide);
+    const status=this.statusRequest(input.value);
+    const blocker = status ? undefined : this.composerBlocker(intent, guide);
     const service = intent.kind === 'service';
     const sendButton = this.q<HTMLButtonElement>('#send');
     const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
     const title = this.sending ? (this.english ? 'Sending…' : 'Invio in corso…')
-      : enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
+      : status ? (this.english?'Show work status':'Mostra stato del lavoro') : enqueue ? (this.english ? 'Queue message' : 'Accoda messaggio') : guide ? this.t('Invia una nuova istruzione alla squadra') : service ? this.t('Invia al servizio YED1Z') : this.t('Invia all’orchestratore');
     if (sendButton.hasAttribute('aria-busy') !== this.sending) {
       if (this.sending) sendButton.setAttribute('aria-busy', 'true');
       else sendButton.removeAttribute('aria-busy');
@@ -4465,7 +4499,110 @@ export class ControlRoom {
     });
   }
 
+  private async returnToChat(id:string, approval?:Approval):Promise<void> {
+    const data=this.data;
+    if(!data || !this.canWrite) return;
+    const owner=data.user.id, epoch=this.identityEpoch, key=this.routingKey, view=this.view;
+    const current=()=>!this.disposed && epoch===this.identityEpoch && key===this.routingKey && this.view===view && this.data?.user.id===owner;
+    try {
+      const loaded=data.conversations.find(chat=>chat.id===id);
+      if(!loaded && !data.chatArchive?.ids.includes(id)) throw new Error();
+      const [chat,run]=await Promise.all([
+        loaded ?? this.api.request<Conversation>('GET','/api/conversations/'+encodeURIComponent(id)+'/window'),
+        approval && (data.runs.find(run=>run.id===approval.runId) ?? this.api.request<Run>('GET','/api/runs/'+encodeURIComponent(approval.runId)))
+      ]);
+      if(!current()) return;
+      const latest=this.data!;
+      if(chat?.id!==id || chat.ownerId!==owner || !latest.projects.some(project=>project.id===chat.projectId) ||
+          latest.chatArchive && !latest.chatArchive.ids.includes(id)) throw new Error();
+      if(approval && (!run || run.id!==approval.runId || run.conversationId!==id || run.projectId!==chat.projectId ||
+          run.ownerId!==owner || !this.canControlRun(run,'approve'))) throw new Error();
+      if(!latest.conversations.some(item=>item.id===id)) latest.conversations.push(chat);
+      if(run && !latest.runs.some(item=>item.id===run.id)) latest.runs.push(run);
+      this.selectConversation(latest.conversations.find(item=>item.id===id)!);
+      if(!approval) return;
+      await this.preparation.ready;
+      if(this.disposed || this.identityEpoch!==epoch || this.conversationId!==id) return;
+      const card=Array.from(this.q('#inline-approvals').querySelectorAll<HTMLElement>('[data-approval-id]'))
+        .find(node=>node.dataset.approvalId===approval.id);
+      if(!card) { this.toast(this.english?'Request no longer pending.':'La richiesta non è più in attesa.'); return; }
+      card.scrollIntoView?.({block:'nearest'});
+      card.querySelector('summary')?.focus({preventScroll:true});
+    } catch { if(current()) this.showBanner(this.t('Conversazione non disponibile.'),true); }
+  }
+
+  private personalApprovals() {
+    const data=this.data;
+    if(!data || !this.operator) return [];
+    const runs=new Map(data.runs.map(run=>[run.id,run]));
+    const other=new Map(data.approvalThreads?.map(item=>[item.runId,item.conversationId]));
+    return data.approvals.flatMap(a=>{
+      if(a.ownerId!==data.user.id || a.status!=='pending' || !(Date.parse(a.expiresAt)>Date.now())) return [];
+      const run=runs.get(a.runId);
+      if(run && (run.projectId!==a.projectId || run.ownerId!==data.user.id)) return [];
+      const chat=run?.conversationId ?? other.get(a.runId);
+      return chat ? [{a,chat,run}] : [];
+    }).sort((a,b)=>Date.parse(a.a.expiresAt)-Date.parse(b.a.expiresAt));
+  }
+
+  private showApprovalList() {
+    const epoch=this.identityEpoch;
+    const {dialog,body}=this.modal(this.english?'Awaiting approval':'Da approvare','','approval-inbox-list');
+    const alerts=this.approvalAlerts.control(this.english);
+    if(alerts) body.append(alerts);
+    const render=()=>{
+      if(epoch!==this.identityEpoch || !dialog.open || !this.operator) {dialog.close();return;}
+      const pending=this.personalApprovals();
+      const entries=new Set(pending.map(item=>item.a.id));
+      for(const row of body.querySelectorAll<HTMLButtonElement>('[data-request]')) {
+        if(entries.has(row.dataset.request!) || row.disabled) continue;
+        const item=this.data?.approvals.find(a=>a.id===row.dataset.request);
+        row.disabled=true;
+        row.textContent=item?.status==='approved' ? (this.english?'Approved':'Approvata') :
+          item?.status==='denied' ? (this.english?'Denied':'Negata') :
+          item && (item.status==='expired' || Date.parse(item.expiresAt)<=Date.now()) ? (this.english?'Expired':'Scaduta') :
+          (this.english?'Request unavailable':'Richiesta non disponibile');
+        row.setAttribute('role','status');
+      }
+      for(const {a,chat,run} of pending) {
+        if(Array.from(body.querySelectorAll<HTMLElement>('[data-request]')).some(row=>row.dataset.request===a.id)) continue;
+        const title=this.data?.conversations.find(c=>c.id===chat)?.title || (this.english?'Open chat':'Apri chat');
+        const project=this.data?.projects.find(p=>p.id===a.projectId);
+        const label=run && this.serverLabels.runTarget(run) || project?.name;
+        const button=this.el('button','approval-inbox-item');
+        button.type='button'; button.dataset.request=a.id;
+        button.append(this.el('strong','',[title,label].filter(Boolean).join(' · ')), this.el('bdi','',a.title),
+          this.el('small','',(this.english?'Expires ':'Scade ')+this.dateTime(a.expiresAt)));
+        button.onclick=()=>{dialog.close(); void this.returnToChat(chat,a);};
+        body.append(button);
+      }
+    };
+    this.approvalList=render;
+    dialog.addEventListener('close',()=>{if(this.approvalList===render) this.approvalList=undefined;},{once:true});
+    render();
+  }
+
+  private renderApprovalInbox() {
+    clearTimeout(this.approvalExpiry);
+    const button=this.q('#approval-inbox');
+    const items=this.personalApprovals(), first=items[0]?.a;
+    this.approvalAlerts.update(this.operator?this.data?.user.id:undefined,items.map(item=>item.a.id),this.english);
+    button.hidden=!first;
+    if(first) {
+      const label=this.english?'Awaiting approval':'Da approvare';
+      const expiry=(this.english?'Expires ':'Scade ')+this.dateTime(first.expiresAt);
+      const title=label+' · '+items.length+' · '+expiry;
+      if(button.title!==title || !button.childElementCount) {
+        button.title=title; button.setAttribute('aria-label',title);
+        button.replaceChildren(this.icon('shield'),this.el('span','',label),this.el('strong','',String(items.length)),this.el('small','',expiry));
+      }
+      this.approvalExpiry=setTimeout(()=>this.renderInlineApprovals(),Math.min(2_147_483_647,Math.max(1,Date.parse(first.expiresAt)-Date.now())));
+    }
+    this.approvalList?.();
+  }
+
   private renderInlineApprovals(): void {
+    this.renderApprovalInbox();
     const panel = this.q('#inline-approvals');
     const approvals = this.data?.approvals.filter(item => this.canApproveInComposer(item)) ?? [];
     panel.hidden = !approvals.length;
@@ -4501,7 +4638,7 @@ export class ControlRoom {
   }
 
   private canApproveInComposer(approval: Approval): boolean {
-    if (approval.status !== 'pending' || this.view !== 'control' || this.choosingHome || this.readingSharedChat) return false;
+    if (approval.status !== 'pending' || Date.parse(approval.expiresAt)<=Date.now() || this.view !== 'control' || this.choosingHome || this.readingSharedChat) return false;
     const run = this.data?.runs.find(run => run.id === approval.runId && run.projectId === this.projectId &&
       (run.conversationId === this.conversationId || run.id === this.runId));
     const capability = ['release', 'promotion', 'cleanup'].includes(approval.kind) ? 'release' : 'approve';
@@ -4544,9 +4681,13 @@ export class ControlRoom {
       if (workspace) card.append(this.el('strong','approval-workspace','Workspace · '+workspace));
       card.append(this.el('h3', '', approval.title), this.el('p', '', this.t`${approval.kind === 'release' ? this.t('Rilascio') : this.t('Azione')} in attesa · scade ${this.relativeTime(approval.expiresAt)}`), detail);
     }
+    if (file) card.append(this.el('p','fine-print',downloadCapacityNote(this.document.documentElement.lang === 'en')));
     const buttons = this.el('div', inline ? 'inline-approval-actions' : 'row');
     for (const approved of [false, true]) {
       buttons.append(this.button(approved ? this.t('Approva') : this.t('Nega'), async () => {
+        const live=this.data?.approvals.find(item=>item.id===approval.id);
+        if (!live || live.status!=='pending' || Date.parse(live.expiresAt)<=Date.now() || live.runId!==approval.runId ||
+            inline && !this.canApproveInComposer(live)) {this.renderInlineApprovals();return;}
         await this.decideApproval(approval.id,approved);
         await this.refresh();
       }, { className: `button small ${approved ? 'primary' : 'subtle'}`, disabled: !this.canWrite || (approval.kind === 'release' && !this.operator) }));
@@ -5784,7 +5925,8 @@ export class ControlRoom {
     });
     const appearance = this.button(this.t('Aspetto'), () => this.appearanceDialog(), { icon: 'appearance' });
     appearance.id = 'appearance-settings';
-    add('general', 'Generali', 'appearance', this.english ? 'Language and appearance' : 'Lingua e aspetto', this.field(this.t('Lingua'), language), appearance);
+    const alerts=this.operator && this.approvalAlerts.control(this.english);
+    add('general', 'Generali', 'appearance', this.english ? 'Language and appearance' : 'Lingua e aspetto', this.field(this.t('Lingua'), language), appearance,...(alerts?[alerts]:[]));
     const tools = this.canWrite && this.data?.user.id !== 'guest';
     const topics = [this.t('Account e connessioni'), this.t('Catalogo modelli')];
     if (tools) topics.push(this.t('Strumenti'), this.t('Integrazioni MCP'));
@@ -7931,7 +8073,12 @@ export class ControlRoom {
     return dialog;
   }
 
-  private requireLogin(): void {
+  private requireLogin(expired=true): void {
+    if(expired && this.data && this.canWrite && !this.sending) {
+      this.saveDraft();
+      this.interruptedDrafts={user:this.data.user.id,endpoint:this.host?.endpoint,drafts:new Map(
+        [...this.drafts].filter(([key,draft])=>(draft.text || draft.attachmentIds.length) && this.draftSync?.unsaved(key)))};
+    } else this.interruptedDrafts=undefined;
     if (this.data) this.clearPrivateView();
     this.finishStartup(false);
     this.showLogin();
@@ -7990,6 +8137,9 @@ export class ControlRoom {
     this.historyArchived = false;
     this.gitIdentity.update(undefined);
     this.modelQuota.select();
+    clearTimeout(this.approvalExpiry); this.approvalList=undefined;
+    this.approvalAlerts.update(undefined,[],false);
+    this.q('#approval-inbox').hidden=true; this.q('#approval-inbox').replaceChildren();
     this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
     this.remoteRootChoice = undefined;
@@ -8028,7 +8178,7 @@ export class ControlRoom {
   }
 
   private async logout(): Promise<void> {
-    try { await this.api.request('POST', '/api/logout', {}); this.requireLogin(); }
+    try { await this.api.request('POST', '/api/logout', {}); this.requireLogin(false); }
     catch (error) { this.showBanner(this.errorMessage(error), true); }
   }
 
@@ -9840,6 +9990,77 @@ export class ControlRoom {
     };
   }
 
+  private statusRequest(text:string) {
+    if (this.selectedAttachments.length || this.readingSharedChat || !asksForWorkStatus(text) ||
+        !['auto','chat'].includes(this.q<HTMLSelectElement>('#mode-select').value)) return;
+    const run=this.openChat ?? this.activeMission ?? this.latestRun();
+    if (run?.ownerId===this.data?.user.id && run && (run.tasks.some(t=>t.actions?.length) || run.delivery || activeRunStatuses.has(run.status))) return run;
+  }
+
+  private showWorkStatus(run:Run) {
+    const epoch=this.identityEpoch;
+    const {dialog,body}=this.modal(this.english?'Work status':'Stato del lavoro',this.observedRunWorkspace(run),'work-status-dialog');
+    const ui=this.viewControls();
+    const snapshot=this.el('div');
+    const destination=this.turnWorkspace();
+    const eligible=(item:Run)=>this.operator && !this.readingSharedChat && item.ownerId===this.data?.user.id &&
+      item.conversationId===this.conversationId && item.projectId===this.projectId && destination===this.turnWorkspace();
+    const missing=(item:Run)=>eligible(item) ? expiredDownloadPaths(item,this.data!.approvals,this.conversationRuns) : [];
+    const render=(item:Run)=>{
+      const offered=missing(item);
+      return workStatus(ui,item,this.english,offered.length ? ()=>{
+        if(!dialog.open || epoch!==this.identityEpoch || !eligible(item)) return;
+        const latest=this.data?.runs.find(r=>r.id===item.id);
+        const live=missing(latest && latest.updatedAt>=item.updatedAt ? latest : item);
+        const paths=offered.filter(path=>live.includes(path));
+        if(!paths.length) {
+          snapshot.replaceChildren(this.el('p','',this.english?'No expired files still need review.':'Nessun file scaduto ancora da rivedere.'));
+          return;
+        }
+        const text=(this.english
+          ? 'Review only the following paths with expired download approvals. Check the original manifest, destination, disk space and SHA-256. For files still missing, propose new approvals. Skip refused, active and verified files. Do not start any download without a new approval.'
+          : 'Rivedi solo questi percorsi con autorizzazione di download scaduta. Verifica manifest originale, destinazione, spazio e SHA-256. Per i file ancora mancanti proponi nuove autorizzazioni. Escludi i file rifiutati, in corso o già verificati. Non avviare download senza una nuova conferma.')
+          +'\n'+JSON.stringify(paths);
+        const input=this.q<HTMLTextAreaElement>('#message-input');
+        if(input.value.trim() || this.selectedAttachments.length || this.uploadingDraft || this.sending || text.length>STANDARD_MESSAGE_CHARS) {
+          const preview=this.el('textarea','full');
+          preview.value=text; preview.rows=6;
+          const note=this.english?'Your draft is unchanged. Edit and copy this request when ready.':'La bozza è invariata. Modifica e copia la richiesta quando vuoi.';
+          preview.setAttribute('aria-label',note);
+          snapshot.replaceChildren(this.el('p','',note),preview);
+          preview.focus();preview.select();
+          return;
+        }
+        dialog.close();
+        input.value=text;
+        this.saveDraft(); this.updateComposer();
+        input.focus();
+      } : undefined);
+    };
+    let displayed=run;
+    snapshot.append(render(displayed));
+    const show=(next:Run,explicit=false)=>{
+      if (!dialog.open || epoch!==this.identityEpoch || next.id!==run.id || next.conversationId!==run.conversationId ||
+          next.projectId!==run.projectId || next.ownerId!==run.ownerId || next.updatedAt<displayed.updatedAt ||
+          !explicit && next.updatedAt===displayed.updatedAt || snapshot.querySelector('textarea')) return;
+      const active=snapshot.contains(snapshot.ownerDocument.activeElement);
+      displayed=next;
+      snapshot.replaceChildren(render(displayed));
+      if(active) (snapshot.querySelector<HTMLElement>('button')??body.querySelector<HTMLElement>('button'))?.focus({preventScroll:true});
+    };
+    const update=()=>{
+      const next=this.data?.runs.find(r=>r.id===run.id);
+      if(next)show(next);
+    };
+    this.updateWorkStatus=update;
+    dialog.addEventListener('close',()=>{ if (this.updateWorkStatus===update) this.updateWorkStatus=undefined; },{once:true});
+    const refresh=async()=>{
+      const next=await this.api.request<Run>('GET','/api/runs/'+encodeURIComponent(run.id));
+      show(next,true);
+    };
+    body.append(snapshot,this.button(this.english?'Refresh':'Aggiorna',refresh,{icon:'refresh',className:'button small subtle'}));
+  }
+
   private async send(): Promise<void> {
     if (this.data?.user.id === 'guest') { this.showLogin(); return; }
     if (this.sending || !this.canWrite || !this.project || this.readingSharedChat || this.uploadingDraft) return;
@@ -9852,6 +10073,13 @@ export class ControlRoom {
     const text = input.value;
     if (!text.trim()) return;
     const mode = this.q<HTMLSelectElement>('#mode-select').value;
+    const statusRun=this.statusRequest(text);
+    if (statusRun) {
+      this.showWorkStatus(statusRun);
+      input.value='';
+      this.saveDraft(); this.updateComposer();
+      return;
+    }
     const { intent, mode: requestMode } = this.classifyComposerText(text, this.selectedAttachments.length);
     const mission = this.activeMission;
     const steer = mode === 'steer' && intent.kind !== 'service' ? mission : undefined;
@@ -9903,7 +10131,7 @@ export class ControlRoom {
         const waiting = !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[thread]?.items.length);
         if (this.queueAvailable && thread === originalThread)
           submission = followupRequest(this.win, this.data!.user.id + '/' + thread, request, waiting, this.openChat?.id);
-        if (submission) await this.api.request('POST', path, {...request, queue:submission.queue});
+        if (submission) await this.api.request('POST', path, {...request, queue:{...submission.queue,offerGuidance:!this.usesEditorWorkspace}});
         else run = await this.api.request<Run>('POST', path, request);
       }
       if (epoch !== this.identityEpoch) return;
@@ -9962,6 +10190,17 @@ export class ControlRoom {
     }, key => {
       if (epoch === this.identityEpoch && !this.disposed && key === this.routingKey) this.renderDraftConflict();
     }, this.data?.workbenchFeatures?.personalPicker === true);
+    const recovery=this.interruptedDrafts;
+    this.interruptedDrafts=undefined;
+    if (this.data && recovery?.user===this.data.user.id && recovery.endpoint===this.host?.endpoint && this.canWrite) {
+      const allowed=new Set(this.data.chatArchive?.ids ?? this.data.conversations.map(c=>c.id));
+      for(const [key,draft] of recovery.drafts) {
+        const [project,chat]=key.split('/');
+        if(!this.data.projects.some(p=>p.id===project) || (chat!=='new' && (!allowed.has(chat!) || this.data.chatArchive?.sharedIds?.includes(chat!)))) continue;
+        this.drafts.set(key,draft);
+        this.draftSync.change(key,draft);
+      }
+    }
     if (!this.root.querySelector('#draft-conflict')) {
       const button = this.button('', () => this.draftConflictDialog(), { className: 'icon-button', icon: 'layers' });
       button.id = 'draft-conflict'; button.hidden = true; button.setAttribute('aria-haspopup','dialog');
@@ -10247,6 +10486,7 @@ export class ControlRoom {
       return;
     }
     if (!scope.edit && scope.attach && scope.key === this.routingKey) this.saveDraft();
+    const uploaded:Artifact[]=[];
     for (const file of files) {
       try {
         if (scope.epoch !== this.identityEpoch || this.disposed || scope.edit && !scope.edit.current()) return;
@@ -10259,7 +10499,7 @@ export class ControlRoom {
           for (let offset = 0; offset < bytes.length; offset += 32768) {
             raw += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
           }
-          await this.uploadAttachment(name, this.win.btoa(raw), scope, 'base64');
+          await this.uploadAttachment(name, this.win.btoa(raw), scope, 'base64',uploaded);
         } else {
           if (file.size > MAX_TEXT_ATTACHMENT_BYTES) throw new Error(this.t`${file.name}: supera il limite di 1 MiB.`);
           const bytes = await file.arrayBuffer();
@@ -10267,13 +10507,19 @@ export class ControlRoom {
           try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
           catch { throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`); }
           if (content.includes('\0')) throw new Error(this.t`${file.name}: formato non supportato. Usa testo UTF-8, PDF, DOCX, PNG, JPEG, WebP o GIF.`);
-          await this.uploadAttachment(file.name, content, scope);
+          await this.uploadAttachment(file.name, content, scope,undefined,uploaded);
         }
       } catch (error) { this.uploadProblem(scope,error); }
     }
+    if(!uploaded.length || scope.epoch!==this.identityEpoch || this.disposed) return;
+    await this.refresh();
+    if(scope.epoch!==this.identityEpoch || this.disposed || scope.attach && scope.key!==this.routingKey) return;
+    const added=uploaded.length===1 ? this.t`File aggiunto: ${uploaded[0].name}` :
+      (this.english?'Files added':'File aggiunti')+' · '+uploaded.length+'/'+files.length;
+    this.toast(uploaded.some(a=>a.textAvailability==='unavailable') ? added+'. '+this.t('Testo non disponibile. Puoi scaricare l’originale.') : added);
   }
 
-  private async uploadAttachment(name: string, content: string, scope: ReturnType<ControlRoom['uploadScope']>, encoding?: 'base64'): Promise<void> {
+  private async uploadAttachment(name: string, content: string, scope: ReturnType<ControlRoom['uploadScope']>, encoding?: 'base64', uploaded?:Artifact[]): Promise<void> {
     if (!scope.projectId) { this.toast(this.t('Scegli prima un progetto.'), true); return; }
     if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
     if (scope.edit && !scope.edit.current()) return;
@@ -10308,13 +10554,14 @@ export class ControlRoom {
           if (!this.selectedAttachments.some(item => item.id === artifact.id)) this.selectedAttachments.push(artifact);
           this.saveDraft(); this.renderAttachments();
         } else {
-          const previous = this.drafts.get(key);
-          if (previous && !previous.attachmentIds.includes(artifact.id)) {
+          const previous = this.drafts.get(key) ?? {text:'',attachmentIds:[],routeId:''};
+          if (!previous.attachmentIds.includes(artifact.id)) {
             const draft = { ...previous, attachmentIds: [...previous.attachmentIds, artifact.id] };
             this.drafts.set(key, draft); this.draftSync?.change(key, draft); await this.draftSync?.save(key);
           }
         }
       }
+      if(uploaded) {uploaded.push(artifact); return;}
       await this.refresh();
       if (scope.epoch === this.identityEpoch && !this.disposed && (!scope.attach || (exists && selected()))) {
         const added = this.t`File aggiunto: ${artifact.name}`;
@@ -10842,6 +11089,7 @@ export class ControlRoom {
     setTimeout(() => toast.remove(), 5500);
   }
   private showBanner(message: string, error = false, kind: 'transient-refresh' | 'persistent' = 'persistent'): void {
+    this.q('#banner').querySelector('.retry-refresh')?.remove();
     this.bannerKind = kind;
     const banner = this.q('#banner'); banner.hidden = false; banner.classList.toggle('error', error); this.q('#banner > span').textContent = message;
   }

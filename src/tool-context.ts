@@ -155,7 +155,8 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
 // Only successful read-only exchanges can leave the live protocol. Pin all
 // effects, failures, ambiguous receipts, mixed batches and the latest exchange.
 // The coordinator retains the original continuation and its durable evidence.
-const observations = new Set(['read_file','list_files','find_files','search_files','query_typescript','read_turn_evidence','search_web','open_web_source']);
+const observations = new Set(['inspect_file','list_models','studio_assets','studio_manifest','consult_agents','read_file','list_files','find_files','search_files','query_typescript','read_turn_evidence','search_web','open_web_source']);
+export const archivedObservation=(name:string)=>observations.has(name);
 export interface ReadArchive {
     count: number;
     recent: Array<{tool: string; evidenceId: string}>;
@@ -216,7 +217,7 @@ export function packRollingContext(input: ContextInput, continuation: Message[],
         // This notice contains coordinator-owned identifiers only. No
         // model prose, file contents or original arguments gain authority.
         if (archiveSummary) messages.splice(1, 0, {role:'system',content:
-            `PARTIAL TOOL HISTORY. ${archiveSummary.count} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. Inspect the relevant source again before relying on omitted content. Do not replay actions.`});
+            `PARTIAL TOOL HISTORY. ${archiveSummary.count} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. ${tools.some(t=>t.name==='read_turn_evidence')?'Use read_turn_evidence to retrieve omissions by evidenceId.':'Inspect the relevant source again before relying on omitted content.'} Do not replay actions.`});
         messages.push(...retained);
         return { ...packToolContext(messages, tools, contextWindow, reservedOutputTokens,
             { measureTokens, allowOverflow: true }), context, archived, archiveSummary, retained };

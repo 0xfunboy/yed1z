@@ -103,6 +103,11 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' /status shows
   ui.buttonText('Tutti',dialog).click();
   assert.equal(dialog.querySelectorAll('.status-account').length,0);
   assert.deepEqual(api.calls.filter(c=>c.path==='/api/chat-status').map(c=>c.method),['GET','GET']);
+  failed=false;
+  ui.click('.status-refresh');await ui.flush();
+  assert.equal(dialog.querySelectorAll('.status-chat').length,2);
+  ui.click('.status-chat:not(.status-here)');await ui.flush();
+  assert.equal(ui.root.querySelector('.history-item[aria-current="true"]')?.getAttribute('data-conversation-id'),'c2');
   assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
   dialog.close();
 });

@@ -2349,8 +2349,15 @@ try {
                 const reply = ui.locator('[data-message-id="qa-disclosure-answer"]');
                 const panel = reply.locator('.model-progress.message-tool-activity');
                 const language = summarized ? 'it' : 'en';
-                await panel.waitFor();
+                await panel.first().waitFor();
                 await switchLanguage(ui,language);
+                const history = panel.first();
+                const current = reply.locator('[data-trace-key="active-steps"]');
+                assert.equal(await panel.count(),2);
+                assert.equal(await history.getAttribute('open'),null);
+                assert.equal(await current.locator('[data-executing]').getAttribute('data-step'),String(selected+1));
+                await layout(ui,screenshot+'-active-'+width);
+                await history.locator(':scope > summary').press('Enter');
                 const rows = await closedActions(panel,count);
                 const partial = panel.locator('li.progress-item').nth(count);
                 const hasMore = summarized ? width===1366 : width===360;
@@ -2369,7 +2376,7 @@ try {
                     assert.equal(await items.locator('.progress-record > .progress-outcome').count(),0);
                     if (size===count) assert.equal(await items.locator('.progress-outcome').count(),0);
                     const texts: string[] = await items.locator(':scope > .progress-step + .progress-record').evaluateAll((records:HTMLElement[]) =>
-                        records.map(record => {
+                        records.sort((a,b)=>Number(a.parentElement!.dataset.step)-Number(b.parentElement!.dataset.step)).map(record => {
                             const step = record.previousElementSibling as HTMLElement;
                             return step.getBoundingClientRect().height && step.scrollWidth <= step.clientWidth + 1 ? step.innerText.trim() : '';
                         }));
@@ -2384,16 +2391,16 @@ try {
                 const liveHeight = async (size:number) => {
                     await settled(ui);
                     await checkExplanations(size);
-                    const height = await panel.locator('.trace-summary').evaluate((list:HTMLElement) => {
-                        const transcript = list.closest('#messages')!;
-                        return {list:list.clientHeight,content:list.scrollHeight,viewport:transcript.clientHeight};
+                    const height = await panel.locator('.trace-summary').evaluateAll((lists:HTMLElement[]) => {
+                        const transcript = lists[0].closest('#messages')!;
+                        return {list:lists.reduce((n,list)=>n+list.clientHeight,0),content:lists.reduce((n,list)=>n+list.scrollHeight,0),viewport:transcript.clientHeight};
                     });
                     assert.ok(height.list>height.viewport && height.content<=height.list+1,
                         'The live steps must grow beyond one viewport without an inner scrollbar: '+JSON.stringify(height));
                     return height.list;
                 };
                 const initialHeight = await liveHeight(count);
-                const target = rows.nth(selected);
+                const target = panel.locator('li[data-step="'+(selected+1)+'"] details.trace-tool');
                 const header = target.locator('summary.trace-tool-header');
                 const verifySelected = async () => {
                     await target.locator('.trace-output').waitFor();

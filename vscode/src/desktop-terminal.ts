@@ -37,6 +37,8 @@ interface Session {
     seq: number;
     checkedAt: number;
     timer?: NodeJS.Timeout;
+    warning?: NodeJS.Timeout;
+    idleExpired?: boolean;
     flush?: NodeJS.Timeout;
 }
 const MAX_RUNNING = 4;
@@ -150,6 +152,7 @@ export class DesktopTerminals {
     private drop(item: Session): void {
         this.sessions.delete(item.session.id);
         clearTimeout(item.timer);
+        clearTimeout(item.warning);
         clearTimeout(item.flush);
         for (const listener of item.listeners) listener.dispose();
         if (item.session.status === 'running') {
@@ -171,7 +174,14 @@ export class DesktopTerminals {
 
     private idle(item: Session) {
         clearTimeout(item.timer);
+        clearTimeout(item.warning);
+        item.warning = setTimeout(() => {
+            if (!this.current(item)) { this.drop(item); return; }
+            this.emit({id:0,ownerId:item.target.userId,type:'terminal.idle',createdAt:new Date().toISOString(),
+                data:{sessionId:item.session.id}});
+        },IDLE_TIMEOUT-120_000).unref();
         item.timer = setTimeout(() => {
+            item.idleExpired=true;
             try { item.process.kill(); } catch { this.drop(item); }
         },IDLE_TIMEOUT).unref();
     }
@@ -195,6 +205,9 @@ export class DesktopTerminals {
         this.idle(item);
         item.listeners.push(pty.onData(data => {
             if (!this.current(item)) { this.drop(item); return; }
+            // A long-running program can be active without a single keystroke.
+            if (item.session.status!=='running') return;
+            this.idle(item);
             item.pending += data;
             if (item.pending.length >= 8192) this.flush(item);
             else item.flush ??= setTimeout(() => {
@@ -203,14 +216,16 @@ export class DesktopTerminals {
             },16);
         }),pty.onExit(({exitCode,signal}) => {
             clearTimeout(item.timer);
+            clearTimeout(item.warning);
             session.status='closed';
             if (!this.current(item)) { this.drop(item); return; }
             this.flush(item);
             session.updatedAt = new Date().toISOString();
             session.exitCode = exitCode;
             session.signal = signal ? String(signal) : null;
+            if(item.idleExpired) session.closeReason='idle';
             this.emit({id:0,ownerId:target.userId,type:'terminal.closed',createdAt:session.updatedAt,
-                data:{sessionId:session.id, exitCode, signal:session.signal}});
+                data:{sessionId:session.id, exitCode, signal:session.signal, ...(session.closeReason && {closeReason:session.closeReason})}});
             item.timer = setTimeout(() => this.drop(item),CLOSED_RETENTION).unref();
         }));
         return {...session};

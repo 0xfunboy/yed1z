@@ -15,34 +15,36 @@ const transfers = 'Check existing files at their actual destinations. Use inspec
 
 export class ChatObjective {
     readonly recovery:boolean;
-    private readonly mismatches=new Set<string>();
-    private readonly verified = new Set<string>();
+    private verified=0;
+    private missing=true;
     private blocked=false;
     private repairs=0;
     private readonly reads=new Map<string,string>();
     private lastTool?:string;
+    private readonly failed=new Map<string,{evidenceId:string;attempts:number;retryAfter:number}>();
+    failedRead(key:string) {
+        const previous=this.failed.get(key);
+        if(!previous || Date.now()>=previous.retryAfter && previous.attempts<2) return;
+        return {evidenceId:previous.evidenceId,attempts:previous.attempts};
+    }
+    recordRead(name:string,key:string,result:ExecutionResult,evidenceId:string,effect:boolean) {
+        this.lastTool=name;
+        if(effect && !result.denied) this.failed.clear();
+        if(effect || !['list_files','read_file','search_files','find_files','inspect_file'].includes(name)) return;
+        if(result.ok) this.failed.delete(key);
+        else this.failed.set(key,{evidenceId,attempts:(this.failed.get(key)?.attempts??0)+1,retryAfter:Date.now()+30_000});
+    }
     constructor(recovery:boolean) { this.recovery=recovery; }
 
-    get unmet() {return this.recovery && !this.blocked && (!this.verified.size || !!this.mismatches.size);}
-    get instruction() {return guide+(this.recovery ? ' '+transfers : '');}
-
-    observe(name:string,args:Record<string,unknown>,result:ExecutionResult) {
-        this.lastTool=name;
-        if (!this.recovery) return;
-        const key=JSON.stringify([args.destination??'workspace',args.path]);
-        if (result.denied && (name==='download_file' || name==='create_directory')) this.blocked=true;
-        const hashCheck=name==='inspect_file' && !!args.sha256;
-        if (!hashCheck && name!=='download_file') return;
-        const data=result.data as {matches?:boolean;verified?:boolean}|undefined;
-        if (result.ok && (hashCheck ? data?.matches===true : data?.verified===true)) {
-            this.mismatches.delete(key);
-            if (!this.verified.has(key)) this.repairs=0;
-            this.verified.add(key);
-        } else {
-            this.verified.delete(key);
-            this.mismatches.add(key);
-        }
+    get unmet() {return this.recovery && this.missing;}
+    reconcile(report:import('./delivery.ts').Delivery|undefined) {
+        if(!this.recovery || !report) return;
+        this.missing=report.items.some(row=>row.kind==='download' && row.status==='pending');
+        if(report.verified>this.verified) this.repairs=0;
+        this.verified=report.verified;
+        this.blocked=report.items.some(row=>row.status==='denied'||row.status==='expired');
     }
+    get instruction() {return guide+(this.recovery ? ' '+transfers : '');}
 
     /** Retain the immutable evidence. A redundant provider result only needs
      * the previous receipt reference. Every read still runs against the host. */
@@ -63,8 +65,8 @@ export class ChatObjective {
     }
     abandoned(answer:string) {return premature.test(answer.replace(/`[^`]*`/gu,'')) && !blocker.test(answer) && !this.blocked;}
     // A real user question or refusal must not be interpreted as permission.
-    canRepair(answer:string) {
-        if (this.blocked || blocker.test(answer) || this.repairs>=2 || answer.trimEnd().endsWith('?') && !this.abandoned(answer)) return false;
+    canRepair(answer:string,independent=false) {
+        if ((!independent && (this.blocked || blocker.test(answer))) || this.repairs>=2 || answer.trimEnd().endsWith('?') && !this.abandoned(answer)) return false;
         this.repairs++;
         return true;
     }

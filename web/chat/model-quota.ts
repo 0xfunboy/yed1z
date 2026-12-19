@@ -138,15 +138,23 @@ export class ModelQuotaIndicator {
     const now=data && valid(data.observedAt) ? Date.parse(data.observedAt)+Math.max(0,Date.now()-this.received) : Date.now();
     const windows=quota?.windows ?? [];
     const relevant=(bucket?:string)=>!!bucket && !!model?.quotaBucketIds?.includes(bucket);
-    const dominant=windows.filter(w=>relevant(w.bucketId) && measured(w) && fresh(w.observedAt ?? quota!.observedAt,now)
+    const measuredWindow=windows.filter(w=>relevant(w.bucketId) && measured(w) && fresh(w.observedAt ?? quota!.observedAt,now)
       && current(w.resetAt,now)).sort((a,b)=>b.usedPercent!-a.usedPercent!)[0];
     const counters=quota ? ([
       [t('Richieste residue','Requests left'),quota.remainingRequests,quota.requestResetAt],
       [t('Token residui','Tokens left'),quota.remainingTokens,quota.tokenResetAt],
       [t('Token progetto residui','Project tokens left'),quota.remainingProjectTokens,quota.projectTokenResetAt],
-    ] as const).flatMap(([label,value,reset])=>value!==undefined && Number.isFinite(value) && value>=0
-      ? [{label,value,reset:reset ?? quota.resetAt}] : []) : [];
-    const counter=counters.find(c=>current(c.reset,now) && fresh(quota!.observedAt,now));
+    ] as const).flatMap(([label,reported,reset],i)=>{
+      if(reported===undefined || !Number.isFinite(reported) || reported<0) return [];
+      const field=(['remainingRequests','remainingTokens','remainingProjectTokens'] as const)[i]!;
+      const value=account?.available?.[field] ?? reported;
+      return [{label,value,reported,reset:reset ?? quota.resetAt}];
+    }) : [];
+    // Every live balance is required for admission. Never compare counts in
+    // different units or let a healthy window hide an exhausted dimension.
+    const live=counters.filter(c=>current(c.reset,now) && fresh(quota!.observedAt,now));
+    const counter=live.find(c=>c.value<1) ?? live[0];
+    const dominant=counter && counter.value<1 ? undefined : measuredWindow;
     const period=(w:Sample)=>quotaWindowLabel(w,selected.language);
     const used=t('usato','used');
     const doc=this.doc;
@@ -162,7 +170,7 @@ export class ModelQuotaIndicator {
       : !data && this.pending ? t('Lettura quote…','Reading quotas…') : t('Consumo non disponibile','Usage unavailable');
     this.button.title=caption+' · '+hint;
     this.button.setAttribute('aria-label',this.button.title);
-    this.button.classList.toggle('quota-low',!!dominant && dominant.usedPercent!>=90 || counter?.value===0 && !dominant);
+    this.button.classList.toggle('quota-low',!!dominant && dominant.usedPercent!>=90 || !!counter && counter.value<1 && !dominant);
     this.button.replaceChildren(createIcon(doc,'activity'),el('span','quota-amount',dominant || counter ? amount : 'Quota'));
     if(dominant || counter) this.button.append(el('span','quota-caption',dominant ? used : t('residui','left')));
     if(!this.detail) return;
@@ -200,7 +208,7 @@ export class ModelQuotaIndicator {
         row.append(progress,note(percent(100-n)+t(' residuo',' left')));
       }
       if(reset) row.append(note(t('Rinnovo ','Resets ')+stamp(reset)));
-      if(old || seen!==quota?.observedAt) row.append(note(t('Ultimo dato ','Last reported ')+stamp(seen)));
+      row.append(note(t('Ultimo dato ','Last reported ')+stamp(seen)));
       return row;
     }
     const groups=[...new Set(windows.map(w=>w.bucketId))].sort((a,b)=>Number(relevant(b))-Number(relevant(a)));
@@ -224,7 +232,11 @@ export class ModelQuotaIndicator {
     if(counters.length) {
       const section=el('section','quota-group');
       const grid=el('div','status-windows');
-      for(const c of counters) grid.append(windowCard(c.label,fmt.format(c.value),quota!.observedAt,c.reset));
+      for(const c of counters) {
+        const card=windowCard(c.label,fmt.format(c.value),quota!.observedAt,c.reset);
+        if(c.value!==c.reported && current(c.reset,now)) card.append(note(t('Prima delle prenotazioni · ','Before reservations · ')+fmt.format(c.reported)));
+        grid.append(card);
+      }
       section.append(el('strong','quota-models',t('Quota account','Account quota')),grid);
       parts.push(section);
     }

@@ -1,3 +1,4 @@
+import { hash } from '../util.ts';
 import {studioMcpTools} from '../studio/gateway.ts';
 import {hardware,placement,residency} from '../studio/inventory.ts';
 import type { Catalog } from '../catalog.ts';
@@ -105,7 +106,7 @@ export function chatModelDirectory(catalog: Catalog, user: User, nativeAllowed: 
         }
         return {total:all.length,models:all.slice(offset,end),...(end < all.length && {nextOffset:end})};
     }
-    return {inference,media,nodes,page,
+    return {inference,media,nodes,page,version:hash(JSON.stringify([inference,media,nodes])).slice(0,16),
         activePlacement:(current:ModelRoute)=>locations.get(current.id),
         // Tool selection precedes prompt assembly. Reserve space for offered
         // tool names, MCP descriptors, active placement and paging metadata.

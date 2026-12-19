@@ -42,6 +42,11 @@ export function workspaceObservation(name: string, result: ExecutionResult): Cha
             count(totalLines) && totalLines >= lastLine && data.completeLines === true)
             return {firstLine,lastLine,totalLines};
     }
+    if (name === 'download_file' && count(data.bytes) && typeof data.sha256==='string' && /^[a-f0-9]{64}$/i.test(data.sha256)) {
+        const bytes={fileBytes:data.bytes,...data.verified===true && {checksumVerified:true as const}};
+        if (data.present===true && data.verified===true && data.beforeSha256===data.sha256) return {...bytes,fileChange:'unchanged'};
+        if (result.changedFiles?.length===1 && data.beforeSha256===null) return {...bytes,fileChange:'created'};
+    }
     if (name === 'create_directory' && typeof data.created === 'boolean') return {directoryCreated:data.created};
     if ((name === 'write_file' || name === 'apply_patch' || name === 'download_file') && result.changedFiles?.length === 1 &&
         typeof data.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.sha256) &&

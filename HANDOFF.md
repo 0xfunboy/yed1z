@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Continuità del lavoro e attività parallele**
+
+Candidato su `feat/continuous-work`, base `c9a525cad3d0`. La scaletta nel web e in VS Code separa attività in corso e cronologia mantenendo i numeri. **Stato**, le integrazioni esplicite della coda e le approvazioni personali seguono il lavoro già autorizzato. Il coordinatore distingue ricevute ed esito della consegna. Per ambiti e limiti vedi [Lavori lunghi](docs/TOOL-CALLING.md) e [invarianti](docs/PRODUCT-INVARIANTS.md).
+
+Le prove di guasto usano un coordinatore e un runner Linux isolati. La capacità `workspace-download-resume-v1` richiede attivazione sui due lati, registro privato sul volume dati e SHA-256 previsto. Lasciare concludere i lavori preesistenti prima dell’attivazione. Controllare compatibilità del registro, generazione, spazio e impronta con un piccolo trasferimento autorizzato. Preservare il registro in caso di rollback. Il manifest di produzione precedente documenta esclusivamente la propria revisione.
+
 **19 dicembre 2026 · Download di più file**
 
 Per i download SSH indipendenti in chat, le conferme arrivano prima di occupare i due posti di trasferimento. In webapp e VS Code si possono esaminare insieme le proposte con SHA-256. Ogni decisione resta legata al singolo file. Il runner riprende le risposte HTTP interrotte nella stessa esecuzione quando può verificare i byte già ricevuti. [Esecuzione degli strumenti](docs/TOOL-CALLING.md)

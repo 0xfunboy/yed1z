@@ -99,7 +99,9 @@ export function toolFootprint(action:PreparedAction):ToolFootprint {
             if (name==='delegate_task' && typeof args.modelId!=='string') return access('exclusive');
             const files=fileInputs(args.files);
             if (Array.isArray(args.questions)) for (const question of args.questions) files.push(...fileInputs(question?.files));
-            return access('consult',files,['privacy']);
+            // The planner may advance the next independent step while the
+            // advisory group runs. Its files and privacy boundary remain fenced.
+            return access('consult',files,['privacy'],name==='consult_agents');
         }
         case 'get_task': return access('metadata',['delegation/'+String(args.taskId)]);
         case 'cancel_task':

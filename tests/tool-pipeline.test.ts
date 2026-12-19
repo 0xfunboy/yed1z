@@ -30,7 +30,7 @@ test('independent tool work passes a blocked reader and respects parent paths an
         respond(completed(a));
     });
     await tick();
-    assert.deepEqual(started,['write','other','area','agent','host']);
+    assert.deepEqual(started,['agent','write','other','area','host']);
     barrier.release();
     await batch;
     assert.deepEqual(messages,actions.map(completed));
@@ -230,4 +230,51 @@ test('download decisions are scoped to one destination and partial counts reflec
     const counts=transferOutcomes([denied,success,{...success,id:'op3',evidenceId:undefined},{...denied,taskId:'another'}],'task');
     assert.match(counts,/"expired":1,"succeeded":1,"unverified":1/u);
     assert.doesNotMatch(counts,/part.bin|example.org/u);
+});
+
+test('uncertain transfer drains independent siblings and fences dependent tools transitively',async()=>{
+    const pipe=new ToolPipeline(new AbortController().signal),started:string[]=[],finished:string[]=[];
+    const job=pipe.batch([action('bad','download_file',{path:'models/x'}),action('good','download_file',{path:'models/y'}),
+        action('consumer','inspect_file',{path:'models/x'}),action('observer','read_file',{path:'src/index.ts'}),
+        action('write','write_file',{path:'models/x'}),action('scan','list_files',{directory:'models'})],[],{background:false},
+        async(a,signal,respond)=>{
+            started.push(a.call.id);
+            if(a.call.id==='bad')throw Object.assign(new Error('uncertain'),{code:'REMOTE_UNCERTAIN'});
+            await tick();
+            signal.throwIfAborted();finished.push(a.call.id);
+            respond(completed(a));
+        });
+    await assert.rejects(job,/uncertain/);
+    assert.deepEqual(started.sort(),['bad','good','observer']);
+    assert.deepEqual(finished.sort(),['good','observer']);
+    await pipe.close();
+});
+
+test('a slow advisory group lets the planner continue and joins the same request while pending',async()=>{
+    const pipeline=new ToolPipeline(new AbortController().signal),messages:Message[]=[],lock=gate();
+    const seen:string[]=[];
+    const request=(id:string)=>action(id,'consult_agents',{questions:[{question:'Review the build'}]});
+    const invoke=async (actions:PreparedAction[])=>pipeline.batch(actions,messages,{background:true},async(a,_signal,respond)=>{
+        seen.push(a.call.id);
+        if (a.call.name==='consult_agents') await lock.wait;
+        respond(completed(a));
+    });
+    const timer=setTimeout(()=>lock.release(),5000);
+    try {
+        await invoke([request('review')]);
+        assert.equal(pipeline.size,1);
+        await invoke([request('again'),action('read','read_file',{path:'src/a'})]);
+        assert.deepEqual(seen,['review','read']);
+    } finally {clearTimeout(timer);lock.release();await pipeline.collect(messages,'all');}
+    assert.deepEqual(messages.map(m=>JSON.parse(m.content).id),['review','review','read']);
+});
+
+test('only independent readers may join a batch with isolated writers',async()=>{
+    const {readyWorkerBatch}=await import('../src/orchestration/task-dispatch.ts');
+    const tasks=['coder','researcher','coder','tester'].map((role,i)=>({role,id:String(i)})) as import('../src/contracts.ts').AgentTask[];
+    const select=(max:number,limit:number,isolated:boolean)=>readyWorkerBatch(tasks,max,limit,isolated).map(t=>t.id);
+    assert.deepEqual(select(3,2,true),['0','2','1']);
+    assert.deepEqual(select(1,2,true),['0']);
+    assert.deepEqual(select(3,1,true),['0']);
+    assert.deepEqual(select(3,2,false),['0']);
 });

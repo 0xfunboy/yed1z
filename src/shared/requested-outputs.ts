@@ -47,10 +47,10 @@ function destinationFolder(text:string) {
 /** Quantities refer to distinct outputs. Separate explicit folder quotas must
  * each be met, even if an unrelated folder contains enough files in total. */
 export function requestedFileCounts(requirements: string) {
-    const counts: Record<string,number> = {due:2, two:2, tre:3, three:3, quattro:4, four:4};
+    const counts: Record<string,number> = {due:2, two:2, tre:3, three:3, quattro:4, four:4, cinque:5, five:5, sei:6, six:6, sette:7, seven:7, otto:8, eight:8, nove:9, nine:9, dieci:10, ten:10};
     const folders = new Map<string,number>();
     let minimum = 0;
-    for (const match of requirements.matchAll(/(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four)\s+(?:documenti|documents|files?|reports|relazioni)\b/giu)) {
+    for (const match of requirements.matchAll(/(?<![\p{L}\p{N}_.-])(\d{1,3}|due|two|tre|three|quattro|four|cinque|five|sei|six|sette|seven|otto|eight|nove|nine|dieci|ten)\s+(?:documenti|documents|files?|reports|relazioni)\b/giu)) {
         const word = match[1]!.toLowerCase();
         const count = counts[word] ?? Number(word);
         const folder = destinationFolder(requirements.slice(match.index+match[0].length));

@@ -25,6 +25,7 @@ export class DraftSync {
   private disposed = false;
   private forgotten = new Set<string>();
   private unavailable(key: string): boolean { return this.disposed || this.forgotten.has(key); }
+  unsaved(key:string):boolean { return this.dirty.has(key) && !this.unavailable(key); }
   conflictFor(key: string): ConversationDraft | undefined { return this.conflicts.get(key); }
   private compare(key: string, remote: ConversationDraft): void {
     const local = this.values.get(key);

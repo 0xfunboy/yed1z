@@ -8,6 +8,7 @@ import timers from 'node:timers/promises';
 import { pinnedFetch } from '../adapters/vendor/providers/transport.ts';
 import { publicDocumentUrl, isPublicDocumentAddress } from '../public-web-fetch.ts';
 import type { ExecutionRequest, ExecutionResult, ExecutionTarget, ToolDefinition } from './types.ts';
+import { inspectFile } from './file-inspection.ts';
 import { relativePath, sha256, type Workspace } from './workspace.ts';
 import { workbenchProtectedPath, directoryIdentity } from './workbench-fs.ts';
 
@@ -29,12 +30,12 @@ export const downloadTool:ToolDefinition = {
 };
 export const DOWNLOAD_MAX_BYTES = 256 * 1024 ** 3;
 export const DOWNLOAD_DURATION_MS = 7 * 24 * 3600_000;
-const reserve = 4 * 1024 ** 3;
+export const DOWNLOAD_FREE_RESERVE = 4 * 1024 ** 3;
 const MiB=1024**2;
 const consecutiveRetries=6, maxRetries=128;
 const temporaryStatuses=new Set([408,429,500,502,503,504]);
 const hex = /^[a-f0-9]{64}$/u;
-class DownloadError extends Error {}
+class DownloadError extends Error { override name='DownloadError'; }
 function check(ok:unknown, message:string):asserts ok { if (!ok) throw new DownloadError(message); }
 
 export function downloadPolicy(target:ExecutionTarget):string {
@@ -77,7 +78,7 @@ async function resolvePublic(host:string) {
 
 async function available(folder:string) {
     const disk=await statfs(folder).catch(()=>{throw new DownloadError('Impossibile verificare lo spazio disponibile.');});
-    return disk.bavail*disk.bsize-reserve;
+    return disk.bavail*disk.bsize-DOWNLOAD_FREE_RESERVE;
 }
 
 function retryDelay(response:Response|undefined, failures:number) {
@@ -91,23 +92,64 @@ function retryDelay(response:Response|undefined, failures:number) {
     return Math.max(backoff,delay);
 }
 
-async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:FileHandle, folder:string, send:typeof pinnedFetch) {
+export interface DownloadPrefix {
+    bytes:number;
+    sha256:string;
+    total?:number;
+    validatorHash?:string;
+}
+export interface DownloadCheckpoint {
+    prefix:DownloadPrefix;
+    save:(prefix:DownloadPrefix)=>void;
+    reserve?:(through:number,written:number)=>boolean;
+}
+export async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:FileHandle, folder:string, send:typeof pinnedFetch=pinnedFetch,
+    durable?:DownloadCheckpoint) {
     const hash=createHash('sha256');
     const lifetime=AbortSignal.any([request.signal,AbortSignal.timeout(DOWNLOAD_DURATION_MS)]);
     const progress=(message:string)=>request.onEvent?.({type:'execution',targetId:request.target.id,kind:'download',message});
     // Coalesce small TLS frames while keeping a fixed memory bound. Retain the
     // pending tail across a validated range retry, just like the running hash.
     const buffer=Buffer.allocUnsafe(512*1024);
-    let used=0;
+    let bytes=0, expected=op.sha256, total:number|undefined, lastEvent=0;
+    let validator:{url:string;etag:string}|undefined, validatorHash:string|undefined;
+    let used=0,written=0,saved=0;
+    if (durable) {
+        const prefix=durable.prefix;
+        check(expected && prefix.bytes<=DOWNLOAD_MAX_BYTES && Number.isSafeInteger(prefix.bytes) && prefix.bytes>=0 &&
+            (await handle.stat()).size>=prefix.bytes,'File parziale non valido.');
+        while (bytes<prefix.bytes) {
+            lifetime.throwIfAborted();
+            const {bytesRead}=await handle.read(buffer,0,Math.min(buffer.length,prefix.bytes-bytes),bytes);
+            check(bytesRead>0,'File parziale incompleto.');
+            hash.update(buffer.subarray(0,bytesRead));
+            bytes+=bytesRead;
+        }
+        check(hash.copy().digest('hex')===prefix.sha256,'Impronta del file parziale non valida.');
+        await handle.truncate(bytes);
+        written=saved=bytes;
+        total=prefix.total;
+        validatorHash=prefix.validatorHash;
+        if(bytes && bytes===total) {
+            check(prefix.sha256===expected,'Impronta del file non valida.');
+            return {bytes,sha256:expected,verified:true,beforeSha256:null};
+        }
+    }
+    const persist=async()=>{
+        if(!durable || !written) return;
+        await handle.sync();
+        durable.save({bytes:written,sha256:hash.copy().digest('hex'),total,validatorHash});
+        saved=written;
+    };
     const flush=async()=>{
         if (!used) return;
         const block=buffer.subarray(0,used);
         await handle.writeFile(block).catch(()=>{throw new DownloadError('Scrittura sul disco non riuscita.');});
         hash.update(block);
+        written+=used;
         used=0;
+        if (durable && (!saved || written-saved>=16*MiB)) await persist();
     };
-    let bytes=0, expected=op.sha256, total:number|undefined, lastEvent=0;
-    let validator:{url:string;etag:string}|undefined;
     let retries=0, failures=0, checkpoint=0, segments=0, lastBytes=0;
     for(;;) {
         lifetime.throwIfAborted();
@@ -144,6 +186,7 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                 const range=/^bytes (\d+)-(\d+)\/(\d+)$/u.exec(response.headers.get('content-range')??'');
                 // ETags are scoped to one resource. A fresh signed URL needs a pinned digest.
                 check(range && Number(range[1])===bytes && (total===undefined || total===Number(range[3])) &&
+                    (!validatorHash || !!etag && sha256(etag)===validatorHash) &&
                     (!validator || validator.etag===etag && (validator.url===url.href || expected)),
                     'La fonte è cambiata durante la ripresa.');
                 total=Number(range[3]);
@@ -154,9 +197,19 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                 end=total=length===null ? undefined : Number(length);
                 validator=etag && /^"[^"]+"$/u.test(etag) ? {url:url.href,etag} : undefined;
             }
+            if (validator) validatorHash=sha256(validator.etag);
             const limit=Math.min(DOWNLOAD_MAX_BYTES,bytes-used+await available(folder));
             check(limit>bytes && (total===undefined || Number.isSafeInteger(total) && total>0 && total<=limit),
                 'File troppo grande, vuoto o spazio insufficiente. Sono riservati 4 GiB liberi.');
+            // Reserve known lengths in full. An unframed stream grows only
+            // after its next bounded window is admitted on the same volume.
+            const reserveThrough=(end:number)=>{
+                const through=total??Math.min(limit,Math.max(end,bytes+64*MiB));
+                check(!durable?.reserve || durable.reserve(through,written),
+                    'Spazio insufficiente per i trasferimenti simultanei. Sono riservati 4 GiB liberi.');
+                return through;
+            };
+            let through=reserveThrough(bytes);
             let nextSpaceCheck=bytes+64*MiB;
             const reader=response.body.getReader();
             try {
@@ -166,7 +219,8 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                     timer.refresh();
                     signal.throwIfAborted();
                     check(bytes+chunk.byteLength<=(end ?? limit),'La risposta supera la dimensione consentita.');
-                    if (bytes>=nextSpaceCheck) {
+                    if (bytes+chunk.byteLength>through || bytes>=nextSpaceCheck) {
+                        through=reserveThrough(bytes+chunk.byteLength);
                         const pending=used+Math.min((total ?? limit)-bytes,64*MiB);
                         check(await available(folder)>=pending,'Spazio insufficiente. Sono riservati 4 GiB liberi.');
                         nextSpaceCheck=bytes+64*MiB;
@@ -179,6 +233,7 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
                         if (used===buffer.length) await flush();
                     }
                     bytes+=chunk.byteLength;
+                    if (durable && !saved) await flush();
                     const now=Date.now();
                     if (now-lastEvent>=15_000) {
                         const rate=lastEvent ? (bytes-lastBytes)*1000/(now-lastEvent)/MiB : 0;
@@ -198,6 +253,10 @@ async function transfer(request:ExecutionRequest, op:DownloadOperation, handle:F
             }
             lifetime.throwIfAborted();
             await flush();
+            if (durable) {
+                total=bytes;
+                await persist();
+            }
             const digest=hash.digest('hex');
             check(bytes>0 && (!expected || digest===expected),'File vuoto o SHA-256 non corrispondente. Nessun file pubblicato.');
             return {bytes,sha256:digest,verified:!!expected,beforeSha256:null};
@@ -238,38 +297,64 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
             const identity=directoryIdentity(await directory.stat());
             const pinned='/proc/self/fd/'+directory.fd;
             const destination=path.join(pinned,path.basename(op.path));
-            const validate=async()=>{
+            const validate=async(allowExisting=false)=>{
                 request.signal.throwIfAborted();
                 await request.assertWritable!();
                 check(directoryIdentity(await lstat(await workspace.resolve(parent)))===identity,'Cartella di destinazione cambiata.');
-                check(!await lstat(destination).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='ENOENT')throw e;}),
+                const existing=await lstat(destination).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='ENOENT')throw e;return undefined;});
+                check(!existing || allowExisting && !!request.stageDownload && op.sha256 && existing.isFile(),
                     'Il file esiste già. Scegli un nuovo nome.');
+                return existing;
             };
-            await validate();
+            await validate(true);
             const approved=await request.approve(downloadApproval(request.target,relative,op));
             request.signal.throwIfAborted();
             if (!approved)
                 return {ok:false,denied:true,output:'Download non autorizzato. Non ripetere la richiesta.',evidence:[]};
-            await validate();
+            const existing=await validate(true);
             request.recordDownloadParent?.(identity);
-            const temp=path.join(pinned,'.yed1z-download-'+randomUUID());
-            const handle=await open(temp,'wx',0o600);
+            if(existing && op.sha256) {
+                const seen=await inspectFile({...request,assertReadable:request.assertWritable},workspace,
+                    {kind:'hash-file',path:op.path,sha256:op.sha256});
+                check(seen.matches && seen.bytes>0,'File già presente con contenuto diverso. Nessuna sovrascrittura.');
+                const output='File già presente · '+op.path+' · '+seen.bytes+' byte · SHA-256 verificato '+seen.sha256;
+                return {ok:true,output,data:{bytes:seen.bytes,sha256:seen.sha256,beforeSha256:seen.sha256,verified:true,present:true},
+                    evidence:[{kind:'download',targetId:request.target.id,workspace:relative,startedAt,
+                        finishedAt:new Date().toISOString(),outputSha256:sha256(output)}]};
+            }
+            const stage=await request.stageDownload?.(identity,pinned);
+            const temp=stage?.file ?? path.join(pinned,'.yed1z-download-'+randomUUID());
+            const handle=stage ? await open(temp,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK) : await open(temp,'wx',0o600);
             try {
-                const data=await transfer(request,op,handle,pinned,send);
+                const initial=await handle.stat();
+                if (stage) {
+                    check(initial.isFile() && initial.nlink===1 && initial.size===stage.bytes && stage.bytes>0 &&
+                        stage.bytes<=DOWNLOAD_MAX_BYTES,'Parziale modificato.');
+                    const hash=createHash('sha256');
+                    for await(const chunk of handle.createReadStream({signal:request.signal,autoClose:false,highWaterMark:MiB,end:stage.bytes-1}))
+                        hash.update(chunk);
+                    check(hash.digest('hex')===op.sha256,'Impronta del file su disco non valida.');
+                    await stage.confirm();
+                }
+                const data=stage ? {bytes:stage.bytes,sha256:op.sha256!,verified:true,beforeSha256:null}
+                    : await transfer(request,op,handle,pinned,send);
                 await handle.sync();
                 await validate();
                 const stat=await handle.stat(), entry=await lstat(temp);
-                check(stat.ino===entry.ino && stat.dev===entry.dev && stat.nlink===1 && stat.size===data.bytes,
+                check(stat.ino===entry.ino && stat.dev===entry.dev && stat.nlink===1 && stat.size===data.bytes &&
+                    (!stage || initial.ctimeMs===stat.ctimeMs && initial.mtimeMs===stat.mtimeMs),
                     'File temporaneo cambiato durante il download.');
                 request.signal.throwIfAborted();
                 publishing=true;
-                await link(temp,destination);
+                if(stage)stage.publish(destination);
+                else await link(temp,destination);
+                if (stage) await directory.sync();
                 const output='Scaricato '+op.path+' · '+data.bytes+' byte · SHA-256 '+data.sha256+(data.verified?' verificato':' calcolato');
                 return {ok:true,output,data,changedFiles:[op.path],evidence:[{kind:'download',targetId:request.target.id,
                     workspace:relative,startedAt,finishedAt:new Date().toISOString(),outputSha256:sha256(output)}]};
             } finally {
                 await handle.close().catch(()=>{});
-                await unlink(temp).catch((error:NodeJS.ErrnoException)=>{
+                if (!stage || publishing) await unlink(temp).catch((error:NodeJS.ErrnoException)=>{
                     if(error.code!=='ENOENT') {cleanupFailed=true;throw new Error('Pulizia del download temporaneo non confermata.');}
                 });
             }
@@ -279,7 +364,7 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
         // Never reinterpret an ambiguous publish or cleanup as a clean rollback.
         if (cleanupFailed || publishing && (error as NodeJS.ErrnoException)?.code!=='EEXIST') throw error;
         const output=request.signal.aborted ? 'Download interrotto prima della pubblicazione. Nessun file creato.' :
-            error instanceof DownloadError ? error.message :
+            error instanceof DownloadError || (error as Error)?.name==='DownloadStageError' ? (error as Error).message :
             (error as NodeJS.ErrnoException)?.code==='ENOENT' ? 'Crea prima la cartella di destinazione.' : 'Download non riuscito. Verifica percorso, permessi e spazio libero.';
         return {ok:false,output,evidence:[]};
     }

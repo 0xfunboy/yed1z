@@ -1,0 +1,177 @@
+import path from 'node:path';
+import type { Evidence, MediaJob, Run } from '../contracts.ts';
+import type { ExecutionResult } from '../execution/types.ts';
+import { requestedMediaOutput } from '../shared/intent.ts';
+import { hash } from '../util.ts';
+
+type Item = { kind:'download'|'artifact'|'test'|'launch'|'media'; label:string;
+    status:'pending'|'verified'|'failed'|'denied'|'expired'|'changed'; evidenceId?:string };
+export interface Delivery {
+    status:'pending'|'verified'|'partial'|'blocked';
+    revision:string;
+    expected:number;
+    verified:number;
+    items:Item[];
+}
+type Observation = {path:string; destination:'models'|'workspace'; expected?:string; actual?:string; valid:boolean};
+const sha=(s:unknown)=>typeof s==='string' && /^[a-f0-9]{64}$/iu.test(s) ? s.toLowerCase() : undefined;
+export const deliveryGoal=(run:Run)=>[run.goal,...(run.guidance??[]).map(row=>row.text)].join('\n');
+const segment=/^(.*?)(\d{5})-of-(\d{5})(\.\w+)$/iu;
+
+/** Attach machine facts, never URLs, prompts, executable arguments or provider text. */
+export function deliveryFacts(name:string,args:Record<string,unknown>,result:ExecutionResult) {
+    if (name==='run_command') {
+        const exe=String(args.executable??args.recipeId??'').split(/[\\/]/u).at(-1) ?? '';
+        const argv=Array.isArray(args.args)?args.args:[];
+        const cmd=[exe,...argv].join(' ');
+        const test=/^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?(?:test|check)\b|(?:python\d* -m )?(?:pytest|unittest)\b|node --test\b|test$)/iu.test(cmd);
+        const build=/^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?build\b|cmake --build\b|make\b|build$)/iu.test(cmd);
+        const launch=/\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : undefined;
+        return {commandCheck:{test,build,launch,passed:result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
+    }
+    if (!['download_file','inspect_file'].includes(name) || typeof args.path!=='string') return {};
+    const data=result.data as {matches?:boolean;verified?:boolean;sha256?:string}|undefined;
+    const expected=sha(args.sha256),actual=sha(data?.sha256);
+    return {transferCheck:{path:path.posix.normalize(args.path.replaceAll('\\','/')),destination:args.destination==='models'?'models':'workspace',
+        expected,actual,valid:!!(result.ok && actual && expected===actual && (name==='inspect_file'?data?.matches:data?.verified))} satisfies Observation};
+}
+
+export function wantsDownloads(goal:string) {
+    return /(?:^|[.!?:,;]\s*|\b(?:e|poi|anche|please|and|then|puoi|devi)\s+)(?:scarica(?:mi|re)?|scarichi|download|get the files)\b/iu.test(goal) &&
+        !/\b(?:non|senza|never|don't|do not|without)\s+(?:scarica|download)/iu.test(goal);
+}
+
+const numbers:Record<string,number>={due:2,two:2,tre:3,three:3,quattro:4,four:4,cinque:5,five:5,sei:6,six:6,sette:7,seven:7,otto:8,eight:8,nove:9,nine:9,dieci:10,ten:10};
+function transferItems(goal:string, receipts:Evidence[], completed:Set<string>):Item[] {
+    const quantity=/(?:^|\s)(\d{1,4}|[a-z]+)\s+(?:files?|shards?|parti|parts|download|frammenti)\b/giu;
+    let count=1;
+    for(const [,word] of goal.matchAll(quantity)) count=Math.max(count,numbers[word!.toLowerCase()] ?? (Number(word)||0));
+    const named=new Set([...goal.matchAll(/(?:^|[\s"'\x60])([\w./-]+\.(?:gguf|safetensors|bin|pt|pth|onnx|zip|tar|gz))\b/giu)].map(m=>m[1]!.replace(/^\.\//u,'')));
+    const checks=new Map<string,Item & {digest?:string}>();
+    const groups=new Set<string>();
+    const key=(scope:string,p:string)=>scope+'\0'+p;
+    // An isolated status check is scoped to the inspected artifact. Its
+    // filename describes the publisher's set, not permission to repair it all.
+    const allParts=count>1 || /\b(?:tutti|tutte|inter[ao]|completa|completo|completare|all|complete|entire|shards|parti)\b/iu.test(goal);
+    const single=count===1 && named.size===1 && !/\b(?:tutti|all|completa|recover|recupera)\b/iu.test(goal);
+    for(const receipt of receipts) {
+        const details=receipt.details;
+        const obs=details?.transferCheck as Observation|undefined;
+        if(!obs) {
+            if(Array.isArray(details?.fileChanges)) for(const change of details.fileChanges) {
+                const prev=checks.get(key('workspace',change.path));
+                if(prev && change.sha256!==prev.digest) {prev.status='changed';prev.evidenceId=receipt.id;}
+            }
+            continue;
+        }
+        const {destination,path:file}=obs, id=key(destination,file);
+        const prev=checks.get(id);
+        const matches=[...named].find(n=>n===file || !n.includes('/') && path.posix.basename(file)===n);
+        const shard=segment.exec(file);
+        if(named.size && !matches && !(shard && [...named].some(n=>segment.exec(n)?.[1]===shard[1]))) continue;
+        if(receipt.title==='inspect_file' && !obs.expected && !prev && !matches) continue;
+        if(shard && !single && (allParts || receipt.title==='download_file') && Number(shard[3])<=9999 && Number(shard[2])>0 && Number(shard[2])<=Number(shard[3])) {
+            count=Math.max(count,Number(shard[3]));
+            const family=key(destination,shard[1]+shard[3]+shard[4]);
+            for(let i=1;!groups.has(family)&&i<=Number(shard[3])&&checks.size<10000;i++) {
+                const label=shard[1]+String(i).padStart(5,'0')+'-of-'+shard[3]+shard[4];
+                if(!checks.has(key(destination,label))) checks.set(key(destination,label),{kind:'download',label,status:'pending'});
+            }
+            groups.add(family);
+        }
+        let status:Item['status']='failed';
+        if(details?.approvalExpired) status='expired';
+        else if(details?.denied) status='denied';
+        else if(obs.actual && (prev?.digest && prev.digest!==obs.actual || obs.expected && obs.expected!==obs.actual)) status='changed';
+        else if(receipt.ok && (receipt.title==='inspect_file' || completed.has(receipt.id)) &&
+            (obs.valid || !obs.expected && !!obs.actual && prev?.digest===obs.actual)) status='verified';
+        checks.set(id,{kind:'download',label:file,evidenceId:receipt.id,status,digest:prev?.digest??obs.expected});
+    }
+    const items:Item[]=[...checks.values()].map(({digest:_,...item})=>item);
+    for(const name of named) if(!items.some(i=>i.label===name || path.posix.basename(i.label)===name))
+        items.push({kind:'download',label:name,status:'pending'});
+    while(items.length<count) items.push({kind:'download',label:'File '+(items.length+1),status:'pending'});
+    return items;
+}
+
+export function softwareRequirements(goal:string) {
+    const game=/\b(?:implementa|crea|sviluppa|build|create|implement|develop)\b[^.?!\n]{0,40}\b(?:gioco|videogioco|game)\b/iu.test(goal);
+    const build=/\b(?:consegna|genera|crea|esporta|compila|produce|deliver|export)\b[^.?!\n]{0,30}\b(?:build|eseguibile|executable)\b/iu.test(goal);
+    const test=/\b(?:esegui|lancia|avvia|run|verifica|verify)\b[^.?!\n]{0,16}\b(?:test|tests|suite)\b/iu.test(goal);
+    const launch=build && /\b(?:avvia(?:la|lo)?|lancia(?:la|lo)?|launch|start|avvio)\b/iu.test(goal);
+    const checkBuild=/\b(?:verifica|prova|verify|check|test)\s+(?:(?:la|una|the)\s+)?build\b/iu.test(goal);
+    const scripts=[...goal.matchAll(/\b(?:scrivi|implementa|correggi|modifica|write|implement|fix)\b[^.?!\n]{0,80}?\b(?:in|nel file|inside)\s+["'`]?([\w./-]+\.[\w]+)\b/giu)]
+        .map(row=>row[1]!).filter(name=>source.test(name));
+    return {game,build,test,launch,checkBuild,scripts};
+}
+const artifact=/\.(?:exe|appimage|x86_64|apk|aab|wasm|zip|dmg|msi|jar|ipa)$/iu;
+const source=/\.(?:gd|tscn|godot|cs|py|js|ts|tsx|jsx|html|lua|rs|cpp|java|swift|c|gdextension)$/iu;
+export function softwareItems(goal:string,receipts:Evidence[],completed:Set<string>,files:string[]) {
+    const required=softwareRequirements(goal);
+    const items:Item[]=[];
+    const proof=(name:string)=>receipts.findLast(r=>completed.has(r.id) && Array.isArray(r.details?.fileChanges) &&
+        r.details.fileChanges.some(c=>c.path?.replaceAll('\\','/')===name && c.kind!=='deleted' && c.sha256!==null));
+    const binary=files.find(name=>artifact.test(name) && proof(name));
+    const code=files.find(name=>source.test(name) && proof(name));
+    const add=(kind:Item['kind'],label:string,ev?:Evidence)=>items.push({kind,label,status:ev?'verified':'pending',evidenceId:ev?.id});
+    for(const name of new Set(required.scripts)) add('artifact',name,files.includes(name) ? proof(name) : undefined);
+    if(required.game) add('artifact',code??'Sorgenti del gioco',code ? proof(code):undefined);
+    if(required.build) add('artifact',binary??'Build eseguibile',binary ? proof(binary):undefined);
+    for(const kind of ['test','launch','checkBuild'] as const) if(required[kind]) {
+        let passed:Evidence|undefined;
+        for(const row of receipts) {
+            const check=row.details?.commandCheck as {passed:boolean;test:boolean;build:boolean;launch?:string}|undefined;
+            if(Array.isArray(row.details?.fileChanges) && row.details.fileChanges.some(c=>source.test(c.path)||artifact.test(c.path))) passed=undefined;
+            if(check && (kind==='test' ? check.test : kind==='checkBuild' ? check.build : binary && check.launch===path.posix.basename(binary))) passed=check.passed&&row.ok ? row:undefined;
+        }
+        add(kind==='launch'?'launch':'test',kind==='test'?'Esecuzione dei test':kind==='checkBuild'?'Verifica della build':'Avvio della build',passed);
+    }
+    return items;
+}
+
+export function verifiedMedia(run:Run,job:MediaJob) {
+    const wanted=run.spec?.mediaRequest ?? requestedMediaOutput(run.goal);
+    if(job.runId!==run.id || job.conversationId!==run.conversationId || job.type!==wanted ||
+        run.spec?.mediaModelId && run.spec.mediaModelId!==job.model.id || job.status!=='succeeded') return false;
+    const dimensions=/\b(\d{2,5})\s*[x×]\s*(\d{2,5})\b/iu.exec(run.goal);
+    if(dimensions && (+dimensions[1]!==job.params.width || +dimensions[2]!==job.params.height)) return false;
+    const duration=/\b(\d+(?:[.,]\d+)?)\s*(?:second[io]|seconds?|s)\b/iu.exec(run.goal);
+    if(job.type==='video.generate' && duration && Math.abs(+(duration[1]!.replace(',','.'))-(job.metrics.clip_duration_s??0))>0.1) return false;
+    const format=/\b(png|jpe?g|webp|mp4|glb|gltf|webm|gif)\b/iu.exec(run.goal)?.[1]?.toLowerCase();
+    return job.outputs.some(f=>f.bytes>0 && sha(f.sha256) && (!format || f.name.toLowerCase().endsWith('.'+format)) &&
+        (job.type.startsWith('image.') ? f.mime.startsWith('image/') : job.type==='video.generate' ? f.mime.startsWith('video/') :
+            /\.(?:glb|gltf)$/iu.test(f.name) && (job.type==='rig.auto' ? job.metrics.bones : job.metrics.triangles)!>0));
+}
+
+export function delivery(run:Run,receipts:Evidence[],completed:string[],options:{transfer?:boolean;files?:string[];media?:(id:string)=>MediaJob|undefined}):Delivery|undefined {
+    const verifiedIds=new Set(completed);
+    const goal=deliveryGoal(run);
+    const items=options.transfer ? transferItems(goal,receipts,verifiedIds) : [];
+    if(options.files) items.push(...softwareItems(goal,receipts,verifiedIds,options.files));
+    const medium=run.spec?.mediaRequest ?? requestedMediaOutput(run.goal);
+    if(medium) {
+        const proof=receipts.find(r=>{
+            if(!r.ok || r.title!=='generate_asset' || typeof r.details?.mediaJobId!=='string') return false;
+            const job=options.media?.(r.details.mediaJobId);
+            return !!job && job.job_id===r.details.mediaJobId && verifiedMedia(run,job);
+        });
+        items.push({kind:'media',label:medium,status:proof?'verified':'pending',evidenceId:proof?.id});
+        if(!run.spec?.mediaRequest && options.files) {
+            const target=/\b(?:in|into|to|come|as)\s+["'`]?([\w./-]+\.(?:png|webp|gif|jpe?g|glb|gltf|mp4|webm|ogv))\b/iu.exec(run.goal)?.[1];
+            const saved=proof && receipts.find(row=>row.ok && row.title==='export_asset' && verifiedIds.has(row.id) &&
+                row.details?.mediaJobId===proof.details?.mediaJobId && typeof row.details?.requestedPath==='string' &&
+                (!target || row.details.requestedPath===target) && options.files?.includes(row.details.requestedPath));
+            items.push({kind:'artifact',label:target??'Esportazione nel progetto',status:saved?'verified':'pending',evidenceId:saved?.id});
+        }
+    }
+    if(!items.length) return;
+    const verified=items.filter(i=>i.status==='verified').length;
+    return {revision:hash(JSON.stringify([run.id,run.goal,run.guidance])),expected:items.length,verified,items,status:verified===items.length?'verified':
+        verified?'partial':items.some(item=>item.status!=='pending')?'blocked':'pending'};
+}
+
+export function partialMessage(report:Delivery) {
+    const labels={pending:'senza conferma',verified:'verificato',failed:'non riuscito',changed:'integrità da verificare',denied:'rifiutato',expired:'approvazione scaduta'};
+    const details=report.items.filter(i=>i.status!=='verified').slice(0,8).map(i=>i.label.replace(/[\x00-\x1f\x60]/gu,' ').slice(-150)+' · '+labels[i.status]);
+    return ['Consegna parziale. Risultati verificati '+report.verified+'/'+report.expected+'.',...details.map(s=>'- '+s)].join('\n');
+}

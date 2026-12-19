@@ -6,6 +6,7 @@ import type { RunnerReceipt } from '../execution/runner-journal.ts';
 import type { ExecutionTarget } from '../execution/types.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import type { Orchestrator } from '../orchestrator.ts';
+import { modelDestination } from './model-storage.ts';
 import { currentActor } from './authority.ts';
 import { now } from '../util.ts';
 
@@ -43,6 +44,11 @@ export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOpe
         .flatMap(a=>a ? approvedDownload(target,run,op,a) ?? [] : [])[0];
     if (!intent) return;
     const {workspace,request}=intent;
+    if(workspace!==project.workspace) {
+        const shared=modelDestination(host.config,host.workbench,actor,target,project,run);
+        if(!shared || shared.workspace!==workspace)return;
+        await shared.verify(actor,signal);
+    }
     checkDownload(target,request);
     const resource=await canonicalWorkspaceResource(target,workspace);
     if (resource.machineId!==op.resource.machineId || op.resource.path!==posix.join(resource.path,request.path) &&
@@ -62,7 +68,9 @@ export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOpe
     const operation=latest.operations?.find(o=>o.id===op.id);
     if (!operation || !needsDownloadCheck(operation) || operation.digest!==op.digest) return;
     const applied=observed.outcome==='applied';
-    const actionText=applied?'Download verificato sul server.':'Download interrotto. Nessun file pubblicato.';
+    const actionText=applied?'File verificato sul server.':receipt.downloadStage
+        ? 'Nessun file pubblicato. Puoi chiedere di riprendere il download con una nuova autorizzazione.'
+        : 'Download interrotto. Nessun file pubblicato.';
     operation.reconciliation={outcome:observed.outcome,note:observed.note,actorId:observed.actorId,
         decidedAt:now(),executorStopped:true,evidence:actionText};
     const chat=host.store.require<Conversation>('conversation',run.conversationId);

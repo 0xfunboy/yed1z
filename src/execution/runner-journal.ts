@@ -19,6 +19,9 @@ export interface RunnerReceipt {
   serviceDigest?: string;
   /** Captured before staging to protect recovery from a replaced directory. */
   downloadParentIdentity?: string;
+  /** Coordinator-derived owner, project and conversation partition. */
+  downloadScope?: string;
+  downloadStage?: string;
   generation: number;
   state: 'running' | 'succeeded' | 'failed' | 'denied' | 'uncertain' | 'reconciled';
   runnerPid: number;
@@ -102,7 +105,7 @@ export class RunnerJournal {
       throw error('RUNNER_STATE_PROTECTED','The selected workspace overlaps the persistent runner journal. Select a disjoint project directory.');
     }
   }
-  private transaction<T>(fn: () => T): T {
+  transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try { const result = fn(); this.db.exec('COMMIT'); return result; }
     catch (cause) { this.db.exec('ROLLBACK'); throw cause; }
@@ -119,7 +122,7 @@ export class RunnerJournal {
     const current = (this.db.prepare('SELECT generation FROM controller WHERE id=1').get() as { generation: number }).generation;
     if (generation < current) throw error('RUNNER_FENCED', 'This coordinator generation has been superseded.');
   }
-  admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number): { receipt: RunnerReceipt; replay: boolean } {
+  admit(operationId: string, target: ExecutionTarget, workspace: string, operation: Operation, resource: WorkspaceResource, generation: number, attachment?: {scope:string;resume:boolean}): { receipt: RunnerReceipt; replay: boolean } {
     if (!validOperationId(operationId)) throw error('RUNNER_REQUEST', 'Protocol 2 requires a durable operation ID.');
     this.assertWorkspaceScope(target,resource,operation);
     const service = operation.kind === 'restart-service' && target.infrastructure?.services?.[operation.resource];
@@ -132,11 +135,22 @@ export class RunnerJournal {
       this.fence(generation);
       const existing = this.get(operationId);
       if (existing) {
-        if (existing.requestDigest !== requestDigest) throw error('RUNNER_ID_CONFLICT', 'Operation ID already names a different request or recipe.');
+        if (existing.requestDigest !== requestDigest || existing.downloadScope!==attachment?.scope) throw error('RUNNER_ID_CONFLICT', 'Operation ID already names a different request or recipe.');
         if (serviceDigest) throw error('REMOTE_UNCERTAIN', 'Service restart already submitted. Check the original receipt before continuing.');
         if (['succeeded', 'failed', 'denied'].includes(existing.state) && existing.result) return { receipt: existing, replay: true };
+        if (attachment?.resume && existing.state==='running' && operation.kind==='download' && operation.sha256 &&
+            existing.resource.machineId===resource.machineId && existing.resource.path===resource.path) {
+          if (processStillRunning(existing.runnerPid,existing.processIdentity))
+            throw error('RUNNER_STILL_RUNNING','Original download publisher still active.');
+          existing.runnerPid=process.pid;
+          existing.processIdentity=processIdentity(process.pid);
+          existing.updatedAt=new Date().toISOString();
+          this.put(existing);
+          return {receipt:existing,replay:false};
+        }
         throw error('REMOTE_UNCERTAIN', 'This operation has already been dispatched. Inspect its durable receipt; it will not be executed again.');
       }
+      if (attachment?.resume) throw error('RUNNER_NOT_FOUND','Original download admission missing.');
       for (const row of this.db.prepare("SELECT operation_id,machine_id,workspace_path FROM receipts WHERE machine_id=? AND state IN ('running','uncertain')").all(resource.machineId) as { operation_id: string; machine_id: string; workspace_path: string }[]) {
         if (workspaceResourcesOverlap(resource, { machineId: row.machine_id, path: row.workspace_path }) ||
             serviceDigest && this.get(row.operation_id)?.serviceDigest === serviceDigest) {
@@ -145,6 +159,7 @@ export class RunnerJournal {
       }
       const time = new Date().toISOString();
       const receipt: RunnerReceipt = { protocol: 2, operationId, requestDigest, resource, generation, state: 'running', runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
+      if (attachment) receipt.downloadScope=attachment.scope;
       if (serviceDigest) receipt.serviceDigest = serviceDigest;
       this.put(receipt); return { receipt, replay: false };
     });
@@ -152,13 +167,23 @@ export class RunnerJournal {
   downloadParent(operationId:string,identity:string):void {
     this.transaction(()=>{
       const receipt=this.get(operationId);
-      if (!receipt || receipt.state!=='running' || receipt.downloadParentIdentity)
+      if (!receipt || receipt.state!=='running' || receipt.runnerPid!==process.pid ||
+          receipt.downloadParentIdentity && (!receipt.downloadScope || receipt.downloadParentIdentity!==identity))
         throw error('RUNNER_RECEIPT_STATE','Missing or duplicate download admission.');
       this.fence(receipt.generation);
       receipt.downloadParentIdentity=identity;
       receipt.updatedAt=new Date().toISOString();
       this.put(receipt);
     });
+  }
+  bindDownloadStage(operationId:string,key:string):void {
+    const receipt=this.get(operationId);
+    if (!receipt || receipt.state!=='running' || !receipt.downloadScope || receipt.runnerPid!==process.pid ||
+        receipt.downloadStage && receipt.downloadStage!==key)
+      throw error('RUNNER_RECEIPT_STATE','Download publisher changed.');
+    receipt.downloadStage=key;
+    receipt.updatedAt=new Date().toISOString();
+    this.put(receipt);
   }
   process(operationId: string, event: {pid:number;state:'started'|'closed'}): void {
     this.transaction(() => {

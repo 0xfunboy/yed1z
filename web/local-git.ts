@@ -84,6 +84,8 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
         count === 1 ? t('1 file modificato','1 file changed') : t(count+' file modificati',count+' files changed');
     function list() {
         if (!result) return;
+        const focused=tree.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).dataset.repositoryId : undefined;
+        const top=tree.scrollTop;
         tree.replaceChildren();
         const query = filter.value.trim().toLocaleLowerCase();
         for (const repo of result.entries) {
@@ -101,7 +103,9 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
             });
             const summary = [repo.branch ?? repo.commit?.slice(0,12),repo.changedFiles === undefined ? undefined : changes(repo.changedFiles)].filter(Boolean).join(' · ');
             tree.append(repositoryRow(button,summary || t('Stato Git non disponibile','Git status unavailable')));
+            if(focused===repo.id) button.focus({preventScroll:true});
         }
+        tree.scrollTop=top;
         if (!tree.childElementCount && !result.nextCursor) tree.append(el('p','wb-help',query ? t('Nessun repository corrisponde alla ricerca.','No repositories match.') : empty));
         if (result.nextCursor) tree.append(el('p','wb-help',t('Ricerca in corso…','Searching…')));
         else if (result.truncated) tree.append(el('p','wb-help',partial));

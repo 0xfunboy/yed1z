@@ -11,10 +11,10 @@ import { Application } from '../src/server.ts';
 import { hash, now } from '../src/util.ts';
 import { sshAssetHost } from './ssh-asset-fixture.ts';
 
-for (const shared of [false,true]) test(shared
+for (const [shared,durable] of [[false,false],[true,false],[true,true]]) test(durable?'durable pinned downloads in the shared store preserve explicit approvals and per-file receipts':shared
     ? 'a shared model download disconnected before consent does not interrupt sibling files'
     : 'five SSH downloads prompt together, run two at a time and overlap a chat read', {timeout:45_000}, async t=>{
-    const {root,target,log}=await sshAssetHost(t,['huggingface.co'],true);
+    const {root,target,log}=await sshAssetHost(t,['huggingface.co'],true,durable);
     const directory=await mkdtemp(path.join(tmpdir(),'yed1z-overlap-'));
     const serverPath=path.join(root,'engine');
     const destination=shared?'MODELS':'engine';
@@ -104,6 +104,9 @@ for (const shared of [false,true]) test(shared
         await writeFile(log+'.release','');
         await app.orchestrator.idle(run.id);
         const finished=current();
+        assert.equal(finished.delivery?.status,'partial');
+        assert.equal(finished.delivery?.expected,5);
+        assert.equal(finished.delivery?.verified,shared ? 3 : 4);
         assert.equal(prompts.length,4,finished.error);
         const last=prompts.at(-1)!;
         for (const {id} of downloads) {
@@ -130,6 +133,7 @@ for (const shared of [false,true]) test(shared
         const files=downloads.map(item=>item.id+'.gguf').filter(succeeded);
         assert.deepEqual((await readdir(output)).sort(),shared ? files : ['README.md',...files]);
         // Only approved downloads reach the remote handoff. No second confirmation.
+        if(durable)assert.ok(((await readFile(log,'utf8')).match(/^renewal /gmu)?.length??0)>=files.length*2);
         assert.equal((await readFile(log,'utf8')).match(/^approval /gmu)?.length,files.length);
     } finally {
         if (app.orchestrator.active.has(run.id)) {

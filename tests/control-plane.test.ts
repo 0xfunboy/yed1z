@@ -398,7 +398,7 @@ test('registered chat lists and locates from receipts across models and keeps th
   assert.equal(first.evidence[0]?.title,'list_files');
   assert.equal(first.evidence[0]?.details?.requestedBy,'coordinator');
   const names = calls[0].tools!.map(tool=>tool.name);
-  assert.deepEqual(names,['list_files','read_file','inspect_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','consult_agents','search_web','open_web_source']);
+  assert.deepEqual(names,['list_files','read_file','inspect_file','search_files','find_files','create_directory','write_file','apply_patch','run_command','list_models','consult_agents','search_web','open_web_source']);
   assert.doesNotMatch(calls[0].messages.filter(message=>message.role==='system').map(message=>message.content).join(' '),/use create_directory/u);
   const repeat = await send(chat,"si fammi l'elenco",f.routes.planner.id);
   assert.equal(repeat.answer.text,first.answer.text);
@@ -649,8 +649,9 @@ test('direct workspace inspection feeds verified file output to the chosen local
   const marker = 'observed fixture version 42';
   const f = await fixture(t, { completion: async request => {
     prompts.push(request);
-    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','inspect_file','search_files','find_files','query_typescript','consult_agents','search_web','open_web_source']);
     const observed = request.messages.find(message => message.role === 'tool');
+    assert.deepEqual(request.tools?.map(item => item.name), ['list_files','read_file','inspect_file','search_files','find_files','query_typescript',
+      ...(observed?['read_turn_evidence']:[]),'list_models','consult_agents','search_web','open_web_source']);
     if (observed) {
       assert.equal(observed.toolCallId, 'open-readme');
       assert.match(observed.content, /observed fixture version 42/u);

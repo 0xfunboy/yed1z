@@ -179,3 +179,20 @@ test('paged chat updates only retire terminals for removed or rebound conversati
     f.host.reconcile(f.endpoint,{id:'different',role:'admin'});
     assert.equal(f.last.killed,true);
 });
+
+test('desktop activity keeps the PTY alive until a full idle interval after the last output',async t=>{
+    const f=await fixture(t);
+    t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+    const opened=await f.request('open');
+    assert.ok(opened && 'id' in opened);
+    const pty=f.last;
+    for(let i=0;i<35;i++) {
+        t.mock.timers.tick(60_000);
+        pty.output('progress');
+    }
+    t.mock.timers.tick(30*60_000-1);
+    assert.equal(pty.killed,false);
+    assert.equal(f.events.filter(event=>event.type==='terminal.idle').length,1);
+    t.mock.timers.tick(1);
+    assert.equal(pty.killed,true);
+});

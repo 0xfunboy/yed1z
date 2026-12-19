@@ -7,12 +7,24 @@ import { AppError, assert, safeError } from '../util.ts';
 import { uncertainCodes } from './policy.ts';
 import { runTeamProfile } from '../team-profile.ts';
 
+// Readers see the stable common candidate while writers work in private
+// checkouts. Never overlap a reader with an in-place writer or integration.
+export function readyWorkerBatch(ready:AgentTask[],maxParallel:number,writerLimit:number,isolated:boolean) {
+    const writers=ready.filter(t=>t.role==='coder');
+    if (!writers.length) return ready.slice(0,maxParallel);
+    const batch=writers.slice(0,isolated ? Math.min(maxParallel,writerLimit) : 1);
+    if (isolated && writerLimit>1 && batch.length<maxParallel)
+        batch.push(...ready.filter(t=>t.role==='researcher' && !t.worktree).slice(0,maxParallel-batch.length));
+    return batch;
+}
+
 export async function executeWorkerBatch(this: Orchestrator, user: User, project: Project, run: Run, batch: AgentTask[], signal: AbortSignal): Promise<PromiseSettledResult<{ text: string }>[]> {
     const profile = runTeamProfile(this.store, run);
     const writers = batch.filter(task => task.role === 'coder');
     const isolated = writers.length > 0 && profile.limits.maxWriterParallel > 1 && !!run.worktree;
+    assert(!writers.length || writers.length===batch.length || isolated && batch.every(task=>task.role==='coder' ||
+        task.role==='researcher' && !task.worktree),409,'TASK_ISOLATION','Il lotto richiede una cartella separata per ogni writer.');
     if (!isolated) return await Promise.allSettled(batch.map(task => this.agent(user, project, run, task, task.role !== 'coder', signal)));
-    assert(writers.length === batch.length, 409, 'TASK_ISOLATION', 'Un batch writer isolato non può contenere lettori del candidato comune.');
     for (const task of writers) {
         signal.throwIfAborted();
         await this.assertExecutionWritable(project, run);
@@ -23,7 +35,8 @@ export async function executeWorkerBatch(this: Orchestrator, user: User, project
             this.emit(run, 'task.worktree_prepared', task.label, { workspace: task.worktree.workspace, baseCommit: task.worktree.baseCommit }, task.id);
         }
     }
-    const results = await Promise.allSettled(writers.map(async task => {
+    const results = await Promise.allSettled(batch.map(async task => {
+        if (task.role==='researcher') return this.agent(user,project,run,task,true,signal);
         const execution = { ...project, workspace: task.worktree!.workspace };
         const unlock = await acquireWorkspace(this.target(execution), execution.workspace, signal);
         try {

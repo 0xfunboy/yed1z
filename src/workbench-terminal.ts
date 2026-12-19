@@ -169,6 +169,7 @@ interface LiveTerminal {
     seq: number;
     flushTimer?: ReturnType<typeof setTimeout>;
     idleTimer?: ReturnType<typeof setTimeout>;
+    warningTimer?: ReturnType<typeof setTimeout>;
     closedAtMs?: number;
     closing?: Promise<void>;
 }
@@ -223,8 +224,13 @@ export class WorkbenchTerminals {
 
     private touchIdle(item: LiveTerminal): void {
         if (item.idleTimer) clearTimeout(item.idleTimer);
-        if (item.session.status !== 'running') return;
-        item.idleTimer = setTimeout(() => { void this.terminate(item); }, IDLE_TIMEOUT_MS);
+        clearTimeout(item.warningTimer);
+        if (item.session.status !== 'running' || item.closing) return;
+        item.warningTimer=setTimeout(()=>{
+            this.store.events.emit('event',{id:0,ownerId:item.ownerId,type:'terminal.idle',
+                data:{sessionId:item.session.id},createdAt:now()});
+        },IDLE_TIMEOUT_MS-120_000).unref();
+        item.idleTimer = setTimeout(() => { item.session.closeReason='idle'; void this.terminate(item); }, IDLE_TIMEOUT_MS);
         item.idleTimer.unref();
     }
 
@@ -257,6 +263,7 @@ export class WorkbenchTerminals {
     }
 
     private terminate(item: LiveTerminal): Promise<void> {
+        clearTimeout(item.warningTimer);
         if (item.closing) return item.closing;
         if (item.session.status === 'closed') return Promise.resolve();
         item.closing = new Promise<void>(resolve => {
@@ -387,6 +394,7 @@ export class WorkbenchTerminals {
         });
         child.on('close', (code, sig) => {
             if (item.idleTimer) { clearTimeout(item.idleTimer); item.idleTimer = undefined; }
+            clearTimeout(item.warningTimer);
             const tail = item.decoder.end();
             if (tail) item.pending += tail;
             this.flushOutput(item);
@@ -399,7 +407,7 @@ export class WorkbenchTerminals {
                 id: 0,
                 ownerId: item.ownerId,
                 type: 'terminal.closed',
-                data: { sessionId: item.session.id, exitCode: code, signal: sig },
+                data: { sessionId: item.session.id, exitCode: code, signal: sig, ...(item.session.closeReason && {closeReason:item.session.closeReason}) },
                 createdAt: item.session.updatedAt,
             });
         });

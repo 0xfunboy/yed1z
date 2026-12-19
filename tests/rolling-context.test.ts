@@ -256,3 +256,18 @@ test('multi-day chat retires each read once while keeping receipts, original arg
     assert.equal(history[0].toolCalls?.[0]?.id,'call-2');
     assert(retired.size>exchanges-40);
 });
+
+for(const name of ['read_file','inspect_file','list_models','studio_manifest','consult_agents']) test('160 verified '+name+' pairs fit a 16K context with retrievable references',()=>{
+    const input:ContextInput={project,goal:'Verify every file.',history:[],memories:[],retrieved:[],
+        instructions:'Retain the original objective.',contextWindow:16384,maxOutputTokens:4096};
+    const pairs:Message[]=Array.from({length:160},(_,i):Message[]=>[
+        {role:'assistant',content:'',toolCalls:[{id:'call-'+i,name,arguments:JSON.stringify({path:'data/'+i+'.gguf'})}]},
+        {role:'tool',toolCallId:'call-'+i,content:JSON.stringify({ok:true,status:'succeeded',evidenceId:'ev-'+i,output:'A'.repeat(680)})}
+    ]).flat();
+    const packed=packRollingContext(input,pairs,[],16384,4096);
+    assert.ok(packed.inputTokens<=9830);
+    assert.ok(packed.archived?.evidenceIds.length);
+    assert.equal(packed.retained.length/2+packed.archived.evidenceIds.length,160);
+    assert.equal(packed.retained.at(-1)?.toolCallId,'call-159');
+    assert.equal(packed.context.messages.at(-1)?.content,input.goal);
+});

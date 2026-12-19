@@ -32,13 +32,14 @@ export function followupRequest(win: Window, key: string, input: unknown, enqueu
 
 export function renderFollowups(panel: HTMLElement, state: FollowupQueueView | undefined, waiting: boolean, english: boolean, thread: string, ui: {
     button: (label: string, action: () => Promise<void>) => HTMLButtonElement;
+    guide?: (id:string,revision:number,undo:boolean)=>Promise<void>;
     edit: (id: string) => Promise<void>;
     remove: (id: string, revision: number) => Promise<void>;
     resume?: () => Promise<void>;
 }): void {
     const items = state?.items ?? [];
     panel.hidden = !waiting && !items.length;
-    const key = JSON.stringify([english, thread, state, waiting, !!ui.resume]);
+    const key = JSON.stringify([english, thread, state, waiting, !!ui.resume, !!ui.guide]);
     if (key === panel.dataset.render) return;
     panel.dataset.render = key;
     panel.replaceChildren();
@@ -61,6 +62,15 @@ export function renderFollowups(panel: HTMLElement, state: FollowupQueueView | u
         preview.textContent = item.text;
         row.append(preview, ui.button(english ? 'Edit' : 'Modifica', () => ui.edit(item.id)),
             ui.button(english ? 'Remove' : 'Rimuovi', () => ui.remove(item.id, item.revision)));
+        if (item===items[0] && waiting && ui.guide && item.canGuide && !state?.paused) {
+            const label=item.guideRun ? (english?'Send later':'Invia dopo') : (english?'Add to current work':'Aggiungi al lavoro');
+            row.append(ui.button(label,()=>ui.guide!(item.id,item.revision,!!item.guideRun)));
+            if (item.guideRun) {
+                const status=doc.createElement('small');
+                status.textContent=english?' At the next available step, otherwise sent afterwards.':' Al prossimo passaggio utile, altrimenti nel turno successivo.';
+                row.append(status);
+            }
+        }
         list.append(row);
     }
     panel.append(list);

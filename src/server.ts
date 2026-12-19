@@ -213,6 +213,7 @@ export class Application {
         this.followups = new FollowupQueues(this.store, (user, key, input, onPersist) =>
             admitMessage(this, user, key, input, {editorAuthorized:true, signal:this.shutdown.signal, onPersist}),
             project => this.orchestrator.definitionDigest(project));
+        this.orchestrator.takeGuidance = run => this.followups.takeGuidance(run);
         this.orchestrator.onTurnSettled = run => this.followups.wake(run.conversationId);
         this.staticDir = options.staticDir ?? path.resolve('dist/web');
         this.server = this.createHttpServer(false);
@@ -432,6 +433,25 @@ export class Application {
         const selection = selected || this.store.get<{id:string;conversationId?:string}>('ui-position','position_'+user.id)?.conversationId || '';
         const archive=compact ? archiveIndex(this.store,user,limit,selection) : undefined;
         const runPage = this.store.listRuns(user, { limit: 200, bootstrapSelection:selection }), evidencePage = this.store.listEvidence(user, { limit: 1000 });
+        const approvals=this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => {
+            if (!ids.has(a.projectId)) return false;
+            if (a.ownerId === user.id) return true;
+            const run = a.runId ? this.store.get<Run>('run', a.runId) : undefined;
+            return !!run && canRunAccess(this.store, user, run, 'view');
+        });
+        // Do not hydrate old transcripts or expand the run history page. A click
+        // still checks access to the selected run and its chat independently.
+        const threads=new Map<string,string>();
+        if (archive && runPage.hasMore && ['operator','admin'].includes(user.role)) {
+            const onPage=new Set(runPage.items.map(r=>r.id));
+            const visible=new Set(archive.chatArchive.ids);
+            for (const a of approvals) {
+                if (a.ownerId!==user.id || a.status!=='pending' || onPage.has(a.runId) || threads.has(a.runId)) continue;
+                const run=this.store.get<Run>('run',a.runId);
+                if (run?.ownerId===user.id && run.projectId===a.projectId && run.conversationId &&
+                    visible.has(run.conversationId) && canRunAccess(this.store,user,run,'approve')) threads.set(run.id,run.conversationId);
+            }
+        }
         return {
             version: VERSION,
             cliAndLocalOnly: this.config.cliAndLocalOnly,
@@ -472,12 +492,8 @@ export class Application {
             telemetry: [...this.catalog.telemetry.values()].filter(value=>this.workbench.canBrowseNode(user,value.nodeId)),
             runs: runPage.items,
             history: { runs: { total: runPage.total, nextCursor: runPage.nextCursor, hasMore: runPage.hasMore, openIds:runPage.openIds }, evidence: { total: evidencePage.total, nextCursor: evidencePage.nextCursor, hasMore: evidencePage.hasMore } },
-            approvals: this.store.all<Bootstrap['approvals'][number]>('approval').filter(a => {
-                if (!ids.has(a.projectId)) return false;
-                if (a.ownerId === user.id) return true;
-                const run = a.runId ? this.store.get<Run>('run', a.runId) : undefined;
-                return !!run && canRunAccess(this.store, user, run, 'view');
-            }),
+            approvals,
+            ...(threads.size && {approvalThreads:Array.from(threads,([runId,conversationId])=>({runId,conversationId}))}),
             memories: this.knowledge.visibleMemories(user, ids),
             artifacts: this.store.all<Artifact>('artifact').filter(a => {
                 if (!ids.has(a.projectId)) return false;

@@ -13,6 +13,7 @@ interface LiveUiSession {
   gap?: { through: number; tail: string[]; size: number };
   recovering?: boolean;
   inputError?: string;
+  idleWarning?: boolean;
   syncError?: string;
   closing?: boolean;
 }
@@ -247,6 +248,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
         entry.inputError = t('Invio interrotto.', 'Input interrupted.');
       } else {
         try {
+          entry.idleWarning=false;
           if (activeDesktop) await api.desktopPty!(activeDesktop,{action:'input',sessionId,data});
           else await api.request('POST', `/api/workbench/terminals/${encodeURIComponent(sessionId)}/input`, { data });
           return;
@@ -263,6 +265,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
     if (!current || current.session.status !== 'running' || !visible) return;
     const { cols, rows } = measureGrid();
     if (cols === current.session.cols && rows === current.session.rows) return;
+    current.idleWarning=false;
     current.session.cols = cols;
     current.session.rows = rows;
     current.emulator.resize(cols, rows);
@@ -439,6 +442,27 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       sessionsTrigger.title = t('Sessioni terminale','Terminal sessions');
       sessionsTrigger.setAttribute('aria-label',sessionsTrigger.title);
       sessionsBody.replaceChildren(sessionList(available));
+      if(current) {
+        const transcript=()=>Array.from(screen.children,line=>line.textContent?.trimEnd()).join('\n').trimEnd();
+        sessionsBody.append(button(t('Copia log disponibile','Copy available log'),()=>{
+          sessionsMenu.open=false;
+          if(current===activeEntry()) void copy(transcript());
+        }, 'copy'));
+        if(!api.native || api.saveFile) sessionsBody.append(button(t('Salva log disponibile…','Save available log…'),()=>{
+          sessionsMenu.open=false;
+          if(current!==activeEntry()) return;
+          const name='terminal.txt', text=transcript();
+          if(api.native) void api.saveFile!(name,text,'text/plain').catch(()=>{
+            if(current===activeEntry()) {viewError=t('Log non salvato.','Log not saved.');scheduleRender();}
+          });
+          else {
+            const link=doc.createElement('a');
+            const url=URL.createObjectURL(new Blob([text],{type:'text/plain'}));
+            link.href=url; link.download=name; link.click();
+            setTimeout(()=>URL.revokeObjectURL(url),1000);
+          }
+        },'download'));
+      }
       actions.append(launch,sessionsMenu);
     } else {
       sessionsMenu.open = false;
@@ -479,7 +503,9 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       'Alcuni tasti potrebbero mancare. Seleziona Riconnetti e verifica la riga prima di continuare.',
       'Some input may be missing. Select Reconnect and check the command line before continuing.',
     ) : '';
-    statusBanner.textContent = [viewError, inputNotice, current?.inputError, current?.syncError,
+    const idleNotice=current?.session.closeReason==='idle' ? t('Chiuso dopo 30 minuti di inattività.','Closed after 30 minutes of inactivity.')
+      : current?.idleWarning && current.session.status==='running' ? t('Chiusura per inattività fra 2 minuti. Puoi copiare il log dal menu Sessioni.', 'Closing in 2 minutes due to inactivity. Copy the log from Sessions.') : '';
+    statusBanner.textContent = [viewError, idleNotice, inputNotice, current?.inputError, current?.syncError,
       current?.gap && !current.syncError ? t('Recupero output…', 'Restoring output…') : ''].filter(Boolean).join(' ');
     statusBanner.hidden = !statusBanner.textContent;
 
@@ -762,12 +788,14 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   }
 
   function handleEvent(event: RunEvent): void {
-    const data = event.data as { sessionId?: unknown; seq?: unknown; chunk?: unknown; exitCode?: unknown; signal?: unknown } | undefined;
+    const data = event.data as { sessionId?: unknown; seq?: unknown; chunk?: unknown; exitCode?: unknown; signal?: unknown; closeReason?:unknown } | undefined;
     if (!data || typeof data.sessionId !== 'string') return;
     const entry = sessions.get(data.sessionId);
     if (!entry) return;
+    if(event.type==='terminal.idle') { entry.idleWarning=true; scheduleRender(); return; }
     if (event.type === 'terminal.output' && typeof data.chunk === 'string' && typeof data.seq === 'number') {
       if (data.seq <= entry.seq) return;
+      entry.idleWarning=false;
       if (entry.gap || data.seq !== entry.seq + 1) {
         // Live chunks can overtake the HTTP response. Keep a bounded contiguous
         // tail and replay only the part newer than the returned snapshot.
@@ -789,6 +817,7 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
       scheduleRender();
     } else if (event.type === 'terminal.closed') {
       entry.session.status = 'closed';
+      if(data.closeReason==='idle') entry.session.closeReason='idle';
       entry.session.exitCode = typeof data.exitCode === 'number' || data.exitCode === null ? data.exitCode : undefined;
       entry.session.signal = typeof data.signal === 'string' || data.signal === null ? data.signal : undefined;
       const code = entry.session.exitCode ?? entry.session.signal ?? 0;

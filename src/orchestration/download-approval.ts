@@ -27,3 +27,20 @@ export function consumeDownloadApproval(host:Orchestrator,run:Run,op:RunOperatio
     });
     return true;
 }
+
+/** Renewal is only for the already executing operation. Re-read the decision and
+ * the approver's access without consuming another approval or extending its window. */
+export function canRenewDownload(host:Orchestrator,run:Run,op:RunOperation,target:ExecutionTarget):boolean {
+    const intent=op.download;
+    if(!intent || intent.queued || op.state!=='running' || intent.request.policyDigest!==downloadPolicy(target))return false;
+    if(!op.approvalIds?.length) return !!run.permissions.write && intent.workspace===run.spec?.workspace;
+    if(op.approvalIds.length!==1)return false;
+    const a=host.store.get<Approval>('approval',op.approvalIds[0]);
+    const proposal=downloadApproval(target,intent.workspace,intent.request);
+    if(!a || a.status!=='approved' || a.kind!=='write' || a.runId!==run.id || a.ownerId!==run.ownerId ||
+        a.projectId!==run.projectId || a.taskId!==op.taskId || (a.consumedByOperationId??a.operationId)!==op.id ||
+        a.digest!==proposal.digest || a.detail!==proposal.detail || a.title!==proposal.title ||
+        !a.decidedAt || !(Date.parse(a.decidedAt)<Date.parse(a.expiresAt)))return false;
+    const actor=a.decidedBy && host.store.get<User>('user',a.decidedBy);
+    return !!actor && canRunAccess(host.store,actor,run,'approve');
+}

@@ -97,6 +97,11 @@ function requestedChatAsset(value: string, media: boolean | MediaType[], project
   return /^(?:modifica|edit)/u.test(request) ? 'image.edit' : 'image.generate';
 }
 
+/** Classify the required artifact without granting generator or workspace permissions. */
+export function requestedMediaOutput(text:string) {
+  return requestedChatAsset(normalized(text),true,true);
+}
+
 /** A successful run for a workspace deliverable must include evidence. */
 export function requestsSoftwareDelivery(text: string): boolean {
   return requestedTurnOutput(normalized(text)) === 'workspace';

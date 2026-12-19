@@ -364,6 +364,8 @@ export interface ChatMessageAction {
     evidenceId?: string;
     title: string;
     kind?: 'command' | 'tool' | 'file' | 'status';
+    /** Coordinator clock for the last measured transfer or hash, independent of other steps. */
+    measuredAt?: string;
     /** UTF-16 length of the public summary at the first observation of this action. */
     progressOffset?: number;
     /** User-facing purpose attached to this one structured proposal. Display only. */
@@ -380,6 +382,8 @@ export interface ChatMessageAction {
         alreadyApplied?: boolean;
         fileChange?: 'created'|'modified'|'unchanged';
         directoryCreated?: boolean;
+        fileBytes?: number;
+        checksumVerified?: true;
     };
     /** Display-only, bounded workspace tool call and result. A terminal receipt takes precedence. */
     invocation?: string;
@@ -661,6 +665,8 @@ export interface AgentTask {
     routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface Run {
+    delivery?: import('./orchestration/delivery.ts').Delivery;
+    guidance?: Array<{id:string;text:string;createdAt:string}>;
     /** A run which used private host capabilities cannot be delegated. */
     infrastructurePrivate?: true;
     background?: { deadlineAt: string; restartPending?: boolean; retryAt?: string };
@@ -960,7 +966,7 @@ export interface ProjectExecutionContext {
 }
 export interface DeliveryNotice { runId: string; projectId: string; goal: string; digest: string; }
 export interface FollowupQueueView {
-    items: { id: string; revision: number; text: string }[];
+    items: { id: string; revision: number; text: string; guideRun?:string; canGuide?:true }[];
     paused?: string;
 }
 // The extension verifies the current workspace at every open. This projection
@@ -1015,6 +1021,8 @@ export interface Bootstrap {
     telemetry: Telemetry[];
     runs: Run[];
     approvals: Approval[];
+    /** Own pending approvals outside the loaded run page. Identifiers only. */
+    approvalThreads?: {runId:string;conversationId:string}[];
     memories: Memory[];
     artifacts: Artifact[];
     evidence: Evidence[];

@@ -419,7 +419,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       }
     }
     const menu = q('#wb-menubar');
-    const connection = q('#connection-state');
+    const connection = q('#connection-state'), approvals=q('#approval-inbox');
     const focusedMenu = Array.from(menu.querySelectorAll('.wb-menu > summary')).indexOf(doc.activeElement!);
     const brand = el('div', undefined, 'wb-brand');
     const mark = el('span', undefined, 'wb-mark');
@@ -483,7 +483,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     const settings = iconButton(t('Impostazioni app', 'App settings'), () => navigate('settings'), 'settings');
     settings.id = 'app-settings';
-    menu.append(inspector, settings, connection);
+    menu.append(approvals, inspector, settings, connection);
     const profile = options.profile;
     if (user && user.id !== 'guest' && profile) {
       const { details, summary, list } = appendMenu(user.name, [
@@ -562,11 +562,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       else navigate('control');
     }));
   }
+  function refreshFiles() {
+    if (currentFile) void refreshPreview(currentFile);
+    directory = undefined; treePages.clear(); void renderProjectFiles();
+  }
   function explorerToolbar(target: ExplorerTarget, path: string) {
     const toolbar = el('div', undefined, 'wb-panel-toolbar wb-explorer-toolbar');
-    const refresh = () => {
-      directory = undefined; treePages.clear(); void renderProjectFiles();
-    };
+    const refresh = refreshFiles;
     const location = 'id' in target ? el('code',path,'wb-explorer-path') : el('button',undefined,'wb-button wb-explorer-path');
     if (location instanceof win.HTMLButtonElement) {
       toolbar.classList.add('wb-editor-explorer','wb-editor-files');
@@ -708,7 +710,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       info(panel, t('Collega una cartella sul server per esplorarne i file.', 'Link a server folder to browse its files.'));
       panel.append(button(t('Scegli server e cartella', 'Choose server and folder'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder')); return;
     }
-    const toolbar = el('div', undefined, 'wb-panel-toolbar'); toolbar.append(iconButton(t('Aggiorna file', 'Refresh files'), () => { directory = undefined; treePages.clear(); void renderProjectFiles(); }, 'refresh'), button(t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'));
+    const toolbar = el('div', undefined, 'wb-panel-toolbar'); toolbar.append(iconButton(t('Aggiorna file', 'Refresh files'), refreshFiles, 'refresh'), button(t('Apri cartella…', 'Open folder…'), () => { void openFolderPicker({ projectId: project?.id }); }, 'folder'));
     if ((options.bindEditor || api.editorFolder) && api.native) toolbar.append(button(t('Usa cartella dell’editor', 'Use editor folder'), () => { void (options.bindEditor ?? bindEditor)(); }));
     panel.append(toolbar);
     void renderProjectFiles();
@@ -952,8 +954,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
             row.addEventListener('keydown',event=>{
               if(event.key==='ArrowRight' || event.key==='ArrowLeft') {
                 event.preventDefault();
-                if (event.key==='ArrowRight' && !child.hidden) child.querySelector<HTMLElement>('.wb-tree-row')?.focus();
-                else if (event.key==='ArrowLeft' && child.hidden) row.parentElement?.previousElementSibling instanceof win.HTMLElement && row.parentElement.previousElementSibling.focus();
+                if (event.key==='ArrowRight' && !child.hidden) focusTreeRow(row,child.querySelector<HTMLElement>('.wb-tree-row'));
+                else if (event.key==='ArrowLeft' && child.hidden) focusTreeRow(row,row.parentElement?.previousElementSibling);
                 else toggle(event.key==='ArrowRight');
               }
             });
@@ -1029,8 +1031,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         action.disabled=true;
         void api.request<WorkbenchTrashResult>('POST',base+'/trash',{path:relative,identity:verified.identity}).then(result=>{
           if(!validPane() || !modal.isConnected)return;
-          files.delete(entry.path);
-          if(currentFile===entry.path || currentFile?.startsWith(entry.path+'/'))showFile(undefined);
+          ++previewRequest;
+          const removed=(name:string)=>name===entry.path || name.startsWith(entry.path+'/');
+          for(const name of files.keys()) if (removed(name)) files.delete(name);
+          showFile(currentFile && !removed(currentFile) ? currentFile : undefined);
           if (folderKey===relative || folderKey.startsWith(relative+'/')) folderKey=relative.split('/').slice(0,-1).join('/');
           refresh();
           body.replaceChildren(el('p',t('Spostato nel cestino','Moved to trash')),el('code',result.trashPath),
@@ -1086,6 +1090,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const current=()=>valid(captured) && revision===paneRevision;
     const render=()=>{
       if(!found || !current())return;
+      const focused=tree.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).title : undefined;
+      const top=tree.scrollTop;
       tree.replaceChildren();
       const query=filter.value.trim().toLocaleLowerCase();
       const results=found.entries.filter(entry=>!query || entry.path.toLocaleLowerCase().includes(query));
@@ -1127,7 +1133,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         const detail = active ? (serverMode() ? t('Cartella in uso','Current folder') : t('Repository del progetto','Project repository'))
           : relative && relative !== entry.name ? relative : entry.path;
         tree.append(repositoryRow(open,detail));
+        if(focused===entry.path) open.focus({preventScroll:true});
       }
+      tree.scrollTop=top;
       if(!results.length && !found.nextCursor)info(tree,query?t('Nessun repository corrisponde alla ricerca.','No repositories match.'):t('Nessun repository trovato in questa root.','No repositories found in this root.'));
       if(found.nextCursor)info(tree,t('Ricerca in corso…','Searching…'));
       else if(found.truncated)info(tree,t('Alcune cartelle sono cambiate o non sono leggibili. Verifica anche la versione del runner.',
@@ -1196,6 +1204,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       });
       return row;
   }
+  function focusTreeRow(row: HTMLElement, target?: Element | null) {
+    if (!(target instanceof win.HTMLElement) || !target.matches('.wb-tree-row')) return;
+    const tree=row.closest('[role="tree"]') ?? row.parentElement;
+    tree?.querySelectorAll<HTMLElement>('.wb-tree-row[tabindex="0"]').forEach(item=>{item.tabIndex=-1;});
+    target.tabIndex=0;
+    target.focus();
+  }
   function renderTree(parent: HTMLElement, result: DirectoryListing, open: (entry: WorkbenchDirectoryEntry) => void, actions: (entry: WorkbenchDirectoryEntry) => ContextAction[], partialNotice?: string, onRow?: (entry: WorkbenchDirectoryEntry,row: HTMLButtonElement)=>void, append = false) {
     if (!append) parent.replaceChildren();
     for (const entry of result.entries) {
@@ -1211,7 +1226,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         if (event.key === 'ArrowDown') target = rows[Math.min(at + 1, rows.length - 1)];
         if (event.key === 'ArrowUp') target = rows[Math.max(at - 1, 0)];
         if (event.key === 'Home') target = rows[0]; if (event.key === 'End') target = rows.at(-1);
-        if (target) { event.preventDefault(); row.tabIndex = -1; target.tabIndex = 0; target.focus(); }
+        if (event.key==='ArrowLeft' && !row.hasAttribute('aria-expanded') && parent.getAttribute('role')==='group') {
+          event.preventDefault(); focusTreeRow(row,parent.previousElementSibling);
+        }
+        if (target) { event.preventDefault(); focusTreeRow(row,target); }
         if (event.key === 'ArrowRight' && !restriction && folder && !onRow) { event.preventDefault(); open(entry); }
       }); parent.append(row);
       onRow?.(entry,row);
@@ -1372,6 +1390,37 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       });
     },'edit');
   }
+  // Read-only previews can change outside the editor (terminal, run or other
+  // window). Revalidate on explicit refresh and when returning to a cached tab.
+  async function refreshPreview(path:string) {
+    const cached=files.get(path);
+    if (!cached || currentFile!==path || (!project && !fileServer)) return;
+    const request=++previewRequest, captured=epoch;
+    const local=!fileServer && desktopTerminal;
+    const relative=relativePath(path,local ? local.path : directory?.rootPath ?? serverRoot ?? projectPath());
+    const current=()=>valid(captured) && request===previewRequest && currentFile===path && files.get(path)===cached;
+    const toolbar=editor.querySelector('.wb-file-toolbar');
+    const status=el('span',t('Aggiornamento…','Refreshing…'),'wb-preview-state');
+    status.setAttribute('role','status');
+    toolbar?.querySelector('.wb-preview-state')?.remove();
+    toolbar?.append(status);
+    try {
+      const file=local ? (cached.imageMime ? await api.desktopImage!(local,relative) : await api.desktopText!(local,relative))
+        : await readFile(path,relative);
+      if(!current()) return;
+      if(file.sha256===cached.sha256) {status.remove();return;}
+      const focus=doc.activeElement;
+      const tab=focus?.closest('#wb-document-tabs'), reload=focus===toolbar?.querySelector('.wb-refresh-preview');
+      const scroll=editor.scrollTop;
+      files.set(path,file);
+      showFile(path);
+      editor.scrollTop=scroll;
+      if(tab || reload) (reload ? editor.querySelector<HTMLElement>('.wb-refresh-preview') :
+        tabs.querySelector<HTMLElement>('[aria-selected="true"]'))?.focus({preventScroll:true});
+    } catch {
+      if(current()) status.textContent=t('Anteprima non aggiornata','Preview out of date');
+    }
+  }
   function showFile(path: string | undefined, ref?: FileReference) {
     ++previewRequest;
     // Chat navigation already set the verified relative path before
@@ -1388,6 +1437,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         const tab = button(name.split(/[\\/]/u).at(-1)!, () => {
           if (currentView !== 'explorer') options.navigate('explorer');
           showFile(name);
+          void refreshPreview(name);
           tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
         }, preview.imageMime ? 'image' : 'file');
         item.setAttribute('role','presentation');
@@ -1417,7 +1467,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (local && !file.imageMime) toolbar.append(nativeFileButton(local,relative));
       const digest = iconButton(t('Copia SHA-256','Copy SHA-256'),()=>void copy(file.sha256),'shield');
       digest.title += ' · '+file.sha256;
-      toolbar.append(digest);
+      const reload=iconButton(t('Ricarica anteprima','Reload preview'),()=>void refreshPreview(path!),'refresh');
+      reload.classList.add('wb-refresh-preview');
+      toolbar.append(digest,reload);
       const preview = filePreview(doc,file,t,ref);
       editor.append(toolbar,preview);
       tabs.querySelector('[aria-selected="true"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});

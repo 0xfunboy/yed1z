@@ -786,3 +786,32 @@ test('This PC uses the shared text viewer and opens the native editor on explici
   assert.deepEqual(actions,['app.ts']);
   assert.deepEqual(f.calls,[]);
 });
+
+test('Explorer returns to the parent from a file and retains exactly one tab stop',async t=>{
+  let loaded=false;
+  const f=setup(t,()=>loaded ? {...listing,path:'/home/dev/app/src',entries:[{name:'child.md',path:'/home/dev/app/src/child.md',kind:'file'}]}:listing);
+  await tick(); loaded=true;
+  const key=async(key:string)=>{f.dom.window.document.activeElement!.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key,bubbles:true}));await tick();};
+  const row=f.button('src');
+  row.focus(); await key('ArrowRight'); await key('ArrowRight');
+  assert.equal(f.dom.window.document.activeElement?.textContent,'child.md');
+  await key('ArrowLeft');
+  assert.equal(f.dom.window.document.activeElement,row);
+  await key('ArrowDown');
+  assert.equal(f.root.querySelectorAll('.wb-tree-row[tabindex="0"]').length,1);
+  assert.equal(f.dom.window.document.activeElement?.textContent,'child.md');
+});
+
+test('Explorer refresh and reopening a tab revalidate only the active preview',async t=>{
+  let version=1;
+  const f=setup(t,(_method,path)=>path.includes('/file?') ? {path:'/home/dev/app/README.md',content:'revision'+version,sha256:String(version).repeat(64),bytes:9}:listing);
+  await tick(); f.button('README.md').click(); await tick();
+  const tabs=f.root.querySelector('#wb-document-tabs')!;
+  const preview=f.root.querySelector('#wb-file-editor')!;
+  assert.match(preview.textContent!,/revision1/);
+  version++; f.button('Aggiorna file').click(); await tick();
+  assert.match(preview.textContent!,/revision2/);
+  f.button('Chat',tabs).click();
+  version++; f.button('README.md',tabs).click();await tick();
+  assert.match(preview.textContent!,/revision3/);
+});

@@ -75,6 +75,7 @@ test('HTTP chat keeps the language model and dispatches duplicate native generat
     assert.equal(run.status,'succeeded',run.error);
     assert.equal(run.mode,'chat');
     assert.equal(run.spec?.mediaModelId,image.id);
+    assert.equal(run.delivery?.status,'verified');
     assert.equal(run.routeId,f.route.id);
     assert.equal(run.operations?.length ?? 0,0);
     assert.equal(f.jobs.length,1);
@@ -389,6 +390,8 @@ for(const json of [false,true])test('local workspace chat exports a generated fi
     assert.equal(run.operations?.[0].state,'succeeded');
     const proof=f.app.store.require<Evidence>('evidence',run.operations![0].evidenceId!);
     assert.equal(proof.title,'export_asset');
+    assert.equal(run.delivery?.expected,2);
+    assert.equal(run.delivery?.verified,2);
     assert.equal((proof.details?.fileChanges as unknown[]).length,2);
     assert.equal((await readFile(path.join(workspaceRoot,'game/sky.png'))).toString('base64'),png);
     assert.equal(JSON.parse(await readFile(path.join(workspaceRoot,'game/sky.png.manifest.json'),'utf8')).seed,42);
@@ -587,4 +590,18 @@ test('Studio classifies unlabelled compatible endpoints separately from confirme
     assert.doesNotMatch(JSON.stringify(endpoint),/example\.test/);
     f.app.store.put<Provider>('provider',{...provider,tag:'cloud',baseUrl:'https://example.test/v1'});
     assert.equal(chatModelDirectory(f.app.catalog,f.owner.user,false).inference[0].origin,undefined);
+});
+
+test('video and mesh claims without a matching artifact never become delivered media',async t=>{
+    const f=await fixture(t,()=>answer('Pronto. Ecco il file generato.'));
+    f.models.push({...image,id:'movie',name:'Video Fixture',types:['video.generate']});
+    f.models.push({...image,id:'mesh',name:'Mesh Fixture',types:['mesh.from_image']});
+    for (const [type,goal] of [['movie','Genera un video di una sfera.'],['mesh','Genera un modello 3D di una sfera.']]) {
+        const run=(await f.send(goal,{mediaModelId:type}))!;
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(run.delivery?.verified,0);
+        const chat=f.app.store.require<Conversation>('conversation',f.chat.id);
+        assert.match(chat.messages.at(-1)!.text,/Consegna parziale/u);
+        assert.doesNotMatch(chat.messages.at(-1)!.text,/Pronto/u);
+    }
 });

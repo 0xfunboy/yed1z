@@ -7,7 +7,7 @@ import { defaultConfig } from '../src/config.ts';
 import type { AgentTask, Approval, Project, Run } from '../src/contracts.ts';
 import { downloadApproval, downloadPolicy } from '../src/execution/download.ts';
 import type { ExecutionTarget } from '../src/execution/types.ts';
-import { consumeDownloadApproval } from '../src/orchestration/download-approval.ts';
+import { canRenewDownload, consumeDownloadApproval } from '../src/orchestration/download-approval.ts';
 import { Application } from '../src/server.ts';
 import { hash, now } from '../src/util.ts';
 
@@ -64,6 +64,9 @@ test('a timely decision survives a long queue but cannot be used for a different
     store.put('user',owner);
     assert.equal(consume(),true);
     assert.equal(store.require<Approval>('approval',id).consumedByOperationId,op.id);
+    assert.ok(canRenewDownload(host,run,op,target));
+    store.put('user',{...owner,role:'viewer'});
+    assert.equal(canRenewDownload(host,run,op,target),false);
     assert.equal(consume(),false);
 });
 

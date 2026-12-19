@@ -42,6 +42,7 @@ export interface ClientApi {
   request<T>(method: string, path: string, body?: unknown): Promise<T>;
   subscribe(onEvent: (event: RunEvent) => void, onState?: (connected: boolean) => void): () => void;
   configure?(mode?: 'portal' | 'custom'): void;
+  notifyApproval?(english:boolean):void;
   attachSelection?(requestId: string): void;
   openAuth?(url: string): void;
   openCockpit?(path: '/' | '/cockpit'): void;
@@ -150,14 +151,23 @@ export function createBrowserApi(win: Window): ClientApi {
     native: false, windowedHistory: true,
     async request<T>(method: string, path: string, body?: unknown): Promise<T> {
       assertApiPath(path);
-      const response = await win.fetch(path, { method, credentials: 'same-origin', redirect: 'error',
-        ...(method === 'PATCH' && path === '/api/me/position' ? { keepalive: true } : {}),
-        headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      const data = await response.json() as Record<string, unknown>;
-      if (!response.ok) throw new ApiError(typeof data.error === 'string' ? data.error : t`Richiesta non riuscita (${response.status}).`, response.status,
-        typeof data.code === 'string' ? data.code : undefined);
-      return data as T;
+      // Bound the entire index read (including the body). Never replay mutations.
+      const controller = method==='GET' && /^\/api\/bootstrap(?:\?|$)/u.test(path) ? new AbortController() : undefined;
+      const timer = controller && setTimeout(()=>controller.abort(),gatewayTimeoutMs(method,path));
+      try {
+        const response = await win.fetch(path, { ...(controller && {signal:controller.signal}), method, credentials: 'same-origin', redirect: 'error',
+          ...(method === 'PATCH' && path === '/api/me/position' ? { keepalive: true } : {}),
+          headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+        const data = await response.json().catch(() => undefined) as Record<string, unknown> | undefined;
+        if (!response.ok) throw new ApiError(typeof data?.error === 'string' ? data.error : t`Richiesta non riuscita (${response.status}).`, response.status,
+          typeof data?.code === 'string' ? data.code : undefined);
+        if (data===undefined) throw new ApiError(t`Richiesta non riuscita (${response.status}).`,response.status,'invalid_response');
+        return data as T;
+      } catch(error) {
+        if(controller?.signal.aborted) throw new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'),504,'timeout');
+        throw error;
+      } finally { clearTimeout(timer); }
     },
     async downloadFile(path, name) {
       if (!isDeliveryDownload(path)) throw new Error(t('Percorso di download non valido.'));
@@ -215,7 +225,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       requests.delete(value.id); clearTimeout(pending.timeout);
       if (value.ok) pending.resolve(value.data);
       else pending.reject(new ApiError(value.data?.error ?? value.error ?? t('Richiesta non riuscita.'), Number(value.status) || 500, value.data?.code));
-    } else if (value.type === 'desktop-terminal-event' && (value.event?.type === 'terminal.output' || value.event?.type === 'terminal.closed')) {
+    } else if (value.type === 'desktop-terminal-event' && (value.event?.type === 'terminal.output' || value.event?.type === 'terminal.closed' || value.event?.type === 'terminal.idle')) {
       for (const handler of terminalEvents) handler(value.event);
     } else if (value.type === 'event' && value.event && typeof value.event.type === 'string') {
       for (const handler of events) handler(value.event as RunEvent);
@@ -271,6 +281,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
       return () => { events.delete(onEvent); if (onState) states.delete(onState); if (!events.size) host.postMessage({ type: 'unsubscribe' }); };
     },
     configure: mode => host.postMessage({ type: 'configure', portal:mode === 'portal' }),
+    notifyApproval: english=>host.postMessage({type:'notifyApproval',english}),
     attachSelection: requestId => host.postMessage({ type: 'attachSelection', requestId }),
     openAuth: url => host.postMessage({ type: 'openAuth', url }),
     openCockpit: path => host.postMessage({ type: 'openCockpit', path }),

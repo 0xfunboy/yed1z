@@ -285,6 +285,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       if (typeof message.requestId === 'string') await this.addSelection(message.requestId);
       return;
     }
+    if(message.type==='notifyApproval'){
+      void vscode.window.showInformationMessage(message.english===true?'YED1Z · Approval required.':'YED1Z · Serve la tua approvazione.');
+      return;
+    }
     if(message.type==='saveFile'){
       try{
         if(typeof message.name!=='string'||typeof message.content!=='string'||Buffer.byteLength(message.content)>16_000_000)throw new Error('File da esportare non valido o troppo grande.');

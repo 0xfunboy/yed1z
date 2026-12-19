@@ -88,3 +88,48 @@ test('a draft survives a workspace change and requires an explicit destination c
     assert.equal(submitted.length,1);
     assert.match(submitted[0].body.expectedWorkspace,/another-folder/);
 });
+
+for(const native of [true,false]) test('status questions bypass the follow-up queue without swallowing instructions '+native,async t=>{
+    const api=new QueueApi();api.native=native;
+    api.state.followupQueues={c1:{items:[]}};
+    const run=runFixture('executing');
+    run.mode='chat';
+    run.tasks[0].actions=[{id:'one',title:'download_file · /models/shard',kind:'tool',status:'running',output:'Download shard · 42.0 MiB / 100.0 MiB · 42.0% · 2.00 MiB/s',measuredAt:new Date().toISOString()}];
+    api.state.runs.push(run);
+    const {dom,root,flush}=await setup(t,api);
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    const submit=async(text:string)=>{
+        input.value=text;input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+        root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+        await flush();
+    };
+    await submit('adesso ha finito ?');
+    assert.ok(!api.calls.some(c=>c.path.endsWith('/messages')));
+    assert.match(root.querySelector('.work-snapshot')!.textContent!,/42\.0% · 2\.00 MiB\/s · ≈ 29 s/);
+    root.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+    await submit('Hai finito? Completa i file mancanti.');
+    assert.ok(api.calls.some(c=>c.path.endsWith('/messages') && c.body?.queue));
+});
+
+for(const native of [true,false]) test('review of expired downloads prepares only an editable draft · '+native,async t=>{
+    const api=new QueueApi();api.native=native;
+    api.state.followupQueues={c1:{items:[]}};
+    const run=runFixture('executing');
+    run.mode='chat';
+    run.tasks[0].actions=[
+        ['a','expired','models/missing.gguf'],['b','denied','models/denied.gguf'],['c','running','models/live.gguf'],
+        ['d','expired','models/old.gguf'],['e','succeeded','models/old.gguf'],['f','expired','models/…gguf']
+    ].map(([id,status,path])=>({id,status,kind:'tool' as const,title:'download_file',invocation:'download_file(path="'+path+'", …)'}));
+    api.state.runs.push(run);
+    const {dom,root,click,flush}=await setup(t,api);
+    const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    input.value='stato dei download';
+    input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+    await flush();
+    click('.work-snapshot .review-expired'); await flush();
+    assert.match(input.value,/models\/missing\.gguf/);
+    assert.doesNotMatch(input.value,/denied|live\.gguf|old\.gguf|…gguf/);
+    assert.equal(dom.window.document.activeElement,input);
+    assert.ok(!api.calls.some(c=>c.path.endsWith('/messages') || c.path.startsWith('/api/approvals/')));
+});

@@ -354,6 +354,7 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       // The first public summary replaces the generic progress indicator in place.
       const alternate = previousTrace.get(key === 'summary-' ? 'processing' : 'summary-');
       if (alternate?.hasAttribute('data-live-progress')) previous = alternate;
+      if (!previous && !replacement.querySelector('[data-trace-key="active-steps"]')) previous = previousTrace.get('active-steps');
     }
     // Only the transition closes all disclosures. A reader can reopen them
     // immediately and subsequent refreshes preserve that choice as usual.
@@ -370,8 +371,15 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       if (element.scrollTop || element.scrollLeft) outputs.push({element,top:element.scrollTop,left:element.scrollLeft});
     }
     if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous,viewport) ?? traceFocus;
+    const priorActive = previousTrace.get(key?.startsWith('summary-') && key!=='summary-'
+      ? 'active-steps-'+key.slice('summary-'.length) : 'active-steps');
+    if (viewport && sameWorkspace && priorActive && priorActive !== previous && key !== 'active-steps') {
+      // A receipt can move to the history while its disclosure is focused.
+      const transferred = preserveStepOutputs(priorActive, viewport);
+      if (transferred) {traceFocus = transferred; panel.open = true;}
+    }
     if (previous?.hasAttribute('data-live-progress')) {
-      if (sameWorkspace) panel.open = previous.open;
+      if (sameWorkspace && !panel.contains(traceFocus)) panel.open = previous.open;
     } else if (previous?.open) {
       // The authorized run still references this immutable receipt. Preserve its
       // paged diff and scrolling when an unrelated tool update rerenders the turn.

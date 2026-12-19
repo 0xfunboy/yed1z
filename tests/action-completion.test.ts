@@ -90,3 +90,16 @@ test('folder-scoped counts, explicit parents, extensionless files and failed com
     assert.deepEqual(check('Crea le cartelle docs e assets',[],folder).missing,['assets']);
     assert.equal(check('Crea la cartella docs e scrivi README.md al suo interno',['docs/README.md'],folder).complete,true);
 });
+
+test('unrelated files cannot prove a game build, named script, test run or file quantity',()=>{
+    const assess=(goal:string,names:string[])=>{
+        const proof={...receipt,details:{...receipt.details,fileChanges:names.map(path=>({path,kind:'created'}))}};
+        return assessWorkspaceDelivery({...run,goal},workspaceCompletion(run,task,[proof]));
+    };
+    assert.equal(assess('Implementa il gioco e consegna una build funzionante',['other.log']).complete,false);
+    assert.equal(assess('Implementa il gioco e consegna una build funzionante',['game.gd','game.exe']).complete,true);
+    assert.equal(assess('Implementa il gioco e consegna una build, poi avviala',['game.gd','game.exe']).complete,false);
+    assert.equal(assess('Crea cinque file di testo',['other.log']).missingCount,4);
+    assert.equal(assess('Crea game.gd e esegui i test',['game.gd']).complete,false);
+    assert.deepEqual(assess('Scrivi una funzione in game.gd e verifica la build',['other.log']).missing,['game.gd','Verifica della build']);
+});

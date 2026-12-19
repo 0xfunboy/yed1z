@@ -9,12 +9,21 @@ import type { DashboardUsage } from './dashboard-usage.ts';
 
 function statusAccount(catalog:Catalog, account:Account, provider:Provider, at:number):ChatStatusAccount {
     const reading = catalog.usageForStatus(account,provider,at);
-    const age = at - Date.parse(reading.quota?.observedAt ?? '');
+    const q=reading.quota;
+    const age = at - Date.parse(q?.observedAt ?? '');
+    const available:NonNullable<ChatStatusAccount['available']>={};
+    if(q && age>=0 && age<=300_000 && (q.remainingTokens!==undefined || q.remainingRequests!==undefined || q.remainingProjectTokens!==undefined)) {
+        for(const counter of catalog.credits.inspect(account,q)) {
+            const reported=q[counter.dimension];
+            if (reported!==undefined && Date.parse(counter.observedAt)===Date.parse(q.observedAt) && counter.available<reported)
+                available[counter.dimension]=counter.available;
+        }
+    }
     return {
         id:account.id, label:account.label, providerId:provider.id, providerLabel:provider.label, kind:provider.kind,
         tag:provider.tag, local:inferenceOrigin(provider)==='local',
         enabled:provider.enabled, status:account.status, sessionExpiresAt:account.sessionExpiresAt,
-        ...reading, quotaFresh:age>=0 && age<=300_000,
+        ...reading, ...(Object.keys(available).length && {available}), quotaFresh:age>=0 && age<=300_000,
     };
 }
 

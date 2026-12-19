@@ -12,6 +12,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { executeLocal } from './local.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
+import { downloadApproval } from './download.ts';
+import { awaitStageStop, detachPublishedStage, runDownloadWorker, stopStage, superviseDownload } from './download-stage.ts';
 import { inspectDownload } from './download-receipt.ts';
 import { RunnerJournal, validOperationId, runnerReservation } from './runner-journal.ts';
 import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionRequest, ExecutionResult } from './types.ts';
@@ -48,6 +50,18 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
     assertBinding(current);
     getJournal().fence(generation);
   };
+  let journal: RunnerJournal | undefined;
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).filter(item=>item.workspaceSubdirectoriesOnly!==true).map(item => item.workspaceRoot));
+  const durable=process.platform==='linux' && configured.workspaceDurableDownloads===true && !!configured.workspaceDownloadHosts?.length;
+  const worker=argv.indexOf('--download-worker');
+  if(worker>=0) {
+    if(!durable) throw new Error('Durable downloads disabled.');
+    const state=getJournal();
+    try { await runDownloadWorker(state,target,argv[worker+1],Number(argv[worker+2])); }
+    finally {state.close();}
+    return;
+  }
+  let publisher:string|undefined,stopped=false;
   const pending = new Map<string, (allowed: boolean) => void>();
   const assets = new AssetReceiver();
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -57,8 +71,6 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
   // A dropped SSH channel can make a progress write fail before stdin closes.
   process.stdout.once('error', cancel);
   rl.on('close', () => { if (!finished) cancel(); });
-  let journal: RunnerJournal | undefined;
-  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path.join(os.homedir(), '.local', 'share', 'yed1z-runner'), (config.targets ?? []).filter(item=>item.workspaceSubdirectoriesOnly!==true).map(item => item.workspaceRoot));
   try {
     await new Promise<void>((resolve, reject) => {
       const complete = (result: ExecutionResult, missing?:string[]) => { finished = true; send({ type: 'result', result, missing }); rl.close(); process.stdin.pause(); resolve(); };
@@ -69,6 +81,12 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         let frame: Record<string, unknown>;
         try { const value: unknown = JSON.parse(line); if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid runner frame.'); frame = value as Record<string, unknown>; }
         catch (error) { fail(error); return; }
+        if(frame.type==='stop-download' && publisher && frame.operationId===publisher) {
+          stopped=true;
+          try {stopStage(getJournal(),publisher);} catch(e) {fail(e);return;}
+          cancel();
+          return;
+        }
         if (frame.type === 'asset-chunk' || frame.type === 'asset-decision') {
           try { assets.accept(frame); } catch (error) { fail(error); }
           return;
@@ -85,7 +103,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','workbench-scan-path-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -97,8 +115,13 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt', 'inspect_download', 'hash-file'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
           fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control, and before file hashing. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
         }
+        const attachment=durable && operation.kind==='download' && operation.sha256 && typeof frame.downloadScope==='string' &&
+            /^[a-f0-9]{64}$/u.test(frame.downloadScope) ? {scope:frame.downloadScope,resume:frame.resumeDownload===true} : undefined;
+        if(!attachment && (frame.downloadScope!==undefined || frame.resumeDownload!==undefined)) {
+          fail(new Error('Invalid download assignment.'));return;
+        }
         let downloadApproved=false;
-        const approve = (approval: ExecutionApproval): Promise<boolean> => new Promise(approvalResolve => {
+        const approve = (approval: ExecutionApproval, lease=false): Promise<boolean> => new Promise(approvalResolve => {
           const id = randomUUID();
           const cleanup = (allowed: boolean) => {
             clearTimeout(timer); pending.delete(id); controller.signal.removeEventListener('abort', abort);
@@ -106,8 +129,8 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
             if (operation.kind==='download' && granted) downloadApproved=true;
             approvalResolve(granted);
           };
-          const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), RUNNER_APPROVAL_MS);
-          pending.set(id, cleanup); controller.signal.addEventListener('abort', abort, { once: true }); send({ type: 'approval', id, approval });
+          const abort = () => cleanup(false), timer = setTimeout(() => cleanup(false), lease ? 25_000 : RUNNER_APPROVAL_MS);
+          pending.set(id, cleanup); controller.signal.addEventListener('abort', abort, { once: true }); send({ type: lease ? 'download-lease' : 'approval', id, approval });
           if (controller.signal.aborted) abort();
         });
         const workspace = frame.workspace;
@@ -128,11 +151,18 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
           try {
             if (mutating) {
               if (!validOperationId(operationId)) throw Object.assign(new Error('Mutating operations require a durable operation ID.'), { code: 'RUNNER_REQUEST', effectDispatched: false });
-              const admission = getJournal().admit(operationId, target, workspace, operation, await canonicalWorkspaceResource(target, workspace), generation);
+              const admission = getJournal().admit(operationId, target, workspace, operation, await canonicalWorkspaceResource(target, workspace), generation,attachment);
+              if(admission.replay && attachment?.resume && operation.kind==='download') {
+                if(admission.receipt.state==='succeeded')await inspectDownload(getJournal(),target,workspace,
+                    {kind:'inspect_download',operationId,actorId:'system:download-inspector',download:operation},generation,controller.signal);
+                complete(admission.receipt.result!);
+                return;
+              }
               if (admission.replay) { complete({ ...admission.receipt.result!, data: { result: admission.receipt.result?.data, receipt: { operationId, state: admission.receipt.state, replayed: true } } }); return; }
               admitted = true;
+              if(attachment)publisher=operationId;
             }
-            const request:ExecutionRequest = { target, workspace, operation, operationId, signal: controller.signal, approve,
+            const request:ExecutionRequest = { target, workspace, operation, operationId, signal: controller.signal, approve:proposal=>approve(proposal),
               assertReadable: infrastructure ? checkInfrastructure : operation.kind==='hash-file' ? async()=>{
                 const current=await loadConfig();
                 const matches=current.targets?.filter(item=>item.id===target.id);
@@ -140,6 +170,14 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                     current.stateDirectory!==config.stateDirectory) throw new Error('File inspection target changed.');
               } : undefined,
               assertWritable: negotiated ? async () => {
+                if(attachment) {
+                  const receipt=getJournal().get(operationId!);
+                  const current=await loadConfig();
+                  const matches=current.targets?.filter(item=>item.id===target.id);
+                  if(matches?.length!==1 || !isDeepStrictEqual(matches[0],configured) || current.stateDirectory!==config.stateDirectory ||
+                      receipt?.state!=='running' || receipt.runnerPid!==process.pid || receipt.downloadScope!==attachment.scope)
+                    throw new Error('Download assignment or configuration changed.');
+                }
                 if (infrastructure) await checkInfrastructure();
                 else getJournal().fence(generation);
                 const resource=await canonicalWorkspaceResource(target,workspace);
@@ -150,8 +188,19 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                   if(!original || original.machineId!==reserved.machineId || original.path!==reserved.path) throw Object.assign(new Error('Workspace identity changed after node admission.'),{code:'WORKSPACE_CHANGED'});
                 }
               } : undefined,
+              stageDownload:attachment && operation.kind==='download' ? (identity,folder)=>
+                superviseDownload(getJournal(),request,operation,attachment.scope,identity,folder,argv,async()=>{
+                  await request.assertWritable!();
+                  if(!await approve(downloadApproval(target,workspace,operation),true)) {
+                    if(!controller.signal.aborted)stopStage(getJournal(),operationId!);
+                    throw new Error('Download lease expired.');
+                  }
+                }) : undefined,
               recordDownloadParent: admitted && operation.kind==='download'
-                ? identity => getJournal().downloadParent(operationId!,identity) : undefined,
+                ? identity => {
+                  getJournal().downloadParent(operationId!,identity);
+                  if(attachment?.resume)detachPublishedStage(getJournal(),operationId!,getJournal().get(operationId!)!.resource.path);
+                } : undefined,
               recordStep: admitted ? async step => { getJournal().step(operationId!, step); } : undefined,
               recordProcess: admitted ? event => { getJournal().process(operationId!, event); } : undefined,
               onEvent: event => send({ type: 'event', event }),
@@ -162,6 +211,10 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                 ()=>{publishingAsset=true;})
               : await executeLocal(request);
             if (admitted) {
+              // Lost channel: retain the original reservation for a confirmed reattachment.
+              if(attachment && controller.signal.aborted && !stopped && !result.ok && (downloadApproved || attachment.resume))
+                throw new Error('Download connection lost.');
+              if(stopped && attachment)await awaitStageStop(getJournal(),operationId!);
               const receipt = getJournal().finish(operationId!, result);
               if (receipt.state === 'uncertain' && result.ok) throw Object.assign(new Error('A command returned while a recorded process group is still alive. Reconcile the node before continuing.'), { code: 'REMOTE_UNCERTAIN' });
             }
@@ -170,6 +223,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
             complete(result,inventory ? missingPrerequisites() : undefined);
           } catch (error) {
             if (admitted) {
+              if(attachment && controller.signal.aborted && !stopped && (downloadApproved || attachment.resume))throw error;
               // No filesystem mutation before the verified delivery. A rejected
               // path, stale receipt or corrupt chunk must not quarantine the host.
               if (operation.kind==='download' && !downloadApproved && getJournal().get(operationId!)?.state==='running') {

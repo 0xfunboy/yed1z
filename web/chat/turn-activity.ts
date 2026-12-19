@@ -1,3 +1,4 @@
+import { transferSample } from './work-status.ts';
 import { stepReference } from './activity-filter.ts';
 import type { Attempt } from './attempts.ts';
 import type { StepMedia } from './media.ts';
@@ -115,6 +116,13 @@ function stepList(ui: Controls, progress: Progress) {
         for (const note of notes) content.push(ui.el('p','',note));
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
+        if (info.waiting) {
+            const waitingForSlot=info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
+            group.dataset.phase = waitingForSlot ? 'pending' : info.state;
+            const sample=transferSample(action,en);
+            if (sample) group.querySelector('.progress-step')?.append(ui.el('small','transfer-sample',sample));
+            if (!waitingForSlot && (info.state === 'running' || info.state === 'dispatched')) group.dataset.executing = '';
+        }
         if (progress.attempts?.size) groups.set(ordinal,group);
         const entry = ui.el('div','progress-record');
         const result = info.tool === 'generate_asset' && action.id && !attached.has(action.id)
@@ -179,6 +187,47 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el('small','fine-print',en ? 'Recorded excerpt' : 'Estratto registrato'));
     return panel;
 }
+// Split only after assigning permanent step numbers and resolving links.
+// A long running tool can precede dozens of settled calls, including errors.
+export function chatActivity(ui: Controls, progress: Progress) {
+    const panel = modelActivity(ui,progress);
+    if (!progress.liveStatus || !panel?.matches('details')) return {panel};
+    const list = panel.querySelector<HTMLOListElement>(':scope > ol.trace-summary')!;
+    const pending = Array.from(list.children).filter(row => row.hasAttribute('data-phase'));
+    if (!pending.length) return {panel};
+    const en = ui.document.documentElement.lang === 'en';
+    const current = ui.el('details','turn-trace model-progress message-tool-activity');
+    current.dataset.traceKey = 'active-steps';
+    current.dataset.liveProgress = '';
+    current.open = true;
+    const activeList = list.cloneNode(false) as HTMLOListElement;
+    activeList.append(...pending);
+    const heading = ui.el('summary');
+    const line = ui.el('span','model-progress-heading');
+    const suffix=progress.taskLabel?' · '+progress.taskLabel:'';
+    const label = ui.el('span','model-progress-title',(en ? 'Steps in progress' : 'Passaggi in corso')+suffix);
+    label.append(' ',ui.el('span','progress-count',String(pending.length)));
+    const phase = panel.querySelector<HTMLElement>('.model-progress-state')!;
+    if (!pending.some(item=>item.hasAttribute('data-executing'))) {
+        phase.dataset.waiting = '';
+        phase.textContent = activeList.querySelector('[data-phase=awaiting_approval]')
+            ? (en ? 'Awaiting approval' : 'Da approvare') : (en ? 'Queued' : 'In coda');
+    }
+    line.append(label,phase);
+    heading.append(line);
+    activeList.setAttribute('aria-label',en ? 'Steps in progress' : 'Passaggi in corso');
+    current.append(heading,activeList);
+    current.addEventListener('toggle',()=>{
+        if (!current.open) for (const video of current.querySelectorAll('video')) if (!video.paused) video.pause();
+    });
+    if (!list.childElementCount) return {panel:current};
+    const title = panel.querySelector<HTMLElement>('.model-progress-title')!;
+    title.replaceChildren((en ? 'Finished steps' : 'Passaggi conclusi')+suffix+' ',ui.el('span','progress-count',String(list.childElementCount)));
+    list.setAttribute('aria-label',en ? 'Finished steps' : 'Passaggi conclusi');
+    (panel as HTMLDetailsElement).open=false;
+    return {panel,current};
+}
+
 export function summaryDetails(summary: ProviderSummary | undefined, ui: Controls): HTMLElement | undefined {
     return modelActivity(ui, {summary});
 }

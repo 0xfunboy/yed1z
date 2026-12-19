@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Bootstrap, Conversation } from '../src/contracts.ts';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
-import { createNativeApi } from '../web/api.ts';
+import { ApiError, createBrowserApi, createNativeApi } from '../web/api.ts';
 import { DraftSync } from '../web/drafts.ts';
 import { teamModelProfiles } from '../src/shared/team-models.ts';
 
@@ -828,4 +828,52 @@ test('the chat visibility button publishes and withdraws in place; a project rea
   reader.state.conversations=[];
   reader.emit({type:'state.changed'});
   await until(()=>!client.root.querySelector('dialog[open]') && !client.root.querySelector('#messages')!.textContent?.includes('contesto da mantenere'),'Revoked chat and dialog disappear');
+});
+
+test('bootstrap preserves HTTP errors on HTML responses and cancels a stalled read',async t=>{
+  const f=await setup(t);
+  const api=createBrowserApi(f.dom.window);
+  for(const status of [401,502]) {
+    f.dom.window.fetch=async()=>new Response('<html>Private message</html>',{status});
+    await assert.rejects(api.request('GET','/api/bootstrap'),error=>error instanceof ApiError && error.status===status && !error.message.includes('Private'));
+  }
+  t.mock.timers.enable({apis:['setTimeout']});
+  f.dom.window.fetch=(_:unknown,options:RequestInit)=>new Promise((_,reject)=>{
+    options.signal!.addEventListener('abort',()=>reject(new Error()));
+  });
+  const result=api.request('GET','/api/bootstrap?threads=index');
+  t.mock.timers.tick(20_000);
+  await assert.rejects(result,error=>error instanceof ApiError && error.code==='timeout');
+});
+
+for(const same of [true,false]) test('session expiry keeps the local draft only for its owner · '+same,async t=>{
+  const api=new DraftApi(), {root,app,dom,flush}=await setup(t,api);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='draft before expired session';
+  input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  api.fault=()=>new ApiError('Expired',401);
+  await app.refresh();
+  assert.equal(input.value,'');
+  const form=root.querySelector<HTMLFormElement>('.login-dialog form')!;
+  api.fault=undefined;
+  if(!same) {
+    api.state.user.id='someone';
+    api.state.projects[0].ownerId='someone';
+    api.state.conversations[0].ownerId='someone';
+  }
+  form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await flush(); await flush();
+  assert.equal(input.value,same ? 'draft before expired session':'');
+  assert.equal(api.calls.some(c=>c.path.endsWith('/messages')),false);
+});
+
+test('one multi-file selection refreshes the current chat just once',async t=>{
+  const api=new DraftApi(), f=await setup(t,api);
+  api.calls.length=0;
+  paste(f.root.querySelector<HTMLTextAreaElement>('#message-input')!,Array.from({length:5},screenshot));
+  await until(()=>api.calls.some(c=>c.path==='/api/bootstrap'),'no refresh');
+  await f.flush();
+  assert.equal(api.calls.filter(c=>c.path==='/api/artifacts').length,5);
+  assert.equal(api.calls.filter(c=>c.path==='/api/bootstrap').length,1);
+  assert.equal(api.calls.filter(c=>c.path.endsWith('/deliveries')).length,1);
 });

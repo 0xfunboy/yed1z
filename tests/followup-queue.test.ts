@@ -104,3 +104,24 @@ test('an edit while admission awaits a provider invalidates and rolls back the s
     assert.deepEqual(f.started,['second']);
     assert.equal(f.store.get('run','run_first'),undefined);
 });
+
+test('explicit guidance is scoped to the current run, consumed once and never inherits an automatic grant',async t=>{
+    const f=await fixture(t);
+    const {owner,previous,chat,queues}=f;
+    const draft=f.input('guide','Verifica anche il manifest');
+    queues.enqueue(owner,chat.id,{...draft,mode:'auto',queue:{...draft.queue,offerGuidance:true}});
+    assert.equal(queues.takeGuidance(previous),undefined);
+    assert.throws(()=>queues.change(f.member,chat.id,'guide',{revision:1,guideRun:previous.id},false));
+    queues.change(owner,chat.id,'guide',{revision:1,guideRun:previous.id},false);
+    assert.equal(queues.summaries(owner,new Set([previous.projectId]))[chat.id].items[0].guideRun,previous.id);
+    assert.equal(queues.takeGuidance({...previous,id:'other'}),undefined);
+    queues.change(owner,chat.id,'guide',{revision:2,text:'Rileggi il file'},false);
+    assert.equal(queues.takeGuidance(previous),undefined);
+    queues.change(owner,chat.id,'guide',{revision:3,guideRun:previous.id},false);
+    assert.equal(queues.takeGuidance(previous)?.text,'Rileggi il file');
+    assert.equal(queues.takeGuidance(previous),undefined);
+    assert.deepEqual(previous.permissions,{write:false,commands:false,deploy:false});
+    assert.equal(f.store.require<Run>('run',previous.id).guidance?.length,1);
+    f.finish('succeeded');await f.tick();
+    assert.deepEqual(f.started,[]);
+});

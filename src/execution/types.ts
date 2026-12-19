@@ -67,6 +67,8 @@ export interface ExecutionTarget {
   infrastructureServerId?: string;
   /** Explicit, matching coordinator/runner opt-in to public workspace downloads. */
   workspaceDownloadHosts?: string[];
+  /** Requires an explicitly enabled Linux runner and a pinned digest. */
+  workspaceDurableDownloads?: boolean;
   commands: CommandRecipe[];
   deployments?: DeploymentRecipe[];
 }
@@ -168,6 +170,10 @@ export interface ExecutionResult {
   denied?: boolean;
 }
 export interface ExecutionRequest {
+  /** Derived by the coordinator from owner, project and conversation, never from tool arguments. */
+  downloadScope?: string;
+  /** Runner-only download supervisor. The worker may stage but never publish a file. */
+  stageDownload?: (identity:string,folder:string)=>Promise<{file:string;bytes:number;confirm:()=>Promise<void>;publish:(destination:string)=>void}>;
   /** Editor only. Never sourced from model arguments. */
   automaticTurn?: import('../editor-workspace-protocol.ts').EditorAutomaticTurn;
   /** Set by the coordinator for a coder command whose output should be collected. */

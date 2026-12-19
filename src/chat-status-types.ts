@@ -20,6 +20,8 @@ export interface ChatStatusAccount {
     enabled: boolean;
     status: Account['status'];
     quota?: Quota;
+    /** Balance after coordinator reservations on the same visible sample. */
+    available?: Partial<Record<'remainingRequests'|'remainingTokens'|'remainingProjectTokens',number>>;
     /** Freshness of the provider sample. Individual windows may have older observedAt values. */
     quotaFresh: boolean;
     /** Only the outcome of an authorized background check, never CLI diagnostics. */

@@ -211,6 +211,9 @@ export function loadConfig(file: string): Config {
         if (t.infrastructureServerId!==undefined) str(t.infrastructureServerId,'Server per diagnostica',140);
         assert(['local', 'ssh'].includes(t.kind) && path.isAbsolute(t.workspaceRoot) && nodes.has(t.nodeId), 400, 'CONFIG', 'Target non valido.');
         assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, 'CONFIG', 'Ricette non valide.');
+        if (t.workspaceDurableDownloads!==undefined)
+            assert(typeof t.workspaceDurableDownloads==='boolean' && (!t.workspaceDurableDownloads || t.workspaceDownloadHosts?.length),
+                400,'CONFIG','I download persistenti richiedono un elenco di origini SSH autorizzate.');
         if (t.workspaceDownloadHosts !== undefined) {
             assert(t.kind==='ssh',400,'CONFIG','I download richiedono un runner SSH.');
             downloadPolicy(t);

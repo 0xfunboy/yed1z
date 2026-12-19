@@ -4,7 +4,7 @@ import { chatLimits } from './orchestration/chat-budget.ts';
 import { chatAttachmentVisible, MAX_BINARY_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 import {validateDiffAttachment} from './turn-evidence.ts';
 import { isFileObservation } from './execution/file-changes.ts';
-import { executeWorkerBatch, integrateCompletedWriters } from './orchestration/task-dispatch.ts';
+import { executeWorkerBatch, integrateCompletedWriters, readyWorkerBatch } from './orchestration/task-dispatch.ts';
 import { validateAndRepairPlan } from './orchestration/plan-repair.ts';
 import { admitTaskCalls, remainingTaskSlots, taskPage, taskMessages, delegateTask, sendTaskMessage, cancelTaskBranch } from './orchestration/team-runtime.ts';
 import { effectiveTaskRole, projectTeamProfile, runTeamProfile } from './team-profile.ts';
@@ -89,6 +89,7 @@ interface TaskControl {
 }
 export type Completion = (request: InferenceRequest) => Promise<InferenceResult>;
 export class Orchestrator {
+    takeGuidance?: (run: Run) => NonNullable<Run['guidance']>[number] | undefined;
     onTurnSettled?: (run: Run) => void;
     store: Store;
     knowledge: Knowledge;
@@ -1158,9 +1159,7 @@ export class Orchestrator {
                     }
                     throw new AppError(409, 'DEPENDENCY', 'Task bloccati dalle dipendenze.');
                 }
-                const writer = ready.find(t => t.role === 'coder');
-                const writerParallel = run.worktree ? Math.min(run.maxParallel, teamProfile.limits.maxWriterParallel) : 1;
-                const batch = writer ? ready.filter(task => task.role === 'coder').slice(0, writerParallel) : ready.slice(0, run.maxParallel);
+                const batch = readyWorkerBatch(ready, run.maxParallel, teamProfile.limits.maxWriterParallel, !!run.worktree);
                 const results = await executeWorkerBatch.call(this, user, project, run, batch, signal);
                 tasks = checkpoint.taskIds!.map(key => run.tasks.find(task => task.id === key)!);
                 const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected' && r.reason?.code !== 'TASK_PAUSED');

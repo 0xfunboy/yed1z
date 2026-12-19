@@ -157,3 +157,98 @@ test('closing a review during submission never sends an individual decision twic
   assert.equal(root.querySelector(review),null);
   assert.match(root.querySelector('#toasts')!.textContent!,/Approvazioni confermate · 2 su 2/);
 });
+
+for (const native of [true,false]) test((native?'VS Code':'Web')+' opens only personal, live approvals in their chat without losing a draft',async t=>{
+  const api=new DownloadApi();
+  api.native=native;
+  api.state.conversations.push({...api.state.conversations[0],id:'c2',title:'Second',messages:[]});
+  const run=api.run('r2','c2');
+  const first=api.add(run,'visible');
+  const second=api.add(run,'decided');
+  api.add(run,'old').expiresAt=now;
+  api.add(run,'private').ownerId='another-user';
+  const {root,click,flush,app,dom}=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='unfinished';
+  input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  assert.equal(root.querySelector('#approval-inbox strong')?.textContent,'2');
+  click('#approval-inbox');
+  assert.equal(root.querySelectorAll('.approval-inbox-item').length,2);
+  second.status='denied';
+  await app.refresh();
+  assert.match(root.querySelector('[data-request="decided"]')!.textContent!,/Negata/);
+  click('[data-request="visible"]'); await flush();
+  assert.equal(input.value,'');
+  assert.equal(root.querySelector('.history-item[aria-current="true"]')?.getAttribute('data-conversation-id'),'c2');
+  assert.equal(dom.window.document.activeElement?.closest('[data-approval-id]')?.getAttribute('data-approval-id'),first.id);
+  click('.history-item[data-conversation-id="c1"]'); await flush();
+  assert.equal(input.value,'unfinished');
+  assert.equal(api.decisions.length,0);
+  first.status='approved'; await app.refresh();
+  assert.ok(root.querySelector<HTMLButtonElement>('#approval-inbox')!.hidden);
+});
+
+test('excluding a file from the batch keeps its decision pending and cannot approve an empty selection',async t=>{
+  const api=new DownloadApi(), run=api.run();
+  const skipped=api.add(run,'later');
+  api.add(run,'now');
+  const {root,click,flush}=await setup(t,api);
+  click(review);
+  const items=root.querySelectorAll<HTMLInputElement>(dialog+' input[type=checkbox]');
+  const allow=root.querySelector<HTMLButtonElement>(confirm)!;
+  items[0]!.click();items[1]!.click();
+  assert.ok(allow.disabled);
+  items[1]!.click();
+  assert.match(allow.textContent!,/Approva 1 download/);
+  allow.click();await flush();
+  assert.equal(skipped.status,'pending');
+  assert.deepEqual(api.decisions.map(item=>item.path),['/api/approvals/now']);
+});
+
+test('background approvals opt in per session, group private alerts and report changes on return',async t=>{
+  const api=new DownloadApi(),run=api.run(),seen:string[]=[];
+  class Mock {
+    static permission='default';
+    static async requestPermission(){this.permission='granted';return this.permission;}
+    constructor(title:string,options:unknown){seen.push(JSON.stringify([title,options]));}
+  }
+  api.add(run,'first');
+  const {app,root,click,dom,flush}=await setup(t,api,win=>Object.defineProperty(win,'Notification',{value:Mock}));
+  const visibility=(hidden:boolean)=>{
+    Object.defineProperty(dom.window.document,'hidden',{configurable:true,value:hidden});
+    dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  };
+  visibility(true);
+  api.add(run,'second'); await app.refresh();
+  assert.equal(Mock.permission,'default');assert.deepEqual(seen,[]);
+  click('#approval-inbox');click('.approval-inbox-list .approval-notify');await flush();
+  api.add(run,'private'); await app.refresh();
+  api.add(run,'burst'); await app.refresh();
+  assert.equal(seen.length,1);
+  assert.match(seen[0],/approvazione/); assert.doesNotMatch(seen[0],/MODELS|shard|private|files\.test/);
+  visibility(false);
+  assert.match(root.querySelector('#toasts')!.textContent!,/Conferme aggiornate · In attesa · 4/);
+});
+
+test('native approval alerts pass only the language and stop immediately when opted out',async t=>{
+  const native:boolean[]=[];
+  const api=Object.assign(new DownloadApi(),{native:true,notifyApproval:(english:boolean)=>native.push(english)});
+  const run=api.run();api.add(run,'existing');
+  const {app,click,dom}=await setup(t,api);
+  click('#approval-inbox');click('.approval-inbox-list .approval-notify');
+  Object.defineProperty(dom.window.document,'hidden',{value:true});
+  api.add(run,'sensitive');await app.refresh();await app.refresh();
+  assert.deepEqual(native,[false]);
+  click('.approval-inbox-list .approval-notify');
+  dom.window.localStorage.clear();
+  api.add(run,'ignored');await app.refresh();assert.deepEqual(native,[false]);
+});
+
+test('denied browser permission keeps personal approval decisions in-app',async t=>{
+  const api=new DownloadApi(),run=api.run();api.add(run,'active');
+  const {root,click}=await setup(t,api,win=>Object.defineProperty(win,'Notification',{value:{permission:'denied'}}));
+  click('#approval-inbox');click('.approval-inbox-list .approval-notify');
+  assert.equal(root.querySelector<HTMLInputElement>('.approval-inbox-list .approval-notify')!.checked,false);
+  assert.match(root.querySelector('#toasts')!.textContent!,/solo dentro YED1Z/);
+  assert.equal(root.querySelector<HTMLButtonElement>('.approval-inbox-item')!.disabled,false);
+});

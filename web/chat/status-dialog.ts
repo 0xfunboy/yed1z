@@ -18,6 +18,7 @@ interface StatusContext {
   catalog?: () => Bootstrap | undefined;
   current(): boolean;
   chatTitle?(id: string): string | undefined;
+  openChat?(id: string): void;
 }
 
 const activityPresent = (a?: ChatStatusActivity) => !!a &&
@@ -160,12 +161,13 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
       windowCard(label,value,w.resetAt,w.observedAt ?? q!.observedAt,left);
     }
     if(q) {
-      for(const [label,value,until] of [
-        [t('Richieste residue','Requests left'),q.remainingRequests,q.requestResetAt],
-        [t('Token residui','Tokens left'),q.remainingTokens,q.tokenResetAt],
-        [t('Token progetto residui','Project tokens left'),q.remainingProjectTokens,q.projectTokenResetAt],
+      for(const [label,field,until] of [
+        [t('Richieste residue','Requests left'),'remainingRequests',q.requestResetAt],
+        [t('Token residui','Tokens left'),'remainingTokens',q.tokenResetAt],
+        [t('Token progetto residui','Project tokens left'),'remainingProjectTokens',q.projectTokenResetAt],
       ] as const) {
-        if(value!==undefined) windowCard(label,fmt.format(value),until ?? q.resetAt,q.observedAt);
+        const value=q[field];
+        if(value!==undefined) windowCard(label,fmt.format(account.available?.[field] ?? value),until ?? q.resetAt,q.observedAt);
       }
     }
     const check=account.usageCheck;
@@ -200,7 +202,14 @@ export function showChatStatus(dialog: HTMLDialogElement, body: HTMLElement, api
       for(const id of mine) {
         const here=id===context.conversationId;
         const position=queued && a.positions.find(p=>p.conversationId===id)?.position;
-        detail.append(el('div',here?'status-here':'',chatName(id)+(position?t(' · posizione ',' · position ')+position:'')));
+        const label=chatName(id)+(position?t(' · posizione ',' · position ')+position:'');
+        if(!context.openChat) detail.append(el('div',here?'status-here':'',label));
+        else {
+          const link=el('button',here?'text-button status-chat status-here':'text-button status-chat',label);
+          link.type='button';
+          link.onclick=()=>{ if (context.current()) { dialog.close(); context.openChat!(id); } };
+          detail.append(link);
+        }
       }
       if(other) detail.append(el('div','', t('Chat di altri utenti','Other users’ chats')+' · '+other));
       if(gateway) detail.append(el('div','','API · '+gateway));

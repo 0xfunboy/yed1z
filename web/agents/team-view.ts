@@ -1,4 +1,4 @@
-import { executionDetails, modelActivity, type TraceAccess } from '../chat/turn-activity.ts';
+import { executionDetails, chatActivity, type TraceAccess } from '../chat/turn-activity.ts';
 import { preserveStepOutputs } from '../chat/action-preview.ts';
 import type { Account, AgentTask, Bootstrap, ContextReport, ModelRoute, Project, Run, RunEvent } from '../../src/contracts.ts';
 import type { ViewControls } from '../ui/controls.ts';
@@ -111,7 +111,7 @@ export function renderTeamPanel(body: HTMLElement, ui: AgentViewControls, option
 export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, options: DetailOptions): void {
   const { run, historical } = options;
   const sameTask = target.dataset.detailTask === options.selectedTaskId;
-  const previous = sameTask ? target.querySelector<HTMLDetailsElement>('details.model-progress') : null;
+  const previousGroups = sameTask ? Array.from(target.querySelectorAll<HTMLDetailsElement>('details.model-progress')) : [];
   const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
   const routingOpened = !options.drawer && options.tab === 'routing' && (!sameTask || target.dataset.detailTab !== options.tab);
   const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement as HTMLElement : undefined;
@@ -199,12 +199,13 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
   target.append(tabs);
   if (!historical && tab === 'output' && run.errorCode !== 'WORKSPACE_READ_REVOKED') {
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
-    const steps = modelActivity({...ui, readEvidence:options.readEvidence,copyText:options.copyText,
+    const {panel,current} = chatActivity({...ui, readEvidence:options.readEvidence,copyText:options.copyText,
       targetName:id => names.runTarget(run,id)}, {
       runId:run.id,taskId:task.id,actions:task.actions,summary:task.reasoningSummary,
       liveStatus:live ? (en ? 'In progress' : 'In corso') : undefined,
     });
-    if (steps) {
+    for (const steps of [panel,current]) if (steps) {
+      const previous=previousGroups.find(p=>(p.dataset.traceKey==='active-steps')===(steps.dataset.traceKey==='active-steps'));
       steps.dataset.detailSection = 'progress';
       if (previous && steps.tagName === 'DETAILS' && previous.hasAttribute('data-live-progress') === live) {
         (steps as HTMLDetailsElement).open = previous.open;

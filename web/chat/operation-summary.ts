@@ -102,7 +102,8 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     else if (turnFailed) parts.push(english ? 'Turn failed' : 'Turno non riuscito');
     else if (turnCancelled) parts.push(english ? 'Turn cancelled' : 'Turno annullato');
     else if (complete && !uncertain) {
-        if (warnings) parts.push(english ? 'Turn completed with warnings' : 'Turno completato con avvisi');
+        if (run?.delivery?.status==='partial' || run?.delivery?.status==='blocked') parts.push(english ? 'Turn ended' : 'Turno concluso');
+        else if (warnings) parts.push(english ? 'Turn completed with warnings' : 'Turno completato con avvisi');
         else parts.push(english ? 'Turn completed' : 'Turno completato');
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? 'In progress' : 'In corso');
     if (reconciled && !uncertain) parts.push(english ? 'Outcome verified' : 'Esito verificato');

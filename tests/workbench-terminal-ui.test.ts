@@ -24,8 +24,9 @@ test('Windows desktop PTY stays in the workbench, scoped to the chat even when p
   let emit: Parameters<NonNullable<ClientApi['onDesktopTerminal']>>[0] | undefined;
   const requests: DesktopTerminalRequest[] = [];
   const pty = {...snapshot('desktop-1','desktop',root+'\\src\\nested'), kind:'local' as const};
-  let external = 0;
+  let external = 0, saved='';
   const api: ClientApi = {
+    async saveFile(name,text) { assert.equal(name,'terminal.txt'); saved=text; },
     native:true, subscribe:()=>()=>{},
     async request(){ external++; throw new Error('Unexpected gateway call'); },
     async openDesktopTerminal(){ external++; },
@@ -49,11 +50,18 @@ test('Windows desktop PTY stays in the workbench, scoped to the chat even when p
   await frame();
   assert.equal(requests.find(r=>r.action==='open')?.relativePath,'src/nested');
   assert.equal(screen(),'one');
+  emit!({...event(''),type:'terminal.idle'});
+  await frame();
+  assert.match(doc.querySelector('.wb-terminal-status')!.textContent!,/inattività/);
+  const save=[...doc.querySelectorAll('button')].find(item=>item.textContent?.includes('Salva log disponibile'));
+  save!.click();
+  assert.equal(saved,'one');
   controller.handleEvent(event('gateway'));
   emit!(event(' local'));
   input.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'a',bubbles:true}));
   await frame();
   assert.equal(screen(),'one local');
+  assert.equal(doc.querySelector('.wb-terminal-status')!.textContent,'');
   assert.deepEqual(requests.find(r=>r.action==='input'),{action:'input',sessionId:pty.id,data:'a'});
   target = {...target,conversationId:'second'};
   controller.syncVisible(true);
