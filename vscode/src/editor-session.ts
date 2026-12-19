@@ -2,7 +2,6 @@ import { downloadBytes, isMediaFile } from '../../web/download.ts';
 import { randomBytes } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
-import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { EDITOR_READ_LIMIT, concurrentEditorRead, EDITOR_NATIVE_CONSENT_MS, type EditorChatFolder, type EditorMount, type EditorJob } from '../../src/editor-workspace-protocol.ts';
@@ -264,12 +263,6 @@ export class EditorSessions {
         return vscode.workspace.isTrusted && supportsLocalProjectFolders() &&
             this.desktopAccount?.endpoint === endpoint && this.desktopAccount.userId === userId &&
             (!choiceId || this.desktopChoice?.id === choiceId);
-    }
-
-    // Native editor fallback for older panels. Only the user controls the terminal.
-    async openDesktopTerminal(client: GatewayClient, value: unknown) {
-        const path = await this.authorizeDesktopTarget(client,value);
-        vscode.window.createTerminal({name:'YED1Z · ' + basename(path),cwd:vscode.Uri.file(path)}).show();
     }
 
     private async device() {

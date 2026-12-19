@@ -1138,6 +1138,24 @@ test('Full Access distinguishes direct project commands from system, destructive
     assert.equal(projectCommand({executable:'pwd',args:[],cwd:'../'}),false);
 });
 
+test('Full Access recognizes Windows Git options only inside verified project folders',async()=>{
+    const {projectCommand}=await import('../src/full-access.ts');
+    const git=(args:string[],verified=true)=>projectCommand({executable:'git.exe',args,cwd:'.'},verified);
+    assert.equal(projectCommand({executable:'git',args:['-C','repo','status']}),false);
+    assert.equal(projectCommand({executable:'git',args:['status'],cwd:'My Projects\\gioco 2'}),true);
+    assert.equal(projectCommand({executable:'git',args:['status'],cwd:'..\\outside'}),false);
+    for(const args of [['-C','repo/','branch','--show-current'],['-C','repo','status','--short'],['-C','repo','log','-3','--oneline'],
+        ['--no-pager','-C','My Repo\\src','log','-n','3','--oneline'],
+        ['-C','repo','-C','sub','status','-sb'],['-C','repo','add','src/ok.ts']]) {
+        assert.equal(git(args),true,args.join(' '));
+        assert.equal(git(args,false),false,args.join(' '));
+    }
+    for(const args of [['-C','repo','branch','-D','main'],['-C','repo','push'],['-C','repo','reset','--hard'],['-c','alias.x=status','x'],
+        ['--git-dir','repo','status'],['-C','repo','-C','../outside','log'],['-C','C:\\tmp','status'],
+        ['-C','\\\\server\\root','log'],['-C','/tmp','status'],['-C','.ssh','status'],['-C','.git','status']])
+        assert.equal(git(args),false,args.join(' '));
+});
+
 test('Full Access Always persists across coordinator restarts and revocation survives a restart',async t=>{
     const f=await fixture(t,async()=>response('Ok.'));
     const base='/api/conversations/'+f.conversation.id;

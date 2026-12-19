@@ -34,6 +34,7 @@ export interface TerminalViewOptions {
 
 export interface TerminalController {
   readonly element: HTMLElement;
+  setHandoff(card?: HTMLElement): void;
   renderSidebar(container: HTMLElement, server: WorkbenchServer | undefined, canOpenTerminal: boolean, activePath?: string): void;
   openSession(serverId: string, path?: string, serverLabel?: string, relativePath?: string): Promise<void>;
   selectSession(sessionId: string): Promise<void>;
@@ -829,6 +830,11 @@ export function createTerminalController(options: TerminalViewOptions): Terminal
   const unsubscribe = api.onDesktopTerminal?.(event => { if (activeDesktop) handleEvent(event); });
   return {
     element,
+    setHandoff(card) {
+      // Preserve the actual viewport and its listeners when the selected host changes.
+      if (card && element.firstElementChild !== card) element.replaceChildren(card);
+      else if (!card && element.firstElementChild !== header) element.replaceChildren(header,statusBanner,viewport);
+    },
     renderSidebar(container, server, canOpenTerminal, activePath) {
       // The host panel is shared with Explorer. Only redraw our own connected subtree.
       sidebarContainer = el('div', 'wb-terminal-sidebar');

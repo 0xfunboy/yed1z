@@ -1792,3 +1792,60 @@ test('batch media Save validates every output and leaves the chosen folder uncha
   assert.deepEqual((await readdir(root)).sort(),['mesh.glb','texture.png']);
   for(const file of outputs)assert.deepEqual(await readFile(path.join(root,file.name)),bytes);
 });
+
+test('native SSH terminal reuses its verified session and rejects stale, canceled and foreign targets',async t=>{
+  const h=await host(t);
+  const cwd=await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-terminal-')));
+  t.after(()=>rm(cwd,{recursive:true,force:true}));
+  Object.assign(h.vscode.env,{remoteName:'ssh-remote'});
+  const authority='ssh-remote+runner';
+  const folder={...h.uri(path.dirname(cwd)),scheme:'vscode-remote',authority,
+    with:({path}:{path:string})=>({...h.uri(path),scheme:'vscode-remote',authority})};
+  h.vscode.workspace.workspaceFolders=[{name:'Work',uri:folder}];
+  const shells:unknown[]=[], shown:number[]=[],terminals:unknown[]=[];
+  Object.assign(h.vscode.window,{terminals,createTerminal:(options:unknown)=>{
+    const index=shells.push(options);
+    const shell={show(){shown.push(index);}};
+    terminals.push(shell);
+    return shell;
+  }});
+  const target={userId:'ada',serverId:'configured:local',targetId:'local',path:cwd,directoryIdentity:directoryIdentity(await stat(cwd))};
+  const identity=await machineFingerprint();
+  let override:Record<string,string>={},serial=0;
+  let delay:Promise<void>|undefined;
+  const calls:unknown[]=[];
+  h.connect(await server(t,async(req,res)=>{
+    let body=''; for await(const chunk of req) body+=chunk;
+    calls.push([req.method,req.url,JSON.parse(body)]);
+    await delay;
+    res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({...target,machineIdentity:identity,...override}));
+  }));
+  const open=()=>h.send({id:String(++serial),type:'openServerTerminal',target,command:'ignored'});
+  for(let i=0;i<2;++i) assert.equal((await open()).ok,true);
+  assert.deepEqual(calls,Array(2).fill(['POST','/api/workbench/servers/configured%3Alocal/terminal-context',{path:cwd}]));
+  assert.deepEqual(shown,[1,1]);
+  assert.equal(shells.length,1);
+  const shell=shells[0] as {name:string;cwd:{fsPath:string;authority:string;scheme:string}};
+  assert.deepEqual(Object.keys(shell).sort(),['cwd','name']);
+  assert.equal(shell.name,'YED1Z · '+path.basename(cwd));
+  assert.equal(shell.cwd.fsPath,cwd);
+  assert.equal(shell.cwd.scheme,'vscode-remote');
+  assert.equal(shell.cwd.authority,authority);
+  terminals.length=0;
+  assert.equal((await open()).ok,true);
+  assert.deepEqual(shown,[1,1,2]);
+  for (const [field,other] of Object.entries({userId:'other',serverId:'changed',targetId:'other',path:'/',directoryIdentity:'stale',machineIdentity:'foreign'})){
+    override={[field]:other};
+    assert.equal((await open()).ok,false,field);
+  }
+  override={};
+  const pending=Promise.withResolvers<void>();
+  delay=pending.promise;
+  const before=calls.length;
+  const last=open();
+  await h.wait(()=>calls.length>before);
+  h.receive({type:'cancelTerminalHandoff'});
+  pending.resolve();
+  await last;
+  assert.deepEqual(shown,[1,1,2]);
+});

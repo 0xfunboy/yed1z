@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { EditorJob, EditorMount } from '../editor-workspace-protocol.ts';
 import { AppError } from '../util.ts';
 import { validateProposedProcess } from './controlled-command.ts';
+import { projectGit } from './project-git.ts';
 import { checkEditorCommand } from './editor-command-guard.ts';
 import { checkEditorMutation, editorProtection } from './editor-protection.ts';
 
@@ -40,6 +41,10 @@ export function editorGuard(mount:EditorMount, job:EditorJob, settings?:()=>Edit
         // and individual operands, allowing work beside a protected folder.
         if (options.requireIsolatedCommands) await checkEditorMutation(policy,root,{writableMount:true});
         await checkEditorMutation(policy,cwd,{workingDirectory:true});
+        if (/^git(?:\.exe)?$/iu.test(operation.executable)) {
+            const directory=projectGit(operation.args)?.directory;
+            if (directory) await checkEditorMutation(policy,path.resolve(cwd,directory),{workingDirectory:true});
+        }
         await checkEditorCommand(policy,operation.executable,operation.args,cwd,root);
         if (executable && executable!==operation.executable)
             await checkEditorCommand(policy,executable,operation.args,cwd,root);

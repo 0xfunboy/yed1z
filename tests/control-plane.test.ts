@@ -3452,7 +3452,7 @@ async function nativeChatSession(t:test.TestContext,completion:Completion,automa
     assert.equal(polled.status,200);return polled.data.job as EditorJob;
   };
   await poll(false);
-  const send=(text:string,permissions=false,automaticTurn?:string,queue?:{id:string;afterRunId:string})=>f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text,queue,
+  const send=(text:string,permissions=false,automaticTurn?:string,queue?:{id:string;afterRunId:string},fullAccessGrantId?:string)=>f.api(endpoint,{body:{mode:'chat',routeId:f.routes.coder.id,text,queue,fullAccessGrantId,
     ...(permissions&&{permissions:{commands:true,write:true}}),
     editorScope:{key,sessionId:auth.session,path:pc,directoryIdentity:mount.directoryIdentity,automaticTurn}}});
   const perform=async(job:EditorJob)=>{
@@ -3500,6 +3500,37 @@ async function nativeChatSession(t:test.TestContext,completion:Completion,automa
   };
   return {f,send,commandTurn,perform,poll,auth,chat,base,pc};
 }
+
+test('Full Access verifies nested Git status and history without additional PC prompts',async t=>{
+  const queue=[['-C','repo','status','--short'],['-C','repo','log','-3','--oneline']];
+  const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async ()=>{
+    const args=queue.shift();
+    return args ? {...result(''),toolCalls:[{id:'git-pc-'+queue.length,name:'run_command',arguments:JSON.stringify({
+      executable:process.platform==='win32'?'git.exe':'git',args,cwd:'.'
+    })}],finishReason:'tool_calls'} : result('Verificati stato e storico.');
+  },true);
+  const repo=path.join(pc,'repo');await mkdir(repo);
+  await gitFixture(repo,'init');
+  await gitFixture(repo,'commit','--allow-empty','-m','Initial sample');
+  await writeFile(path.join(repo,'proof.txt'),'sample');
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const grant=await f.api('/api/conversations/'+chat.id+'/full-access',{body:{
+    confirm:true,durationMinutes:'always',expectedWorkspace:conversationDestination(project,chat)
+  }});
+  assert.equal(grant.status,200,JSON.stringify(grant.data));
+  const turn='9'.repeat(32);
+  const start=await send('Esegui git status e git log nella cartella repo.',true,turn,undefined,grant.data.grant.id);
+  assert.equal(start.status,202,JSON.stringify(start.data));
+  await commandTurn(start.data.id,turn);
+  await commandTurn(start.data.id,turn);
+  await f.app.orchestrator.idle(start.data.id);
+  const run=f.app.store.require<Run>('run',start.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.deepEqual(run.operations?.map(op=>op.fullAccessApproved),[true,true]);
+  const actions=run.tasks[0].actions?.filter(a=>a.terminal);
+  assert.match(actions?.[0]?.terminal?.output??'',/proof\.txt/);
+  assert.match(actions?.[1]?.terminal?.output??'',/Initial sample/);
+});
 
 async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy',consent:'manual'|'permissions'|'automatic'='manual'){
   const calls:InferenceRequest[]=[];

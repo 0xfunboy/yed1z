@@ -150,6 +150,20 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         }
         if(parts[4]==='file' && method==='GET') {json(res,200,await context.workbench.file(user,serverId,str(url.searchParams.get('path'),'File',4096),signal,previewSha256,view));return true;}
         if(parts[4]==='verify' && method==='POST') {const input=await body(req);json(res,200,await context.workbench.verify(user,serverId,input.path===undefined?undefined:str(input.path,'Cartella',4096),signal));return true;}
+        if(parts[4]==='terminal-context' && method==='POST') {
+            // Authorize exactly as for an embedded session, but do not start a
+            // second shell. VS Code checks this fresh proof against its own host.
+            const input=await body(req);
+            assert(Object.keys(input).every(key=>key==='path'),400,'TERMINAL_INPUT','Indica solo la cartella di avvio.');
+            const path=str(input.path,'Cartella',4096);
+            const {target,cwd}=context.workbench.terminalTarget(user,serverId,path);
+            const proof=await context.workbench.verify(user,serverId,cwd,signal);
+            const current=context.workbench.terminalTarget(user,serverId,cwd);
+            assert(current.target===target && current.cwd===cwd && proof.path===cwd,409,'SERVER_CHANGED','Destinazione del terminale cambiata.');
+            json(res,200,{userId:user.id,serverId,targetId:target.id,path:cwd,
+                machineIdentity:proof.machineIdentity,directoryIdentity:proof.directoryIdentity});
+            return true;
+        }
         if(parts[4]==='terminals' && method==='POST') {const input=await body(req);json(res,201,await context.terminals.open(user,serverId,input));return true;}
     }
     return false;

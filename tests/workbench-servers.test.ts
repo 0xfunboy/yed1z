@@ -15,7 +15,7 @@ import { WorkbenchServers } from '../src/workbench-servers.ts';
 import { workbenchRoutes } from '../src/server/routes/workbench.ts';
 import { sendHttpError } from '../src/server/http.ts';
 import { previewSshImport } from '../src/workbench-server-import.ts';
-import { machineFingerprint } from '../src/execution/workbench-fs.ts';
+import { directoryIdentity, machineFingerprint } from '../src/execution/workbench-fs.ts';
 import { hash, id, now } from '../src/util.ts';
 
 test('public node names follow shared configured registrations and exclude private labels', async t => {
@@ -866,4 +866,18 @@ test('SSH chat links distinguish a missing path from denied access, unsupported 
     await failure('/file?path=blob.dat',415,'FILE_ENCODING');
     await writeFile(ssh,'#!/bin/sh\nexit 1\n');
     await failure('/file?path=city.gd',502,'SERVER_UNREACHABLE');
+});
+
+test('native terminal context checks the same grants and protected paths as the server PTY without opening a shell',async t=>{
+    const f=await fixture(t),route='/api/workbench/servers/configured%3Alocal/terminal-context';
+    const cwd=path.join(f.root,'repo');
+    await f.grant({memberIds:[f.other.user.id]});
+    const result=await f.api(f.owner.token,route,'POST',{path:cwd});
+    assert.equal(result.status,200);
+    assert.deepEqual(result.data,{userId:f.owner.user.id,serverId:'configured:local',targetId:'local',path:cwd,
+        machineIdentity:await machineFingerprint(),directoryIdentity:directoryIdentity(await stat(cwd))});
+    for(const user of [f.viewer,f.other]) assert.equal((await f.api(user.token,route,'POST',{path:cwd})).status,403);
+    for(const target of [f.directory,path.join(f.root,'.ssh')])
+        assert.equal((await f.api(f.owner.token,route,'POST',{path:target})).status,403);
+    assert.equal((await f.api(f.owner.token,route,'POST',{path:cwd,command:'test'})).status,400);
 });

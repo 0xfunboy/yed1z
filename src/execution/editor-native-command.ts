@@ -9,6 +9,7 @@ import { terminalReceipt, visibleToolText } from '../shared/turn-trace.ts';
 import { AppError, assert } from '../util.ts';
 import { unavailableExecutable, validateProposedProcess } from './controlled-command.ts';
 import { compareFileSnapshots, observedPatches, previousTextSnapshot } from './file-changes.ts';
+import { projectGit } from './project-git.ts';
 import { cleanEnvironment, type ProcessResult } from './process.ts';
 import type { ExecutionRequest, ExecutionResult } from './types.ts';
 import { directoryIdentity, workbenchProtectedPath } from './workbench-fs.ts';
@@ -157,6 +158,7 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     const directory = windows ? op.cwd?.replaceAll('\\','/') : op.cwd;
     assert(!directory || !/[\x00-\x1f\x7f:]/u.test(directory) && !workbenchProtectedPath(directory),
         403,'COMMAND_DIRECTORY','Seleziona una cartella di lavoro valida.');
+    const gitDirectory = /^git(?:\.exe)?$/iu.test(op.executable) ? projectGit(args)?.directory : undefined;
     const inspect = async () => {
         signal.throwIfAborted();
         await request.assertWritable!();
@@ -171,9 +173,19 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
         const file = await resolveExecutable(op.executable,cwd,shell);
         signal.throwIfAborted();
         if (!file) return;
+        // Git changes directory internally. Keep its exact argv, but authorize
+        // a nested checkout only if it can be bound and rechecked like cwd.
+        let gitIdentity: string | undefined;
+        if (gitDirectory && /^git(?:\.exe)?$/iu.test(path.basename(file))) {
+            try {
+                const child = await new Workspace(cwd,signal).resolve(windows ? gitDirectory.replaceAll('\\','/') : gitDirectory);
+                const stat = await lstat(child);
+                if (stat.isDirectory() && await realpath(child)===child) gitIdentity=directoryIdentity(stat);
+            } catch { signal.throwIfAborted(); } // Without a proof the command still needs explicit consent.
+        }
         const identity = sha256(JSON.stringify([directoryIdentity(await lstat(root)),directoryIdentity(folder),
-            await binaryIdentity(shell),await binaryIdentity(file),searchPath()]));
-        return {root,cwd,file,identity};
+            await binaryIdentity(shell),await binaryIdentity(file),searchPath(),...(gitIdentity ? [gitIdentity] : [])]));
+        return {root,cwd,file,identity,gitIdentity};
     };
     const plan = await inspect();
     if (!plan) return unavailableExecutable();
@@ -207,6 +219,7 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
         ...(readable ? ['','Script',args[args.length-1]] : [])
     ].join('\n');
     const approved = await request.approve({kind:'command',requiresExplicitApproval:true,title:'Esegui sul PC · '+path.basename(file),
+        ...(plan.gitIdentity && {verifiedGitDirectory:true}),
         detail,targetId:target.id,workspace:relative,digest:sha256(JSON.stringify([target.id,operationId,relative,plan.identity,argv,detail]))});
     if (!approved) return {ok:false,denied:true,output:'Comando rifiutato. Comando proposto non eseguito. Non riproporre l’effetto con altri strumenti.',evidence:[]};
 

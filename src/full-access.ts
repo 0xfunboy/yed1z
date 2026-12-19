@@ -3,6 +3,7 @@ import { fullAccessCurrent, isFullAccessDuration } from './shared/full-access.ts
 import { conversationDestination } from './shared/conversation-destination.ts';
 import type { WorkbenchServers } from './workbench-servers.ts';
 import type { Store } from './store.ts';
+import { projectGit, relativeProjectFolder } from './execution/project-git.ts';
 import { assert, id, now } from './util.ts';
 
 const kind='full-access-grant';
@@ -88,22 +89,28 @@ export function assertFullAccess(store:Store,run:Run):void {
 /** Only direct project commands have a scope that the coordinator can assess.
  * Shell programs, free-form scripts and system configuration keep their prompt.
  * OS isolation, command guards and approval receipts are enforced independently. */
-export function projectCommand(input:Record<string,unknown>):boolean {
+export function projectCommand(input:Record<string,unknown>, gitDirectoryVerified = false):boolean {
     if(typeof input.executable!=='string' || !/^[a-z0-9._+-]+(?:\.exe)?$/i.test(input.executable))return false;
     const exe=input.executable.replace(/\.exe$/i,'').toLowerCase();
     const args=input.args??[];
     if(!Array.isArray(args) || args.some(arg=>typeof arg!=='string' || /[\x00-\x1f\x7f]/.test(arg)))return false;
     const relative=(part:string)=>/^[a-z0-9_.@][a-z0-9_.@+\-/]*$/i.test(part) &&
         !part.split('/').some(s=>s==='..' || s.startsWith('.git') || s==='.ssh');
-    if(input.cwd!==undefined && (typeof input.cwd!=='string'|| !relative(input.cwd)))return false;
-    const [verb,...tail]=args;
+    if(input.cwd!==undefined && (typeof input.cwd!=='string'|| !relativeProjectFolder(input.cwd)))return false;
     if(exe==='git') {
+        const git=projectGit(args);
+        if (!git || git.directory && !gitDirectoryVerified) return false;
+        const {verb,tail}=git;
+        if(verb==='branch')return tail.length===1 && tail[0]==='--show-current';
         if(['status','log','diff','show','ls-files','rev-parse'].includes(verb))return tail.every(arg=>
             ['--','--short','-s','--stat','--staged','--cached','--name-only','--oneline','--show-toplevel','--abbrev-ref','--porcelain','--branch','--no-color','--no-pager','--check'].includes(arg) ||
+            verb==='status' && ['-b','-sb','-bs','--porcelain=v1','--porcelain=v2'].includes(arg) ||
+            verb==='log' && (arg==='-n' || /^--max-count=\d{1,3}$/u.test(arg)) ||
             /^-(?:\d{1,3}|n\d{1,3})$/.test(arg) || relative(arg));
         if(verb==='add')return tail.length>0 && tail.every(arg=>arg==='--'||relative(arg));
         return verb==='commit' && tail.length===2 && tail[0]==='-m' && !!tail[1].trim();
     }
+    const [verb,...tail]=args;
     if(['npm','pnpm','yarn','bun'].includes(exe)) {
         if(['install','ci','add','i'].includes(verb))return tail.every(arg=>
             ['-D','--save-dev','--frozen-lockfile','--ignore-scripts','--no-fund','--no-audit','--offline','--prefer-offline'].includes(arg) ||

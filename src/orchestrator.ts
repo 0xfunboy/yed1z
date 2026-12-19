@@ -1828,7 +1828,10 @@ export class Orchestrator {
             try {
                 const args=JSON.parse(call.arguments);
                 explicitCommand=typeof args.executable==='string';
-                scopedCommand=explicitCommand && !!run.fullAccess && projectCommand(args);
+                // The sandbox confines its processes. On a native host require the editor's
+                // directory proof for Git -C, including when an older editor is connected.
+                scopedCommand=explicitCommand && !!run.fullAccess &&
+                    projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true);
             } catch { return false; }
         }
         const valid = !run.fullAccess || (a.workspace===(run.spec?.workspace || '.') &&

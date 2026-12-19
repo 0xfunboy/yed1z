@@ -1,4 +1,4 @@
-import { fullAccessActive, assertFullAccess, projectCommand } from '../full-access.ts';
+import { fullAccessActive, assertFullAccess } from '../full-access.ts';
 import { requestedMediaOutput } from '../shared/intent.ts';
 import { delivery as assessDelivery, deliveryFacts, deliveryGoal, partialMessage, wantsDownloads } from './delivery.ts';
 import { consultAgents, consultAgentsTool } from './consult-agents.ts';
@@ -634,7 +634,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.');
             if (toolReadOnly) instructions.push(generator ? 'The workspace is read-only. Requested media can be generated privately in chat.' : 'Read-only task; do not propose tool side effects.');
             else if (run.fullAccess && fullAccessActive(this.store,run)) {
-                instructions.push('The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.');
+                instructions.push('The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. Set cwd to the repository path relative to the chat folder and start Git arguments with the subcommand. The coordinator checks every decision. System changes, destructive actions, opaque scripts, other folders and deployment still need explicit review. Never expand scope or repeat unconfirmed effects. Report actual receipts.');
             }
             else if (automaticEditor && !run.fullAccess && tools.some(tool=>tool.name==='run_command')) {
                 instructions.push('Automatic execution is enabled for this request on the connected VS Code host. Use run_command for ordinary necessary steps without asking in prose. New system dependencies require an explicit decision. Wait for the actual receipts. Stay within the requested task and workspace. Never elevate or access credentials. Never repeat denied, interrupted or uncertain effects.');
@@ -2242,8 +2242,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             ? { ok:false, denied:true, output:signal.aborted ? 'Download annullato prima del trasferimento.' : 'Download non autorizzato. Non ripetere la richiesta.', evidence:[] }
                             : await executeTool(storage?.call ?? call, { target, workspace: storage?.workspace ?? project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
                                 downloadScope: call.name==='download_file' ? sha256(JSON.stringify([run.ownerId,run.projectId,run.conversationId])) : undefined,
-                                automaticTurn:automaticEditor && !install && call.name==='run_command' &&
-                                    (!run.fullAccess || projectCommand(args) && fullAccessActive(this.store,run)) ? this.editorCommandTurn(run) : undefined,
+                                automaticTurn:automaticEditor && !install && call.name==='run_command'
+                                    ? () => (!run.fullAccess || operation?.fullAccessApproved) ? this.editorCommandTurn(run) : undefined
+                                    : undefined,
                                 assertReadable:()=>{
                                     assertRoundAuthorized(round); assertHostReads(); this.assertCurrentInputs(user,conversation,task.context!,run);
                                     if (host) assertHostTool(call.name);

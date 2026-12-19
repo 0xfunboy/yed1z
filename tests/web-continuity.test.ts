@@ -512,7 +512,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} loads an
       if (path.endsWith('/messages')) {
         this.submitted++;
         await post.promise;
-        const run = {...runFixture(),mode:'chat' as const};
+        const run = {...runFixture(),mode:'chat' as const,sourceMessageId:'sent'};
         this.state.runs.push(run);
         this.state.conversations[0]!.messages.push(
           {id:'sent',role:'user',text:body.text,runId:run.id,createdAt:now},
@@ -533,16 +533,33 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} loads an
   send(); send();
   assert.equal(api.submitted, 1);
   assert.ok(root.querySelector('#send[aria-busy=true]:disabled'));
-  assert.equal(input.value, 'Controlla il progetto');
+  assert.equal(input.value, '');
+  assert.equal(root.querySelectorAll('.message.user[data-outgoing]').length,1);
+  assert.equal(root.querySelector('.message.user[data-outgoing] .message-body')?.textContent,'Controlla il progetto');
+  const frame=(delta:string,offset:number,extra={})=>api.emit({type:'message.delta',projectId:'p1',
+    runId:'r1',data:{messageId:'pending',offset,delta,...extra}});
+  const body=()=>root.querySelector('[data-outgoing=assistant] .message-body')?.textContent;
+  frame('Inizio',0,{preview:true});
+  assert.equal(body(),undefined,'Unconfirmed frames must wait for the owner and run binding');
   post.resolve();
   await until(() => api.indexing && api.saving && api.reading, 'Index, visible page and draft must start in parallel');
   assert.equal(input.value, '');
   assert.equal(root.querySelector('[data-message-id=sent]'), null, 'Wait for authorized index');
+  assert.equal(body(),'Inizio');
+  assert.ok(root.querySelector('#stop:enabled:not([hidden])'));
+  frame('',0,{discardPreview:true});
+  await until(()=>!body()?.includes('Inizio'),'Withdrawn preview is still visible');
+  frame(' parte',5);
+  frame('Prima',0);
+  await until(()=>body()==='Prima parte','Stream stalled behind the index');
   input.value = 'Seguito'; input.dispatchEvent(new dom.window.Event('input'));
   index.resolve();
   await until(() => !!root.querySelector('[data-message-id=pending]'), 'Visible turn blocked by draft save');
   assert.ok(root.querySelector('#stop:enabled:not([hidden])'));
   assert.equal(root.querySelector('#send[aria-busy]'), null);
+  assert.equal(root.querySelectorAll('[data-outgoing]').length,0);
+  assert.equal(root.querySelectorAll('[data-message-id=sent]').length,1);
+  assert.equal(root.querySelector('[data-message-id=pending] .message-body')?.textContent,'Prima parte');
   draft.resolve(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(input.value, 'Seguito');
   assert.equal(api.submitted, 1);
@@ -582,7 +599,8 @@ test('a send during an older bootstrap gets a fresh index and rejects a supersed
   input.value = 'Il turno confermato';
   input.dispatchEvent(new dom.window.Event('input'));
   root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
-  await until(() => !input.value, 'Send must be acknowledged independently of the old refresh');
+  assert.equal(input.value,'');
+  await until(() => api.prefetched, 'Send must be acknowledged independently of the old refresh');
   assert.equal(api.prefetched, true, 'An older refresh must not delay reading the accepted transcript');
   assert.equal(root.querySelector('[data-message-id=fresh]'),null, 'A prefetched transcript must wait for the fresh index');
   older.resolve(); await refreshing;
@@ -961,4 +979,68 @@ for (const native of [false,true]) test((native?'VS Code':'Web')+' blocks incomp
   assert.equal(send.disabled,false);
   await flush();
   assert.deepEqual(api.drafts.get('/api/projects/p1/drafts/c1')?.attachmentIds,[]);
+});
+
+for (const typed of [false,true]) test(`delivery failure protects the sent draft and subsequent input (typing: ${typed})`,async t=>{
+  const gate=deferred();
+  t.after(gate.resolve);
+  class Offline extends WindowApi {
+    override async request<T>(method:string,path:string,body?:any):Promise<T> {
+      if (path.endsWith('/messages')) { await gate.promise; throw new ApiError('offline',503); }
+      return super.request<T>(method,path,body);
+    }
+  }
+  const api=new Offline();
+  const {root,dom}=await setup(t,api);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const write=(text:string)=>{input.value=text; input.dispatchEvent(new dom.window.Event('input'));};
+  write('Prima bozza');
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  assert.equal(input.value,'');
+  if (typed) write('Seconda bozza');
+  gate.resolve();
+  await until(()=>!root.querySelector('#send[aria-busy]'),'Send did not settle');
+  if (typed) {
+    assert.equal(input.value,'Seconda bozza');
+    const recover=root.querySelector<HTMLButtonElement>('[data-outgoing=user] button')!;
+    assert.ok(recover);
+    recover.click();
+    assert.equal(input.value,'Seconda bozza');
+    await until(()=>!recover.disabled,'Recovery must stay available');
+    write('');
+    recover.click();
+  }
+  assert.equal(input.value,'Prima bozza');
+  assert.equal(root.querySelector('[data-outgoing]'),null);
+});
+
+test('a local echo survives refresh only in the sending conversation and never overwrites a repeated draft',async t=>{
+  const gate=deferred();
+  t.after(gate.resolve);
+  class SlowMessage extends DraftApi {
+    override async request<T>(method:string,path:string,body?:any):Promise<T> {
+      if (path.endsWith('/messages')) await gate.promise;
+      return super.request<T>(method,path,body);
+    }
+  }
+  const api=new SlowMessage();
+  secondThread(api);
+  const {root,dom,click,app}=await setup(t,api);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  const write=()=>{input.value='Verifica'; input.dispatchEvent(new dom.window.Event('input'));};
+  write();
+  root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await app.refresh();
+  assert.ok(root.querySelector('[data-outgoing=user]'));
+  assert.equal(input.value,'');
+  click('[data-conversation-id="other"]');
+  await until(()=>!root.querySelector('[data-outgoing]'),'Leaked local echo into a second chat');
+  assert.equal(input.value,'');
+  click('[data-conversation-id="c1"]');
+  await until(()=>!!root.querySelector('[data-outgoing=user]'),'Lost pending message');
+  assert.equal(input.value,'');
+  write();
+  gate.resolve();
+  await until(()=>!root.querySelector('#send[aria-busy]'),'Send did not settle');
+  assert.equal(input.value,'Verifica');
 });

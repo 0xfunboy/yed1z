@@ -26,6 +26,26 @@ async function fixture(t:test.TestContext) {
     return {root,cwd,approvals,proposal,run,shell};
 }
 
+test('editor native command binds nested Git directories to the proposal and excludes symlinks',async t=>{
+    const f=await fixture(t);
+    const repo=path.join(f.cwd,'repo');
+    await mkdir(repo);
+    const command={...f.proposal(''),executable:'git',args:['-C','repo','status','--short']};
+    await assert.rejects(f.run(command,{approve:async a=>{
+        assert.equal(a.verifiedGitDirectory,true);
+        await rename(repo,repo+'-old');
+        await mkdir(repo);
+        return true;
+    }}),/cambiato/);
+    await rm(repo,{recursive:true});
+    await symlink(f.root,repo,process.platform==='win32'?'junction':'dir');
+    const result=await f.run(command,{approve:async a=>{
+        assert.equal(a.verifiedGitDirectory,undefined);
+        return false;
+    }});
+    assert.equal(result.denied,true);
+});
+
 test('editor native command binds literal argv, shell, folder and explicit approval to the observation', async t=>{
     const f=await fixture(t);
     const literal='spaces and $(echo literal) > file';

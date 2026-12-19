@@ -305,7 +305,7 @@ export class EditorWorkspaces {
 
     private async execute(projectId: string, session: string | undefined, request: ExecutionRequest|AssetExportRequest, folder?: EditorChatFolder) {
         const operation = request.operation;
-        const automatic = operation.kind==='process' ? request.automaticTurn : undefined;
+        let automatic: EditorAutomaticTurn | undefined;
         assert(editorOperation(operation) && (request.workspace || '.') === (folder?.workspace ?? '.'),403,'EDITOR_OPERATION','Strumento non disponibile per la cartella dell’editor.');
         const verifyCommand=operation.kind==='process' ? () => {
             const channel=this.channels.get(projectId);
@@ -408,6 +408,7 @@ export class EditorWorkspaces {
             prepared.approval.workspace === (folder?.workspace ?? '.') && /^[a-f0-9]{64}$/u.test(prepared.approval.digest),
             409,'EDITOR_APPROVAL','L’editor ha restituito un’approvazione non valida.');
         if (!await request.approve(prepared.approval)) return prepared.result;
+        if (operation.kind==='process') automatic=request.automaticTurn?.();
         await request.assertWritable?.();
         return (await dispatch(prepared.approval.digest)).result;
     }

@@ -79,8 +79,8 @@ test('Full Access confirms the chat, server, workspace and duration, sends the s
     f.buttonText('Attiva Full Access',confirm).click();
     await f.flush();
     assert.equal(f.mode.value,'full');
-    assert.equal(f.status.hidden,false);
-    assert.match(f.status.textContent!,/Full Access fino al/);
+    assert.equal(f.status.hidden,true);
+    assert.match(f.mode.title,/Full Access fino al/);
     assert.deepEqual(f.api.calls.find(c=>c.path===f.api.grantUrl)?.body,
         {expectedWorkspace:f.api.workspace,durationMinutes:240,confirm:true});
     const message=await f.send();
@@ -88,7 +88,7 @@ test('Full Access confirms the chat, server, workspace and duration, sends the s
     assert.deepEqual(message.permissions,{write:true,commands:true,deploy:false});
     assert.equal(message.editorAutomatic,undefined);
     assert.ok(!JSON.stringify(f.dom.window.localStorage).includes('full_hidden'));
-    f.click('#revoke-full-access');
+    f.choose('manual');
     await f.flush();
     assert.equal(f.mode.value,'manual');
     assert.equal(f.status.hidden,true);
@@ -134,7 +134,7 @@ test('Full Access fails closed on activation error, preserves a failed revocatio
     f.choose('manual');
     await f.flush();
     assert.equal(f.mode.value,'full');
-    assert.equal(f.status.hidden,false);
+    assert.equal(f.status.hidden,true);
     f.api.state.fullAccessGrants=[];
     await f.app.refresh();
     assert.equal(f.mode.value,'manual');
@@ -169,6 +169,7 @@ test('one-turn limits pause Full Access without renewing it, and choosing Automa
         f.root.querySelectorAll<HTMLInputElement>('.autonomy-actions input')[1]!.click();
         f.buttonText('Usa questi limiti').click();
         assert.equal(f.mode.value,'custom');
+        assert.equal(f.status.hidden,false);
         assert.match(f.status.textContent!,/Sospeso per il prossimo turno/);
     };
     customize();
@@ -236,7 +237,7 @@ test('Full Access in a trusted VS Code chat uses the linked folder proof, and a 
     assert.equal(dialog.querySelector('option[value=always]')?.textContent,'Always');
     f.buttonText('Enable Full Access',dialog).click();
     await f.flush();
-    assert.match(f.status.textContent!,/Full Access until/);
+    assert.match(f.mode.title,/Full Access until/);
     const msg=await f.send();
     assert.equal(msg.fullAccessGrantId,'full_hidden');
     assert.deepEqual(msg.editorAutomatic,{path:p.editorFolder.path});
@@ -282,10 +283,13 @@ test('Full Access Always is explicit, survives refresh without a deadline and ca
     t.mock.timers.enable({apis:['Date'],now:Date.now()+365*86400000});
     await f.app.refresh();
     assert.equal(f.mode.value,'full');
-    assert.match(f.status.textContent!,/Full Access · Sempre/);
+    assert.equal(f.status.hidden,true);
+    assert.equal(f.status.textContent,'');
+    assert.match(f.mode.title,/fino a revoca.*Manuale/);
+    assert.equal(f.root.querySelector('#approval-mode-hint')!.textContent,f.mode.title);
     assert.doesNotMatch(f.status.textContent!,/1970|Invalid|fino al/);
     assert.equal((await f.send()).fullAccessGrantId,'full_hidden');
-    f.click('#revoke-full-access');
+    f.choose('manual');
     await f.flush();
     assert.equal(f.mode.value,'manual');
     assert.equal(f.status.hidden,true);

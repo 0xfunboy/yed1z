@@ -112,6 +112,8 @@ export type Operation =
 export interface ExecutionApproval {
   /** A broad run grant does not authorize a newly proposed process. */
   requiresExplicitApproval?: true;
+  /** Native editor has bound each Git -C operand to the scoped directory proof. */
+  verifiedGitDirectory?: true;
   kind: 'write' | 'command' | 'deployment';
   title: string;
   detail: string;
@@ -174,8 +176,8 @@ export interface ExecutionRequest {
   downloadScope?: string;
   /** Runner-only download supervisor. The worker may stage but never publish a file. */
   stageDownload?: (identity:string,folder:string)=>Promise<{file:string;bytes:number;confirm:()=>Promise<void>;publish:(destination:string)=>void}>;
-  /** Editor only. Never sourced from model arguments. */
-  automaticTurn?: import('../editor-workspace-protocol.ts').EditorAutomaticTurn;
+  /** Coordinator callback after approval. No turn consent for manually approved commands. */
+  automaticTurn?: () => import('../editor-workspace-protocol.ts').EditorAutomaticTurn | undefined;
   /** Set by the coordinator for a coder command whose output should be collected. */
   captureOutputs?: boolean;
   /** Optional bounded terminal observation, independent of delivery verification. */

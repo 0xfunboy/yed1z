@@ -428,3 +428,112 @@ test('Linux desktop does not trust a stale matching observation over a different
   assert.deepEqual(api.opened,[]);
   assert.deepEqual(api.surfaces,[]);
 });
+
+const terminalIcon = '#wb-activitybar [data-activity="terminal"]';
+test('a late VS Code host message avoids preparing a duplicate shell when restoring an SSH conversation',async t=>{
+  const api=new ExplorerApi(remote,'near');
+  api.onHost=handler=>{api.notify=handler;return ()=>{};};
+  const launches:unknown[]=[];
+  Object.assign(api,{openServerTerminal:async(target:unknown)=>{launches.push(target);}});
+  const f=await setup(t,api,undefined,'#view=control&server=near&conversation=c1');
+  await f.flush();
+  assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
+  api.notify(remote); await f.flush();
+  assert.equal(launches.length,0);
+  f.click(terminalIcon); await f.flush();
+  assert.ok(f.root.querySelector('.wb-native-terminal'));
+  assert.equal(launches.length,1);
+  assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
+});
+
+test('native terminal opens the current SSH folder only on click and returns to the embedded terminal on a different host',async t=>{
+  const api=new ExplorerApi(remote,'near');
+  const launches:unknown[]=[];
+  Object.assign(api,{openServerTerminal:async(target:unknown)=>{launches.push(target);}});
+  const f=await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="near"]'); await f.flush();
+  assert.deepEqual(launches,[]);
+  assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
+  f.click(terminalIcon); await f.flush();
+  assert.ok(f.root.querySelector('#page-view .wb-native-terminal'));
+  assert.equal(f.root.querySelector('.wb-terminal-viewport,.wb-terminal-sidebar'),null);
+  const target={userId:api.state.user.id,serverId:'near',targetId:'near',path:'/home/dev',directoryIdentity:'near'};
+  assert.deepEqual(launches,[target]);
+  await f.app.refresh(); await f.flush();
+  assert.equal(launches.length,1);
+  f.click('#page-view .wb-native-terminal button'); await f.flush();
+  assert.deepEqual(launches,[target,target]);
+  assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
+  api.notify({...remote,editorMachineIdentity:other}); await f.flush();
+  assert.equal(f.root.querySelector('.wb-native-terminal'),null);
+  assert.ok(f.root.querySelector('.wb-terminal-page .wb-terminal-viewport'));
+  assert.ok(api.calls.some(c=>c.path==='/api/workbench/terminals'));
+  api.notify(remote); await f.flush();
+  assert.ok(f.root.querySelector('.wb-native-terminal'));
+  assert.equal(f.root.querySelector('.wb-terminal-viewport'),null);
+  assert.equal(launches.length,2);
+  assert.deepEqual(api.surfaces,[]);
+});
+
+test('VS Code uses the embedded terminal for another server even with the same folder and hostname',async t=>{
+  const api=new ExplorerApi(remote);
+  let launches=0;
+  Object.assign(api,{openServerTerminal:async()=>{++launches;}});
+  const f=await setup(t,api,undefined,'#view=control&server=far&conversation=c1');
+  f.click(terminalIcon); await f.flush();
+  assert.equal(f.root.querySelector('.wb-native-terminal'),null);
+  assert.ok(f.root.querySelector('#page-view .wb-terminal-page .wb-terminal-viewport'));
+  assert.ok(f.root.querySelector('#wb-context-panel .wb-terminal-sidebar'));
+  assert.equal(launches,0);
+  assert.ok(api.calls.some(c=>c.path==='/api/workbench/terminals'));
+});
+
+test('a pending native terminal handoff is canceled on navigation without a fallback shell',async t=>{
+  const api=new ExplorerApi(remote,'near');
+  const gate=Promise.withResolvers<void>();
+  let launches=0,cancels=0;
+  Object.assign(api,{openServerTerminal:async()=>{++launches;await gate.promise;},cancelTerminalHandoff:()=>++cancels});
+  const f=await setup(t,api,undefined,'#view=control&server=near&conversation=c1');
+  f.click(terminalIcon); await f.flush();
+  assert.ok(f.root.querySelector('.wb-native-terminal[aria-busy] button:disabled'));
+  f.click(terminalIcon); await f.flush();
+  assert.equal(launches,1);
+  f.click('#wb-activitybar [data-activity="conversations"]');
+  gate.reject(new Error('stale'));
+  await f.flush();
+  assert.equal(cancels,1);
+  assert.equal(f.root.querySelector('.wb-native-terminal,.wb-error'),null);
+  assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
+});
+
+test('This PC uses the native terminal for the selected Windows chat folder without preparing an embedded PTY',async t=>{
+  const root='C:\\Users', device='d'.repeat(64);
+  const api=new ExplorerApi({host:'PC',trusted:true,endpoint:remote.endpoint,localServerRoot:root,localDevice:device});
+  Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:true});
+  const project=api.state.projects[0]!,chat=api.state.conversations[0]!;
+  delete project.serverId;delete project.serverDirectory;delete project.serverConversationHome;
+  delete project.workspace;delete project.targetId;delete chat.serverId;
+  project.editorFolder={path:root,host:'PC',deviceRoot:true,device};
+  chat.editorChatFolder={path:root+'\\Ada\\project',workspace:'Ada/project',directoryIdentity:'one',rootIdentity:'two'};
+  const launches:unknown[]=[];
+  let embedded=0;
+  Object.assign(api,{desktopPty:async()=>{++embedded;},openDesktopTerminal:async(target:unknown)=>{
+    launches.push(target);
+    if(launches.length===1) throw Error('Cartella da verificare');
+  }});
+  const f=await setup(t,api,undefined,'#view=control&server=desktop&conversation=c1');
+  const draft=f.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  draft.value='Da conservare';
+  draft.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+  f.click('#wb-mobile-activities [data-activity="terminal"]'); await f.flush();
+  assert.match(f.root.querySelector('.wb-native-terminal .wb-error')?.textContent ?? '',/Cartella da verificare/);
+  const target={userId:api.state.user.id,path:chat.editorChatFolder.path,conversationId:'c1'};
+  assert.deepEqual(launches,[target]);
+  f.click('.wb-native-terminal button'); await f.flush();
+  assert.equal(f.root.querySelector('.wb-native-terminal .wb-error'),null);
+  assert.deepEqual(launches,[target,target]);
+  f.click('#view-back');await f.flush();
+  assert.equal(draft.value,'Da conservare');
+  assert.equal(embedded,0);
+  assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
+});

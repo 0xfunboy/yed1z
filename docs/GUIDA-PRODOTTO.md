@@ -32,7 +32,11 @@ Per esempio, **Qwen4 35B A3B · RTX 3090** genera la risposta su **Server-Prod-G
 3. Controlla macchina e percorso nella testata. In **Esplora file** puoi vedere e cercare anche i nomi di percorsi protetti, collegamenti simbolici e file speciali. Passa sull’icona per identificarli. Il tasto destro o **Maiusc+F10** permette di copiarne il percorso assoluto o relativo. Le cartelle private di altri utenti restano visibili solo a chi ha accesso.
 4. Scrivi la richiesta e, per un’operazione sui file, apri l’attività associata alla risposta. Cerca percorso, esito ed eventuali limiti di lettura. Per una modifica guarda anche il diff e la verifica eseguita.
 
-Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condiviso, la cartella iniziale e i repository Git. Se puoi usare il terminale, YED1Z riprende la sessione nella stessa cartella o ne apre una senza inviare comandi. Puoi cominciare a lavorare mentre termina la scansione dei server più grandi.
+Quando scegli un server, YED1Z prepara in parallelo lo storico personale e condiviso, la cartella iniziale e i repository Git. Sul Web e per le altre macchine, YED1Z prepara il terminale integrato se autorizzato. Su Questo PC e sullo stesso host verificato di VS Code, scegli **Terminale** per aprire o richiamare la sessione nativa nella cartella di avvio. Puoi cominciare a lavorare mentre termina la scansione dei server più grandi.
+
+Quando premi **Invia**, la richiesta e gli allegati appaiono subito in chat. Puoi già scrivere il messaggio successivo. Se manca la conferma di consegna, ritrovi la bozza nel campo di testo. Se stai già scrivendo, usa **Recupera bozza** dopo aver conservato il nuovo testo. La risposta compare appena arrivano i primi frammenti del turno confermato.
+
+Il selettore arancione indica che **Full Access** è attivo nella destinazione confermata. Passa il puntatore sul selettore per vedere la durata. Scegli **Manuale** per revocarlo. Le normali letture Git con `-C` in una sottocartella verificata rientrano nel consenso. Per operazioni esterne, installazioni di sistema e rilasci resta necessaria una conferma separata.
 
 **Quale Explorer si apre?** Sul sito usi sempre l’albero di YED1Z. Nell’estensione usi Explorer di VS Code quando scegli **Questo PC** o il server verificato su cui è aperta la finestra. Per esempio, da una finestra Remote SSH sul server A, scegliendo il server B vedrai i file di B in YED1Z. Se manca la conferma della macchina, YED1Z mantiene la navigazione interna. Anche i link in chat seguono questa scelta.
 

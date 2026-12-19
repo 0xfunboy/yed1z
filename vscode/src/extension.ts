@@ -1,3 +1,4 @@
+import { NativeTerminals } from './native-terminal.ts';
 import { gatewayTimeoutMs } from '../../web/transport-limits.ts';
 import * as vscode from 'vscode';
 import { createHash, randomBytes } from 'node:crypto';
@@ -42,6 +43,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private readonly editorSessions:EditorSessions;
   private readonly chatFiles = new ChatFiles();
   private chatFileRequest = 0;
+  private terminalRequest = 0;
+  private readonly nativeTerminals = new NativeTerminals();
   private readonly terminals: DesktopTerminals;
   constructor(context:vscode.ExtensionContext){
     this.context=context;
@@ -100,7 +103,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       .replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g,(_all,attribute:string,file:string,version?:string)=>`${attribute}="${view.webview.asWebviewUri(vscode.Uri.joinPath(assets,file))}${version ?? ''}"`)
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
   }
-  private abortAll(){this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
+  private abortAll(){++this.terminalRequest;this.nativeTerminals.clear();this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Accedi a YED1Z con la tua chiave personale.');return new GatewayClient(endpoint,token);}
   private async openDesktopRoot(path: unknown) {
     const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path));
@@ -208,9 +211,11 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='openExtensions'){await vscode.commands.executeCommand('workbench.view.extensions');return;}
-    if ((message.type === 'desktopPty' || message.type === 'desktopFiles' || message.type === 'desktopGit' || message.type === 'openChatFile') && typeof message.id === 'string' && message.id.length <= 120) {
+    if (message.type === 'cancelTerminalHandoff') { ++this.terminalRequest; return; }
+    const nativeTerminal = message.type === 'openDesktopTerminal' || message.type === 'openServerTerminal';
+    if ((nativeTerminal || message.type === 'desktopPty' || message.type === 'desktopFiles' || message.type === 'desktopGit' || message.type === 'openChatFile') && typeof message.id === 'string' && message.id.length <= 120) {
       const view = this.view;
-      const request = message.type === 'openChatFile' ? ++this.chatFileRequest : undefined;
+      const request = message.type === 'openChatFile' ? ++this.chatFileRequest : nativeTerminal ? ++this.terminalRequest : undefined;
       try {
         const client = await this.client();
         if (!view || this.view !== view || !vscode.workspace.isTrusted) throw new Error('Apri una finestra attendibile di VS Code.');
@@ -218,6 +223,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (message.type === 'openChatFile')
           data = await this.chatFiles.open(client,this.editorSessions,message,
             ()=>this.view===view && client.endpoint===this.endpoint() && request===this.chatFileRequest);
+        else if (nativeTerminal)
+          await this.nativeTerminals.open(client,this.editorSessions,message.type === 'openServerTerminal',message.target,
+            ()=>this.view===view && client.endpoint===this.endpoint() && request===this.terminalRequest);
         else if (message.type === 'desktopPty') data = await this.terminals.request(client,message.target,message.action,message);
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client,message.target);
@@ -248,10 +256,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       }
       return;
     }
-    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopTerminal'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
+    if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
       try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
         : message.type === 'chooseDesktopWorkspace' ? await this.editorSessions.chooseDesktopWorkspace(await this.client(),message.action)
-        : message.type === 'openDesktopTerminal' ? await this.editorSessions.openDesktopTerminal(await this.client(),message.target)
         : message.type === 'openDesktopRoot' ? await this.openDesktopRoot(message.path)
         : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
         : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()

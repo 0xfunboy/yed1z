@@ -2119,3 +2119,7 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 @media (pointer:coarse) {
   .composer > #attachments-preview:not([hidden]) { --attachment-row-size:38px; }
 }
+
+/* The short-lived local echo is plain text until the saved turn takes its place. */
+.messages [data-outgoing] .message-body { white-space: pre-wrap; }
+.messages [data-outgoing] .message-attachments { display: flex; flex-wrap: wrap; gap: 6px; }

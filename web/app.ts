@@ -74,6 +74,7 @@ import { prepareSelectLabel } from './ui/select.ts';
 import { attachmentButton, previewAttachment } from './chat/attachment-preview.ts';
 import { messageImages, preserveMessageImages, sameAttachment } from './chat/image-preview.ts';
 import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, resumeButton, resumeHint, resumeWithModelButton, updateStreamingAnswer } from './chat/message-view.ts';
+import { OutgoingTurn } from './chat/outgoing-turn.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
@@ -212,6 +213,7 @@ export class ControlRoom {
   private loginDialog?: HTMLDialogElement;
   private disposed = false;
   private sending = false;
+  private outgoing?: OutgoingTurn;
   private connected?: boolean;
   private searchQuery = '';
   private searchResults?: { projectId: string; value: KnowledgeSearchResult };
@@ -920,7 +922,9 @@ export class ControlRoom {
     return run && !activeRunStatuses.has(run.status) ? run : undefined;
   }
   private get stopTarget(): Run | undefined {
-    const run = this.openChat ?? this.activeMission;
+    const accepted=this.currentOutgoing()?.run;
+    const run = this.openChat ?? this.activeMission ?? (accepted && activeRunStatuses.has(accepted.status) &&
+      !this.data?.runs.some(item=>item.id===accepted.id) ? accepted : undefined);
     return run?.mode === 'chat' && !activeRunStatuses.has(run.status) ? undefined : run;
   }
   private get currentRun(): Run | undefined { return this.data?.runs.find(item => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.latestRun(); }
@@ -1069,8 +1073,8 @@ export class ControlRoom {
     const duration=this.select(durations,'60');
     duration.name='durationMinutes';
     const note=this.el('p','fine-print',this.english
-      ? 'No expiry. Access stays active after you restart. Choose Revoke to turn it off.'
-      : 'Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Revoca.');
+      ? 'No expiry. Access stays active after you restart. Choose Manual to turn it off.'
+      : 'Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Manuale.');
     note.id='full-access-duration-note';
     note.hidden=true;
     duration.setAttribute('aria-describedby',note.id);
@@ -1127,10 +1131,10 @@ export class ControlRoom {
       }
     }
   }
-  private renderFullAccess(paused: boolean): void {
+  private renderFullAccess(paused: boolean): string {
     const previous=this.accessWatch, grant=this.fullAccessGrant, key=this.approvalStorageKey();
     const status=this.q('#full-access-status');
-    status.hidden=!grant;
+    status.hidden=!grant || !paused;
     if (previous && (previous.key!==key || previous.id!==grant?.id || previous.expiresAt!==grant?.expiresAt)) {
       clearTimeout(previous.timer);
       this.accessWatch=undefined;
@@ -1138,7 +1142,7 @@ export class ControlRoom {
         ? this.english ? 'Full Access expired.' : 'Full Access scaduto.'
         : this.english ? 'Full Access is no longer active.' : 'Full Access non è più attivo.');
     }
-    if (!grant) { status.querySelector('span')!.textContent=''; return; }
+    if (!grant) { status.querySelector('span')!.textContent=''; return ''; }
     if (!this.accessWatch) {
       if (this.chatAutomatic) this.saveChatApproval(key);
       const timer=grant.expiresAt===null ? undefined
@@ -1146,15 +1150,15 @@ export class ControlRoom {
       this.accessWatch={key,id:grant.id,expiresAt:grant.expiresAt,timer};
     }
     const duration=grant.expiresAt===null
-      ? this.english ? 'Full Access · Always' : 'Full Access · Sempre'
+      ? this.english ? 'Full Access until revoked' : 'Full Access fino a revoca'
       : (this.english ? 'Full Access until ' : 'Full Access fino al ') + this.dateTime(grant.expiresAt);
-    const text=duration +
-      (paused ? this.english ? ' · Paused for the next turn' : ' · Sospeso per il prossimo turno' : '');
+    const text=paused ? (this.english ? 'Full Access · Paused for the next turn' : 'Full Access · Sospeso per il prossimo turno') : '';
     const label=status.querySelector('span')!;
     if (label.textContent!==text) label.textContent=text;
     const revoke=this.q<HTMLButtonElement>('#revoke-full-access');
     revoke.disabled=this.changingAccess.has(this.conversationId);
-    revoke.textContent=this.english ? 'Revoke' : 'Revoca';
+    revoke.textContent=paused ? (this.english ? 'Revoke' : 'Revoca') : '';
+    return duration + (this.english ? '. Choose Manual to revoke.' : '. Scegli Manuale per revocare.');
   }
   private get currentApproval(): {key:string; destination:string; automatic:boolean; permissions:Run['permissions']; fullAccessGrantId?:string} | undefined {
     const choice = this.nextApproval;
@@ -1397,9 +1401,9 @@ export class ControlRoom {
     });
     theme.focus();
   }
-  private pendingReply?: ChatMessage | 'full';
+  private pendingReply?: ChatMessage | 'full' | 'outgoing';
 
-  private paintStream(reply?: ChatMessage | 'full'): void {
+  private paintStream(reply?: ChatMessage | 'full' | 'outgoing'): void {
     // Metadata changes or multiple turns in one frame need the complete transcript diff.
     if (reply) this.pendingReply = this.pendingReply && this.pendingReply !== reply ? 'full' : reply;
     if (this.streamFrame !== undefined || this.disposed) return;
@@ -1409,7 +1413,8 @@ export class ControlRoom {
       const pending = this.pendingReply;
       this.pendingReply = undefined;
       if (this.view === 'control') {
-        if (pending) this.renderMessages(pending === 'full' ? undefined : pending);
+        if (pending === 'outgoing') this.paintOutgoing();
+        else if (pending) this.renderMessages(pending === 'full' ? undefined : pending);
         if (this.taskId) this.renderTaskDetail();
       } else if (this.view === 'journey' && this.journeyEventId === undefined) {
         const detail = this.root.querySelector<HTMLElement>('#journey-active-task');
@@ -2341,6 +2346,8 @@ export class ControlRoom {
     if (!event.type.endsWith('.delta')) { this.events.push(event); if (this.events.length > 300) this.events.splice(0, this.events.length - 300); }
     if (event.type === 'message.delta' && event.data && this.data) {
       const result = this.liveAnswers.receive(this.data, event);
+      if (event.runId && this.outgoing?.run?.id === event.runId && (!result || result === 'refresh'))
+        this.paintStream('outgoing');
       if (result === 'refresh') {
         const id = event.data.messageId, epoch = this.identityEpoch;
         if (this.loading && typeof id === 'string') {
@@ -3538,6 +3545,33 @@ export class ControlRoom {
     this.threadOpening = false;
   }
 
+  private outgoingScope() {
+    return {ownerId:this.data?.user.id ?? '',projectId:this.projectId,thread:this.conversationId,
+      workspace:this.turnWorkspace(),revision:this.conversation?.historyRevision ?? 0};
+  }
+
+  private currentOutgoing() {
+    if (!this.outgoing || this.readingSharedChat || this.choosingHome || !this.canWrite ||
+        !this.outgoing.matches(this.outgoingScope())) return;
+    return this.outgoing;
+  }
+
+  // Bypass the history diff in the input handler and during the first streamed
+  // frames. The canonical page replaces both elements in one transcript diff.
+  private paintOutgoing(forceScroll=false) {
+    const turn=this.currentOutgoing();
+    if (!turn || this.view!=='control') return;
+    const log=this.q('#messages');
+    const follow=forceScroll || log.scrollHeight-log.scrollTop-log.clientHeight<100;
+    const nodes=turn.elements(this.conversation,turn.run && this.liveAnswers.preview(turn.run));
+    if (nodes.length) log.querySelector(':scope > .welcome')?.remove();
+    // A snapshot can arrive before its DOM diff. Keep the current echo until
+    // syncTranscript replaces it. Only a new submission retires an older one.
+    if (forceScroll) for (const node of log.querySelectorAll(':scope > [data-outgoing]')) node.remove();
+    for (const node of nodes) if (node.parentElement!==log) log.append(node);
+    if (follow) log.scrollTop=log.scrollHeight;
+  }
+
   private updateWorkStatus?: ()=>void;
   private renderMessages(reply?: ChatMessage): void {
     this.updateWorkStatus?.();
@@ -3735,6 +3769,15 @@ export class ControlRoom {
       const notice = this.el('div','media-error',this.t('Stato delle generazioni non disponibile.'));
       notice.append(this.button(this.t('Riprova'),() => this.media.refresh(),{className:'text-button'}));
       next.push(notice);
+    }
+    const outgoing=this.currentOutgoing();
+    if (outgoing) {
+      const nodes=outgoing.elements(conversation,outgoing.run && this.liveAnswers.preview(outgoing.run));
+      if (nodes.length) {
+        const welcome=next.findIndex(element=>element.classList.contains('welcome'));
+        if (welcome>=0) next.splice(welcome,1);
+        next.push(...nodes);
+      } else if (outgoing.delivered) this.outgoing=undefined;
     }
     // Keep unchanged turns mounted. Streaming and telemetry must not collapse
     // a reader's expanded evidence, steal focus, or erase a text selection.
@@ -4387,6 +4430,8 @@ export class ControlRoom {
   private terminalIntent?: string;
 
   private composerInput(): void {
+    const turn=this.currentOutgoing();
+    if (turn && !turn.delivered) turn.nextDraftStarted=true;
     // Typing can change dispatch and validation without changing the model, folder or approvals.
     const intent = this.requestIntent();
     if (intent.terminal?.kind !== this.terminalIntent || this.q<HTMLSelectElement>('#mode-select').value === 'steer') {
@@ -4492,18 +4537,17 @@ export class ControlRoom {
     custom.textContent = this.t('Personalizzata');
     custom.hidden = approveManually || approveAutomatically;
     approvalMode.value = trash || approveManually ? 'manual' : approval.fullAccessGrantId ? 'full' : approveAutomatically ? 'automatic' : 'custom';
-    this.renderFullAccess(approvalMode.value !== 'full');
-    approvalMode.title = trash ? (this.english ? 'Approval for moving to trash' : 'Approvazione per lo spostamento nel cestino') : intent.terminal?.kind === 'recipe'
+    const accessHint = this.renderFullAccess(approvalMode.value !== 'full');
+    approvalMode.title = approvalMode.value === 'full' ? accessHint : trash ? (this.english ? 'Approval for moving to trash' : 'Approvazione per lo spostamento nel cestino') : intent.terminal?.kind === 'recipe'
       ? (this.english ? 'Approval for this command' : 'Approvazione per questo comando')
       : this.english ? 'Approvals for this chat' : 'Approvazioni per questa chat';
     this.q('#approval-label').textContent = this.t('Approvazioni');
-    this.q('#approval-mode-hint').textContent = trash
+    this.q('#approval-mode-hint').textContent = approvalMode.value === 'full' ? accessHint : trash
       ? (this.english ? 'Confirm the exact path before moving it to trash.' : 'Conferma il percorso prima di spostarlo nel cestino.') : intent.terminal?.kind === 'recipe'
       ? (approval?.permissions.commands
         ? this.english ? 'The authorized command runs automatically.' : 'Il comando autorizzato parte automaticamente.'
         : this.english ? 'You can approve the exact command before it runs.' : 'Puoi approvare il comando prima che parta.')
       : approveManually ? this.t('Ti chiede conferma per modifiche, comandi e rilasci.')
-      : approval.fullAccessGrantId ? (this.english ? 'Full Access is active for this chat and folder.' : 'Full Access attivo per questa chat e cartella.')
       : approveAutomatically ? (this.english ? 'Automatic approvals are on for this chat until you select Manual.' : 'Approvazioni automatiche attive per questa chat finché non scegli Manuale.')
       : this.english ? 'This request uses your custom permissions.' : 'La richiesta usa le autorizzazioni personalizzate.';
     mode.title = personalChat
@@ -4561,7 +4605,7 @@ export class ControlRoom {
       activeMissionBadge.hidden = true;
     }
     this.q<HTMLButtonElement>('#send').hidden = false; this.q<HTMLButtonElement>('#stop').hidden = !active;
-    this.q<HTMLButtonElement>('#stop').disabled = this.sending;
+    this.q<HTMLButtonElement>('#stop').disabled = this.sending && !this.outgoing?.delivered;
     this.q<HTMLButtonElement>('#attach-file').disabled = !this.project || !this.canWrite;
     this.updateSendControls(input, intent, guide);
     this.composerShortcuts.sync();
@@ -8517,6 +8561,7 @@ export class ControlRoom {
     if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
+    this.outgoing = undefined;
     this.loading = undefined; this.data = undefined; this.serverNameCache = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.restoreAttachments([]); this.attachmentRenderKey = ''; this.concurrentUploads.clear(); this.journeyEventId = undefined;
@@ -10618,7 +10663,15 @@ export class ControlRoom {
     const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
     const viewing = () => !this.disposed && epoch === this.identityEpoch && this.projectId === projectId && this.conversationId === thread;
     let thread = originalThread;
-    this.sending = true; this.updateComposer();
+    const echo=new OutgoingTurn(this.outgoingScope(),this.conversation,text,this.selectedAttachments,
+      this.data!.user.name,this.viewControls());
+    this.outgoing=echo;
+    this.sending=true;
+    input.value='';
+    this.selectedAttachments=[];
+    this.paintOutgoing(true);
+    this.renderAttachments();
+    this.updateComposer();
     try {
       let run: Run | undefined;
       let submission: ReturnType<typeof followupRequest>;
@@ -10638,6 +10691,7 @@ export class ControlRoom {
           if (!viewing()) return;
           this.conversationId = conversation.id;
           thread = conversation.id;
+          echo.scope.thread=thread;
           if (temporaryPolicy && this.nextRouting.get(projectId+'/new')===temporaryPolicy) {
             this.nextRouting.delete(projectId+'/new');
             this.nextRouting.set(this.routingKey,temporaryPolicy);
@@ -10661,6 +10715,8 @@ export class ControlRoom {
         else run = await this.api.request<Run>('POST', path, request);
       }
       if (epoch !== this.identityEpoch) return;
+      echo.accept(run,!!submission);
+      if (viewing()) this.paintOutgoing();
       if ((run || submission) && this.nextApproval === approval) this.nextApproval = undefined;
       if (this.mediaChoice === media) this.mediaChoice = undefined;
       if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = undefined;
@@ -10670,7 +10726,9 @@ export class ControlRoom {
       const turnKey = projectId+'/'+(thread || 'new');
       if ((run || submission) && this.nextRouting.get(turnKey) === temporaryPolicy && !steer) this.nextRouting.delete(turnKey);
       const draft = this.drafts.get(draftKey);
-      if (draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) {
+      // A second draft can even have the same content as the sent message.
+      const keepDraft=echo.nextDraftStarted && originalThread===thread;
+      if (!keepDraft && draft?.text === text && draft.attachmentIds.join('/') === attachmentIds.join('/')) {
         this.drafts.delete(draftKey);
         this.draftEfforts.delete(draftKey);
       }
@@ -10681,22 +10739,45 @@ export class ControlRoom {
       }
       // Delivery is confirmed. A slow draft write must not delay the first
       // visible reply or leave Stop disabled. DraftSync serializes per key.
-      void this.draftSync?.consume(draftKey, sentDraft);
+      if (!keepDraft) void this.draftSync?.consume(draftKey, sentDraft);
       submission?.clear();
       if (this.disposed || epoch !== this.identityEpoch) return;
       if (viewing()) {
-        if (input.value === sentDraft.text && this.routeId === sentDraft.routeId && this.selectedAttachments.map(item => item.id).join('/') === attachmentIds.join('/')) { input.value = ''; this.selectedAttachments = []; }
-        this.saveDraft(); this.renderAttachments();
+        this.saveDraft(); this.renderAttachments(); this.updateComposer();
         if (steer) this.toast(this.t('Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare.'));
         this.savePosition();
       }
       await this.refreshThreads(run && viewing() ? thread : undefined);
     } catch (error) {
-      if (epoch === this.identityEpoch) {
+      if (epoch === this.identityEpoch && !this.disposed) {
+        if (!echo.delivered && viewing() && this.currentOutgoing()===echo && !echo.saved(this.conversation)) {
+          const recover=()=>{
+            if (this.currentOutgoing()!==echo || !viewing()) return;
+            if (input.value || this.composerAttachmentCount) {
+              this.showBanner(this.english?'Save your current draft before recovering this message.':'Conserva la bozza corrente prima di recuperare il messaggio.',true);
+              return;
+            }
+            this.outgoing=undefined;
+            input.value=text;
+            this.restoreAttachments(attachmentIds);
+            this.saveDraft(); this.renderAttachments(); this.renderMessages(); this.updateComposer();
+          };
+          if (!input.value && !this.composerAttachmentCount) recover();
+          else echo.recover(recover);
+        }
         if (error instanceof ApiError && error.code === 'WORKSPACE_CHANGED') await this.refresh();
         if (viewing()) this.showBanner(this.errorMessage(error), true);
       }
-    } finally { if (!this.disposed && epoch === this.identityEpoch) { this.sending = false; this.updateComposer(); } }
+    } finally {
+      if (!this.disposed && epoch === this.identityEpoch) {
+        this.sending=false;
+        if (this.outgoing===echo && !echo.failed && (!viewing() || !echo.run || echo.saved(this.conversation))) {
+          this.outgoing=undefined;
+          if (viewing() && this.q('#messages').querySelector('[data-outgoing]')) this.renderMessages();
+        }
+        this.updateComposer();
+      }
+    }
   }
 
   private async runAction(run: Run, action: 'pause' | 'resume' | 'cancel'): Promise<void> { try { await this.api.request('POST', `/api/runs/${encodeURIComponent(run.id)}/${action}`, this.controlRevision(run)); await this.refresh(); } catch (error) { this.showBanner(this.errorMessage(error), true); } }
@@ -10808,6 +10889,10 @@ export class ControlRoom {
     const key = `${this.projectId}/${this.conversationId || 'new'}`;
     const text = this.q<HTMLTextAreaElement>('#message-input').value;
     const previous = this.drafts.get(key);
+    // Clearing the visible composer is not an acknowledgement. Navigation and
+    // refresh must retain the saved text and attachments until delivery succeeds.
+    if (!text && !this.composerAttachmentCount && this.outgoing && !this.outgoing.delivered &&
+        !this.outgoing.failed && !this.outgoing.nextDraftStarted && this.currentOutgoing() && previous?.text===this.outgoing.text) return;
     // Visiting a chat displays an inherited model. Navigation alone must not
     // turn it into a personal preference competing with another window.
     if (!text && !this.composerAttachmentCount && !previous?.text && !previous?.attachmentIds.length &&
@@ -10880,8 +10965,11 @@ export class ControlRoom {
     if (picker && picker.dataset.draftKey !== key) picker.close();
     if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
     if (this.requestedSelection?.key !== key) this.requestedSelection = undefined;
-    this.q<HTMLTextAreaElement>('#message-input').value = draft?.text ?? '';
-    this.restoreAttachments(draft?.attachmentIds);
+    const pending=this.currentOutgoing();
+    const inFlight=pending && !pending.delivered && !pending.failed && !pending.nextDraftStarted && draft?.text===pending.text &&
+      draft.attachmentIds.join('/')===pending.files.map(file=>file.id).join('/');
+    this.q<HTMLTextAreaElement>('#message-input').value = inFlight ? '' : draft?.text ?? '';
+    this.restoreAttachments(inFlight ? [] : draft?.attachmentIds);
     this.renderAttachments();
     if (this.shortcutProvider) {
       this.setShortcutScope(new URLSearchParams(this.win.location.hash.slice(1)).has('route'));

@@ -36,6 +36,12 @@ function denied(value:EditorJobResult) {
     assert.equal(value.approval,undefined);
 }
 
+test('PC guard protects nested Git working directories before consent',async t=>{
+    const f=await fixture(t);
+    denied(await f.execute({kind:'process',executable:'git',args:['-C','data','-C','archive','status','--short']}));
+    assert.equal(f.confirmations(),0);
+});
+
 test('PC guard is optional for build scripts with variable output paths and still requires an approved command',async t=>{
     const f=await fixture(t);
     f.policy.protectedFolders=[];

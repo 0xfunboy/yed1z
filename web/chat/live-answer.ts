@@ -1,4 +1,4 @@
-import type { Bootstrap, ChatMessage, Conversation, RunEvent } from '../../src/contracts.ts';
+import type { Bootstrap, ChatMessage, Conversation, Run, RunEvent } from '../../src/contracts.ts';
 
 type Frame = { offset: number; delta: string; data: NonNullable<RunEvent['data']> };
 type Waiting = { runId: string; projectId: string; frames: Frame[]; size: number; since: number };
@@ -90,6 +90,20 @@ export class LiveAnswers {
     entry.size += delta.length;
     this.waiting.set(messageId, entry);
     if (!pending) return 'refresh';
+  }
+
+  /** Read an early stream only after the POST confirmed this exact turn.
+   * Keep the frames for normal reconciliation, including overlap and withdrawal. */
+  preview(run: Run): string | undefined {
+    if (!run.sourceMessageId || run.mode !== 'chat') return;
+    for (const [id, entry] of this.waiting) {
+      if (entry.runId !== run.id || entry.projectId !== run.projectId || Date.now()-entry.since>60_000) continue;
+      const message:ChatMessage={id,role:'assistant',runId:run.id,text:'',status:'streaming',createdAt:run.createdAt};
+      for (const frame of [...entry.frames].sort((a,b)=>a.offset-b.offset)) {
+        if (append(message,frame,this.previews)==='gap') break;
+      }
+      return message.text;
+    }
   }
 
   reconcile(state: Bootstrap): void {

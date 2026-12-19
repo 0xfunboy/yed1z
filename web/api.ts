@@ -18,6 +18,14 @@ export type DesktopTerminalTarget = { userId: string; path: string } & (
   { choiceId: string; conversationId?: never } | { conversationId: string; choiceId?: never }
 );
 
+export interface ServerTerminalTarget {
+  userId: string;
+  serverId: string;
+  targetId: string;
+  path: string;
+  directoryIdentity?: string;
+}
+
 export interface ChatFileTarget {
   userId: string;
   conversationId: string;
@@ -65,6 +73,8 @@ export interface ClientApi {
   chooseEditorFolder?(): Promise<EditorFolderHandoff>;
   chooseDesktopWorkspace?(action: 'home' | 'choose' | 'restore'): Promise<{ id: string; path: string } | undefined>;
   openDesktopTerminal?(target: DesktopTerminalTarget): Promise<void>;
+  openServerTerminal?(target: ServerTerminalTarget): Promise<void>;
+  cancelTerminalHandoff?(): void;
   desktopPty?<T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest): Promise<T>;
   onDesktopTerminal?(handler: (event: RunEvent) => void): () => void;
   desktopRepositories?(target: DesktopTerminalTarget, cursor?: string): Promise<DesktopRepositories>;
@@ -300,6 +310,8 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     chooseEditorFolder: () => hostRequest<EditorFolderHandoff>({ type: 'chooseEditorFolder' }),
     chooseDesktopWorkspace: action => hostRequest<{ id: string; path: string } | undefined>({ type:'chooseDesktopWorkspace', action }),
     openDesktopTerminal: target => hostRequest<void>({ type: 'openDesktopTerminal', target }),
+    openServerTerminal: target => hostRequest<void>({ type: 'openServerTerminal', target }),
+    cancelTerminalHandoff: () => { host.postMessage({type:'cancelTerminalHandoff'}); },
     desktopPty: <T>(target: DesktopTerminalTarget, request: DesktopTerminalRequest) => hostRequest<T>({ ...request, type:'desktopPty', target }),
     onDesktopTerminal(handler) { terminalEvents.add(handler); return () => terminalEvents.delete(handler); },
     desktopRepositories: (target,cursor) => hostRequest<DesktopRepositories>({type:'desktopGit', target, action:'scan',cursor}),

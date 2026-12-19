@@ -149,7 +149,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   function renderNativeExplorer() {
     const language = doc.documentElement.lang;
     if (explorerView.querySelector('.wb-native-explorer')?.getAttribute('lang') === language) return;
-    const card = el('section',undefined,'wb-native-explorer');
+    const card = el('section',undefined,'wb-native-card wb-native-explorer');
     card.lang = language;
     const title = el('h2',t('Esplora file in VS Code','Explore files in VS Code'));
     const description = el('p',t(
@@ -173,7 +173,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (['explorer','git','conversations','terminal'].includes(saved.activity)) layout.activity = saved.activity;
     if (saved.activity === 'search') layout.activity = 'explorer';
   } catch { /* Layout storage is optional; it never holds project data. */ }
-  if (api.native && api.openIdeSurface && layout.activity === 'explorer') layout.activity = 'conversations';
+  if (api.native && api.openIdeSurface && (layout.activity === 'explorer' || layout.activity === 'terminal')) layout.activity = 'conversations';
   let lastChromeKey = '';
   const chromeKey = () => JSON.stringify([identity, data?.user.name, project?.id, project?.name, data?.version, shell.hasAttribute('data-awaiting-chat'), doc.documentElement.lang]);
   const saveLayout = () => { try { win.localStorage.setItem(layoutKey, JSON.stringify(layout)); } catch { /* Private browsing. */ } };
@@ -260,13 +260,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const canCreateFolder = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
   const canUseTerminal = (server = fileServer) => Boolean(server?.canBrowse && server.canBind && !restrictedServerPath(server, serverRoot) && isOperator());
   const navigate = (view: string) => { showFile(undefined); return options.navigate(view); };
+  const nativeTerminal = () => nativeExplorer && (fileServer
+    ? !!api.openServerTerminal && !!fileServer.targetId && !!serverRoot && canUseTerminal()
+    : !!desktopTerminal && !!api.openDesktopTerminal);
+  // VS Code can restore a server before the first host message. Don't
+  // pre-launch a second shell while the window identity is still on its way.
+  const awaitingTerminalHost = () => api.native && !!api.onHost && !!api.openServerTerminal && !options.host?.();
   const terminal = createTerminalController({
     api,
     doc,
     t,
     copy,
     serverName: id => names.registration(id),
-    desktopTarget: () => desktopTerminal,
+    desktopTarget: () => nativeTerminal() ? undefined : desktopTerminal,
     openTerminalView: () => {
       layout.activity = 'terminal';
       saveLayout();
@@ -274,6 +280,49 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       renderActivity();
     },
   });
+  let terminalCard: HTMLElement | undefined;
+  function clearTerminalCard() {
+    if (!terminalCard) return;
+    if (terminalCard.hasAttribute('aria-busy')) api.cancelTerminalHandoff?.();
+    terminalCard = undefined;
+    terminal.setHandoff();
+  }
+  async function openNativeTerminal() {
+    const card = terminalCard;
+    if (!card || card.hasAttribute('aria-busy') || !nativeTerminal() || currentView !== 'terminal' || !data) return;
+    const launch = card.querySelector('button')!;
+    launch.disabled = true;
+    card.setAttribute('aria-busy','true');
+    card.querySelector('.wb-error')?.remove();
+    try {
+      if (desktopTerminal) await api.openDesktopTerminal!(desktopTerminal);
+      else if (fileServer?.targetId && serverRoot) {
+        const scope = data.conversations.find(chat=>chat.id===currentConversationId)?.serverScope;
+        const proof = [scope,project?.serverDirectory,fileServer.observation].find(item=>item?.path===serverRoot);
+        await api.openServerTerminal!({userId:data.user.id,serverId:fileServer.id,targetId:fileServer.targetId,
+          path:serverRoot,directoryIdentity:proof?.directoryIdentity});
+      }
+    } catch (reason) {
+      if (card === terminalCard) error(card,reason);
+    } finally {
+      card.removeAttribute('aria-busy');
+      launch.disabled = false;
+    }
+  }
+  function renderNativeTerminal() {
+    if (!nativeTerminal() || currentView !== 'terminal') { clearTerminalCard(); return; }
+    if (terminalCard?.lang === doc.documentElement.lang) return;
+    clearTerminalCard();
+    const card = terminalCard = el('section',undefined,'wb-native-card wb-native-terminal');
+    card.lang = doc.documentElement.lang;
+    const open = button(t('Apri terminale di VS Code','Open VS Code terminal'),()=>void openNativeTerminal(),'terminal');
+    open.classList.add('primary');
+    card.append(svg('terminal'), el('h2',t('Terminale di VS Code','VS Code terminal')),
+      el('p',t('La macchina selezionata è quella di questa finestra. Usa il terminale integrato di VS Code per lavorare nella cartella di avvio.',
+        'This window is on the selected machine. Use the VS Code terminal to work in the starting folder.')),
+      el('code',desktopTerminal?.path ?? serverRoot),open);
+    terminal.setHandoff(card);
+  }
   const contextMenu = (anchor: HTMLElement, actions: ContextAction[], x?: number, y?: number) => {
     contextMenuState?.close();
     const menu = el('div', undefined, 'wb-context-menu');
@@ -385,7 +434,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     if (!('id' in target) || canUseTerminal(target)) {
       result.push({ icon: 'terminal', group: 'open', label: t('Apri terminale qui', 'Open terminal here'), action: () => {
-        if ('id' in target) void terminal.openSession(target.id,path,target.label);
+        if (nativeTerminal()) {
+          if ('id' in target ? target.id === fileServer?.id && path === serverRoot : target === desktopTerminal) activate('terminal');
+        } else if ('id' in target) void terminal.openSession(target.id,path,target.label);
         else if (target === desktopTerminal) void terminal.openSession('desktop',target.path,undefined,relativePath(path,target.path) || '.');
       } });
     }
@@ -393,17 +444,18 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   }
   const activate = (activity: Activity) => {
     if (activityDisabledReason(activity)) return;
-    const handoff = activity === 'explorer' && nativeExplorer;
+    const handoff = activity === 'explorer' && nativeExplorer || activity === 'terminal' && nativeTerminal();
     const revision = paneRevision;
     const destination = activity === 'git' ? 'workspace' : activity === 'conversations' ? 'control' : activity;
-    if ((activity !== 'explorer' || currentView !== 'explorer') && !navigate(destination)) return;
+    if ((currentView !== destination || activity !== 'explorer' && !handoff) && !navigate(destination)) return;
     layout.activity = activity; saveLayout();
     setPanelOpen('sidebar', !handoff);
     // Navigation can already have populated the sidebar in update().
     if (revision === paneRevision || !panel.childNodes.length) renderActivity();
     // Only an explicit user action can focus the host. A restored page or a
     // background update must leave the current VS Code surface alone.
-    if (handoff) openNativeExplorer();
+    if (handoff && activity === 'terminal') void openNativeTerminal();
+    else if (handoff) openNativeExplorer();
   };
   let lastUserId = '';
   const serverRegistry = el('section', undefined, 'wb-server-registry');
@@ -579,6 +631,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       currentView === 'terminal' ? activityLabel('terminal') : t('Chat', 'Chat');
     statusBar.append(button(label, () => {
       if (currentFile || currentView === 'control') showFile(undefined);
+      else if (currentView === 'terminal' && nativeTerminal()) void openNativeTerminal();
       else if (currentView === 'explorer' || currentView === 'workspace' || currentView === 'terminal') setPanelOpen('sidebar',true);
       else navigate('control');
     }));
@@ -683,7 +736,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     }
     const handoff = layout.activity === 'explorer' && nativeExplorer;
     if (handoff) renderNativeExplorer();
-    const isNavigation = layout.activity === 'conversations' || handoff;
+    renderNativeTerminal();
+    const isNavigation = layout.activity === 'conversations' || handoff || layout.activity === 'terminal' && nativeTerminal();
     q('#wb-context-title').textContent = isNavigation ? (serverMode() ? t('Server','Servers') : t('Server e progetti', 'Servers and projects')) : activityLabel(layout.activity);
     q('#new-project').hidden = !isNavigation || serverMode();
     q('#wb-conversations').hidden = !isNavigation;
@@ -2118,6 +2172,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     if (!event.shiftKey && event.key.toLowerCase() === 'b') { event.preventDefault(); toggleSidebar(); }
   };
   function clearContext(preserve = false) {
+    clearTerminalCard();
     ++epoch;
     ++paneRevision;
     if (!preserve) {
@@ -2154,7 +2209,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     async prepareServer() {
       if (!preparationKey || disposed || restrictedServerPath(fileServer,serverRoot)) return;
       await Promise.allSettled([preloadExplorer(), fileServer?.canBrowse ? scanRepositories(fileServer) : desktopGit?.ready,
-        terminalPreparation ??= terminal.prepare()]);
+        nativeTerminal() || awaitingTerminalHost() && currentView !== 'terminal' ? undefined : terminalPreparation ??= terminal.prepare()]);
     },
     resetLayout() {
       Object.assign(layout, { sidebar: 260, inspector: 300 });
@@ -2216,7 +2271,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (identity && identity !== nextIdentity) {
         // A server listing belongs to its authorized root. Previews and search
         // results still expire on every conversation or workspace change.
-        if (nativeExplorer !== nextNative) treePages.clear();
+        if (nativeExplorer !== nextNative) { treePages.clear(); terminalPreparation = undefined; }
         clearContext(!!nextScope && folderScope===nextScope);
       }
       nativeExplorer = nextNative;
@@ -2224,7 +2279,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (identity !== nextIdentity) desktopTerminal = nativeTarget;
       const changed = identity !== nextIdentity || project?.updatedAt !== selected?.updatedAt || desktopGit !== nextDesktopGit;
       preparationKey = !next.workbenchFeatures?.serverConversations ? '' :
-        nextScope ? JSON.stringify([nextScope,nextNative]) :
+        nextScope ? JSON.stringify([nextScope,nextNative,awaitingTerminalHost()]) :
         nativeTarget ? JSON.stringify([next.user.role,nativeTarget,nativeFolder]) : '';
       identity = nextIdentity; desktopGit = nextDesktopGit;
       const previousView = currentView;
@@ -2246,12 +2301,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       if (areaChanged) layout.activity = area;
       if (previousView !== currentView || currentConversationId !== conversationId) {
         closeFileChoices?.();
-        if (currentConversationId !== conversationId) resolvedLinks.clear();
+        if (currentConversationId !== conversationId) { resolvedLinks.clear(); clearTerminalCard(); }
         if (currentFile) showFile(undefined);
         else ++previewRequest;
       }
       currentConversationId = conversationId;
-      terminal.syncVisible(view === 'terminal', fileServer, canUseTerminal(), serverRoot ?? fileServer?.defaultPath ?? fileServer?.rootPath);
+      renderNativeTerminal();
+      if (nativeTerminal()) terminal.syncVisible(false);
+      else terminal.syncVisible(view === 'terminal', fileServer, canUseTerminal(), serverRoot ?? fileServer?.defaultPath ?? fileServer?.rootPath);
       if (lastChromeKey !== chromeKey()) renderChrome();
       else {
         updatePanelToggles();
@@ -2269,6 +2326,10 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         item.setAttribute('aria-pressed',String(item.title===path));
     },
     async openTerminal(serverId?: string, path?: string) {
+      if (nativeTerminal()) {
+        if ((!serverId || serverId === (fileServer?.id ?? 'desktop')) && (!path || path === (serverRoot ?? desktopTerminal?.path))) activate('terminal');
+        return;
+      }
       const targetId = serverId ?? fileServer?.id ?? (desktopTerminal && api.desktopPty ? 'desktop' : undefined);
       if (!targetId) { activate('terminal'); return; }
       const targetServer = data?.registeredServers?.find(item => item.id === targetId) ?? fileServer;
