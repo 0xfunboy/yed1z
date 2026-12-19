@@ -1,0 +1,454 @@
+{
+  "interactionChecks": {
+    "checkedAt": "2026-12-19T14:29:35.358Z",
+    "cases": [
+      {
+        "client": "desktop",
+        "scenario": "pc",
+        "width": 298,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "desktop",
+        "scenario": "mounted",
+        "width": 298,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "local",
+        "width": 1380,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "mobile",
+        "width": 375,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      },
+      {
+        "client": "web",
+        "scenario": "ssh",
+        "width": 1380,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true
+      }
+    ]
+  },
+  "remoteChecks": {
+    "checkedAt": "2026-12-19T14:29:27.407Z",
+    "realHosts": 4,
+    "readOnlyLookups": 8
+  },
+  "previousDirectDeployment": {
+    "sourceRevision": "cd0e0c01189524fd4f093460d240395597076289",
+    "artifactDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a",
+    "vsixSha256": "a27975dc742536f8b502a2df4da98d680308996f49c7ede4eb1450ff5507f57b"
+  },
+  "scope": "intelligent-routing-live-timeline",
+  "qualifiedAt": "2026-12-19T14:30:55.056Z",
+  "sourceRevision": "f725c77b0295a77cb764bd97bd8d91ef0debdbd9",
+  "sourceTree": "b093891934b2d49333292641ce8d8947447da3e4",
+  "sourceTests": {
+    "tests": 2261,
+    "pass": 2261,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a",
+  "declaredLimits": [
+    "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
+    "Le verifiche SSH sui quattro host reali riguardano il controllo esatto di percorsi presenti e assenti in sola lettura. Un eseguibile selezionato non viene avviato.",
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. La distribuzione diretta precedente è registrata separatamente."
+  ],
+  "runner": {
+    "sha256": "07c33a226ce367d9be840f097238bc312dfd649f97178c9641be4437f9d7a752",
+    "previousSha256": "07c33a226ce367d9be840f097238bc312dfd649f97178c9641be4437f9d7a752",
+    "scope": "Built SSH runner in the qualified candidate"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2050655,
+  "vsixSha256": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "bd7a140bb8983de845ac09d06aa7e211575dbc3a281809810671ba1bce830b9a",
+    "runtimeArtifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "balanced routing conserves included quota for routine work and admits qualified cloud on complex work",
+    "both short and weekly windows are binding even if only one is resetting soon",
+    "busy local models keep a grace period before equally suitable cloud and manual choices remain primary",
+    "explicit wait survives reloading the chat while an automatic turn shows its active workers and safe reasons",
+    "history learns from the actual route and workload, isolated by project and actor, excluding interrupted turns",
+    "il picker mostra occupazione reale e conserva il modello scelto come prima scelta della gestione intelligente",
+    "intelligent handover does not repeat a partial response or rotate a fixed turn",
+    "intelligent handover from cloud to local preserves a committed file and sends the receipt without replay",
+    "intelligent preferences survive reload, reject invalid overrides and enforce local-only on the wire",
+    "intelligent queue can resume after releasing a leased model for a committed tool",
+    "intelligent queue gives local work a grace period then admits an approved cloud route without another inference",
+    "isolated subscriptions, cooldown and quota reserves cannot be bypassed via fallback, account or requester",
+    "lightweight classification separates transformations, interfaces, coding and complex operations",
+    "live catalog, context budget, quality and image constraints filter alternatives before scoring",
+    "one-turn routing leaves the saved selection and wait rule unchanged",
+    "personal reserve preserves low official observations until reset and cannot lower the operator floor",
+    "private installations admit the configured project primary but never infer local origin from a model label",
+    "retry limits cover non-file observations, require new evidence and never turn a denial into permission",
+    "smart timeline links a repeated read only after a real change and a new successful receipt"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-19T14:30:51.003Z",
+    "modelCalls": 0,
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "8646afe0fca056e7ec1f927bde55a1b84277055aa2d7f9c9a62089f57543b651",
+      "style.css": "7fc8956402f2382c6fabff8ba344c2f5f69c3dd6b248ebd1116f491e720b9473",
+      "index.html": "522ae18e215e7970afa88c6a8d6fb99345b2e207d242aa04c69475d8669d6b63"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "0d8d7090ce90bd4f9c3196603f78e55047e1a318e10fb7f2b59bb80c7accaaf4",
+    "artifactDigest": "394ccc5e301c9f9cb661c8904dd4a0e4f3ab77c8ccdfb0385825f5955af6e0b1",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

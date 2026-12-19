@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Modelli e passaggi](evidence/yed1z-intelligent-2026-12-19/validation.json) | Scelta automatica, risparmio delle quote cloud, cambio con ricevute e cronologia unica dei tentativi. |
 | [Percorsi e ripresa del turno](evidence/yed1z-links-resume-2026-12-19/validation.json) | Verifica dei file, scelta di un altro modello dopo una quota esaurita e conservazione delle azioni già svolte. |
 | [Download di più file](evidence/yed1z-transfers-2026-12-19/validation.json) | Approvazioni per file prima della coda di rete, ripresa HTTP e verifica delle ricevute su SSH. |
 | [Completamento delle richieste e quote cloud](evidence/yed1z-objectives-2026-12-18/validation.json) | Verifica delle azioni richieste, controllo degli hash su SSH e consumi del modello selezionato con le quote condivise. |

@@ -302,13 +302,14 @@ function antigravityQuotaApplies(bucketId, model) {
   if (bucketId === "antigravity-gemini") return /^gemini-/i.test(model);
   if (bucketId === "antigravity-third-party") return /^(?:claude|gpt)-/i.test(model);
 }
-function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOverage = false, provider } = {}) {
+function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOverage = false, provider, reservePercent = 0 } = {}) {
   const quota = account.quota;
   const observed2 = Date.parse(quota?.observedAt ?? "");
   const fresh = Number.isFinite(observed2) && at >= observed2 && at - observed2 <= 3e5;
   const subscription = usesSubscriptionQuota(provider);
-  const reserve = observedQuotaReservePercent(route, provider);
-  const manualReserve = route.accountRouting?.reservePercent ?? 0;
+  const floor = Number.isFinite(reservePercent) ? reservePercent : 0;
+  const reserve = Math.max(observedQuotaReservePercent(route, provider), floor);
+  const manualReserve = Math.max(route.accountRouting?.reservePercent ?? 0, floor);
   const amount = (remaining, unit, source2) => ({ source: source2, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source2 === "observed" ? reserve : manualReserve) });
   if (quota) {
     const model = route.model ?? "";
@@ -13915,6 +13916,8 @@ var RouteRouter = class {
       return candidate;
     };
     if (!this.catalog.canUseAccount(user, account)) return deny("NOT_FOUND", "Modello non disponibile.");
+    if (options.localOnly && !localInferenceSource(provider))
+      return deny("LOCAL_ONLY", "Questa conversazione utilizza esclusivamente modelli locali.");
     if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model || !route.supportedReasoningEfforts?.includes(options.reasoningSelection.effort)))
       return deny("REASONING", "La rotta non offre il livello selezionato per questo modello.");
     const billingDenial = this.catalog.subscriptionDispatchDenial(provider, account) ?? this.catalog.codexBillingDenial(provider, account, user);
@@ -13948,7 +13951,9 @@ var RouteRouter = class {
     candidate.credit = this.catalog.credits.inspect(account, account.quota);
     if (route.archived || route.discoveryStatus === "missing") return deny("DISABLED", "Modello assente dal catalogo corrente.", "disabled");
     const allowCodexPlanOverage = options.accessUse === "interactive" && !options.accessAccountRotation && options.accountSelection !== "same-model" && user.id === account.ownerId && !!this.catalog.codexExtraCreditsIdentity(provider, account);
-    const quota = routeQuotaSignal(account, route, Date.now(), { allowCodexPlanOverage, provider });
+    const quota = routeQuotaSignal(account, route, Date.now(), { allowCodexPlanOverage, provider, reservePercent: localInferenceSource(provider) ? void 0 : options.reservePercent });
+    if (options.reservePercent && !localInferenceSource(provider) && quota.unit === "percent" && quota.remaining !== void 0 && quota.remaining <= options.reservePercent)
+      return deny("QUOTA_RESERVE", "Raggiunta la riserva personale del " + options.reservePercent + "%.", "cooldown");
     const reserve = quotaReserveDenial(quota, route, provider);
     if (reserve) return deny("QUOTA_RESERVE", reserve + " Attendi il ripristino o scegli un modello disponibile.", "cooldown");
     if (account.quota?.cooldownUntil && Date.parse(account.quota.cooldownUntil) > Date.now()) return deny("QUOTA", "Account in attesa di ripristino quota.", "cooldown");
@@ -15217,9 +15222,9 @@ var Catalog = class {
       this.store.put("account", current);
     }
   }
-  embedder(user, routeId) {
+  embedder(user, routeId, localOnly = false) {
     return async (texts, signal) => {
-      const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", strategy: "pinned", automaticSwitch: true, priority: "background", maxWaitMs: 5e3, signal });
+      const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", localOnly, strategy: "pinned", automaticSwitch: true, priority: "background", maxWaitMs: 5e3, signal });
       try {
         await this.activate(lease.provider.id, signal, void 0, { userId: user.id, automaticSwitch: lease.automaticSwitch });
         const maxEmbeddingChars = this.config.providers.find((provider) => provider.id === lease.provider.id)?.maxEmbeddingChars;

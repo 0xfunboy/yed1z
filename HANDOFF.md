@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**19 dicembre 2026 · Scelta del modello e scaletta unica**
+
+Sorgenti `f725c77b0295`, runtime `394ccc5e301c`, VSIX `0d8d7090ce90`. Il [verbale di verifica](release/evidence/yed1z-intelligent-2026-12-19/validation.json) distingue i test automatici, le prove con provider simulati e i controlli in sola lettura sui quattro host SSH.
+
+In Automatico il coordinatore valuta la richiesta e il catalogo autorizzato. La gestione intelligente parte da **Bilanciato**, con risparmio delle quote cloud, riserva personale del 10% e rivalutazione dopo 30 secondi. Una soglia amministrativa più alta resta vincolante. Il profilo personale si configura in **Impostazioni app → Orchestrazione**. Il selettore applica le scelte alla chat oppure al solo turno successivo. Restano disponibili le regole esplicite di attesa, account e alternative.
+
+**Passaggi** riunisce le attività e mostra le attese, il cambio di modello e il recupero dei tentativi. Il coordinatore può proseguire da ricevute confermate con un modello autorizzato. Le operazioni dall’esito incerto restano da verificare. Una risposta già parzialmente trasmessa e un profilo vincolato richiedono la ripresa esplicita per il cambio di modello.
+
+**Consegne precedenti**
+
 **19 dicembre 2026 · Percorsi verificati e ripresa con un altro modello**
 
 Sorgenti `cd0e0c011895`, runtime `bd7a140bb898`, VSIX `a27975dc7425`. Il [verbale di verifica](release/evidence/yed1z-links-resume-2026-12-19/validation.json) distingue i test automatici, le prove interattive con modelli simulati e i controlli in sola lettura su quattro host SSH.
@@ -9,8 +19,6 @@ I link abbreviati verificano il percorso completo prima di offrire una scelta. P
 Dopo una quota esaurita si può usare **Riprendi con altro modello**. La scelta vale per il turno corrente. Il coordinatore verifica l’accesso e il workspace prima di proseguire con le ricevute già registrate. Restano le protezioni per le operazioni dall’esito incerto.
 
 Il runtime pubblicato in `5732f204c023` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il controllo dei percorsi è attivo sui quattro nodi SSH. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **19 dicembre 2026 · Continuità del lavoro e attività parallele**
 

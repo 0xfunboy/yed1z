@@ -3,6 +3,493 @@
   // <define:__YED1Z_MANUAL_API__>
   var define_YED1Z_MANUAL_API_default = { "GET /api/conversations": { description: "Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con projectId, q, cursor, limit.", rc2: false }, "GET /api/projects/{projectId}/team-profile": { description: "Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti.", rc2: false }, "PUT /api/projects/{projectId}/team-profile": { description: "Salva ruoli, strumenti e limiti mediante expectedVersion; non pu\xF2 concedere strumenti oltre la classe di autorit\xE0.", rc2: false }, "GET /api/runs/{runId}/tasks": { description: "Consulta i task persistenti a pagine, separando numero logico e agenti attivi.", rc2: false }, "GET /api/runs/{runId}/tasks/{taskId}/messages": { description: "Consulta la discussione e le conferme di lettura del task.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/messages": { description: "Invia un messaggio attribuito all\u2019operatore con idempotencyKey, testo e prove della missione.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/delegate": { description: "Ammette un figlio nei limiti del padre, senza creare autorit\xE0 o credito aggiuntivi.", rc2: false }, "POST /api/runs/{runId}/tasks/{taskId}/cancel-branch": { description: "Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti.", rc2: false }, "GET /api/runs/{runId}/grants": { description: "Legge accessi espliciti, capacit\xE0 effettive e revisione della condivisione.", rc2: false }, "PUT /api/runs/{runId}/grants": { description: "Il titolare concede o revoca view/steer/approve/release ai membri, usando expectedRevision.", rc2: false }, "POST /api/accounts/{accountId}/access-review": { description: "Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell\u2019incidente. Nessun cambio di policy o rotazione.", rc2: false }, "GET /, GET /index.html, GET /cockpit/classic": { description: "Caricano l\u2019HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano /static/. Le pagine supportano anche HEAD.", rc2: false }, "GET /control, GET /control/, GET /control/index.html": { description: "Aprono la Control Room di progetto. Il frammento del link a una missione pu\xF2 contenere project, conversation, run e view=journey.", rc2: false }, "GET /cockpit": { description: "Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset /assets/. Anche Control Room, Fleet e relativi asset supportano HEAD.", rc2: false }, "GET /health, GET /api/health": { description: "Stato HTTP del coordinator, ok, status, versione e prima etichetta motore osservata oppure null. Accesso pubblico.", rc2: false }, "GET /api/dashboard": { description: "Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico \xE8 disabilitato.", rc2: false }, "GET /api/telemetry": { description: "Formato per i client storici. Include motore attivo, velocit\xE0, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l\u2019ospite le sessioni personali sono vuote.", rc2: false }, "POST /api/login, POST /api/auth/verify": { description: "Il login con token, key o admin_key restituisce {ok,user} e un cookie di sessione per 12 ore. Su /api/auth/verify, Authorization: Bearer verifica la chiave della Engine Room e restituisce {ok,user} senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo.", rc2: false }, "POST /api/logout": { description: "Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login.", rc2: false }, "GET /api/bootstrap": { description: "Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilit\xE0 delle rotte, target e telemetria ammessi.", rc2: false }, "GET /api/events": { description: "Stream SSE personale o pubblico. Ripresa con ?after=ID oppure Last-Event-ID. Fino a 500 eventi arretrati, segnale replayTruncated per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti.", rc2: false }, "POST /api/me/deliveries/{runId}/read": { description: "Il proprietario segna come letto l\u2019avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire.", rc2: false }, "GET /api/me/appearance": { description: "Preferenze del titolare, oggetto vuoto alla prima visita.", rc2: false }, "PATCH /api/me/appearance": { description: "Accetta una o entrambe le propriet\xE0 theme (system, light, dark) e motion (on, off). Unisce i campi indicati e restituisce l\u2019oggetto aggiornato, anche per un lettore autenticato.", rc2: false }, "POST /api/projects": { description: "name, eventuali description, routes e routing. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri.", rc2: false }, "PATCH /api/projects/{id}": { description: "Titolare o admin. Aggiorna nome, descrizione, rotte per primary, coder, reviewer, researcher, embedding e strategia di routing. Per le rotte un valore vuoto cancella l\u2019associazione. Impostare targetId, workspace, workspaceIsolation, verifyRecipeIds o deploymentRecipeId richiede inoltre un operatore. Il workspace \xE8 relativo al target. Un run aperto impedisce il cambio di configurazione.", rc2: false }, "GET /api/projects/developer-candidates": { description: "Per chi pu\xF2 creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo.", rc2: false }, "GET /api/projects/{id}/developers": { description: "Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati.", rc2: false }, "DELETE /api/projects/{id}": { description: "Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati.", rc2: false }, "PATCH /api/projects/{id}/developers": { description: "Titolare e admin aggiungono o rimuovono gli ID indicati da add o remove. Con addAll:true si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata.", rc2: false }, "POST /api/conversations": { description: "projectId, opzionali title e routeId. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID.", rc2: false }, "GET /api/conversations/{id}": { description: "Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili.", rc2: false }, "PATCH /api/conversations/{id}": { description: "Rinomina con title (1\u2013200 caratteri). expectedTitle facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto.", rc2: false }, "DELETE /api/conversations/{id}": { description: "Elimina il thread personale. Restituisce {ok:true} oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami gi\xE0 creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato.", rc2: false }, "POST /api/conversations/{id}/branch": { description: "Copia i messaggi fino a messageId incluso e registra conversazione di origine, ID e numero del messaggio. Accetta title e expectedHistoryRevision facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia.", rc2: false }, "POST /api/conversations/{id}/messages": { description: "text, eventualmente mode (auto, chat, mission), routeId, routing, fino a 12 attachmentIds, permissions (write, commands, deploy), maxIterations da 1 a 32, maxParallel da 1 a 16 entro il limite della squadra, parentRunId e workspaceIsolation. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato.", rc2: false }, "GET /api/runs/{id}/events": { description: "Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa ?after=ID e continua con nextCursor fino a null. Serve per ricostruire il grafo anche dopo lo scollegamento.", rc2: false }, "POST /api/runs/{id}/pause": { description: "Richiede la pausa del run, conservando task ed evidenze.", rc2: false }, "POST /api/runs/{id}/resume": { description: "Riprende un run ammesso dalla macchina a stati. Pu\xF2 richiedere prima la riconciliazione di un effetto incerto.", rc2: false }, "POST /api/runs/{id}/cancel": { description: "Richiede la cancellazione e conserva il registro di ci\xF2 che \xE8 gi\xE0 avvenuto.", rc2: false }, "POST /api/runs/{id}/steer": { description: "text e fino a 12 attachmentIds personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro.", rc2: false }, "POST /api/runs/{id}/reconcile": { description: "operationId, outcome (applied, not_applied, rolled_back) e note con prova osservata. Registra come trattare l\u2019effetto incerto. Per le operazioni Git si ripete l\u2019azione sullo stesso candidato e si riconcilia il riferimento effettivo.", rc2: false }, "POST /api/runs/{id}/promote": { description: "Richiede verificationDigest, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento.", rc2: false }, "POST /api/runs/{id}/cleanup": { description: "Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue.", rc2: false }, "POST /api/runs/{id}/release": { description: "Avvia il rilascio verificato e restituisce 202. Accetta verificationDigest facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check.", rc2: false }, "POST /api/tasks/{id}/route": { description: "routeId. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi.", rc2: false }, "POST /api/tasks/{id}/pause": { description: "Corpo {}. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire.", rc2: false }, "POST /api/tasks/{id}/resume": { description: "Corpo {}. Riprende l\u2019agente precedentemente sospeso.", rc2: false }, "POST /api/tasks/{id}/steer": { description: "text. Aggiunge istruzioni al singolo agente controllabile.", rc2: false }, "POST /api/tasks/{id}/cancel": { description: "Corpo {}. Annulla il ramo dell\u2019agente controllabile.", rc2: false }, "POST /api/approvals/{id}": { description: "approved: true oppure false. Registra la decisione del proprietario sulla richiesta pendente correlata all\u2019operazione.", rc2: false }, "GET /api/connections/options": { description: "Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account.", rc2: false }, "POST /api/connections/detect": { description: "Corpo {}, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato.", rc2: false }, "POST /api/connections": { description: "Crea, riutilizza o aggiorna una connessione. Campi principali preset, providerId, accountId, label, accountLabel, baseUrl, secret, shared, quotaDomain, requestId, nodeIds, resourceGroupIds, modelIds. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP gi\xE0 autorizzati. L\u2019operatore proprietario pu\xF2 associare un dominio di quota e cambiare risorse.", rc2: false }, "POST /api/providers": { description: "Operatore. label, kind, eventuali baseUrl, nodeIds, resourceGroupIds, tag. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI.", rc2: false }, "POST /api/accounts": { description: "providerId, label, eventuali secret e shared. Crea l\u2019account (201). La condivisione e le identit\xE0 native sono soggette ai controlli dell\u2019operatore.", rc2: false }, "GET /api/accounts/{id}/delegates": { description: "Operatore titolare. Restituisce eligible, userIds, shared. I candidati dipendono dal team e dal tipo di provider.", rc2: false }, "PUT /api/accounts/{id}/delegates": { description: "Operatore titolare. Sostituisce la lista con userIds (fino a 128) e shared booleano. Per CLI native occorrono operatori nominativi e shared: false. La revoca aggiorna le viste interessate.", rc2: false }, "POST /api/accounts/{id}/discover": { description: "Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell\u2019account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato.", rc2: false }, "GET /api/accounts/{id}/login": { description: "Restituisce lo stato del login nativo del profilo personale.", rc2: false }, "POST /api/accounts/{id}/login": { description: "Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi account.login.", rc2: false }, "POST /api/accounts/{id}/login/respond": { description: "Per un login che attende input, invia operationId e code al processo dell\u2019operazione corrente (202). \xC8 il percorso utilizzato per completare il consenso Google richiesto da Antigravity.", rc2: false }, "DELETE /api/accounts/{id}/login": { description: "Annulla il tentativo di login in corso del profilo e restituisce lo stato.", rc2: false }, "POST /api/models": { description: "Operatore titolare. providerId, accountId, model, eventuali label, contextWindow, capabilities. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409.", rc2: false }, "PATCH /api/models/{id}/account-routing": { description: "Il titolare modifica priorit\xE0 (0\u2013100), riserva percentuale (0\u201399) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409.", rc2: false }, "PATCH /api/models/{id}": { description: "Operatore titolare. Modifica etichetta, finestra di contesto, capacit\xE0 (chat, tools, vision, embedding), gruppi di risorse e stato enabled. Una dichiarazione esplicita delle capacit\xE0 viene conservata.", rc2: false }, "DELETE /api/models/{id}": { description: "Archivia la rotta e la disabilita. Le evidenze storiche mantengono l\u2019ID. PATCH con enabled: true la riattiva.", rc2: false }, "POST /api/artifacts": { description: "projectId, name, content testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e pu\xF2 accodare l\u2019indicizzazione locale.", rc2: false }, "GET /api/artifacts/{id}": { description: "Restituisce metadati e contenuto dell\u2019allegato autorizzato.", rc2: false }, "GET /api/artifacts/{id}/download": { description: "Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato.", rc2: false }, "DELETE /api/artifacts/{id}": { description: "Elimina l\u2019allegato proprio. La presenza di run personali aperti impedisce la rimozione.", rc2: false }, "POST /api/memories": { description: "projectId, title, content, kind (method, decision, brief, document), eventuali scope (private, project) e fino a 32 sourceIds personali nel progetto. Crea una candidata a revisione 1.", rc2: false }, "PATCH /api/memories/{id}": { description: "Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l\u2019indice. Per pubblicare nel progetto occorre l\u2019autorit\xE0 del responsabile. Una memoria approvata e visibile pu\xF2 entrare nel contesto.", rc2: false }, "DELETE /api/memories/{id}": { description: "Dimentica la memoria propria, elimina le sue revisioni e l\u2019indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti.", rc2: false }, "POST /api/memories/search": { description: "projectId, query. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto.", rc2: false }, "POST /api/projects/{id}/knowledge/search": { description: "query, eventuali limit (1\u201324, default 8) e maxChars (128\u201312000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalit\xE0 \xE8 lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili.", rc2: false }, "GET /api/projects/{id}/knowledge/sources/{sourceId}": { description: "Riapre la versione consultabile della fonte. Con ?revision=N&hash=SHA256 verifica la citazione. Accesso revocato o fonte assente d\xE0 404, versione superata 409.", rc2: false }, "POST /api/projects/{id}/reindex": { description: "Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. ?force=1 ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409.", rc2: false }, "GET /api/usage": { description: "Per l\u2019utente corrente, aggrega richieste alla facciata (gateway), turni di conversazione (conversationTurns), chiamate nelle missioni (missionCalls) e storico importato (legacy). Ogni giro di un task pu\xF2 produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura.", rc2: false }, "POST /api/targets/:id/inspect-ssh": { description: "Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell\u2019eventuale errore.", rc2: false }, "POST /api/telemetry/refresh": { description: "Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce {telemetry}.", rc2: false }, "POST /api/switch": { description: 'Operatore. Indica providerId oppure target e model, per esempio {"target":"strix","model":"qwen"}. aireward \xE8 un alias di cuda. action:"stop" o model:"stop" richiede una ricetta di arresto configurata. L\u2019operazione acquisisce le risorse della rotta e restituisce ok, providerId, model, stopped.', rc2: false }, "GET /api/users": { description: "Admin. Elenca gli utenti locali con ID e ruolo.", rc2: false }, "POST /api/users": { description: "Admin. Invia name e role. Crea l\u2019utente, genera la sua chiave e la restituisce nella risposta 201.", rc2: false }, "GET /v1/models": { description: "Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche route_id. Ogni elemento include id della rotta, name, underlying_model, owned_by, aliases, eventuale context_length ed endpoints. Per generare scegliere una rotta con capacit\xE0 chat e, se richiesti, strumenti.", rc2: false }, "POST /v1/chat/completions": { description: "model, messages, eventuali tools di tipo function, stream, max_completion_tokens (alias max_tokens) e opzioni yed1z routing. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con tool_call_id.", rc2: false }, "POST /v1/responses": { description: "model, input stringa o lista di messaggi testuali, eventuali instructions, max_output_tokens, function tool e namespace. Supporta function_call, function_call_output, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in input. Usare store:false e omettere previous_response_id.", rc2: false }, "POST /api/conversations/:id/git/state": { description: "Verifica expectedWorkspace e legge il checkout della conversazione. In una sottocartella esclude profili, origini e ricevute della radice.", rc2: false }, "POST /api/conversations/:id/git/profile": { description: "Verifica expectedWorkspace e seleziona profileId nella cartella iniziale.", rc2: false }, "POST /api/conversations/:id/git/sync": { description: "Verifica expectedWorkspace e applica le azioni di sincronizzazione descritte sotto, solo nella cartella iniziale.", rc2: false }, "GET /api/projects/:id/git": { description: "Stato locale osservato, origini abilitate, profili personali, selezione, ricevute recenti dell\u2019utente.", rc2: false }, "POST /api/git-profiles": { description: "Crea un profilo con label, origin, username e token facoltativo.", rc2: false }, "PATCH /api/git-profiles/:id": { description: "Aggiorna il proprio profilo. Omettere token conserva la credenziale. Una stringa vuota la rimuove.", rc2: false }, "DELETE /api/git-profiles/:id": { description: "Rimuove profilo, credenziale e selezioni associate. Prima occorre riconciliare eventuali operazioni incerte.", rc2: false }, "POST /api/projects/:id/git/profile": { description: "Imposta la selezione personale con profileId. Una stringa vuota la azzera.", rc2: false }, "POST /api/projects/:id/git/sync": { description: "action accetta inspect, clone, fetch, pull, push, reconcile. Ogni richiesta identifica il profileId scelto. Clone richiede repository e branch. Pull e push includono anche expectedHead. Push richiede expectedRemoteHead e confirm:true. La riconciliazione usa operationId, executorStopped:true e note.", rc2: false }, "GET /api/workbench/servers": { description: "Registro visibile con grant, stato configurato/osservato e diagnostica.", rc2: false }, "POST /api/workbench/servers": { description: "Crea metadata di un server personale; non concede autorit\xE0 SSH dal browser.", rc2: false }, "PATCH /api/workbench/servers/:id": { description: "Modifica nome, root, deleghe e stato con expectedVersion. Target e propriet\xE0 richiedono autorit\xE0 specifica.", rc2: false }, "DELETE /api/workbench/servers/:id": { description: "Archivia il server con expectedVersion; non elimina file o journal.", rc2: false }, "GET /api/workbench/server-members": { description: "Utenti selezionabili per deleghe; visibile agli operatori.", rc2: false }, "POST /api/workbench/ssh/import/preview": { description: "Analizza text del config SSH in metadati; non esegue Include, Match o ProxyCommand.", rc2: false }, "POST /api/workbench/servers/import": { description: "Importa gli aliases selezionati da text senza duplicare quelli esistenti.", rc2: false }, "GET /api/workbench/ssh/aliases": { description: "Anteprima degli alias nel config del coordinator, riservata agli amministratori.", rc2: false }, "POST /api/workbench/servers/import-coordinator": { description: "Importa gli aliases scelti dal config fidato del coordinator.", rc2: false }, "POST /api/workbench/servers/:id/provision/preview": { description: "Osserva nodo e topologia, rootPath facoltativa; restituisce anteprima privata a scadenza.", rc2: false }, "POST /api/workbench/servers/:id/provision": { description: "Conferma previewId, installa byte identificati e attesta prima di attivare il target.", rc2: false }, "GET /api/workbench/servers/:id/tree": { description: "Directory paginata sotto la root autorizzata; parametri path e cursor.", rc2: false }, "GET /api/workbench/servers/:id/file": { description: "Anteprima limitata del file indicato da path, con digest.", rc2: false }, "POST /api/workbench/servers/:id/verify": { description: "Attesta macchina, cartella, journal e generazione; path facoltativo.", rc2: false }, "GET /api/projects/:id/files": { description: "Albero paginato della cartella del progetto, path relativo e cursor facoltativi.", rc2: false }, "GET /api/projects/:id/file": { description: "File del progetto indicato da path relativo; applica ACL e protezioni filesystem.", rc2: false }, "POST /api/projects/:id/workspace/preview": { description: "Verifica serverId e path; proposta editor facoltativa confrontata con il nodo.", rc2: false }, "POST /api/projects/:id/workspace/bind": { description: "Consuma previewId, ricontrolla autorit\xE0/cartella e salva binding con impostazioni di verifica opzionali.", rc2: false }, "GET /api/runs?projectId=&conversationId=&limit=&cursor=": { description: "Pagina con items, total, hasMore, nextCursor; massimo 200.", rc2: true }, "GET /api/runs/:id": { description: "Dettaglio del proprio run con accesso corrente al progetto.", rc2: true }, "GET /api/evidence?projectId=&runId=&limit=&cursor=": { description: "Pagina autorizzata, massimo 1.000.", rc2: true }, "GET /api/evidence/:id": { description: "Evidenza autorizzata per ID.", rc2: true }, "GET /api/runs/:id/dossier": { description: "Run, manifest di contesto, prima pagina evidenze con cursore, artefatti e ricevuta di verifica.", rc2: true }, "GET /api/runs/:id/context": { description: "Metadati e digest dei prompt per tentativo/cambio rotta.", rc2: true }, "GET /api/runs/:id/context?includeMessages=true": { description: "Copia esatta privata quando tutte le fonti restano accessibili; altrimenti indicazione di indisponibilit\xE0.", rc2: true }, "GET /api/conversations/:id/checkpoint?revision=": { description: "Checkpoint corrente o revisione storica privata.", rc2: true }, "PUT /api/conversations/:id/checkpoint": { description: "objective, constraints, decisions, superseded, openWork, messageIds, sourceRefs, expectedRevision obbligatoria.", rc2: true }, "GET /api/me/position": { description: "Ultima posizione autorizzata oppure null.", rc2: true }, "PATCH /api/me/position": { description: "projectId, conversationId?, runId?, taskId?, view. Non modifica la navigazione di altri client attivi.", rc2: true }, "GET /api/projects/:id/drafts/:conversation_or_new": { description: "Bozza privata con revision.", rc2: true }, "PUT /api/projects/:id/drafts/:conversation_or_new": { description: "text, attachmentIds, routeId, expectedRevision; 409 DRAFT_CONFLICT conserva la versione concorrente.", rc2: true }, "POST /api/models/:id/verify": { description: "tools?:boolean; breve generazione esplicita, rispetta scheduler/quote. Niente esecuzione di tool con effetti. Le CLI native usano una conversazione nel workspace autorizzato.", rc2: true }, "PATCH /api/models/:id": { description: "Aggiunto routingEstimate oppure null per rimuovere la stima. Operatore autorizzato.", rc2: true }, "GET /api/lifecycle": { description: "Operatore: ricevute centrali delle commutazioni, incluse quelle incerte.", rc2: true }, "POST /api/lifecycle/:id/reconcile": { description: "Operatore: outcome=completed/not_applied/rolled_back, note, executorStopped:true. Verifica ricevuta remota prima dello sblocco centrale.", rc2: true }, "GET /": { description: "Elenco delle conversazioni del progetto dalle pi\xF9 recenti per data di creazione, con conteggio delle esecuzioni e ultima esecuzione.", rc2: true }, "GET /:threadId": { description: "Scheda della conversazione e pagina delle sue esecuzioni. I dettagli privati delle singole run restano sugli endpoint personali.", rc2: true }, "PUT /:threadId/share": { description: 'L\u2019autore pubblica o aggiorna {"title":"Verifica terreno","handoff":"Riprodurre la regressione nel chunk nord"}. I limiti sono 200 e 12.000 caratteri. Due stringhe vuote ritirano la pubblicazione.', rc2: true }, "GET /:threadId/notes": { description: "Pagina delle note condivise, dalle pi\xF9 recenti, con identit\xE0 dell\u2019autore e data.", rc2: true }, "POST /:threadId/notes": { description: 'Un developer pubblica {"text":"La fixture del chunk nord fallisce","clientId":"invio-123"}. Il testo ammette 8.000 caratteri. Con lo stesso clientId e testo, un retry restituisce la stessa nota. Il riuso con testo differente restituisce 409, il retry dopo il ritiro restituisce 410.', rc2: true }, "DELETE /:threadId/notes/:noteId": { description: "Ritira una nota. Possono ritirarla l\u2019autore, il proprietario del progetto o un amministratore abilitato.", rc2: true }, "POST /:threadId/continue": { description: `Con il corpo {} apre o ritrova il ramo personale del developer e restituisce {"conversation": \u2026}. L'operatore sceglie quando inviare il prossimo prompt.`, rc2: true } };
 
+  // web/catalog-groups.ts
+  function catalogTitles(english) {
+    return english ? { chat: "Chat and code", creative: "Creative studio" } : { chat: "Chat e codice", creative: "Studio creativo" };
+  }
+  function catalogProvider(kind) {
+    switch (kind) {
+      case "claude-cli":
+        return "Claude Code";
+      case "codex":
+        return "Codex";
+      case "antigravity":
+        return "Antigravity";
+    }
+  }
+  function catalogOrder(label2, origin) {
+    const name = label2.toLowerCase();
+    if (origin === "local") return name === "dual strix" ? 0 : name.startsWith("server-prod-gpu") ? 1 : 2;
+    if (origin === "claude-cli" || origin === "anthropic" || name.startsWith("claude")) return 3;
+    if (origin === "codex" || name.startsWith("codex")) return 4;
+    if (origin === "antigravity" || name.startsWith("antigravity")) return 5;
+    return 6;
+  }
+  var creativeKinds = [
+    { id: "creative:images", types: ["image"], it: "Immagini e texture", en: "Images and textures" },
+    { id: "creative:video", types: ["video"], it: "Video", en: "Video" },
+    { id: "creative:3d", types: ["mesh", "rig"], it: "Modelli 3D e rigging", en: "3D models and rigging" },
+    { id: "creative:other", types: [], it: "Altri generatori", en: "Other generators" }
+  ];
+  function creativeGroups(items, english) {
+    const groups2 = creativeKinds.map((kind) => ({ id: kind.id, title: english ? kind.en : kind.it, items: [] }));
+    for (const item of items) {
+      const families = new Set(item.types.map((type) => type.split(".")[0]));
+      let matched = false;
+      creativeKinds.forEach((kind, index) => {
+        if (!kind.types.some((type) => families.has(type))) return;
+        groups2[index].items.push(item);
+        matched = true;
+      });
+      if (!matched) groups2.at(-1).items.push(item);
+    }
+    return groups2.filter((group) => group.items.length);
+  }
+
+  // src/shared/inference-sources.ts
+  function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
+    if (includedUsageOnly && provider.kind === "claude-cli") return false;
+    if (includedUsageOnly) cliAndLocalOnly = true;
+    if (!cliAndLocalOnly) return true;
+    if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
+    if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
+    if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
+    if (provider.tag !== "local" && provider.tag !== "cluster") return false;
+    const url = URL.parse(provider.baseUrl);
+    if (!url || !["http:", "https:"].includes(url.protocol)) return false;
+    const host = url.hostname.toLowerCase();
+    return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
+  }
+  function localInferenceSource(provider) {
+    return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
+  }
+
+  // src/shared/model-identity.ts
+  function localModel(provider) {
+    return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
+  }
+  function inferenceOrigin(provider) {
+    if (!provider) return "endpoint";
+    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
+    if (localModel(provider)) return "local";
+    if (!provider.tag && provider.kind === "openai-compatible" && localInferenceSource({ ...provider, tag: "local" })) return "local";
+    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
+    return "endpoint";
+  }
+  function inferenceProvenance(route, provider) {
+    return {
+      providerLabel: provider.label,
+      modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
+      origin: inferenceOrigin(provider)
+    };
+  }
+  function modelIdentity(route, provider) {
+    const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
+    if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
+    return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
+  }
+  function sameNodeIds(left, right) {
+    return left.length === right.length && left.every((id) => right.includes(id));
+  }
+  function inferenceNodeIds(route, provider, groups2 = []) {
+    const groupNodes = (ids) => groups2.filter((group) => ids.includes(group.id)).flatMap((group) => group.nodeIds);
+    const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
+    const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
+    const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
+    const locations = [
+      !sameNodeIds(nodes, providerNodes) ? nodes : [],
+      provider.inferenceHostNodeIds ?? [],
+      explicitGroups,
+      providerNodes,
+      groupNodes(providerGroups)
+    ];
+    return [...new Set(locations.find((location) => location.length))].sort();
+  }
+  function providerModelIdentity(route, provider, groups2 = []) {
+    return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups2) : []]);
+  }
+  var classifications = {
+    "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
+    "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
+    "gpt-6.1-terra": { tier: 8, label: "GPT-6.1 Terra" },
+    "gpt-6.1-sol": { tier: 8, label: "GPT-6.1 Sol" },
+    "gpt-6-sol": { tier: 8, label: "GPT-6 Sol" },
+    "gpt-6-luna": { tier: 7, label: "GPT-6 Luna" },
+    "gpt-5.6-sol": { tier: 6, label: "GPT-5.6 Sol" },
+    "gpt-5.6-terra": { tier: 6, label: "GPT-5.6 Terra" },
+    "gpt-5.6-luna": { tier: 5, label: "GPT-5.6 Luna" },
+    "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
+    "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
+    "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
+    "gpt-6-astra": { tier: 9, label: "GPT-6 Astra" },
+    "gemini-2.5-pro": { tier: 7, label: "Gemini 2.5 Pro" },
+    "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
+    "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
+    "deepseek-v4.1-flash": { tier: 7 },
+    "glm-5.3-flash": { tier: 7 },
+    "glm-5.3-flash-abliterated": { tier: 7 },
+    "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
+    "qwen4-35b-a3b-uncensored-gpu": { tier: 8 },
+    "qwen38-uncensored-gufo": { tier: 6, fast: true },
+    "qwen3.8-flash-next-iq3_s": { tier: 6 },
+    "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
+    "gemini-2.5-flash": { tier: 4, label: "Gemini 2.5 Flash" }
+  };
+  function modelPresentation(route, provider, at2 = Date.now()) {
+    const config = classifications[route.model.toLowerCase()];
+    const estimate = route.routingEstimate;
+    const age = estimate ? at2 - Date.parse(estimate.observedAt) : Infinity;
+    const tier = estimate && age >= 0 && age <= (estimate.maxAgeMs ?? (estimate.source === "measured" ? 1 : 30) * 864e5) && estimate.qualityTier !== void 0 ? estimate.qualityTier : config?.tier ?? 0;
+    const tags = [];
+    if (config?.flagship) tags.push("SOTA");
+    if (config?.fast || /(?:^|[^a-z])(?:flash|haiku|fast)(?:$|[^a-z])/i.test(route.model)) tags.push("FAST");
+    if (localModel(provider)) tags.push("LOCAL");
+    if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
+    return { tier, tags, label: config?.label ?? route.label };
+  }
+
+  // src/shared/server-groups.ts
+  var serverNameOptions = { numeric: true, sensitivity: "base" };
+  var serverNameCollators = {
+    it: new Intl.Collator("it", serverNameOptions),
+    en: new Intl.Collator("en", serverNameOptions)
+  };
+  function serversByName(items, language) {
+    const { compare } = serverNameCollators[language === "en" ? "en" : "it"];
+    return items.toSorted((a, b) => compare(a.label, b.label));
+  }
+  function activeRegistrationChoices(registrations) {
+    return registrations.filter((server) => server.state !== "archived").map((registration) => {
+      const path = registration.defaultPath ?? registration.rootPath;
+      const rootRestricted = registration.rootAccess === "restricted";
+      return {
+        id: registration.id,
+        label: registration.label,
+        machineKey: registration.machineKey ?? "registration:" + registration.id,
+        endpoint: registration.sshAlias ?? registration.hostname,
+        path: rootRestricted ? void 0 : path,
+        home: !!registration.observation?.homePath && registration.observation.homePath === path,
+        canBrowse: registration.canBrowse,
+        canBind: registration.canBind,
+        rootRestricted,
+        registration
+      };
+    });
+  }
+  function groupServerChoices(choices, language) {
+    const grouped = /* @__PURE__ */ new Map();
+    for (const root of choices) {
+      const roots = grouped.get(root.machineKey);
+      if (roots) roots.push(root);
+      else grouped.set(root.machineKey, [root]);
+    }
+    const machines = [...grouped].map(([key, roots]) => {
+      roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
+      const first = roots[0];
+      const preferred = roots.find((root) => root.canBind && !root.rootRestricted) ?? roots.find((root) => root.canBrowse && !root.rootRestricted) ?? roots.find((root) => root.canBrowse) ?? first;
+      return { key, label: first.label, roots, preferred };
+    });
+    const named = machines.map((machine) => {
+      const sameName = machines.filter((other) => other !== machine && other.label === machine.label);
+      if (!sameName.length) return machine;
+      const first = machine.roots[0];
+      const distinctEndpoint = first.endpoint && !sameName.some((other) => other.roots[0].endpoint === first.endpoint);
+      return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? first.endpoint : first.id) };
+    });
+    return serversByName(named, language);
+  }
+  function groupRegisteredServers(registrations, language) {
+    return groupServerChoices(activeRegistrationChoices(registrations), language).map((group) => ({
+      key: group.key,
+      label: group.label,
+      roots: group.roots.map((root) => root.registration),
+      preferred: group.preferred.registration
+    }));
+  }
+  function serverNames(data, language) {
+    const groups2 = groupRegisteredServers(data.registeredServers ?? [], language);
+    const byRegistration = /* @__PURE__ */ new Map();
+    const byTarget = /* @__PURE__ */ new Map();
+    const byNode = /* @__PURE__ */ new Map();
+    const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
+    const editorFolders = new Map(data.projects?.map((project2) => [project2.id, project2.editorFolder]));
+    const track = (index, id, group) => {
+      if (!index.has(id)) index.set(id, group);
+      else if (index.get(id) !== group) index.set(id, null);
+    };
+    for (const group of groups2) {
+      for (const root of group.roots) {
+        byRegistration.set(root.id, group.label);
+        if (root.targetId) track(byTarget, root.targetId, group);
+      }
+    }
+    for (const target of data.targets ?? []) {
+      const group = byTarget.get(target.id);
+      if (group !== void 0) track(byNode, target.nodeId, group);
+    }
+    const registeredNode = (id) => byNode.get(id)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id) ? data.nodeDisplayNames[id] : void 0);
+    const editorLabel = (folder) => folder.deviceRoot ? (language === "en" ? "This PC" : "Questo PC") + " \xB7 " + folder.host : folder.host;
+    const runTarget = (run, id = run?.spec?.targetId) => {
+      const proof = run?.spec?.editorWorkspace;
+      if (id) {
+        const registered = byTarget.get(id)?.label;
+        if (registered || !id.startsWith("editor:")) return registered;
+      }
+      if (!id && !proof) return;
+      if (!run || id && id !== "editor:" + run.projectId) return "VS Code";
+      const folder = editorFolders.get(run.projectId);
+      const device = folder?.device ?? data.editorArchiveDevices?.[run.projectId];
+      if (!folder || !device || proof?.machineIdentity !== "machine-sha256:" + device) return "VS Code";
+      return editorLabel(folder);
+    };
+    return {
+      editorLabel,
+      runTarget,
+      registration: (id) => byRegistration.get(id),
+      target: (id) => byTarget.get(id)?.label,
+      registeredNode,
+      node: (id) => registeredNode(id) ?? nodeLabels.get(id)
+    };
+  }
+
+  // src/shared/inference-display.ts
+  function inferenceServers(data, language) {
+    const names2 = serverNames(data, language);
+    const placements = /* @__PURE__ */ new Map();
+    for (const node of data.nodes) {
+      const { id } = node;
+      const [hostname, ...hardware] = node.kind === "cuda" ? node.label.split(" \xB7 ") : [node.label];
+      const registered = names2.registeredNode(id);
+      const aliases = [...new Set([hostname, node.label, node.host, hostname.startsWith(id + "-") ? id : void 0].filter((value) => !!value))];
+      placements.set(id, { node, label: registered ?? hostname, canonical: registered !== void 0, hardware: hardware.join(" \xB7 ") || void 0, aliases });
+    }
+    const hosts = (provider, route) => {
+      if (inferenceOrigin(provider) !== "local") return [];
+      const instances = inferenceNodeIds(route ?? provider, provider, data.resourceGroups).map((id) => placements.get(id));
+      return instances.every((host) => !!host) ? instances : [];
+    };
+    function displayLabel(label2, provider, route) {
+      const instances = hosts(provider, route);
+      if (!instances.length) return label2;
+      return label2.split(" \xB7 ").map((field2) => {
+        const current2 = field2.toLowerCase();
+        const matches = instances.flatMap((host) => host.aliases.flatMap((alias) => {
+          const key = alias.toLowerCase();
+          if (current2 !== key && current2 !== key + " cpu" && current2 !== key + " gpu") return [];
+          return [host.canonical ? host.label + field2.slice(alias.length) : field2];
+        }));
+        const unique = [...new Set(matches)];
+        return unique.length === 1 ? unique[0] : field2;
+      }).join(" \xB7 ");
+    }
+    function connectionDetail(display, provider, route) {
+      const instances = hosts(provider, route);
+      if (!instances.some((host) => host.canonical)) return;
+      const label2 = instances.map((host) => host.label).join(" + ");
+      return ["", " CPU", " GPU"].some((device) => ` \xB7 ${display} \xB7 `.includes(` \xB7 ${label2}${device} \xB7 `)) ? void 0 : label2;
+    }
+    return { hosts, displayLabel, connectionDetail };
+  }
+
+  // web/catalog-source.ts
+  function catalogSource(provider, nodes) {
+    if (!provider) return "";
+    const name = catalogProvider(provider.kind);
+    if (name) return name;
+    if (provider.tag === "gemrouter") return "GemRouter";
+    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
+    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
+    const cuda = hardware.find((node) => node.kind === "cuda");
+    if (cuda) return cuda.label;
+    return provider.label;
+  }
+  function sectionModelLabel(label2, section) {
+    const suffixes = [section.title, ...section.aliases ?? []].map((name) => " \xB7 " + name.trim().toLowerCase());
+    const trimmed = label2.trimEnd();
+    const suffix = suffixes.sort((a, b) => b.length - a.length).find((name) => trimmed.toLowerCase().endsWith(name));
+    return suffix && trimmed.length > suffix.length ? trimmed.slice(0, -suffix.length) : label2;
+  }
+  function modelDirectory(data, english) {
+    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
+    const servers = inferenceServers(data, english ? "en" : "it");
+    const entries = /* @__PURE__ */ new Map();
+    const sections = /* @__PURE__ */ new Map();
+    const deployments = /* @__PURE__ */ new Map();
+    const cloudSections = /* @__PURE__ */ new Map();
+    const gemRouterInstances = /* @__PURE__ */ new Map();
+    for (const provider of [...data.providers].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (["codex", "antigravity", "claude-cli"].includes(provider.kind)) {
+        cloudSections.set(provider.id, "service:" + provider.kind);
+      } else if (provider.tag === "gemrouter" && provider.baseUrl && URL.canParse(provider.baseUrl)) {
+        const url = new URL(provider.baseUrl);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;
+        const endpoint2 = url.href.replace(/\/+$/, "");
+        const id = gemRouterInstances.get(endpoint2) ?? "provider:" + provider.id;
+        gemRouterInstances.set(endpoint2, id);
+        cloudSections.set(provider.id, id);
+      }
+    }
+    const deploymentKey = (section, route) => JSON.stringify([section.id, route.model, route.mayaAbliteration?.baseModel]);
+    for (const route of data.models) {
+      const provider = providers.get(route.providerId);
+      if (!provider) continue;
+      const origin = inferenceOrigin(provider);
+      let section;
+      if (origin === "local") {
+        const hosts = servers.hosts(provider, route);
+        if (hosts.length) {
+          const names2 = hosts.map((host) => host.label).join(" + ");
+          const dualStrix = hosts.length === 2 && hosts.every((host) => host.node.kind === "strix");
+          const title = dualStrix ? "Dual Strix" : names2;
+          section = {
+            id: "machine:" + hosts.map((host) => encodeURIComponent(host.node.id)).join("+"),
+            order: catalogOrder(title, origin),
+            title,
+            detail: dualStrix ? names2 : hosts.length === 1 ? hosts[0]?.hardware : void 0,
+            aliases: hosts.length === 1 ? hosts[0]?.aliases : [hosts.map((host) => host.node.label).join(" + ")]
+          };
+        } else {
+          section = { id: "provider:" + provider.id, order: catalogOrder(provider.label, origin), title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
+        }
+      } else {
+        const title = catalogSource(provider, data.nodes);
+        section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title, order: catalogOrder(title, provider.kind) };
+      }
+      const key = deploymentKey(section, route);
+      const connections = deployments.get(key) ?? /* @__PURE__ */ new Set();
+      connections.add(provider.id);
+      deployments.set(key, connections);
+      const existing = sections.get(section.id);
+      if (!existing) sections.set(section.id, section);
+      entries.set(route.id, existing ?? section);
+    }
+    const byTitle = /* @__PURE__ */ new Map();
+    for (const section of sections.values()) {
+      const title = section.title.trim().toLocaleLowerCase();
+      const sameName = byTitle.get(title) ?? [];
+      sameName.push(section);
+      byTitle.set(title, sameName);
+    }
+    for (const sameName of byTitle.values()) {
+      if (sameName.length < 2) continue;
+      const descriptions = sameName.map((section) => {
+        const provider = section.id.startsWith("provider:") ? providers.get(section.id.slice("provider:".length)) : void 0;
+        return section.detail ?? (provider && provider.label !== section.title ? provider.label : void 0);
+      });
+      sameName.forEach((section, index) => {
+        const detail = descriptions[index];
+        section.detail = detail && descriptions.indexOf(detail) === descriptions.lastIndexOf(detail) ? detail : [detail, section.id.slice(section.id.indexOf(":") + 1)].filter(Boolean).join(" \xB7 ");
+      });
+    }
+    function sectionFor(route) {
+      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
+    }
+    function connectionDetail(route) {
+      const provider = providers.get(route.providerId);
+      if (!provider) return;
+      const ids = deployments.get(deploymentKey(sectionFor(route), route));
+      const details = [];
+      if (ids && ids.size > 1) {
+        const label2 = servers.displayLabel(provider.label, provider, route);
+        const ambiguous = [...ids].some((id) => {
+          const other = providers.get(id);
+          return id !== provider.id && other && servers.displayLabel(other.label, other) === label2;
+        });
+        details.push(ambiguous ? label2 + " (" + provider.id + ")" : label2);
+      }
+      if (provider.inferenceDevice && inferenceOrigin(provider) === "local") details.push(provider.inferenceDevice.toUpperCase());
+      return details.join(" \xB7 ") || void 0;
+    }
+    function group(items, getRoute) {
+      const groups2 = /* @__PURE__ */ new Map();
+      for (const item of items) {
+        const section = sectionFor(getRoute(item));
+        const group2 = groups2.get(section.id);
+        if (group2) group2.items.push(item);
+        else groups2.set(section.id, { section, items: [item] });
+      }
+      const tier = (route) => {
+        const profile = data.teamModels?.[route.id];
+        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
+      };
+      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
+      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
+    }
+    function modelLabel(route, label2) {
+      const provider = providers.get(route.providerId);
+      return provider ? servers.displayLabel(label2, provider, route) : label2;
+    }
+    return { sectionFor, group, connectionDetail, modelLabel };
+  }
+
+  // web/status-orchestration.ts
+  function turnOrchestration(doc, english, run, catalog) {
+    const t = (it2, en) => english ? en : it2;
+    const count2 = new Intl.NumberFormat(english ? "en" : "it");
+    const panel = doc.createElement("section");
+    panel.className = "turn-orchestration";
+    const byId = new Map(catalog.models.map((route) => [route.id, route]));
+    const providers = new Map(catalog.providers.map((provider) => [provider.id, provider]));
+    const header = doc.createElement("strong");
+    header.textContent = [
+      run.mode === "mission" ? t("Squadra", "Team") : t("Chat", "Chat"),
+      run.routing?.intentRouting ? t("Scelta automatica", "Automatic choice") : void 0,
+      run.routing?.intelligent?.saveQuota ? t("Risparmio quote", "Quota protection") : void 0
+    ].filter(Boolean).join(" \xB7 ");
+    panel.append(header);
+    for (const task of run.tasks) {
+      const row = doc.createElement("div");
+      const title = doc.createElement("strong");
+      const selected = byId.get(task.routeId);
+      const provider = selected && providers.get(selected.providerId);
+      const source = task.inference?.origin ?? (provider && inferenceOrigin(provider));
+      const label2 = task.inference?.modelLabel ?? selected?.label;
+      title.textContent = [
+        label2 ?? t("Modello da assegnare", "Awaiting assignment"),
+        source === "local" ? t("Locale", "Local") : source === "cloud" ? "Cloud" : void 0,
+        {
+          running: t("In corso", "Running"),
+          queued: t("In coda", "Queued"),
+          blocked: t("In attesa", "Waiting"),
+          cancelled: t("Annullato", "Cancelled"),
+          failed: t("Fallito", "Failed"),
+          succeeded: t("Completato", "Completed")
+        }[task.status]
+      ].filter(Boolean).join(" \xB7 ");
+      row.append(title);
+      const info = doc.createElement("small");
+      const step = task.timeline?.findLast((item) => item.reason && (item.model || item.previous));
+      info.textContent = [
+        task.label,
+        step?.reason ?? task.routing?.reason,
+        task.routing?.waitMs ? count2.format(Math.round(task.routing.waitMs / 1e3)) + t(" s di attesa", " s wait") : void 0
+      ].filter(Boolean).join(" \xB7 ");
+      if (info.textContent) row.append(info);
+      panel.append(row);
+    }
+    const metrics = doc.createElement("small");
+    metrics.textContent = [
+      t("Chiamate al modello", "Model calls") + " \xB7 " + count2.format(run.budget.callsUsed),
+      t("Token in uscita", "Output tokens") + " \xB7 " + count2.format(run.budget.outputTokensUsed)
+    ].join("   /   ");
+    panel.append(metrics);
+    return panel;
+  }
+
+  // src/shared/intelligent.ts
+  function defaultIntelligence() {
+    return {
+      preference: "balanced",
+      saveQuota: true,
+      switchModel: true,
+      parallel: true,
+      resume: true,
+      compact: true,
+      reevaluateSeconds: 30,
+      reservePercent: 10
+    };
+  }
+
   // web/agents/status.ts
   var activeRunStatuses = /* @__PURE__ */ new Set(["queued", "planning", "executing", "reviewing", "verifying", "deploying"]);
   var closedRunStatuses = /* @__PURE__ */ new Set(["succeeded", "failed", "cancelled"]);
@@ -316,9 +803,9 @@
       }
       case "find_files":
       case "search_files": {
-        const names = tool === "find_files";
-        const it2 = names ? (query ? "file e cartelle con \xAB" + query + "\xBB nel nome" : "file e cartelle per nome") + itFolder : (query ? "\xAB" + query + "\xBB" : "le corrispondenze") + " nel codice" + (dir ? " di \xAB" + dir + "\xBB" : "");
-        const en = (names ? "file names" : "the code") + (query ? " for \u201C" + query + "\u201D" : "") + enFolder;
+        const names2 = tool === "find_files";
+        const it2 = names2 ? (query ? "file e cartelle con \xAB" + query + "\xBB nel nome" : "file e cartelle per nome") + itFolder : (query ? "\xAB" + query + "\xBB" : "le corrispondenze") + " nel codice" + (dir ? " di \xAB" + dir + "\xBB" : "");
+        const en = (names2 ? "file names" : "the code") + (query ? " for \u201C" + query + "\u201D" : "") + enFolder;
         return ["Cerco " + it2, "cercare " + it2, "search " + en];
       }
       case "write_file":
@@ -397,26 +884,41 @@
   }
 
   // web/chat/attempts.ts
+  function operationKey(operation) {
+    if (operation.taskId && /^[a-f0-9]{64}$/.test(operation.digest))
+      return JSON.stringify([operation.taskId, operation.kind, operation.digest]);
+  }
   function identity(step) {
     const { action, operation, proof } = step;
     if (!action.evidenceId || action.observation?.alreadyApplied || action.terminal?.interruption || proof?.details?.confirmedOperationId || proof?.details?.actionRejected) return;
     if (operation) {
-      if (operation.state !== (step.failed ? "failed" : "succeeded") || operation.evidenceId !== action.evidenceId || !operation.taskId || !/^[a-f0-9]{64}$/.test(operation.digest)) return;
-      return JSON.stringify([operation.taskId, operation.kind, operation.digest]);
+      if (operation.state !== (step.failed ? "failed" : "succeeded") || operation.evidenceId !== action.evidenceId) return;
+      return operationKey(operation);
     }
     const meta = proof?.details?.action;
     if (!proof || !meta || !proof.taskId || proof.taskId !== meta.taskId || proof.runId !== meta.runId || proof.ok === step.failed || typeof meta.tool !== "string" || !meta.tool || !meta.ownerId || typeof meta.argumentDigest !== "string" || !/^[a-f0-9]{64}$/.test(meta.argumentDigest)) return;
     return JSON.stringify([meta.taskId, meta.ownerId, meta.serverId, meta.targetId, meta.workspace, meta.tool, meta.argumentDigest]);
   }
-  function failedAttempts(steps) {
+  function failedAttempts(steps, timeline) {
     const attempts = /* @__PURE__ */ new Map();
     const successes = /* @__PURE__ */ new Map();
+    const active = /* @__PURE__ */ new Map();
+    const byId = /* @__PURE__ */ new Map();
+    const recovery = /* @__PURE__ */ new Map();
+    for (const event of timeline ?? []) if (event.kind === "recover" && event.actionId)
+      recovery.set(event.actionId, event);
     const files = /* @__PURE__ */ new Map();
     for (let i = steps.length - 1; i >= 0; --i) {
       const step = steps[i];
       const { action, operation, ordinal, failed } = step;
       const key = identity(step);
       if (!failed) {
+        if (operation && (operation.state === "running" || operation.state === "dispatched")) {
+          const pending2 = operationKey(operation);
+          if (pending2) active.set(pending2, step);
+          continue;
+        }
+        if (action.id && action.evidenceId && (action.status === "succeeded" || action.status === "completed") && !action.terminal?.interruption && (!action.terminal || action.terminal.exitCode === 0) && !action.observation?.alreadyApplied) byId.set(action.id, step);
         if (!key || action.terminal && action.terminal.exitCode !== 0) continue;
         successes.set(key, step);
         if (operation?.kind === "write") {
@@ -429,10 +931,17 @@
       }
       const attempt = {};
       attempts.set(ordinal, attempt);
-      if (!key) continue;
-      const next = successes.get(key);
+      const event = action.id && recovery.get(action.id);
+      const linked = event && event.state === "recovered" && event.recoveredBy ? byId.get(event.recoveredBy) : void 0;
+      const next = linked ?? (key ? successes.get(key) : void 0);
+      const pending = key && active.get(key);
       if (next && next.action.evidenceId !== action.evidenceId) attempt.recoveredBy = next.ordinal;
-      else if (operation?.kind === "write") {
+      else if (pending || event && event.state === "retrying") {
+        attempt.retrying = true;
+        if (pending) attempt.retryingAt = pending.ordinal;
+        else if (event) attempt.retryEvent = event.id;
+      } else if (event && event.state === "failed") attempt.final = true;
+      if (key && !next && !attempt.retrying && operation?.kind === "write") {
         const path = selectors(action.invocation).get("path");
         if (typeof path !== "string" || !path || /…|\[redacted\]/.test(path)) continue;
         const update = files.get(JSON.stringify([operation.taskId, path]));
@@ -496,6 +1005,9 @@
       if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind === "tool")
         downloads.set(action.id, action.evidenceId && proofs.get(action.evidenceId)?.ok !== false ? action.status ?? "" : "");
       const result2 = observe(action.status, action.evidenceId, key, action.terminal);
+      if (!result2 && (action.status === "running" || action.status === "dispatched" || action.status === "inProgress") && (operation?.state === "running" || operation?.state === "dispatched")) {
+        steps.push({ ordinal: index, action, operation, failed: false });
+      }
       if (!result2 || shown.has(key)) return;
       shown.add(key);
       steps.push({ ordinal: index, action, operation, proof: action.evidenceId ? proofs.get(action.evidenceId) : void 0, failed: result2 === "failed" });
@@ -513,7 +1025,8 @@
       hasActivity = true;
     }
     for (const id of failures) recorded.delete(id);
-    const attempts = failures.size ? failedAttempts(steps) : /* @__PURE__ */ new Map();
+    const timeline = run?.mode === "chat" ? run.tasks.at(-1)?.timeline : void 0;
+    const attempts = failures.size ? failedAttempts(steps, timeline) : /* @__PURE__ */ new Map();
     const recovered = [...attempts.values()].filter((item) => item.recoveredBy !== void 0).length;
     const turnFailed = run?.status === "failed" || message.status === "error";
     const turnInterrupted = run?.status === "interrupted";
@@ -670,8 +1183,8 @@
       const line = ui.el("li");
       const file = isFile && selectors(a.invocation).get("path");
       const state = a.status ?? "";
-      const labels3 = en ? { succeeded: "Completed", completed: "Completed", expired: "Expired", failed: "Failed", denied: "Denied", awaiting_approval: "Awaiting approval", pending: "Queued", running: "Running", dispatched: "Dispatched", inProgress: "Running" } : { succeeded: "Completato", completed: "Completato", expired: "Scaduta", failed: "Errore", denied: "Rifiutato", awaiting_approval: "Da approvare", pending: "In coda", running: "In corso", dispatched: "Inviato", inProgress: "In corso" };
-      const status = !active && ["running", "inProgress", "pending", "awaiting_approval", "dispatched"].includes(state) || !Object.hasOwn(labels3, state) ? en ? "Check outcome" : "Da verificare" : labels3[state];
+      const labels4 = en ? { succeeded: "Completed", completed: "Completed", expired: "Expired", failed: "Failed", denied: "Denied", awaiting_approval: "Awaiting approval", pending: "Queued", running: "Running", dispatched: "Dispatched", inProgress: "Running" } : { succeeded: "Completato", completed: "Completato", expired: "Scaduta", failed: "Errore", denied: "Rifiutato", awaiting_approval: "Da approvare", pending: "In coda", running: "In corso", dispatched: "Inviato", inProgress: "In corso" };
+      const status = !active && ["running", "inProgress", "pending", "awaiting_approval", "dispatched"].includes(state) || !Object.hasOwn(labels4, state) ? en ? "Check outcome" : "Da verificare" : labels4[state];
       line.append(ui.el("code", "", file ? String(file) : a.title), ui.el("span", "", active && transferSample(a, en) || (isFile && a.observation?.fileBytes ? status + " \xB7 " + size(a.observation.fileBytes) : status)));
       items.append(line);
     }
@@ -1087,14 +1600,17 @@
 
   // web/chat/action-preview.ts
   var outcomes = /* @__PURE__ */ new Map([
-    ["dispatched", ["Inviato", "Dispatched"]],
+    ["dispatched", ["In corso", "Running"]],
     ["running", ["In corso", "Running"]],
     ["awaiting_approval", ["In attesa di approvazione", "Awaiting approval"]],
-    ["pending", ["In attesa", "Pending"]],
+    ["pending", ["In coda", "Queued"]],
     ["succeeded", ["Completato", "Completed"]],
-    ["failed", ["Errore", "Failed"]],
+    ["failed", ["Tentativo fallito", "Attempt failed"]],
     ["denied", ["Rifiutato", "Denied"]],
-    ["cancelled", ["Interrotto", "Cancelled"]],
+    ["cancelled", ["Annullato", "Cancelled"]],
+    ["retrying", ["Fallito, ma ritento", "Failed, retrying"]],
+    ["recovered", ["Recuperato", "Recovered"]],
+    ["final", ["Fallito definitivamente", "Failed permanently"]],
     ["expired", ["Approvazione scaduta", "Approval expired"]],
     ["uncertain", ["Esito incerto", "Outcome unknown"]],
     ["reconciled", ["Verificato", "Reconciled"]]
@@ -1272,7 +1788,7 @@
     }
     return focus;
   }
-  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus), media) {
+  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus), media, display = info.state) {
     const en = ui.document.documentElement.lang === "en";
     const index = en ? 1 : 0;
     const card = ui.el("details", "trace-tool");
@@ -1292,7 +1808,8 @@
       listing || action.terminal?.command || action.proposedCommand?.command || prior || action.title,
       !action.terminal && !!action.proposedCommand
     );
-    header.append(caption, preview, ui.pill(state, outcomes.get(state)?.[index] ?? (en ? "Recorded" : "Osservato")));
+    const tone = display === "recovered" ? "succeeded" : display === "final" ? "failed" : display === "dispatched" ? "running" : display === "retrying" || display === "awaiting_approval" ? "pending" : display === "pending" ? "queued" : display;
+    header.append(caption, preview, ui.pill(tone, outcomes.get(display)?.[index] ?? (en ? "Recorded" : "Osservato")));
     card.append(header);
     const mount = (previousMedia) => {
       if (card.childElementCount > 1) return;
@@ -1393,7 +1910,7 @@
       void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
+    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
     card.addEventListener("toggle", () => {
       if (card.open) mount();
       else if (media) {
@@ -2997,110 +3514,6 @@
     Pulisci: "Clear"
   };
 
-  // src/shared/server-groups.ts
-  var serverNameOptions = { numeric: true, sensitivity: "base" };
-  var serverNameCollators = {
-    it: new Intl.Collator("it", serverNameOptions),
-    en: new Intl.Collator("en", serverNameOptions)
-  };
-  function serversByName(items, language) {
-    const { compare } = serverNameCollators[language === "en" ? "en" : "it"];
-    return items.toSorted((a, b) => compare(a.label, b.label));
-  }
-  function activeRegistrationChoices(registrations) {
-    return registrations.filter((server) => server.state !== "archived").map((registration) => {
-      const path = registration.defaultPath ?? registration.rootPath;
-      const rootRestricted = registration.rootAccess === "restricted";
-      return {
-        id: registration.id,
-        label: registration.label,
-        machineKey: registration.machineKey ?? "registration:" + registration.id,
-        endpoint: registration.sshAlias ?? registration.hostname,
-        path: rootRestricted ? void 0 : path,
-        home: !!registration.observation?.homePath && registration.observation.homePath === path,
-        canBrowse: registration.canBrowse,
-        canBind: registration.canBind,
-        rootRestricted,
-        registration
-      };
-    });
-  }
-  function groupServerChoices(choices, language) {
-    const grouped = /* @__PURE__ */ new Map();
-    for (const root of choices) {
-      const roots = grouped.get(root.machineKey);
-      if (roots) roots.push(root);
-      else grouped.set(root.machineKey, [root]);
-    }
-    const machines = [...grouped].map(([key, roots]) => {
-      roots.sort((a, b) => Number(b.home) - Number(a.home) || (a.path?.length ?? Infinity) - (b.path?.length ?? Infinity) || a.id.localeCompare(b.id));
-      const first = roots[0];
-      const preferred = roots.find((root) => root.canBind && !root.rootRestricted) ?? roots.find((root) => root.canBrowse && !root.rootRestricted) ?? roots.find((root) => root.canBrowse) ?? first;
-      return { key, label: first.label, roots, preferred };
-    });
-    const named = machines.map((machine) => {
-      const sameName = machines.filter((other) => other !== machine && other.label === machine.label);
-      if (!sameName.length) return machine;
-      const first = machine.roots[0];
-      const distinctEndpoint = first.endpoint && !sameName.some((other) => other.roots[0].endpoint === first.endpoint);
-      return { ...machine, label: machine.label + " \xB7 " + (distinctEndpoint ? first.endpoint : first.id) };
-    });
-    return serversByName(named, language);
-  }
-  function groupRegisteredServers(registrations, language) {
-    return groupServerChoices(activeRegistrationChoices(registrations), language).map((group) => ({
-      key: group.key,
-      label: group.label,
-      roots: group.roots.map((root) => root.registration),
-      preferred: group.preferred.registration
-    }));
-  }
-  function serverNames(data, language) {
-    const groups2 = groupRegisteredServers(data.registeredServers ?? [], language);
-    const byRegistration = /* @__PURE__ */ new Map();
-    const byTarget = /* @__PURE__ */ new Map();
-    const byNode = /* @__PURE__ */ new Map();
-    const nodeLabels = new Map(data.nodes?.map((node) => [node.id, node.label]));
-    const editorFolders = new Map(data.projects?.map((project2) => [project2.id, project2.editorFolder]));
-    const track = (index, id, group) => {
-      if (!index.has(id)) index.set(id, group);
-      else if (index.get(id) !== group) index.set(id, null);
-    };
-    for (const group of groups2) {
-      for (const root of group.roots) {
-        byRegistration.set(root.id, group.label);
-        if (root.targetId) track(byTarget, root.targetId, group);
-      }
-    }
-    for (const target of data.targets ?? []) {
-      const group = byTarget.get(target.id);
-      if (group !== void 0) track(byNode, target.nodeId, group);
-    }
-    const registeredNode = (id) => byNode.get(id)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id) ? data.nodeDisplayNames[id] : void 0);
-    const editorLabel = (folder) => folder.deviceRoot ? (language === "en" ? "This PC" : "Questo PC") + " \xB7 " + folder.host : folder.host;
-    const runTarget = (run, id = run?.spec?.targetId) => {
-      const proof = run?.spec?.editorWorkspace;
-      if (id) {
-        const registered = byTarget.get(id)?.label;
-        if (registered || !id.startsWith("editor:")) return registered;
-      }
-      if (!id && !proof) return;
-      if (!run || id && id !== "editor:" + run.projectId) return "VS Code";
-      const folder = editorFolders.get(run.projectId);
-      const device = folder?.device ?? data.editorArchiveDevices?.[run.projectId];
-      if (!folder || !device || proof?.machineIdentity !== "machine-sha256:" + device) return "VS Code";
-      return editorLabel(folder);
-    };
-    return {
-      editorLabel,
-      runTarget,
-      registration: (id) => byRegistration.get(id),
-      target: (id) => byTarget.get(id)?.label,
-      registeredNode,
-      node: (id) => registeredNode(id) ?? nodeLabels.get(id)
-    };
-  }
-
   // web/language.ts
   var LANGUAGE_KEY = "yed1z_lang";
   var messages = en_default;
@@ -3508,13 +3921,14 @@
     if (bucketId === "antigravity-gemini") return /^gemini-/i.test(model);
     if (bucketId === "antigravity-third-party") return /^(?:claude|gpt)-/i.test(model);
   }
-  function routeQuotaSignal(account, route, at2 = Date.now(), { allowCodexPlanOverage = false, provider } = {}) {
+  function routeQuotaSignal(account, route, at2 = Date.now(), { allowCodexPlanOverage = false, provider, reservePercent = 0 } = {}) {
     const quota = account.quota;
     const observed = Date.parse(quota?.observedAt ?? "");
     const fresh2 = Number.isFinite(observed) && at2 >= observed && at2 - observed <= 3e5;
     const subscription = usesSubscriptionQuota(provider);
-    const reserve = observedQuotaReservePercent(route, provider);
-    const manualReserve = route.accountRouting?.reservePercent ?? 0;
+    const floor = Number.isFinite(reservePercent) ? reservePercent : 0;
+    const reserve = Math.max(observedQuotaReservePercent(route, provider), floor);
+    const manualReserve = Math.max(route.accountRouting?.reservePercent ?? 0, floor);
     const amount = (remaining, unit, source) => ({ source, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source === "observed" ? reserve : manualReserve) });
     if (quota) {
       const model = route.model ?? "";
@@ -3760,27 +4174,68 @@
     });
     return button;
   }
-  function stepReference(ui, target, recovered) {
+  function revealStep(target, expand) {
+    const panel = target.closest("details.model-progress");
+    const button = panel?.closest(".message-activity-panel")?.querySelector(".activity-failures");
+    if (panel && button && target.hidden) filterSteps(panel, button, false);
+    if (panel) panel.open = true;
+    const card = target.querySelector("details");
+    if (card && expand) card.open = true;
+    target.querySelector("summary")?.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+  }
+  function activeStepButton(ui, panel) {
     const en = ui.document.documentElement.lang === "en";
-    const label2 = recovered ? en ? "Recovered in step " : "Recuperato al passaggio " : en ? "File updated in step " : "File aggiornato al passaggio ";
-    return ui.button(label2 + target.value, () => {
-      const panel = target.closest("details.model-progress");
-      const button = panel?.closest(".message-activity-panel")?.querySelector(".activity-failures");
-      if (panel && button && target.hidden) filterSteps(panel, button, false);
-      const card = target.querySelector("details.trace-tool");
-      if (card) card.open = true;
-      target.querySelector("summary")?.focus({ preventScroll: true });
-      target.scrollIntoView?.({ block: "nearest" });
-    }, { className: "message-footer-action attempt-reference", icon: "down" });
+    const multiple = panel.querySelectorAll("[data-phase]").length > 1;
+    const label2 = en ? "Go to active step" : "Vai al passaggio attivo";
+    const title = multiple ? en ? "Cycle through active steps" : "Scorri i passaggi attivi" : label2;
+    return ui.button(label2, () => {
+      const targets = [
+        ...panel.querySelectorAll("[data-executing]"),
+        ...panel.querySelectorAll("[data-phase]:not([data-executing])")
+      ];
+      const last = targets.findIndex((target2) => target2.dataset.step === panel.dataset.lastStep);
+      const target = targets[last + 1] ?? targets[0];
+      if (target) {
+        panel.dataset.lastStep = target.dataset.step;
+        revealStep(target, false);
+      }
+    }, { className: "message-footer-action activity-jump", icon: "down", title });
+  }
+  function liveNavigator(ui, heading, panel) {
+    const jump = panel.querySelector("[data-phase]") ? activeStepButton(ui, panel) : void 0;
+    if (jump) heading.append(jump);
+    const status = panel.querySelector(".model-progress-state");
+    if (!status || !panel.querySelector(":scope > ol > .progress-item:nth-child(9)")) return;
+    const footer = ui.el("div", "progress-live-footer");
+    const hint = status.cloneNode(true);
+    hint.removeAttribute("role");
+    hint.setAttribute("aria-hidden", "true");
+    footer.append(hint);
+    panel.append(footer);
+    if (jump) {
+      const place = () => (panel.open ? footer : heading).append(jump);
+      panel.addEventListener("toggle", place);
+      place();
+    }
+  }
+  function stepReference(ui, target, recovered, retrying) {
+    const en = ui.document.documentElement.lang === "en";
+    const label2 = recovered ? en ? "Recovered in step " : "Recuperato al passaggio " : retrying ? en ? "Retry in step " : "Nuovo tentativo al passaggio " : en ? "File updated in step " : "File aggiornato al passaggio ";
+    return ui.button(label2 + target.value, () => revealStep(target, true), { className: "message-footer-action attempt-reference", icon: "down" });
   }
   function restoreActivityFilter(current2, replacement) {
+    if (current2.dataset.messageId !== replacement.dataset.messageId) return;
+    const jump = current2.querySelector(".activity-jump");
+    const nextJump = replacement.querySelector(".activity-jump");
     const old = current2.querySelector(".activity-failures");
-    if (!old || current2.dataset.messageId !== replacement.dataset.messageId) return;
     const button = replacement.querySelector(".activity-failures");
     const panel = replacement.querySelector("details.model-progress");
-    if (!button || !panel) return;
-    if (panel.open && old.getAttribute("aria-pressed") === "true") filterSteps(panel, button, true);
-    if (old === current2.ownerDocument.activeElement) return button;
+    const last = current2.querySelector("details.model-progress")?.dataset.lastStep;
+    if (last && panel) panel.dataset.lastStep = last;
+    if (button && panel?.open && old?.getAttribute("aria-pressed") === "true") filterSteps(panel, button, true);
+    if (jump && jump === current2.ownerDocument.activeElement) return nextJump;
+    if (old && old === current2.ownerDocument.activeElement) return button;
   }
 
   // src/shared/attachment-formats.ts
@@ -6036,7 +6491,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!previous && sameWorkspace && (key === "summary-" || key === "processing")) {
         const alternate = previousTrace.get(key === "summary-" ? "processing" : "summary-");
         if (alternate?.hasAttribute("data-live-progress")) previous = alternate;
-        if (!previous && !replacement.querySelector('[data-trace-key="active-steps"]')) previous = previousTrace.get("active-steps");
       }
       if (completed || previous?.hasAttribute("data-live-progress") && !live && current2.hasAttribute("data-activity-run-id")) {
         panel.open = false;
@@ -6049,14 +6503,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (element.scrollTop || element.scrollLeft) outputs.push({ element, top: element.scrollTop, left: element.scrollLeft });
       }
       if (viewport && sameWorkspace && previous) traceFocus = preserveStepOutputs(previous, viewport) ?? traceFocus;
-      const priorActive = previousTrace.get(key?.startsWith("summary-") && key !== "summary-" ? "active-steps-" + key.slice("summary-".length) : "active-steps");
-      if (viewport && sameWorkspace && priorActive && priorActive !== previous && key !== "active-steps") {
-        const transferred = preserveStepOutputs(priorActive, viewport);
-        if (transferred) {
-          traceFocus = transferred;
-          panel.open = true;
-        }
-      }
       if (previous?.hasAttribute("data-live-progress")) {
         if (sameWorkspace && !panel.contains(traceFocus)) panel.open = previous.open;
       } else if (previous?.open) {
@@ -6241,14 +6687,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const summary = document2.createElement("summary");
     summary.textContent = english && value.checks.chat.state === "failed" && value.stage === "catalog" ? "Catalogue available \xB7 last reply failed" : t(readinessLabel(value));
     details.append(summary);
-    const labels3 = { reachability: "Servizio", identity: "Accesso", catalog: "Catalogo", chat: "Risposta", tools: "Strumenti", cancellation: "Arresto del lavoro remoto", metrics: "Metriche", readOnly: "Sola lettura" };
+    const labels4 = { reachability: "Servizio", identity: "Accesso", catalog: "Catalogo", chat: "Risposta", tools: "Strumenti", cancellation: "Arresto del lavoro remoto", metrics: "Metriche", readOnly: "Sola lettura" };
     const status = { verified: "Verificato", declared: "Dichiarato", unknown: "Da verificare", unavailable: "Non disponibile", failed: "Non riuscito" };
     for (const [key, check] of Object.entries(value.checks)) {
       const row = document2.createElement("div");
       row.className = "readiness-check";
       row.dataset.state = check.state;
       const title = document2.createElement("strong");
-      title.textContent = t(labels3[key]);
+      title.textContent = t(labels4[key]);
       const state = document2.createElement("span");
       state.textContent = t(status[check.state]);
       const detail = document2.createElement("small");
@@ -6268,321 +6714,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     button.type = "button";
     button.append(document2.createElement("selectedcontent"));
     select.prepend(button);
-  }
-
-  // web/catalog-groups.ts
-  function catalogTitles(english) {
-    return english ? { chat: "Chat and code", creative: "Creative studio" } : { chat: "Chat e codice", creative: "Studio creativo" };
-  }
-  function catalogProvider(kind) {
-    switch (kind) {
-      case "claude-cli":
-        return "Claude Code";
-      case "codex":
-        return "Codex";
-      case "antigravity":
-        return "Antigravity";
-    }
-  }
-  function catalogOrder(label2, origin) {
-    const name = label2.toLowerCase();
-    if (origin === "local") return name === "dual strix" ? 0 : name.startsWith("server-prod-gpu") ? 1 : 2;
-    if (origin === "claude-cli" || origin === "anthropic" || name.startsWith("claude")) return 3;
-    if (origin === "codex" || name.startsWith("codex")) return 4;
-    if (origin === "antigravity" || name.startsWith("antigravity")) return 5;
-    return 6;
-  }
-  var creativeKinds = [
-    { id: "creative:images", types: ["image"], it: "Immagini e texture", en: "Images and textures" },
-    { id: "creative:video", types: ["video"], it: "Video", en: "Video" },
-    { id: "creative:3d", types: ["mesh", "rig"], it: "Modelli 3D e rigging", en: "3D models and rigging" },
-    { id: "creative:other", types: [], it: "Altri generatori", en: "Other generators" }
-  ];
-  function creativeGroups(items, english) {
-    const groups2 = creativeKinds.map((kind) => ({ id: kind.id, title: english ? kind.en : kind.it, items: [] }));
-    for (const item of items) {
-      const families = new Set(item.types.map((type) => type.split(".")[0]));
-      let matched = false;
-      creativeKinds.forEach((kind, index) => {
-        if (!kind.types.some((type) => families.has(type))) return;
-        groups2[index].items.push(item);
-        matched = true;
-      });
-      if (!matched) groups2.at(-1).items.push(item);
-    }
-    return groups2.filter((group) => group.items.length);
-  }
-
-  // src/shared/inference-sources.ts
-  function inferenceSourceAllowed(provider, cliAndLocalOnly, includedUsageOnly = false) {
-    if (includedUsageOnly && provider.kind === "claude-cli") return false;
-    if (includedUsageOnly) cliAndLocalOnly = true;
-    if (!cliAndLocalOnly) return true;
-    if (provider.kind === "codex" || provider.kind === "antigravity" || provider.kind === "claude-cli") return true;
-    if (provider.tag === "gemrouter" || /gemrouter/i.test(provider.id)) return false;
-    if (!["ollama", "openai-compatible", "openai-responses"].includes(provider.kind) || !provider.baseUrl) return false;
-    if (provider.tag !== "local" && provider.tag !== "cluster") return false;
-    const url = URL.parse(provider.baseUrl);
-    if (!url || !["http:", "https:"].includes(url.protocol)) return false;
-    const host = url.hostname.toLowerCase();
-    return /^(localhost|\[::1\]|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+)$/u.test(host) || host.endsWith(".local");
-  }
-  function localInferenceSource(provider) {
-    return ["openai-compatible", "openai-responses", "ollama"].includes(provider.kind) && inferenceSourceAllowed(provider, true);
-  }
-
-  // src/shared/model-identity.ts
-  function localModel(provider) {
-    return provider.tag === "local" || provider.tag === "cluster" || provider.kind === "ollama" || provider.kind === "cluster";
-  }
-  function inferenceOrigin(provider) {
-    if (!provider) return "endpoint";
-    if (["gemrouter", "codex", "antigravity", "claude-cli"].includes(provider.kind) || provider.tag === "gemrouter") return "cloud";
-    if (localModel(provider)) return "local";
-    if (!provider.tag && provider.kind === "openai-compatible" && localInferenceSource({ ...provider, tag: "local" })) return "local";
-    if (provider.tag === "cloud" || ["openai-responses", "gemini", "anthropic"].includes(provider.kind)) return "cloud";
-    return "endpoint";
-  }
-  function inferenceProvenance(route, provider) {
-    return {
-      providerLabel: provider.label,
-      modelLabel: route.label === route.model ? modelPresentation(route, provider).label : route.label,
-      origin: inferenceOrigin(provider)
-    };
-  }
-  function modelIdentity(route, provider) {
-    const nativeDefault = (provider.kind === "codex" || provider.kind === "antigravity") && ["", "current", "default"].includes(route.model.toLowerCase());
-    if (nativeDefault) return JSON.stringify([provider.id, route.model, route.accountId, route.id]);
-    return JSON.stringify([localModel(provider) ? provider.id : null, route.model, route.mayaAbliteration?.baseModel ?? null]);
-  }
-  function sameNodeIds(left, right) {
-    return left.length === right.length && left.every((id) => right.includes(id));
-  }
-  function inferenceNodeIds(route, provider, groups2 = []) {
-    const groupNodes = (ids) => groups2.filter((group) => ids.includes(group.id)).flatMap((group) => group.nodeIds);
-    const nodes = route.nodeIds ?? [], routeGroups = route.resourceGroupIds ?? [];
-    const providerNodes = provider.nodeIds ?? [], providerGroups = provider.resourceGroupIds ?? [];
-    const explicitGroups = !sameNodeIds(routeGroups, providerGroups) ? groupNodes(routeGroups) : [];
-    const locations = [
-      !sameNodeIds(nodes, providerNodes) ? nodes : [],
-      provider.inferenceHostNodeIds ?? [],
-      explicitGroups,
-      providerNodes,
-      groupNodes(providerGroups)
-    ];
-    return [...new Set(locations.find((location) => location.length))].sort();
-  }
-  function providerModelIdentity(route, provider, groups2 = []) {
-    return JSON.stringify([provider.id, modelIdentity(route, provider), localModel(provider) ? inferenceNodeIds(route, provider, groups2) : []]);
-  }
-  var classifications = {
-    "gpt-6.2-astra": { tier: 10, label: "GPT-6.2 Astra", flagship: true },
-    "gpt-6.2-sol": { tier: 9, label: "GPT-6.2 Sol" },
-    "gpt-6.1-terra": { tier: 8, label: "GPT-6.1 Terra" },
-    "gpt-6.1-sol": { tier: 8, label: "GPT-6.1 Sol" },
-    "gpt-6-sol": { tier: 8, label: "GPT-6 Sol" },
-    "gpt-6-luna": { tier: 7, label: "GPT-6 Luna" },
-    "gpt-5.6-sol": { tier: 6, label: "GPT-5.6 Sol" },
-    "gpt-5.6-terra": { tier: 6, label: "GPT-5.6 Terra" },
-    "gpt-5.6-luna": { tier: 5, label: "GPT-5.6 Luna" },
-    "gemini-4-hydrogen": { tier: 10, label: "Gemini 4 Hydrogen", flagship: true },
-    "claude-opus-4-6-thinking": { tier: 10, label: "Claude Opus 4.6 (Thinking)", flagship: true },
-    "claude-sonnet-4-6": { tier: 9, label: "Claude Sonnet 4.6 (Thinking)" },
-    "gpt-6-astra": { tier: 9, label: "GPT-6 Astra" },
-    "gemini-2.5-pro": { tier: 7, label: "Gemini 2.5 Pro" },
-    "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
-    "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
-    "deepseek-v4.1-flash": { tier: 7 },
-    "glm-5.3-flash": { tier: 7 },
-    "glm-5.3-flash-abliterated": { tier: 7 },
-    "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
-    "qwen4-35b-a3b-uncensored-gpu": { tier: 8 },
-    "qwen38-uncensored-gufo": { tier: 6, fast: true },
-    "qwen3.8-flash-next-iq3_s": { tier: 6 },
-    "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
-    "gemini-2.5-flash": { tier: 4, label: "Gemini 2.5 Flash" }
-  };
-  function modelPresentation(route, provider, at2 = Date.now()) {
-    const config = classifications[route.model.toLowerCase()];
-    const estimate = route.routingEstimate;
-    const age = estimate ? at2 - Date.parse(estimate.observedAt) : Infinity;
-    const tier = estimate && age >= 0 && age <= (estimate.maxAgeMs ?? (estimate.source === "measured" ? 1 : 30) * 864e5) && estimate.qualityTier !== void 0 ? estimate.qualityTier : config?.tier ?? 0;
-    const tags = [];
-    if (config?.flagship) tags.push("SOTA");
-    if (config?.fast || /(?:^|[^a-z])(?:flash|haiku|fast)(?:$|[^a-z])/i.test(route.model)) tags.push("FAST");
-    if (localModel(provider)) tags.push("LOCAL");
-    if (route.mayaAbliteration || /(?:abliterat|uncensored)/i.test(route.model + " " + route.label)) tags.push("NSFW");
-    return { tier, tags, label: config?.label ?? route.label };
-  }
-
-  // src/shared/inference-display.ts
-  function inferenceServers(data, language) {
-    const names = serverNames(data, language);
-    const placements = /* @__PURE__ */ new Map();
-    for (const node of data.nodes) {
-      const { id } = node;
-      const [hostname, ...hardware] = node.kind === "cuda" ? node.label.split(" \xB7 ") : [node.label];
-      const registered = names.registeredNode(id);
-      const aliases = [...new Set([hostname, node.label, node.host, hostname.startsWith(id + "-") ? id : void 0].filter((value) => !!value))];
-      placements.set(id, { node, label: registered ?? hostname, canonical: registered !== void 0, hardware: hardware.join(" \xB7 ") || void 0, aliases });
-    }
-    const hosts = (provider, route) => {
-      if (inferenceOrigin(provider) !== "local") return [];
-      const instances = inferenceNodeIds(route ?? provider, provider, data.resourceGroups).map((id) => placements.get(id));
-      return instances.every((host) => !!host) ? instances : [];
-    };
-    function displayLabel(label2, provider, route) {
-      const instances = hosts(provider, route);
-      if (!instances.length) return label2;
-      return label2.split(" \xB7 ").map((field2) => {
-        const current2 = field2.toLowerCase();
-        const matches = instances.flatMap((host) => host.aliases.flatMap((alias) => {
-          const key = alias.toLowerCase();
-          if (current2 !== key && current2 !== key + " cpu" && current2 !== key + " gpu") return [];
-          return [host.canonical ? host.label + field2.slice(alias.length) : field2];
-        }));
-        const unique = [...new Set(matches)];
-        return unique.length === 1 ? unique[0] : field2;
-      }).join(" \xB7 ");
-    }
-    function connectionDetail(display, provider, route) {
-      const instances = hosts(provider, route);
-      if (!instances.some((host) => host.canonical)) return;
-      const label2 = instances.map((host) => host.label).join(" + ");
-      return ["", " CPU", " GPU"].some((device) => ` \xB7 ${display} \xB7 `.includes(` \xB7 ${label2}${device} \xB7 `)) ? void 0 : label2;
-    }
-    return { hosts, displayLabel, connectionDetail };
-  }
-
-  // web/catalog-source.ts
-  function catalogSource(provider, nodes) {
-    if (!provider) return "";
-    const name = catalogProvider(provider.kind);
-    if (name) return name;
-    if (provider.tag === "gemrouter") return "GemRouter";
-    const hardware = localModel(provider) ? nodes.filter((node) => provider.nodeIds.includes(node.id)) : [];
-    if (hardware.length > 1 && hardware.every((node) => node.kind === "strix")) return "Dual Strix";
-    const cuda = hardware.find((node) => node.kind === "cuda");
-    if (cuda) return cuda.label;
-    return provider.label;
-  }
-  function sectionModelLabel(label2, section) {
-    const suffixes = [section.title, ...section.aliases ?? []].map((name) => " \xB7 " + name.trim().toLowerCase());
-    const trimmed = label2.trimEnd();
-    const suffix = suffixes.sort((a, b) => b.length - a.length).find((name) => trimmed.toLowerCase().endsWith(name));
-    return suffix && trimmed.length > suffix.length ? trimmed.slice(0, -suffix.length) : label2;
-  }
-  function modelDirectory(data, english) {
-    const providers = new Map(data.providers.map((provider) => [provider.id, provider]));
-    const servers = inferenceServers(data, english ? "en" : "it");
-    const entries = /* @__PURE__ */ new Map();
-    const sections = /* @__PURE__ */ new Map();
-    const deployments = /* @__PURE__ */ new Map();
-    const cloudSections = /* @__PURE__ */ new Map();
-    const gemRouterInstances = /* @__PURE__ */ new Map();
-    for (const provider of [...data.providers].sort((a, b) => a.id.localeCompare(b.id))) {
-      if (["codex", "antigravity", "claude-cli"].includes(provider.kind)) {
-        cloudSections.set(provider.id, "service:" + provider.kind);
-      } else if (provider.tag === "gemrouter" && provider.baseUrl && URL.canParse(provider.baseUrl)) {
-        const url = new URL(provider.baseUrl);
-        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;
-        const endpoint2 = url.href.replace(/\/+$/, "");
-        const id = gemRouterInstances.get(endpoint2) ?? "provider:" + provider.id;
-        gemRouterInstances.set(endpoint2, id);
-        cloudSections.set(provider.id, id);
-      }
-    }
-    const deploymentKey = (section, route) => JSON.stringify([section.id, route.model, route.mayaAbliteration?.baseModel]);
-    for (const route of data.models) {
-      const provider = providers.get(route.providerId);
-      if (!provider) continue;
-      const origin = inferenceOrigin(provider);
-      let section;
-      if (origin === "local") {
-        const hosts = servers.hosts(provider, route);
-        if (hosts.length) {
-          const names = hosts.map((host) => host.label).join(" + ");
-          const dualStrix = hosts.length === 2 && hosts.every((host) => host.node.kind === "strix");
-          const title = dualStrix ? "Dual Strix" : names;
-          section = {
-            id: "machine:" + hosts.map((host) => encodeURIComponent(host.node.id)).join("+"),
-            order: catalogOrder(title, origin),
-            title,
-            detail: dualStrix ? names : hosts.length === 1 ? hosts[0]?.hardware : void 0,
-            aliases: hosts.length === 1 ? hosts[0]?.aliases : [hosts.map((host) => host.node.label).join(" + ")]
-          };
-        } else {
-          section = { id: "provider:" + provider.id, order: catalogOrder(provider.label, origin), title: provider.label, detail: english ? "Unassigned machine" : "Macchina non indicata" };
-        }
-      } else {
-        const title = catalogSource(provider, data.nodes);
-        section = { id: cloudSections.get(provider.id) ?? "provider:" + provider.id, title, order: catalogOrder(title, provider.kind) };
-      }
-      const key = deploymentKey(section, route);
-      const connections = deployments.get(key) ?? /* @__PURE__ */ new Set();
-      connections.add(provider.id);
-      deployments.set(key, connections);
-      const existing = sections.get(section.id);
-      if (!existing) sections.set(section.id, section);
-      entries.set(route.id, existing ?? section);
-    }
-    const byTitle = /* @__PURE__ */ new Map();
-    for (const section of sections.values()) {
-      const title = section.title.trim().toLocaleLowerCase();
-      const sameName = byTitle.get(title) ?? [];
-      sameName.push(section);
-      byTitle.set(title, sameName);
-    }
-    for (const sameName of byTitle.values()) {
-      if (sameName.length < 2) continue;
-      const descriptions = sameName.map((section) => {
-        const provider = section.id.startsWith("provider:") ? providers.get(section.id.slice("provider:".length)) : void 0;
-        return section.detail ?? (provider && provider.label !== section.title ? provider.label : void 0);
-      });
-      sameName.forEach((section, index) => {
-        const detail = descriptions[index];
-        section.detail = detail && descriptions.indexOf(detail) === descriptions.lastIndexOf(detail) ? detail : [detail, section.id.slice(section.id.indexOf(":") + 1)].filter(Boolean).join(" \xB7 ");
-      });
-    }
-    function sectionFor(route) {
-      return entries.get(route.id) ?? { id: "other", title: english ? "Other models" : "Altri modelli", order: 4 };
-    }
-    function connectionDetail(route) {
-      const provider = providers.get(route.providerId);
-      if (!provider) return;
-      const ids = deployments.get(deploymentKey(sectionFor(route), route));
-      const details = [];
-      if (ids && ids.size > 1) {
-        const label2 = servers.displayLabel(provider.label, provider, route);
-        const ambiguous = [...ids].some((id) => {
-          const other = providers.get(id);
-          return id !== provider.id && other && servers.displayLabel(other.label, other) === label2;
-        });
-        details.push(ambiguous ? label2 + " (" + provider.id + ")" : label2);
-      }
-      if (provider.inferenceDevice && inferenceOrigin(provider) === "local") details.push(provider.inferenceDevice.toUpperCase());
-      return details.join(" \xB7 ") || void 0;
-    }
-    function group(items, getRoute) {
-      const groups2 = /* @__PURE__ */ new Map();
-      for (const item of items) {
-        const section = sectionFor(getRoute(item));
-        const group2 = groups2.get(section.id);
-        if (group2) group2.items.push(item);
-        else groups2.set(section.id, { section, items: [item] });
-      }
-      const tier = (route) => {
-        const profile = data.teamModels?.[route.id];
-        return profile ? { strong: 3, balanced: 2, light: 1 }[profile.tier] : 0;
-      };
-      for (const group2 of groups2.values()) group2.items.sort((a, b) => tier(getRoute(b)) - tier(getRoute(a)));
-      return [...groups2.values()].sort((a, b) => a.section.order - b.section.order || a.section.title.localeCompare(b.section.title, english ? "en" : "it") || a.section.id.localeCompare(b.section.id));
-    }
-    function modelLabel(route, label2) {
-      const provider = providers.get(route.providerId);
-      return provider ? servers.displayLabel(label2, provider, route) : label2;
-    }
-    return { sectionFor, group, connectionDetail, modelLabel };
   }
 
   // web/connections.ts
@@ -6615,7 +6746,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const { body, dialog, api, data } = options, document2 = body.ownerDocument;
     const t = translator(document2);
     const english = document2.documentElement.lang === "en";
-    const names = serverNames(data, document2.documentElement.lang);
+    const names2 = serverNames(data, document2.documentElement.lang);
     const servers = inferenceServers(data, document2.documentElement.lang);
     const presets = [
       { id: "codex", label: "Codex CLI", detail: t("Accedi con il tuo account"), mark: ">_", url: "" },
@@ -6737,7 +6868,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (operator) advanced.append(field2(t("Dominio quota condiviso"), quotaDomain, t("Usa lo stesso nome solo per credenziali con quota condivisa confermata dal provider.")));
     const nodeChecks = element("div", "resource-checkboxes");
     const groupChecks = element("div", "resource-checkboxes");
-    const nodes = serversByName(data.nodes.map((node) => ({ id: node.id, label: names.node(node.id) ?? node.label })), document2.documentElement.lang);
+    const nodes = serversByName(data.nodes.map((node) => ({ id: node.id, label: names2.node(node.id) ?? node.label })), document2.documentElement.lang);
     for (const node of nodes) {
       const check = input("checkbox");
       check.value = node.id;
@@ -8045,7 +8176,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Dalla scheda dell\u2019account apri Accesso per controllare chi pu\xF2 usarlo. Se le credenziali condividono una quota confermata dal provider, assegna lo stesso dominio quota nelle opzioni avanzate.", "From the account card open Access to review who can use it. If the provider confirms that credentials share a quota, assign the same quota domain in advanced options."),
         c("Apri Quote e priorit\xE0, scegli il modello e confronta i saldi comunicati dal provider per i diversi account. Con Modifica regola il titolare imposta priorit\xE0 e riserva minima. Per Codex, Claude e Antigravity valgono le quote comunicate dalle CLI ufficiali.", "Open Quotas and priorities, choose a model and compare the balances reported for its accounts. In Edit rule the owner can set a priority and minimum reserve. For Codex, Claude and Antigravity the official CLI reports the quota."),
         c("Dal composer scegli una sola volta il modello. A parit\xE0 di disponibilit\xE0 e fonte, il coordinator preferisce il saldo maggiore nella stessa unit\xE0. La priorit\xE0 discrimina i saldi uguali. Per passare a un altro modello autorizza le alternative previste.", "In the composer select the model once. Given equal availability and source, the coordinator prefers the highest balance in the same unit. Priority breaks ties. Authorize alternatives if another model may be used."),
-        c("In Se il modello \xE8 occupato, Attendi il modello mantiene la scelta sullo stesso account ed \xE8 l\u2019impostazione iniziale. Con Account diverso puoi usare lo stesso modello su un altro account del provider. Con Alternativa autorizzata puoi scegliere altri modelli. Con Auto puoi usare stime confrontabili di costo o tempo. Svuotare attesa e soglia minima ripristina il comportamento automatico.", "Under When the model is busy, Wait for the model keeps the selected account by default. Different account allows another account with the same provider for that model. Authorized alternative lets you choose other models. Auto can use comparable cost or time estimates. Clearing wait and minimum quality restores automatic behavior."),
+        c("In \xABSe il modello \xE8 occupato\xBB, Gestione intelligente valuta i modelli compatibili e autorizzati. Bilanciato preserva le quote cloud. Preferisci locale d\xE0 precedenza ai modelli locali. Solo locale esclude quelli cloud. Selezionando tu un modello, YED1Z parte da quello e pu\xF2 sostituirlo se hai abilitato il cambio.", "Under \u201CWhen the model is busy\u201D, Smart management evaluates compatible authorized models. Balanced preserves cloud quotas. Prefer local prioritizes local models. Local only excludes cloud models. If you choose a model, YED1Z starts with it and may replace it when switching is enabled."),
+        c("Attendi il modello mantiene fisso anche l\u2019account. Account diverso autorizza un altro account dello stesso provider mantenendo il modello. Alternativa autorizzata usa il tuo elenco di modelli e le eventuali stime di costo o tempo disponibili.", "Wait for the model also pins the account. Different account allows another account from the same provider for that model. Authorized alternative uses your model list and available cost or time estimates."),
+        c("Usa Impostazioni app \u2192 Orchestrazione per salvare le preferenze personali. Nel selettore modelli puoi applicare una modifica alla singola chat oppure solo al prossimo turno. Apri /status \u2192 Attivit\xE0 per vedere chi sta lavorando e /status \u2192 Consumi per le chiamate registrate nell\u2019ultima ora.", "Use App settings \u2192 Orchestration to save personal defaults. In the model picker apply changes to one conversation or the next turn only. Open /status \u2192 Activity to see active work and /status \u2192 Usage for calls recorded during the last hour."),
         c("Ogni nuovo contenuto del modello rinnova l\u2019attesa. Dopo un\u2019azione, la chat tollera fino a dieci minuti di inattivit\xE0. I limiti del team e dei singoli comandi restano validi. Se il turno si interrompe, controlla i passaggi prima di riprendere il lavoro rimasto.", "New model output renews the wait. After an action, chat allows up to ten minutes of inactivity. Team and command limits still apply. If the turn stops, check the steps before resuming the remaining work."),
         c("Con modelli locali e cloud ogni turno ha fino a 7 giorni, 32.768 chiamate e 67.108.864 token di uscita complessivi. Usa /status per vedere i limiti del progetto. Le chat esistenti li adottano al prossimo invio o alla ripresa manuale. Restano valide le quote del provider e le scadenze delle singole operazioni. Dopo otto cicli consecutivi senza nuovi risultati o all\u2019ultima chiamata disponibile, YED1Z chiede al modello di riassumere il lavoro verificato e ci\xF2 che manca.", "With local and cloud models, each turn allows up to 7 days, 32,768 calls and 67,108,864 total output tokens. Use /status to check project limits. Existing chats pick them up on the next message or manual resume. Provider quotas and individual operation timeouts still apply. After eight consecutive rounds without new results or on the last available call, YED1Z asks the model to summarize verified work and remaining tasks."),
         c("Per continuare l\u2019ultimo turno, controlla i passaggi e scegli \xABRiprendi turno\xBB. I risultati salvati restano nello stesso messaggio e puoi riaprire le risposte parziali. Se il budget \xE8 esaurito, la ripresa ne autorizza uno nuovo. Le bozze restano separate.", "To continue the latest turn, review its steps and select \u201CResume turn\u201D. The saved results stay in the same message and you can expand earlier partial replies. Resuming with an exhausted budget authorizes a new allowance. Drafts stay separate."),
@@ -13195,8 +13328,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return node;
     };
     let data, project2, currentView = "control", identity2 = "", epoch = 0, paneRevision = 0, fileRequest = 0, previewRequest = 0, serverRequest = 0, disposed = false;
-    let names = serverNames({}, doc.documentElement.lang);
-    const displayServerName = (server) => names.registration(server.id) ?? server.label;
+    let names2 = serverNames({}, doc.documentElement.lang);
+    const displayServerName = (server) => names2.registration(server.id) ?? server.label;
     let fileServer, serverRoot;
     let selectedDesktopRoot;
     let desktopTerminal;
@@ -13363,7 +13496,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       doc,
       t,
       copy,
-      serverName: (id) => names.registration(id),
+      serverName: (id) => names2.registration(id),
       desktopTarget: () => desktopTerminal,
       openTerminalView: () => {
         layout.activity = "terminal";
@@ -13690,7 +13823,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const child of [...statusBar.children]) if (child !== sidebarToggle) child.remove();
       const target = projectExecution()?.target ?? data?.targets.find((item) => item.id === project2?.targetId);
       const editorFolder = project2?.targetId ? void 0 : project2?.editorFolder;
-      const server = fileServer ? displayServerName(fileServer) : selectedDesktopRoot ? t("Questo PC", "This computer") : target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${names.target(target.id) ?? target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
+      const server = fileServer ? displayServerName(fileServer) : selectedDesktopRoot ? t("Questo PC", "This computer") : target ? `${target.kind === "ssh" ? "SSH" : target.kind === "editor" ? "VS Code" : t("Locale", "Local")} \xB7 ${names2.target(target.id) ?? target.label}` : editorFolder ? "VS Code" : t("Seleziona server", "Select server");
       const remote = button(server, () => {
         if (serverMode()) q2("#open-home").click();
         else navigate(editorFolder ? "workspace" : "servers");
@@ -15956,7 +16089,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (layout.activity === "explorer") layout.activity = "conversations";
         }
         const previousView = currentView;
-        if (data !== next) names = serverNames(next, doc.documentElement.lang);
+        if (data !== next) names2 = serverNames(next, doc.documentElement.lang);
         data = next;
         project2 = selected;
         currentView = view;
@@ -16214,6 +16347,69 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   }
 
+  // web/chat/task-step.ts
+  var names = /* @__PURE__ */ new Map([
+    ["selection", ["Scelta del modello", "Model selection"]],
+    ["queue", ["Attesa del modello", "Waiting for a model"]],
+    ["switch", ["Cambio modello", "Model switch"]],
+    ["resume", ["Ripresa del turno", "Turn resumed"]],
+    ["compact", ["Compattazione del contesto", "Context compaction"]],
+    ["delegate", ["Delega", "Delegation"]],
+    ["verify", ["Verifica", "Verification"]],
+    ["recover", ["Recupero", "Recovery"]],
+    ["activate", ["Avvio del modello", "Model activation"]],
+    ["checkpoint", ["Salvataggio dei progressi", "Saving progress"]]
+  ]);
+  var labels = /* @__PURE__ */ new Map([
+    ["running", ["In corso", "Running", "running"]],
+    ["waiting", ["In attesa", "Waiting", "pending"]],
+    ["completed", ["Completato", "Completed", "succeeded"]],
+    ["failed", ["Fallito definitivamente", "Failed permanently", "failed"]],
+    ["recovered", ["Recuperato", "Recovered", "succeeded"]],
+    ["retrying", ["Nuovo tentativo", "Retrying", "pending"]],
+    ["interrupted", ["Interrotto", "Interrupted", "interrupted"]]
+  ]);
+  function taskEvents(timeline) {
+    return timeline?.filter((step) => names.has(step.kind) && Number.isSafeInteger(step.afterActions) && step.afterActions >= 0).sort((a, b) => a.afterActions - b.afterActions) ?? [];
+  }
+  function taskEvent(ui, group, event, taskId, live) {
+    const en = ui.document.documentElement.lang === "en";
+    const index = en ? 1 : 0;
+    const card = ui.el("details", "trace-event");
+    card.dataset.traceKey = "event-" + taskId + "-" + event.id;
+    if (live) card.dataset.liveProgress = "";
+    const header = ui.el("summary", "trace-tool-header");
+    const title = names.get(event.kind)[index];
+    const pending = event.state === "running" || event.state === "waiting" || event.state === "retrying";
+    const state = pending && !live ? "interrupted" : event.state;
+    if (pending && live) {
+      group.dataset.phase = state;
+      if (state === "running") group.dataset.executing = "";
+    }
+    const label2 = state && labels.get(state);
+    const model = visibleToolText([...new Set([event.previous, event.model].filter(Boolean))].join(" \u2192 "));
+    const caption = !en && event.title ? visibleToolText(event.title) : en && event.title === "Cambio account" ? "Account switch" : title;
+    header.append(
+      ui.el("strong", "trace-tool-title", caption),
+      ui.el("span", "trace-tool-preview", model),
+      label2 ? ui.pill(label2[2], label2[index]) : ui.pill("recorded", en ? "Recorded" : "Registrato")
+    );
+    const data = ui.el("dl", "trace-event-detail");
+    function field2(key, value) {
+      if (value) data.append(ui.el("dt", "", key), ui.el("dd", "", visibleToolText(value)));
+    }
+    if (Number.isFinite(Date.parse(event.at))) field2(en ? "Time" : "Ora", ui.time(event.at));
+    if (event.durationMs !== void 0 && Number.isFinite(event.durationMs) && event.durationMs >= 0) {
+      const seconds = (event.durationMs / 1e3).toLocaleString(en ? "en" : "it", { maximumFractionDigits: 2 });
+      field2(en ? "Duration" : "Durata", event.durationMs < 1e3 ? event.durationMs + " ms" : seconds + " s");
+    }
+    field2(en ? "Previous model" : "Modello precedente", event.previous);
+    field2(en ? "Model" : "Modello", event.model);
+    field2(en ? "Reason" : "Motivo", event.reason);
+    card.append(header, data);
+    group.append(card);
+  }
+
   // web/chat/turn-activity.ts
   var hasPublicProgress = isPublicSummary;
   function blocks(ui, text) {
@@ -16243,17 +16439,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const calls = (progress.actions ?? []).map((action, ordinal) => ({ action, ordinal })).filter(({ action }) => action.kind !== "status");
     const live = !!progress.liveStatus;
     const groups2 = /* @__PURE__ */ new Map();
-    const item = (source, content2) => {
+    const newGroup = () => {
       const group = ui.el("li", "progress-item");
       group.value = list.childElementCount + 1;
       group.dataset.step = String(group.value);
+      list.append(group);
+      return group;
+    };
+    const item = (source, content2) => {
+      const group = newGroup();
       const step = ui.el("div", "progress-step progress-" + source);
       step.title = source === "explanation" ? en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z" : en ? "Model update" : "Aggiornamento del modello";
       step.setAttribute("role", "group");
       step.setAttribute("aria-label", step.title);
       step.append(...content2);
       group.append(step);
-      list.append(group);
       return group;
     };
     let start = 0, lastPosition = -1, previousUpdate;
@@ -16270,7 +16470,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       start = text.length;
     };
     const attached = /* @__PURE__ */ new Set();
+    const events = taskEvents(progress.timeline);
+    const recovery = /* @__PURE__ */ new Map();
+    let cursor = 0;
+    function insertEvents(before) {
+      while (cursor < events.length && events[cursor].afterActions <= before) {
+        const event = events[cursor++];
+        const group = newGroup();
+        taskEvent(ui, group, event, progress.taskId, live);
+        if (event.kind === "recover") recovery.set(event.id, group);
+      }
+    }
     for (const { action, ordinal } of calls) {
+      insertEvents(ordinal);
       if (ordinal > lastPosition) remaining();
       const offset2 = action.progressOffset;
       const end = valid3(offset2) ? offset2 : start;
@@ -16286,8 +16498,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
       const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
+      const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
-        const waitingForSlot = info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
         group.dataset.phase = waitingForSlot ? "pending" : info.state;
         const sample = transferSample(action, en);
         if (sample) group.querySelector(".progress-step")?.append(ui.el("small", "transfer-sample", sample));
@@ -16297,19 +16509,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const entry = ui.el("div", "progress-record");
       const result2 = info.tool === "generate_asset" && action.id && !attached.has(action.id) ? progress.media?.get(action.id) : void 0;
       if (result2 && action.id) attached.add(action.id);
-      entry.append(actionPreview(ui, action, progress, ordinal, info, result2));
+      const attempt = progress.attempts?.get(ordinal);
+      const display = waitingForSlot ? "pending" : attempt?.recoveredBy !== void 0 ? "recovered" : live && attempt?.retrying ? "retrying" : (attempt || info.state === "failed") && (progress.finished || attempt?.final) ? "final" : attempt ? "failed" : info.state;
+      entry.append(actionPreview(ui, action, progress, ordinal, info, result2, display));
       group.append(entry);
     }
+    insertEvents(Infinity);
     remaining();
     if (list.childElementCount > 999) list.dataset.long = "";
     for (const [ordinal, attempt] of progress.attempts ?? []) {
       const group = groups2.get(ordinal);
       if (!group) continue;
       const recovered = attempt.recoveredBy !== void 0;
-      group.dataset.attempt = recovered ? "recovered" : "failed";
-      const index = attempt.recoveredBy ?? attempt.fileUpdatedBy;
-      const target = index !== void 0 && groups2.get(index);
-      if (target) group.append(stepReference(ui, target, recovered));
+      group.dataset.attempt = recovered ? "recovered" : live && attempt.retrying ? "retrying" : "failed";
+      const index = attempt.recoveredBy ?? (live ? attempt.retryingAt : void 0) ?? attempt.fileUpdatedBy;
+      const target = index !== void 0 ? groups2.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
+      if (target) group.append(stepReference(ui, target, recovered, attempt.retrying));
     }
     return { list, updates: list.childElementCount, actions: calls.length };
   }
@@ -16329,6 +16544,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     row.append(label2);
     if (liveStatus) {
       const status = ui.el("span", "model-progress-state", liveStatus);
+      const executing = list.querySelectorAll("[data-executing]").length;
+      const waiting = list.querySelectorAll("[data-phase]:not([data-executing])").length;
+      const counts = [];
+      if (executing) counts.push(executing + (en ? " running" : " in corso"));
+      if (waiting) counts.push(waiting + (en ? " waiting" : " in attesa"));
+      if (counts.length) label2.append(ui.el("span", "progress-count", "\xB7 " + counts.join(" \xB7 ")));
+      if (waiting && !executing) {
+        status.dataset.waiting = "";
+        status.textContent = list.querySelector("[data-phase=awaiting_approval]") ? en ? "Awaiting approval" : "Da approvare" : list.querySelector("[data-phase=retrying]") ? en ? "Retrying" : "Nuovo tentativo" : en ? "Queued" : "In coda";
+      }
       status.setAttribute("role", "status");
       row.append(status);
     }
@@ -16356,45 +16581,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
-  }
-  function chatActivity(ui, progress) {
-    const panel = modelActivity(ui, progress);
-    if (!progress.liveStatus || !panel?.matches("details")) return { panel };
-    const list = panel.querySelector(":scope > ol.trace-summary");
-    const pending = Array.from(list.children).filter((row) => row.hasAttribute("data-phase"));
-    if (!pending.length) return { panel };
-    const en = ui.document.documentElement.lang === "en";
-    const current2 = ui.el("details", "turn-trace model-progress message-tool-activity");
-    current2.dataset.traceKey = "active-steps";
-    current2.dataset.liveProgress = "";
-    current2.open = true;
-    const activeList = list.cloneNode(false);
-    activeList.append(...pending);
-    const heading = ui.el("summary");
-    const line = ui.el("span", "model-progress-heading");
-    const suffix = progress.taskLabel ? " \xB7 " + progress.taskLabel : "";
-    const label2 = ui.el("span", "model-progress-title", (en ? "Steps in progress" : "Passaggi in corso") + suffix);
-    label2.append(" ", ui.el("span", "progress-count", String(pending.length)));
-    const phase = panel.querySelector(".model-progress-state");
-    if (!pending.some((item) => item.hasAttribute("data-executing"))) {
-      phase.dataset.waiting = "";
-      phase.textContent = activeList.querySelector("[data-phase=awaiting_approval]") ? en ? "Awaiting approval" : "Da approvare" : en ? "Queued" : "In coda";
-    }
-    line.append(label2, phase);
-    heading.append(line);
-    activeList.setAttribute("aria-label", en ? "Steps in progress" : "Passaggi in corso");
-    current2.append(heading, activeList);
-    current2.addEventListener("toggle", () => {
-      if (!current2.open) {
-        for (const video of current2.querySelectorAll("video")) if (!video.paused) video.pause();
-      }
-    });
-    if (!list.childElementCount) return { panel: current2 };
-    const title = panel.querySelector(".model-progress-title");
-    title.replaceChildren((en ? "Finished steps" : "Passaggi conclusi") + suffix + " ", ui.el("span", "progress-count", String(list.childElementCount)));
-    list.setAttribute("aria-label", en ? "Finished steps" : "Passaggi conclusi");
-    panel.open = false;
-    return { panel, current: current2 };
   }
   var states = {
     dispatched: ["Inviata", "Dispatched"],
@@ -16546,11 +16732,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const heading = ui.el("summary", "", en ? "Changed files" : "File interessati");
     if (paths2.size) heading.append(ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
     panel.append(heading);
-    const labels3 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
+    const labels4 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
     function file(change) {
       const { operation, evidenceId } = change;
       const line = ui.el("span", "turn-file-line");
-      line.append(ui.el("code", "turn-file-path", change.path), ui.el("span", `turn-file-kind ${change.kind}`, labels3[change.kind]));
+      line.append(ui.el("code", "turn-file-path", change.path), ui.el("span", `turn-file-kind ${change.kind}`, labels4[change.kind]));
       const ref = access.links && operation && change.kind !== "deleted" && fileReference(change.path, access.links.root, "record");
       if (ref && access.links) {
         const open = fileLink(ui.document, access.links, ref);
@@ -16800,12 +16986,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const inference = ui.el("div", "message-inference");
         const attempted = !message.inference && (message.status === "streaming" || message.status === "error" || message.status === "cancelled");
         if (attempted) inference.append(ui.el("span", "message-route-status", english ? "Attempt" : "Tentativo"));
-        const names = ui.el("span", "message-route-names record-fields");
+        const names2 = ui.el("span", "message-route-names record-fields");
         if (ui.providerLabel) {
-          names.append(ui.el("span", "message-provider", ui.providerLabel));
+          names2.append(ui.el("span", "message-provider", ui.providerLabel));
         }
-        names.append(ui.el("span", "message-model", ui.modelLabel ?? ui.t("Modello precedente")));
-        inference.append(names);
+        names2.append(ui.el("span", "message-model", ui.modelLabel ?? ui.t("Modello precedente")));
+        inference.append(names2);
         if (ui.inferenceBadge) inference.append(ui.inferenceBadge);
         route.append(inference);
       }
@@ -16839,15 +17025,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else if (!result2.actionId || !live) unlinked.push(result2);
       }
     }
-    const { panel: progress, current: activeSteps } = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? chatActivity(ui, {
+    const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
       summary,
       actions: recorded,
       attempts: observed?.attempts,
       media,
       runId: message.runId,
       taskId: chatTask?.id,
-      liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
-    }) : {};
+      timeline: revoked ? void 0 : chatTask?.timeline,
+      finished: message.status === "complete" || currentRun?.status === "failed",
+      liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
+    }) : void 0;
     const images = messageImages(message, ui);
     const body = ui.el("div", "message-body message-content message-section");
     if (message.routingNotice === "cloud-quota-local" || message.routingNotice === "cloud-quota-alternative") {
@@ -16867,7 +17055,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       activity.append(notes);
     }
     if (progress) activity.append(progress);
-    if (activeSteps) activity.append(activeSteps);
     if (unlinked.length) {
       const panel = ui.el("details", "turn-trace turn-media");
       panel.dataset.traceKey = "media";
@@ -16918,6 +17105,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const location = live && currentRun && executionNotice(currentRun, english);
       if (location) description.append(ui.el("span", "work-location", location));
       heading.append(description);
+      if (live && progress?.matches("details")) liveNavigator(ui, heading, progress);
       if ((live || delivery) && currentRun && !revoked && ui.workStatus)
         heading.append(ui.button(
           english ? "Status" : "Stato",
@@ -17102,16 +17290,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (run.errorCode === "WORKSPACE_READ_REVOKED") break;
       const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
       const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
-      const { panel: summary, current: current2 } = chatActivity(ui, {
+      const panel = modelActivity(ui, {
         runId: run.id,
         taskId: task.id,
         summary: task.reasoningSummary,
         taskLabel: task.label,
         actions: task.actions,
-        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
+        timeline: task.timeline,
+        finished: closedRunStatuses.has(run.status),
+        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
-      for (const panel of [summary, current2]) if (panel) {
-        panel.dataset.traceKey = (panel.dataset.traceKey === "active-steps" ? "active-steps-" : "summary-") + task.id;
+      if (panel) {
+        panel.dataset.traceKey = "summary-" + task.id;
         section.append(panel);
       }
     }
@@ -18529,14 +18719,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/catalog-inventory.ts
-  var labels = {
+  var labels2 = {
     chat: ["Chat", "Chat"],
     vision: ["Analisi immagini", "Image analysis"],
     tools: ["Uso di strumenti", "Tool use"],
     embedding: ["Embedding", "Embeddings"]
   };
   function capabilityLabel(key, english) {
-    return Object.hasOwn(labels, key) ? labels[key][Number(english)] : key;
+    return Object.hasOwn(labels2, key) ? labels2[key][Number(english)] : key;
   }
   function routeTerms(section, model, english) {
     const caps = model.effectiveCapabilities ?? model.capabilities;
@@ -18556,14 +18746,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
   function catalogInventory(data, routes, sections, english) {
     const media = data.user.id === "guest" || data.user.role === "viewer" ? [] : data.mediaModels ?? [];
-    const names = serverNames(data, english ? "en" : "it");
+    const names2 = serverNames(data, english ? "en" : "it");
     const families = new Map(sections.map((section) => [section.id, section]));
     const byHost = /* @__PURE__ */ new Map();
     for (const model of media) {
       const nodeId = model.node === "EVO02" ? "strix02" : model.node;
       const node = data.nodes.find((n) => n.id === nodeId);
       const id = "machine:" + encodeURIComponent(nodeId);
-      const title = node && names.node(node.id) || model.node;
+      const title = node && names2.node(node.id) || model.node;
       if (!families.has(id)) families.set(id, { id, title, order: catalogOrder(title, "local") });
       const group = byHost.get(id) ?? [];
       group.push(model);
@@ -18671,7 +18861,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const notice = add(body, "p", "", "studio-note");
     notice.setAttribute("role", "status");
     const content2 = add(body, "div", "", "studio-content");
-    const labels3 = english ? {} : {
+    const labels4 = english ? {} : {
       busy: "occupato",
       available: "disponibile",
       stale: "dati scaduti",
@@ -18711,7 +18901,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const n of data.nodes) {
         const card = add(nodes, "div");
         add(card, "strong", n.name);
-        add(card, "small", [n.backend, labels3[n.status] ?? n.status].join(" \xB7 "));
+        add(card, "small", [n.backend, labels4[n.status] ?? n.status].join(" \xB7 "));
         if (n.profileCpu) add(card, "small", t("Profilo ", "Profile ") + [n.profileCpu, n.gpu || n.profileGpu].filter(Boolean).join(" \xB7 "));
         else if (n.gpu) add(card, "small", n.gpu);
         const memory = (label2, total, free) => {
@@ -18770,7 +18960,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               row.nodes?.join(" + ") || (entry.origin === "endpoint" ? row.source : ""),
               row.device,
               row.capabilities.map((key) => capabilityLabel(key, english)).join(", "),
-              labels3[row.status] ?? row.status,
+              labels4[row.status] ?? row.status,
               row.resident ? t("in memoria", "loaded") : ""
             ],
             [row.source, ...row.capabilities, ...(row.nodes ?? []).map(hardwareTerms)],
@@ -18900,7 +19090,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     toolbar.append(stamp, refresh);
     const filters = el("div", "status-filters");
     filters.setAttribute("role", "group");
-    filters.setAttribute("aria-label", t("Filtra per origine", "Filter by source"));
+    filters.setAttribute("aria-label", t("Sezioni dello stato", "Status sections"));
     dialog.querySelector(".dialog-header").append(toolbar, filters);
     const error = el("div", "status-error");
     error.setAttribute("role", "alert");
@@ -18931,7 +19121,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let snapshot;
     let local;
     let filter = "all";
-    const tabs = [["all", t("Tutti", "All")], ["cloud", "Cloud"], ["local", t("Locali", "Local")]];
+    const tabs = [["all", t("Tutti", "All")], ["cloud", "Cloud"], ["local", t("Locali", "Local")], ["turn", t("Attivit\xE0", "Activity")], ["usage", t("Consumi", "Usage")]];
     for (const [value, name] of tabs) {
       const tab = el("button", "", name);
       tab.type = "button";
@@ -18939,7 +19129,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       tab.addEventListener("click", () => {
         filter = value;
         for (const row of filters.children) row.setAttribute("aria-pressed", String(row === tab));
-        if (snapshot) render(snapshot);
+        render(snapshot);
         body.scrollTop = 0;
       });
       filters.append(tab);
@@ -19094,8 +19284,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const header = el("div", "status-account-head");
       const title = el("h3");
       title.append(createIcon(doc, account.local ? "chip" : "cloud"), el("span", "", source));
-      const names = [.../* @__PURE__ */ new Set([account.providerLabel, account.label])].filter((name) => name && name !== source);
-      if (names.length) title.append(el("span", "status-account-name", names.join(" \xB7 ")));
+      const names2 = [.../* @__PURE__ */ new Set([account.providerLabel, account.label])].filter((name) => name && name !== source);
+      if (names2.length) title.append(el("span", "status-account-name", names2.join(" \xB7 ")));
       header.append(title);
       if (selected) header.append(badge(t("Questa chat", "This chat")));
       if (!account.enabled) header.append(badge(t("Disattivato", "Disabled")));
@@ -19184,7 +19374,93 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       return cards;
     }
+    function usage(data) {
+      const cards = [];
+      const resources = el("section", "status-account status-usage");
+      resources.append(el("h3", "", t("Le tue chiamate \xB7 ultima ora", "Your calls \xB7 last hour")));
+      let count2 = 0, localCount = 0, chatCount = 0;
+      const accounts = new Map(data.accounts.map((account) => [account.id, account]));
+      for (const model of data.models) {
+        const account = accounts.get(model.accountId);
+        if (!model.recent?.mine || !account) continue;
+        const here = model.recent.mineByChat?.find((item) => item.conversationId === context.conversationId)?.calls ?? 0;
+        const row = el("div", "status-model");
+        const heading = el("div", "status-row");
+        heading.append(el("strong", "", model.label || model.model), badge(account.local ? t("Locale", "Local") : "Cloud"));
+        row.append(heading, note([
+          account.providerLabel,
+          account.label,
+          t("Chiamate ", "Calls ") + fmt.format(model.recent.mine),
+          here ? t("Questa chat ", "This chat ") + fmt.format(here) : ""
+        ].filter(Boolean).join(" \xB7 ")));
+        resources.append(row);
+        count2 += model.recent.mine;
+        chatCount += here;
+        if (account.local) localCount += model.recent.mine;
+      }
+      const totals2 = note(count2 ? [
+        t("Locali ", "Local ") + fmt.format(localCount),
+        "Cloud " + fmt.format(count2 - localCount),
+        t("Questa chat ", "This chat ") + fmt.format(chatCount)
+      ].join(" \xB7 ") : t("Nessuna chiamata registrata.", "No recorded calls."));
+      resources.firstElementChild.after(totals2);
+      if (context.usage) {
+        const more = el("button", "button subtle", t("Consumi e token del profilo", "Profile usage and tokens"));
+        more.type = "button";
+        more.addEventListener("click", () => {
+          if (alive()) context.usage?.();
+        });
+        resources.append(more);
+      }
+      cards.push(resources);
+      return cards;
+    }
+    function orchestration() {
+      const cards = [];
+      const run = context.turn?.(), catalog = context.catalog?.();
+      if (run && catalog && run.conversationId === context.conversationId && run.ownerId === catalog.user.id) {
+        const active = el("section", "status-account");
+        active.append(el("h3", "", t("Ultimo turno della chat", "Latest chat turn")), turnOrchestration(doc, english, run, catalog));
+        cards.push(active);
+      } else cards.push(note(t("Nessun turno in questa chat.", "No turns in this chat.")));
+      const devices = el("section", "status-account");
+      devices.append(el("h3", "", t("Risorse locali", "Local resources")));
+      const gib = (bytes) => fmt.format(Math.round(bytes / 2 ** 30 * 10) / 10);
+      for (const node of catalog?.nodes ?? []) {
+        const telemetry = catalog?.telemetry?.find((entry) => entry.nodeId === node.id);
+        if (!telemetry) continue;
+        const row = el("div", "status-model");
+        const heading = el("div", "status-row");
+        heading.append(el("strong", "", node.label));
+        const measured2 = telemetry.status === "online" && telemetry.quality === "measured";
+        if (!measured2) heading.append(badge(telemetry.status === "offline" ? "Offline" : t("Misure non aggiornate", "No current measurements")));
+        row.append(heading);
+        if (measured2) {
+          const usage2 = [
+            telemetry.cpuPercent != null && "CPU " + fmt.format(telemetry.cpuPercent) + "%",
+            telemetry.gpuPercent != null && "GPU " + fmt.format(telemetry.gpuPercent) + "%",
+            telemetry.ramUsedBytes != null && telemetry.ramTotalBytes && "RAM " + gib(telemetry.ramUsedBytes) + " / " + gib(telemetry.ramTotalBytes) + " GiB",
+            telemetry.gpuMemoryUsedBytes != null && telemetry.gpuMemoryTotalBytes && "VRAM " + gib(telemetry.gpuMemoryUsedBytes) + " / " + gib(telemetry.gpuMemoryTotalBytes) + " GiB",
+            telemetry.observedAt && when(telemetry.observedAt)
+          ].filter(Boolean);
+          if (usage2.length) row.append(note(usage2.join(" \xB7 ")));
+        }
+        devices.append(row);
+      }
+      if (devices.childElementCount > 1) cards.push(devices);
+      return cards;
+    }
     function render(data) {
+      const limits = body.querySelector(".status-chat-limits");
+      if (limits) limits.hidden = filter !== "all";
+      const cards = filter === "turn" ? orchestration() : !data ? [] : filter === "usage" ? usage(data) : providers(data);
+      if (cards.length !== list.children.length) list.replaceChildren(...cards);
+      else cards.forEach((card2, i) => {
+        const prev = list.children[i];
+        if (!card2.isEqualNode(prev)) prev.replaceWith(card2);
+      });
+    }
+    function providers(data) {
       const now = Date.parse(data.observedAt);
       const selected = data.models.find((m) => m.id === context.modelId)?.accountId;
       const catalog = context.catalog?.();
@@ -19204,11 +19480,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (context.media && filter !== "cloud" && (!local || local.models.length || local.jobs.some((job) => job.conversationId === context.conversationId)))
         cards.push(...mediaCards());
       if (!cards.length) cards.push(note(t("Nessun provider disponibile in questa sezione.", "No providers available in this section.")));
-      if (cards.length !== list.children.length) list.replaceChildren(...cards);
-      else cards.forEach((card2, i) => {
-        const prev = list.children[i];
-        if (!card2.isEqualNode(prev)) prev.replaceWith(card2);
-      });
+      return cards;
     }
     let pending = false;
     let timer;
@@ -19235,7 +19507,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       } catch {
         if (!alive()) return;
         snapshot = void 0;
-        list.replaceChildren();
+        render();
         stamp.textContent = t("Dati non disponibili", "Data unavailable");
         error.textContent = t("Impossibile leggere lo stato. Riprovo tra 5 secondi.", "Cannot read model status. Retrying in 5 seconds.");
       } finally {
@@ -19471,11 +19743,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const id of groups2) {
         const block = el("section", "quota-group");
         block.dataset.selected = String(relevant(id));
-        const names = models.filter((m) => id && m.quotaBucketIds?.includes(id)).sort((a, b) => Number(b.id === model.id) - Number(a.id === model.id)).map((m) => m.id === model.id ? selected.label : m.label || m.model);
+        const names2 = models.filter((m) => id && m.quotaBucketIds?.includes(id)).sort((a, b) => Number(b.id === model.id) - Number(a.id === model.id)).map((m) => m.id === model.id ? selected.label : m.label || m.model);
         const heading = el("div", "quota-models");
-        const shared = names.length > 1 || !!id && sharedBuckets.has(id);
+        const shared = names2.length > 1 || !!id && sharedBuckets.has(id);
         heading.append(el("strong", "", shared ? t("Quota condivisa", "Shared quota") : t("Quota del provider", "Provider quota")));
-        if (names.length) heading.append(note([...new Set(names)].join(" \xB7 ")));
+        if (names2.length) heading.append(note([...new Set(names2)].join(" \xB7 ")));
         const grid = el("div", "status-windows");
         for (const w2 of windows.filter((w3) => w3.bucketId === id).sort((a, b) => (a.windowMinutes ?? 0) - (b.windowMinutes ?? 0))) {
           const n = measured(w2) ? w2.usedPercent : void 0;
@@ -19740,8 +20012,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function taskState(task) {
     return taskPaused(task) ? "paused" : task.status;
   }
-  function taskRoleLabel(task, labels3) {
-    return task.roleDefinition?.name ?? labels3[task.role] ?? task.role;
+  function taskRoleLabel(task, labels4) {
+    return task.roleDefinition?.name ?? labels4[task.role] ?? task.role;
   }
   function taskMatches(task, state, role, query) {
     const status = taskState(task);
@@ -19976,7 +20248,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function renderAgentDetail(target, ui, options) {
     const { run, historical } = options;
     const sameTask = target.dataset.detailTask === options.selectedTaskId;
-    const previousGroups = sameTask ? Array.from(target.querySelectorAll("details.model-progress")) : [];
+    const previous = sameTask && target.querySelector("details.model-progress");
     const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
     const routingOpened = !options.drawer && options.tab === "routing" && (!sameTask || target.dataset.detailTab !== options.tab);
     const active = sameTask && target.contains(ui.document.activeElement) ? ui.document.activeElement : void 0;
@@ -20001,12 +20273,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const coordinatorPlan = task.routeId === "service";
     const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
     const targetConfig = options.data?.targets.find((item) => item.id === (run.spec?.targetId ?? options.project?.targetId));
-    const names = serverNames(options.data ?? {}, ui.document.documentElement.lang);
+    const names2 = serverNames(options.data ?? {}, ui.document.documentElement.lang);
     const provider = options.data?.providers.find((item) => item.id === route?.providerId);
     const nodes = route && (provider ? inferenceNodeIds(route, provider, options.data?.resourceGroups ?? []) : route.nodeIds);
-    const nodeNames = nodes?.map((id) => names.node(id) ?? id).join(", ");
+    const nodeNames = nodes?.map((id) => names2.node(id) ?? id).join(", ");
     const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? (run.spec?.editorWorkspace?.windowRoot ? void 0 : options.project?.serverId);
-    const serverLabel = serverId && names.registration(serverId) || names.runTarget(run) || targetConfig && (names.target(targetConfig.id) ?? targetConfig.label);
+    const serverLabel = serverId && names2.registration(serverId) || names2.runTarget(run) || targetConfig && (names2.target(targetConfig.id) ?? targetConfig.label);
     const workspace = task.worktree?.workspace ?? run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace ?? options.project?.workspace ?? ".");
     for (const [label2, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${workspace}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label2), ui.el("dd", "", text));
     if (run.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run.id));
@@ -20083,24 +20355,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     target.append(tabs);
     if (!historical && tab === "output" && run.errorCode !== "WORKSPACE_READ_REVOKED") {
       const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
-      const { panel, current: current2 } = chatActivity({
+      const steps = modelActivity({
         ...ui,
         readEvidence: options.readEvidence,
         copyText: options.copyText,
-        targetName: (id) => names.runTarget(run, id)
+        targetName: (id) => names2.runTarget(run, id)
       }, {
         runId: run.id,
         taskId: task.id,
         actions: task.actions,
         summary: task.reasoningSummary,
+        timeline: task.timeline,
+        finished: closedRunStatuses.has(run.status),
         liveStatus: live ? en ? "In progress" : "In corso" : void 0
       });
-      for (const steps of [panel, current2]) if (steps) {
-        const previous = previousGroups.find((p) => p.dataset.traceKey === "active-steps" === (steps.dataset.traceKey === "active-steps"));
+      if (steps) {
         steps.dataset.detailSection = "progress";
         if (previous && steps.tagName === "DETAILS" && previous.hasAttribute("data-live-progress") === live) {
           steps.open = previous.open;
           preserveStepOutputs(previous, steps);
+          const open = new Set([...previous.querySelectorAll(".trace-event[open]")].map((item) => item.dataset.traceKey));
+          for (const event of steps.querySelectorAll(".trace-event")) event.open = open.has(event.dataset.traceKey);
         }
         target.append(steps);
       }
@@ -20141,7 +20416,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const receipt of run.integration?.filter((item) => item.taskId === task.id) ?? []) target.append(ui.el("p", "fine-print", `${receipt.state} \xB7 ${receipt.detail}`));
     }
     if (!historical && ["events", "changes"].includes(tab) && options.openArtifact && options.readEvidence) {
-      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: (id) => names.runTarget(run, id) }, ui, task);
+      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: (id) => names2.runTarget(run, id) }, ui, task);
       if (panel) target.append(panel);
     }
     if (task.attempts?.length) {
@@ -20746,7 +21021,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var isFolderTool = (view) => sharedFolderTools.some((tool) => tool.view === view);
   var projectViews = /* @__PURE__ */ new Set(["control", "agents", "journey", "knowledge", "releases", "workspace"]);
   var views = ["control", "agents", "journey", "knowledge", "releases", "models", "connections", "workspace", "explorer", "terminal", "infrastructure", "servers", "manual", "settings", "tools", "mcp"];
-  var labels2 = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
+  var labels3 = { queued: "In coda", planning: "Pianificazione", executing: "In esecuzione", reviewing: "Revisione", verifying: "Verifica", awaiting_release: "Pronto al rilascio", deploying: "Rilascio in corso", succeeded: "Completato", failed: "Errore", paused: "In pausa", cancelled: "Annullato", interrupted: "Interrotto", blocked: "Bloccato", running: "Al lavoro", online: "Online", offline: "Offline", stale: "Dato non recente", unknown: "Non rilevato", ready: "Disponibile", cooldown: "In attesa quota", approved: "Approvata", candidate: "Da confermare", retired: "Archiviata", pending: "Da approvare", denied: "Negata", expired: "Scaduta" };
   var roleLabels = { primary: "Orchestratore", coder: "Sviluppatore", researcher: "Ricercatore", reviewer: "Revisore", tester: "Verificatore", release: "Release", admin: "Amministratore", operator: "Operatore", member: "Membro", viewer: "Osservatore" };
   function mountApp(root, api) {
     return new ControlRoom(root, api);
@@ -20858,6 +21133,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     manualKey = "";
     manualTopic = "";
     discovering = /* @__PURE__ */ new Set();
+    // Temporary preferences are intentionally absent from shared drafts.
+    nextRouting = /* @__PURE__ */ new Map();
     routingOverrides = /* @__PURE__ */ new Map();
     streamFrame;
     packetTimer;
@@ -21788,10 +22065,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const provider = this.provider(route.providerId), account = this.account(route.accountId);
       return !!provider?.enabled && ["codex", "antigravity", "claude-cli"].includes(provider.kind) && route.enabled && !route.archived && route.discoveryStatus !== "missing" && this.canUseSubscription(account) && !account?.accessIssue && this.routeCompatible(route) && this.availability(route.id, true)?.quotaLimited === true;
     }
-    quotaFallbackLabel(alternatives) {
-      const fallback = !alternatives.length && this.route(this.data?.conversationDefaults?.preferredRouteId);
-      if (fallback) return this.english ? `Quota limit \xB7 will try ${fallback.label}` : `Limite di quota \xB7 verr\xE0 tentato ${fallback.label}`;
-      if (alternatives.length) return this.english ? "Quota limit \xB7 will try an authorized alternative" : "Limite di quota \xB7 verr\xE0 tentata un\u2019alternativa autorizzata";
+    quotaFallbackLabel(policy, model, accountFixed = false) {
+      if (policy.waitOnly) return this.english ? "Quota reached \xB7 waiting for this model" : "Quota esaurita \xB7 attesa del modello selezionato";
+      const fixed = accountFixed || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
+      if (policy.fallbackRouteIds.length || !fixed && policy.intelligent?.switchModel)
+        return this.english ? "Quota reached \xB7 an authorized alternative may be used" : "Quota esaurita \xB7 possibile alternativa autorizzata";
+      const fallback = fixed && this.route(this.data?.conversationDefaults?.preferredRouteId);
+      if (fallback && inferenceOrigin(this.provider(fallback.providerId)) === "local") return this.english ? "Quota reached \xB7 may continue on " + fallback.label : "Quota esaurita \xB7 possibile passaggio a " + fallback.label;
       return this.english ? "Quota limit reached" : "Limite di quota raggiunto";
     }
     personalSubscriptionReason(route) {
@@ -21830,22 +22110,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return this.projectId + "/" + (this.conversationId || "new");
     }
     get routing() {
+      return this.nextRouting.get(this.routingKey) ?? this.chatRouting();
+    }
+    chatRouting() {
       const explicit = this.routingOverrides.get(this.routingKey);
       if (!this.automaticModel && this.fixedPersonalChat(this.route(this.routeId))) {
-        const { accountSelection: _2, ...preferences } = explicit ?? this.projectModelRouting();
-        return { ...preferences, strategy: "pinned", intentRouting: false };
+        const { accountSelection: _2, intelligent: __, ...preferences } = explicit ?? this.projectModelRouting();
+        return { ...preferences, ...!explicit && this.conversation?.waitOnly && { waitOnly: true }, strategy: "pinned", intentRouting: false };
       }
       if (explicit) return explicit;
-      if (this.conversation?.accountSelection === "pinned") return { strategy: "pinned", fallbackRouteIds: [] };
-      if (this.conversation?.accountSelection === "same-model" && (!this.data?.conversationDefaults || this.conversation?.intentRouting !== true))
+      const chat = this.conversation;
+      if (chat?.intelligence) return { strategy: "auto", intelligent: chat.intelligence, fallbackRouteIds: [], intentRouting: this.automaticModel };
+      if (chat?.accountSelection === "pinned") return { strategy: "pinned", fallbackRouteIds: [], ...chat.waitOnly && { waitOnly: true } };
+      if (chat?.accountSelection === "same-model" && (!this.data?.conversationDefaults || chat.intentRouting !== true))
         return { strategy: "auto", accountSelection: "same-model", fallbackRouteIds: [] };
       return this.projectModelRouting();
     }
     projectModelRouting() {
       const configured = this.project?.routing;
-      if (configured && (configured.strategy === "pinned" || configured.fallbackRouteIds.length || configured.accountSelection === "same-model" && !configured.intentRouting)) return configured;
-      const { accountSelection: _2, intentRouting: __, ...limits } = configured ?? {};
-      return { ...limits, strategy: "pinned", fallbackRouteIds: [] };
+      if (configured && (configured.intelligent || configured.strategy === "pinned" || configured.fallbackRouteIds.length || configured.accountSelection === "same-model" && !configured.intentRouting)) return configured;
+      const { accountSelection: _2, ...limits } = configured ?? {};
+      return { ...limits, strategy: "auto", intelligent: this.data?.user.intelligence ?? defaultIntelligence(), fallbackRouteIds: [] };
     }
     get automaticModel() {
       if (!this.data?.teamModels || this.shortcutProvider) return false;
@@ -21895,7 +22180,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     setLanguage(language) {
       this.document.documentElement.lang = language;
       const translateLabels = (entries) => Object.fromEntries(Object.entries(entries).map(([key, label2]) => [key, this.t(label2)]));
-      this.labels = translateLabels(labels2);
+      this.labels = translateLabels(labels3);
       this.roleLabels = translateLabels(roleLabels);
       this.updateShellLanguage();
       this.render();
@@ -22060,6 +22345,130 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.modelDialog();
       }, { className: "button small" }));
     }
+    intelligenceLabel(policy) {
+      return policy.preference === "local-only" ? this.english ? "Local only" : "Solo locale" : policy.preference === "prefer-local" ? this.english ? "Prefer local" : "Preferisci locale" : this.english ? "Balanced" : "Bilanciato";
+    }
+    intelligenceFields(initial) {
+      const t = (it2, en) => this.english ? en : it2;
+      const fields = this.el("fieldset", "routing-choice-group intelligent-fields");
+      fields.append(this.el("legend", "", t("Priorit\xE0", "Priority")));
+      const preferences = this.el("div", "routing-choice-grid");
+      const name = "preference-" + Math.random().toString(36).slice(2);
+      const priorities = [
+        ["balanced", t("Valuta capacit\xE0, disponibilit\xE0 e quota.", "Weigh capabilities, availability and quota.")],
+        ["prefer-local", t("Usa il cloud se serve.", "Use cloud when needed.")],
+        ["local-only", t("Escludi i modelli cloud.", "Exclude cloud models.")]
+      ];
+      for (const [value2, help] of priorities) {
+        const radio = this.input("radio", value2);
+        radio.name = name;
+        radio.checked = value2 === initial.preference;
+        const label2 = this.el("label", "routing-choice");
+        const title = this.intelligenceLabel({ ...initial, preference: value2 });
+        radio.setAttribute("aria-label", title);
+        const copy = this.el("span", "routing-choice-copy");
+        copy.append(this.el("strong", "", title), this.el("small", "", help));
+        label2.append(radio, copy);
+        preferences.append(label2);
+      }
+      const flags = this.el("div", "intelligent-flags");
+      const options = [
+        ["saveQuota", t("Preserva le quote cloud", "Preserve cloud quotas")],
+        ["switchModel", t("Cambia modello se necessario", "Switch models when needed")],
+        ["parallel", t("Esegui in parallelo i compiti indipendenti", "Run independent work in parallel")],
+        ["resume", t("Riprendi automaticamente quando \xE8 sicuro", "Resume automatically when safe")],
+        ["compact", t("Compatta il contesto nelle attivit\xE0 lunghe", "Compact context for long tasks")]
+      ];
+      for (const [key, title] of options) {
+        const label2 = this.el("label", "routing-choice");
+        const input = this.input("checkbox");
+        input.name = key;
+        input.checked = initial[key];
+        label2.append(input, this.el("span", "", title));
+        flags.append(label2);
+      }
+      const limits = this.el("div", "routing-limits");
+      const numeric = (key, min, max, title, help) => {
+        const input = this.input("number", String(initial[key]));
+        input.name = key;
+        input.required = true;
+        input.min = String(min);
+        input.max = String(max);
+        input.step = "1";
+        limits.append(this.field(title, input, help));
+        return input;
+      };
+      const seconds = numeric(
+        "reevaluateSeconds",
+        1,
+        120,
+        t("Rivaluta dopo (secondi)", "Reassess after (seconds)"),
+        t("Da 1 a 120, se il modello \xE8 occupato.", "From 1 to 120 when the model is busy.")
+      );
+      const reserve = numeric(
+        "reservePercent",
+        0,
+        100,
+        t("Riserva cloud (%)", "Cloud reserve (%)"),
+        t("Si applica alle quote note.", "Applies to known quotas.")
+      );
+      fields.append(preferences, flags, limits);
+      const protect = flags.querySelector('input[name="saveQuota"]');
+      const sync = () => {
+        protect.disabled = !!preferences.querySelector('input[value="local-only"]:checked');
+        if ((protect.disabled || !protect.checked) && !reserve.validity.valid) reserve.value = String(initial.reservePercent);
+        reserve.disabled = protect.disabled || !protect.checked;
+      };
+      fields.addEventListener("change", sync);
+      sync();
+      const value = () => {
+        const result2 = { ...initial };
+        result2.preference = preferences.querySelector("input:checked").value;
+        for (const [key] of options) result2[key] = flags.querySelector('input[name="' + key + '"]').checked;
+        result2.reevaluateSeconds = seconds.valueAsNumber;
+        result2.reservePercent = reserve.valueAsNumber;
+        return result2;
+      };
+      return { fields, value };
+    }
+    intelligenceSettings() {
+      const t = (it2, en) => this.english ? en : it2;
+      const group = this.el("div", "routing-editor intelligence-settings");
+      const intro = this.el("p", "fine-print", t(
+        "Valido per il tuo profilo su web e VS Code. Le regole esplicite del progetto e della chat hanno la precedenza.",
+        "Applies to your profile on web and VS Code. Explicit project and chat settings take precedence."
+      ));
+      const controls = this.intelligenceFields(this.data?.user.intelligence ?? defaultIntelligence());
+      const actions = this.el("div", "dialog-actions");
+      const error = this.el("p", "form-error");
+      error.hidden = true;
+      const epoch = this.identityEpoch;
+      const save = async (value) => {
+        if (!this.data || this.disposed || epoch !== this.identityEpoch || !group.isConnected) return;
+        if (value && controls.fields.querySelector("input:invalid")?.reportValidity() === false) return;
+        reset.disabled = submit.disabled = true;
+        try {
+          const response = await this.api.request("PATCH", "/api/me/intelligence", { intelligence: value });
+          if (!this.data || this.disposed || epoch !== this.identityEpoch) return;
+          this.data.user.intelligence = response.intelligence ?? void 0;
+          this.settingsPanel = void 0;
+          if (this.view === "settings") {
+            this.renderPage();
+            const panel = this.root.querySelector("#settings-orchestration");
+            if (panel) panel.open = true;
+          }
+          this.updateComposer();
+          this.toast(t("Preferenze di orchestrazione salvate.", "Orchestration settings saved."));
+        } finally {
+          reset.disabled = submit.disabled = false;
+        }
+      };
+      const reset = this.button(t("Ripristina predefiniti", "Restore defaults"), () => this.formAction(reset, error, () => save(null)), { className: "button subtle" });
+      const submit = this.button(t("Salva preferenze", "Save preferences"), () => this.formAction(submit, error, () => save(controls.value())), { className: "button primary", icon: "check" });
+      actions.append(reset, submit);
+      group.append(intro, controls.fields, error, actions);
+      return group;
+    }
     routingEditor(initial, onChange, behaviorLabel = this.t("Se il modello \xE8 occupato")) {
       const wrapper = this.el("section", "routing-editor");
       const radioGroup = (title, className, entries, selected) => {
@@ -22086,11 +22495,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         fieldset.append(this.el("legend", "", title), choices2);
         return { fieldset, value: () => fieldset.querySelector("input:checked")?.value ?? selected };
       };
+      const intelligent = this.intelligenceFields(initial.intelligent ?? this.data?.user.intelligence ?? defaultIntelligence());
       const strategy = radioGroup(behaviorLabel, "routing-strategy", [
+        { value: "intelligent", label: this.english ? "Smart management" : "Gestione intelligente", help: this.english ? "Selects compatible alternatives among authorized resources." : "Valuta le alternative compatibili tra le risorse autorizzate." },
         { value: "pinned", label: this.t("Attendi il modello"), help: this.t("Attendi che il modello si liberi sullo stesso account.") },
         { value: "same-model", label: this.t("Account diverso"), help: this.t("Usa lo stesso modello con un altro account autorizzato del provider.") },
         { value: "auto", label: this.t("Alternativa autorizzata"), help: this.t("Usa un modello dall\u2019elenco che autorizzi.") }
-      ], initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
+      ], initial.intelligent ? "intelligent" : initial.accountSelection === "same-model" ? "same-model" : initial.strategy);
       const optimization = radioGroup(this.t("Fra le rotte libere"), "routing-optimization", [
         { value: "ordered", label: this.t("Ordine delle alternative") },
         { value: "least-cost", label: this.t("Costo stimato minore") },
@@ -22134,17 +22545,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         optimization.fieldset,
         this.el("p", "fine-print", this.t("Usa stime esplicite e recenti. Se mancano dati comparabili mantiene l\u2019ordine."))
       );
-      wrapper.append(strategy.fieldset, alternatives, limits);
+      wrapper.append(strategy.fieldset, alternatives, limits, intelligent.fields);
       const syncAlternatives = () => {
+        intelligent.fields.disabled = intelligent.fields.hidden = strategy.value() !== "intelligent";
         alternatives.hidden = strategy.value() !== "auto";
+        limits.hidden = wait.disabled = quality.disabled = !intelligent.fields.hidden;
         optimization.fieldset.disabled = alternatives.hidden;
       };
       const update = () => {
         syncAlternatives();
-        if (!wait.validity.valid || !quality.validity.valid) return;
+        if (wrapper.querySelector("input:invalid")) return;
         const behavior = strategy.value();
         onChange({
           ...initial,
+          intelligent: behavior === "intelligent" ? intelligent.value() : void 0,
+          waitOnly: behavior === "pinned" ? true : void 0,
           optimization: optimization.value(),
           minimumQualityTier: quality.value ? quality.valueAsNumber : null,
           strategy: behavior === "pinned" ? "pinned" : "auto",
@@ -22155,8 +22570,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
       };
       wrapper.addEventListener("change", update);
-      quality.addEventListener("input", update);
-      wait.addEventListener("input", update);
+      wrapper.addEventListener("input", (event) => {
+        if (event.target.type === "number") update();
+      });
       syncAlternatives();
       return wrapper;
     }
@@ -23818,6 +24234,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     forgetDraft(key) {
       this.routingOverrides.delete(key);
+      this.nextRouting.delete(key);
       this.draftEfforts.delete(key);
       this.drafts.delete(key);
       if (this.draftTimerKey === key) {
@@ -24228,7 +24645,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
       const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
       if (changed) this.threadOpening = !!conversation;
-      const inspecting = messages2.querySelector("details.model-progress[open] details.trace-tool[open]:focus-within");
+      const inspecting = messages2.querySelector("details.model-progress[open] :is(details.trace-tool[open],details.trace-event[open]):focus-within");
       const scrollAtBottom = changed || this.threadOpening || !inspecting && messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
       this.renderedHistoryRevision = historyRevision;
@@ -24360,7 +24777,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               !!task.output,
               task.worktree?.reviewArtifactId,
               task.worktree?.changedFiles,
-              task.actions
+              task.actions,
+              task.timeline
             ]),
             run.webQuery,
             run.webResearch,
@@ -24840,6 +25258,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.updateComposer();
           try {
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
+            const scope = this.routingKey, temporary = this.nextRouting.get(scope);
             const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
               ...this.turnSettings(intent),
               expectedWorkspace,
@@ -24851,6 +25270,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               expectedHistoryRevision: chat.historyRevision ?? 0,
               expectedLastMessageId: last.id
             });
+            if (this.nextRouting.get(scope) === temporary) this.nextRouting.delete(scope);
             if (this.nextApproval === approval) this.nextApproval = void 0;
             if (!stillViewing()) return;
             if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
@@ -25012,6 +25432,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const { dialog, body } = this.modal(this.english ? "Model status" : "Stato dei modelli", "", "chat-status-dialog");
           showChatStatus(dialog, body, this.api, {
             catalog: () => this.data,
+            turn: () => this.stopTarget ?? this.latestRun(),
+            usage: () => void this.usageDialog(),
             language: this.english ? "en" : "it",
             conversationId: this.conversationId,
             media: this.data?.mediaModels ? () => this.media.refresh() : void 0,
@@ -25055,7 +25477,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (level === "none") return this.english ? "Off" : "Disattivato";
         if (level === "low") return this.english ? "On" : "Attivo";
       }
-      const labels3 = {
+      const labels4 = {
         none: ["Nessuno", "None"],
         minimal: ["Minimo", "Minimal"],
         low: ["Basso", "Low"],
@@ -25064,7 +25486,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         xhigh: ["Extra alto", "Extra high"],
         max: ["Massimo", "Maximum"]
       };
-      return labels3[level]?.[Number(this.english)] ?? level;
+      return labels4[level]?.[Number(this.english)] ?? level;
     }
     reasoningPreference(route) {
       const draft = this.drafts.get(this.routingKey);
@@ -25209,11 +25631,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       this.composerBlockerKey = blockerKey;
     }
-    updateModelQuota() {
-      const route = this.route(this.routeId);
+    updateModelQuota(activeRoute) {
+      const route = this.automaticModel ? activeRoute : this.route(this.routeId);
       const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
       const user = this.data?.user;
-      this.modelQuota.select(user && this.view === "control" && !this.choosingHome && this.project && this.canWrite && !this.readingSharedChat && !this.automaticModel && route?.enabled && !route.archived && provider?.enabled && route.discoveryStatus !== "missing" && account && account.providerId === provider.id && !account.removedAt && !account.accessIssue && (account.status === "ready" || account.status === "cooldown") && inferenceOrigin(provider) === "cloud" ? {
+      this.modelQuota.select(user && this.view === "control" && !this.choosingHome && this.project && this.canWrite && !this.readingSharedChat && route?.enabled && !route.archived && provider?.enabled && route.discoveryStatus !== "missing" && account && account.providerId === provider.id && !account.removedAt && !account.accessIssue && (account.status === "ready" || account.status === "cooldown") && inferenceOrigin(provider) === "cloud" ? {
         owner: user.id,
         id: route.id,
         providerId: route.providerId,
@@ -25273,12 +25695,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#approval-mode-hint").textContent = trash ? this.english ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : intent.terminal?.kind === "recipe" ? approval?.permissions.commands ? this.english ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : this.english ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : approveManually ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : approveAutomatically ? this.english ? "Automatic approvals are on for this chat until you select Manual." : "Approvazioni automatiche attive per questa chat finch\xE9 non scegli Manuale." : this.english ? "This request uses your custom permissions." : "La richiesta usa le autorizzazioni personalizzate.";
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
       const automatic = this.automaticModel, modelLabel = this.q("#model-label"), modelPicker = this.q("#model-picker");
-      const showAccount = this.routing.strategy === "pinned" && !account?.teamSubscription && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
+      const routing = this.routing;
+      const showAccount = routing.strategy === "pinned" && !account?.teamSubscription && provider?.kind !== "antigravity" && !provider?.claudeSubscription;
       const modelName = this.inferenceModelLabel(route, route && (showAccount || !provider ? route.label : modelPresentation(route, provider).label));
       const selectedModel = showAccount && modelName ? [modelName, account?.label].filter(Boolean).join(" \xB7 ") : modelName;
-      modelLabel.textContent = automatic ? this.t("Modello automatico") : selectedModel ?? (this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello"));
-      modelPicker.title = modelLabel.textContent;
-      this.updateModelQuota();
+      const agents = active?.tasks.filter((task) => task.status === "running");
+      const activeRoute = agents?.length === 1 ? this.route(agents[0].routeId) : void 0;
+      const preference = routing.intelligent && this.intelligenceLabel(routing.intelligent);
+      const temporary = this.nextRouting.has(this.routingKey) ? this.english ? "Next turn" : "Prossimo turno" : "";
+      const display = automatic ? [this.t("Modello automatico"), agents && agents.length > 1 ? agents.length + (this.english ? " agents" : " agenti") : this.inferenceModelLabel(activeRoute) ?? preference].filter(Boolean).join(" \xB7 ") : selectedModel ?? (this.shortcutProvider ? this.t("Seleziona modello") : this.t("Collega un modello"));
+      modelLabel.textContent = [temporary, display].filter(Boolean).join(" \xB7 ");
+      modelPicker.title = [modelLabel.textContent, !automatic && preference].filter(Boolean).join(" \xB7 ");
+      this.updateModelQuota(activeRoute);
       const media = this.q("#media-choice");
       media.hidden = !this.mediaChoice;
       const choice = this.mediaChoice, mediaName = this.data?.mediaModels?.find((model) => model.id === choice?.id)?.name ?? choice?.id;
@@ -25288,7 +25716,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       clear.title = this.t("Rimuovi il generatore");
       clear.setAttribute("aria-label", clear.title);
       this.updateContextMeter(automatic ? void 0 : route, automatic);
-      const currentOrigin = !automatic && route ? inferenceOrigin(provider) : void 0;
+      const currentOrigin = automatic ? activeRoute ? inferenceOrigin(this.provider(activeRoute.providerId)) : void 0 : route ? inferenceOrigin(provider) : void 0;
       const badge = modelPicker.querySelector(".inference-origin");
       if (badge?.dataset.inferenceOrigin !== currentOrigin || badge?.lang !== this.document.documentElement.lang) {
         badge?.remove();
@@ -25489,6 +25917,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           void this.changeQueuedChatModel(active);
         } };
       }
+      if (this.routing.intelligent?.preference === "local-only" && (this.automaticModel ? !this.data?.models.some((model) => this.usableRoute(model) && inferenceOrigin(this.provider(model.providerId)) === "local") : route && inferenceOrigin(this.provider(route.providerId)) !== "local"))
+        return {
+          text: this.english ? "Local only is active. Select a local model or change priority." : "\xC8 attivo Solo locale. Scegli un modello locale o cambia priorit\xE0.",
+          label: this.t("Scegli modello"),
+          action: () => this.modelDialog()
+        };
       if (this.automaticModel && this.data?.models.some((model) => !this.provider(model.providerId)?.claudeSubscription && this.usableRoute(model))) {
         if (!this.queueAvailable && intent.mode === "chat" && runningChat) return { text: this.t("Una risposta \xE8 gi\xE0 in corso in questa conversazione."), label: this.t("Mostra attivit\xE0"), action: () => this.openRun(runningChat, "control") };
         if (intent.mode === "mission" && this.activeMission) return { text: this.t("In questa conversazione c\u2019\xE8 gi\xE0 una missione aperta."), label: this.t("Apri missione"), action: () => this.openRun(this.activeMission, "control") };
@@ -27278,7 +27712,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!page.contains(this.editorPanel.element)) page.append(this.editorPanel.element);
     }
     renderSettings(page) {
-      const key = JSON.stringify([this.identityEpoch, this.english, this.data?.user.id, this.data?.user.role]);
+      const key = JSON.stringify([this.identityEpoch, this.english, this.data?.user.id, this.data?.user.role, this.data?.user.intelligence]);
       if (this.settingsPanel?.key === key && page.firstChild === this.settingsPanel.element) return;
       const previous = this.settingsPanel?.element;
       const groups2 = this.el("div", "settings-groups");
@@ -27321,6 +27755,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         jump("connections", "Account e connessioni", "plug"),
         jump("models", "Catalogo modelli", "chip"),
         ...tools ? [jump("tools", "Strumenti", "layers"), jump("mcp", "Integrazioni MCP", "plug")] : []
+      );
+      if (tools) add(
+        "orchestration",
+        this.english ? "Orchestration" : "Orchestrazione",
+        "sliders",
+        this.english ? "Model selection, cloud quotas and parallel work" : "Scelta del modello, quote cloud e attivit\xE0 parallele",
+        this.intelligenceSettings()
       );
       add("infrastructure", "Infrastruttura", "server", this.english ? "Servers and cluster monitoring" : "Server e monitoraggio del cluster", jump("servers", "Gestisci server", "remote"), jump("infrastructure", "Dashboard cluster", "activity"));
       if (this.api.native && this.api.configure)
@@ -28167,8 +28608,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     renderInfrastructure(page) {
       const data = this.data;
-      const names = this.serverLabels;
-      const nodes = serversByName(data.nodes.filter((node) => node.kind !== "cloud").map((node) => ({ ...node, label: names.node(node.id) ?? node.label })), this.document.documentElement.lang);
+      const names2 = this.serverLabels;
+      const nodes = serversByName(data.nodes.filter((node) => node.kind !== "cloud").map((node) => ({ ...node, label: names2.node(node.id) ?? node.label })), this.document.documentElement.lang);
       const intro = this.pageIntro(this.t("Dashboard cluster"), this.english ? "Node status, shared slots and inference availability." : "Stato dei nodi, slot condivisi e disponibilit\xE0 di inferenza.", "");
       intro.classList.add("page-intro-inline");
       const actions = this.el("div", "row cluster-actions");
@@ -28235,7 +28676,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const used = data.resourceUsage[group.id] ?? 0;
         card.append(title, this.el("p", "pool-usage", this.t`${used}/${group.capacity} slot occupati`));
         const members = this.el("div", "pool-nodes");
-        for (const nodeId of group.nodeIds) members.append(this.pill("unknown", names.node(nodeId) ?? nodeId));
+        for (const nodeId of group.nodeIds) members.append(this.pill("unknown", names2.node(nodeId) ?? nodeId));
         card.append(members);
         pools.append(card);
       }
@@ -28264,7 +28705,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const network = this.el("details", "card cluster-diagnostic");
         network.id = "cluster-links";
         network.append(this.el("summary", "", this.t("Collegamenti di rete")));
-        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], data.links.map((link) => [names.node(link.from) ?? link.from, names.node(link.to) ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
+        network.append(this.table([this.t("Da"), this.t("A"), this.t("Collegamento"), this.t("Indirizzo"), this.t("Fonte")], data.links.map((link) => [names2.node(link.from) ?? link.from, names2.node(link.to) ?? link.to, link.label, link.address ?? "\u2014", link.status === "observed" ? this.t("Osservato") : link.status === "configured" ? this.t("Configurato, da verificare") : this.t("Da verificare")])));
         page.append(network);
       }
     }
@@ -28672,12 +29113,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       );
     }
     cloudCatalogueWithoutAccess(words = []) {
-      const names = { codex: "Codex", claude: "Claude Code", antigravity: "Antigravity" };
+      const names2 = { codex: "Codex", claude: "Claude Code", antigravity: "Antigravity" };
       const kinds = { codex: "codex", claude: "claude-cli", antigravity: "antigravity" };
       return (this.data?.teamCloudCatalogue ?? []).flatMap((entry) => {
         const personal = new Set(this.data.providers.filter((provider) => provider.kind === kinds[entry.provider] && this.data.accounts.some((account) => account.providerId === provider.id)).map((provider) => provider.id));
         const known = new Set(this.data.models.filter((model) => personal.has(model.providerId) && !model.archived).map((model) => model.label));
-        const label2 = names[entry.provider];
+        const label2 = names2[entry.provider];
         const terms = (label2 + " cloud " + catalogTitles(this.english).chat).toLocaleLowerCase();
         const models = entry.models.filter((model) => !known.has(model) && words.every((word2) => (terms + " " + model.toLocaleLowerCase()).includes(word2)));
         if (!models.length && (personal.size || words.length && !words.every((word2) => terms.includes(word2)))) return [];
@@ -28939,11 +29380,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const tiers = new Set(routes.filter((route) => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== "missing").map((route) => data.teamModels[route.id]?.tier).filter(Boolean));
         const missing2 = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
         if (missing2.length) {
-          const labels3 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
-          const names = missing2.map((tier) => labels3[tier]).join(", ");
+          const labels4 = this.english ? { light: "light", balanced: "balanced", strong: "strong" } : { light: "leggero", balanced: "bilanciato", strong: "forte" };
+          const names2 = missing2.map((tier) => labels4[tier]).join(", ");
           const reported = new Set(data.models.filter((route) => accountIds.has(route.accountId) && route.discoveryStatus === "present").map((route) => route.model));
           const count2 = accounts.every((account) => account.catalogObservedAt) ? this.english ? ` Latest catalogue: ${reported.size} distinct ${reported.size === 1 ? "model" : "models"}.` : ` Ultimo catalogo: ${reported.size} ${reported.size === 1 ? "modello distinto" : "modelli distinti"}.` : "";
-          const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count2} Missing: ${names}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count2} Fasce mancanti: ${names}.`);
+          const line = this.el("aside", "catalog-coverage", this.english ? `Antigravity \xB7 ${tiers.size}/3 team tiers.${count2} Missing: ${names2}.` : `Antigravity \xB7 ${tiers.size}/3 fasce del team.${count2} Fasce mancanti: ${names2}.`);
           line.dataset.antigravityCoverage = String(tiers.size);
           line.append(this.button(this.english ? "View accounts" : "Vedi account", () => {
             this.accountSearch = "Antigravity";
@@ -29971,6 +30412,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.drafts.clear();
       this.draftEfforts.clear();
       this.routingOverrides.clear();
+      this.nextRouting.clear();
       this.searchResults = void 0;
       this.searchQuery = "";
       this.journeyQuery = "";
@@ -30508,7 +30950,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (project2) settings.append(...teamModels.childNodes);
       else settings.append(teamModels);
       let routing;
-      settings.append(this.routingEditor(project2?.routing ?? { strategy: "pinned", fallbackRouteIds: [] }, (value) => {
+      settings.append(this.routingEditor(project2?.routing ?? { strategy: "auto", intelligent: defaultIntelligence(), fallbackRouteIds: [] }, (value) => {
         routing = value;
       }));
       const server = this.el("details", "advanced");
@@ -30853,11 +31295,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const footer = this.el("div", "model-choice-footer");
       const changingPersonalModel = !this.automaticModel && this.fixedPersonalChat(this.route(this.routeId));
       const currentPolicy = this.routing;
-      const inheritedPolicy = !changingPersonalModel ? currentPolicy : currentPolicy.fallbackRouteIds.length ? { ...currentPolicy, strategy: "auto" } : this.projectModelRouting();
+      const inheritedPolicy = !changingPersonalModel || currentPolicy.waitOnly ? currentPolicy : currentPolicy.fallbackRouteIds.length ? { ...currentPolicy, strategy: "auto" } : this.projectModelRouting();
+      let editedPolicy = false;
       let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
       if (!subject2) {
         if (accountId) footer.append(this.el("p", "fine-print model-policy-summary", this.t("Modello e account fissi. Nessuna rotazione automatica.")));
         else policyContent.append(this.routingEditor(pendingPolicy, (policy) => {
+          editedPolicy = true;
           pendingPolicy = policy;
           this.modelPickerRender?.();
         }, this.t("Comportamento")));
@@ -30898,6 +31342,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       const current2 = () => !this.disposed && dialogEpoch === this.identityEpoch && dialogScope === this.routingKey && dialog.isConnected && dialog.open;
       let selectionPending = false;
+      const saveChatIntelligence = async (value) => {
+        const chat = this.conversation;
+        if (!current2() || !chat || this.readingSharedChat) return;
+        const response = await this.api.request(
+          "PATCH",
+          "/api/conversations/" + encodeURIComponent(chat.id),
+          { intelligence: value ?? null }
+        );
+        if (current2() && this.conversation?.id === chat.id) this.conversation.intelligence = response.intelligence ?? void 0;
+      };
       const selectModel = (model, button, feedback = error, accessDialog, automatic = false, activate = false) => {
         if (!task && this.choosingHome && !this.project) {
           accessDialog?.close();
@@ -30914,6 +31368,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         if (!validateRouting()) {
           accessDialog?.close();
+          return;
+        }
+        if (hasRouting && pendingPolicy.intelligent?.preference === "local-only" && inferenceOrigin(this.provider(model.providerId)) !== "local") {
+          accessDialog?.close();
+          showPane(1, true);
+          this.toast(this.english ? "Local only excludes this model." : "Solo locale esclude questo modello.");
           return;
         }
         const scope = this.routingKey, epoch = this.identityEpoch, project2 = this.project;
@@ -30936,9 +31396,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           if (!current2()) return;
           const pinned = Boolean(accountId) || this.fixedPersonalChat(model) || this.account(model.accountId)?.accessPolicy?.permissions.rotate === false;
-          const { accountSelection: _2, ...pinnedPolicy } = pendingPolicy;
-          const policy = pinned ? { ...pinnedPolicy, strategy: "pinned" } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
-          if (this.data?.teamModels) policy.intentRouting = false;
+          const { accountSelection: _2, intelligent: __, ...pinnedPolicy } = pendingPolicy;
+          const policy = pinned || pendingPolicy.waitOnly ? { ...pinnedPolicy, strategy: "pinned" } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.intelligent || pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
+          if (this.data?.teamModels || policy.intentRouting !== void 0) policy.intentRouting = false;
           if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
           else {
             if (defaultCheck.checked && !this.provider(model.providerId)?.claudeSubscription && this.project && this.canWrite) {
@@ -30946,6 +31406,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               if (epoch !== this.identityEpoch || scope !== this.routingKey || this.disposed || project2?.id !== saved.id) return;
               this.project.routes.primary = saved.routes.primary;
               this.project.routing = saved.routing;
+            }
+            if (this.conversation && (editedPolicy && policy.intelligent || !policy.intelligent && this.conversation.intelligence)) {
+              await saveChatIntelligence(policy.intelligent);
+              if (!current2()) return;
             }
             if (accountId && (this.view === "connections" || this.view === "models")) {
               if (!this.navigateToChat()) {
@@ -30955,6 +31419,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               }
             }
             this.routeId = model.id;
+            this.nextRouting.delete(this.routingKey);
             this.routingOverrides.set(this.routingKey, policy);
             this.recordShortcutSelection(model);
             this.saveDraft();
@@ -31070,7 +31535,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else if (blocked) facts.push(blocked);
           else if (choice.archivedCatalogueEntry) facts.push(accountModelReason(model, true) ?? (this.english ? "Archived" : "Archiviato"));
           else if (!permitted) facts.push(this.availability(model.id, personal)?.reason ?? (this.english ? "Currently unavailable" : "Al momento non disponibile"));
-          else if (quotaSelection) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+          else if (quotaSelection) facts.push(this.quotaFallbackLabel(pendingPolicy, model, !!accountId));
           else if (choice.busy) facts.push(this.t("Occupato"));
           const toolState = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools.state;
           if (toolState) facts.push((this.english ? "Tools: " : "Strumenti: ") + (this.english ? { verified: "verified", failed: "unavailable", unavailable: "unavailable", unknown: "unverified", declared: "declared" } : { verified: "verificati", failed: "non disponibili", unavailable: "non disponibili", unknown: "non verificati", declared: "dichiarati" })[toolState]);
@@ -31092,6 +31557,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }, { once: true });
       };
       const openGroups = /* @__PURE__ */ new Set();
+      const activity = this.el("details", "picker-activity");
       let lastQuery = "";
       const render = () => {
         if (!this.data || !current2()) return;
@@ -31170,7 +31636,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             else if (account?.accessPolicy?.permissions.rotate === false) facts.push(this.english ? "Personal chat \xB7 fixed account" : "Chat personale \xB7 account fisso");
             const effort = this.localReasoningDetail(model);
             if (effort && !option.disabled) facts.push(effort);
-            if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+            if (!task && this.quotaLimitedChat(model)) facts.push(this.quotaFallbackLabel(pendingPolicy, model, !!accountId));
             else if (!inactive && !reason && (availability?.status === "busy" || availability?.status === "cooldown")) facts.push(availability.reason);
             text.append(this.el("small", "model-choice-detail", facts.join(" \xB7 ")));
             if (canActivate) text.append(this.el("span", "text-button", this.english ? "Activate and use in chat" : "Attiva e usa in chat"));
@@ -31224,6 +31690,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
         summary.textContent = modelCount === 1 ? this.t("1 modello") : this.t`${modelCount} modelli`;
         list.replaceChildren();
+        if (hasRouting && !words.length && !originFilter) {
+          const run = this.stopTarget;
+          if (run?.tasks.length) {
+            const running = run.tasks.filter((task2) => task2.status === "running").length;
+            activity.replaceChildren(
+              this.el("summary", "", (this.english ? "Current turn" : "Turno attuale") + (running ? " \xB7 " + running + (this.english ? " active" : " in corso") : " \xB7 " + run.phase)),
+              turnOrchestration(this.document, this.english, run, this.data)
+            );
+            list.append(activity);
+          }
+          if (changingPersonalModel) {
+            list.append(this.el("p", "fine-print model-policy-summary", this.english ? "The current account is fixed. Select a compatible model to use smart management." : "Il profilo attuale usa un account fisso. Scegli un modello compatibile per usare la gestione intelligente."));
+          } else if (pendingPolicy.intelligent) {
+            const policy = pendingPolicy.intelligent;
+            const note = policy.preference === "local-only" ? this.english ? "Only local models can be used." : "Sono ammessi solo modelli locali." : policy.switchModel ? this.english ? "If unavailable, the selected model can be replaced by an authorized alternative." : "Se il modello scelto \xE8 occupato, YED1Z pu\xF2 usare un\u2019alternativa autorizzata." : this.english ? "The selected model stays fixed." : "Il modello selezionato resta fisso.";
+            list.append(this.button(note, () => showPane(1, true), { className: "picker-policy-link", icon: "sliders" }));
+          }
+        }
         if (!subject2 && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word2) => "modello automatico automatic model auto".includes(word2))) {
           const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
           option.type = "button";
@@ -31234,6 +31718,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.el("strong", "model-choice-name", this.t("Modello automatico")),
             this.el("small", "model-choice-detail", this.t("Sceglie un modello autorizzato in base alla richiesta."))
           );
+          if (pendingPolicy.intelligent) {
+            const policy = pendingPolicy.intelligent;
+            description.append(this.el("small", "model-choice-detail", [
+              this.intelligenceLabel(policy),
+              policy.saveQuota && policy.preference !== "local-only" && (this.english ? "Cloud quota protection" : "Risparmio quote cloud"),
+              policy.parallel && (this.english ? "Parallel work" : "Attivit\xE0 parallele")
+            ].filter(Boolean).join(" \xB7 ")));
+          }
           const base = this.route(this.data.conversationDefaults?.preferredRouteId);
           const planner = this.route(this.data.defaultMissionPlannerRouteId);
           const sameDefault = base && planner && base.providerId === planner.providerId && base.model === planner.model && base.mayaAbliteration?.baseModel === planner.mayaAbliteration?.baseModel;
@@ -31248,12 +31740,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           option.addEventListener("click", () => {
             void this.formAction(option, error, async () => {
               if (!current2() || !validateRouting()) return;
-              const policy = { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", intentRouting: true, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
+              const intelligent = pendingPolicy.strategy === "pinned" ? this.data?.user.intelligence ?? defaultIntelligence() : pendingPolicy.intelligent;
+              const policy = { ...pendingPolicy, intelligent, waitOnly: void 0, strategy: "auto", accountSelection: intelligent || pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", intentRouting: true, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
               if (defaultCheck.checked && this.project && this.canWrite) {
                 const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routing: policy });
                 if (!current2() || this.project?.id !== saved.id) return;
                 this.project.routing = saved.routing;
               }
+              if (this.conversation && (editedPolicy && policy.intelligent || !policy.intelligent && this.conversation.intelligence)) {
+                await saveChatIntelligence(policy.intelligent);
+                if (!current2()) return;
+              }
+              this.nextRouting.delete(this.routingKey);
               this.routingOverrides.set(this.routingKey, policy);
               this.saveDraft();
               dialog.close();
@@ -31360,7 +31858,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               const state = this.routeState(model, report);
               if (state && !facts.includes(state)) facts.push(state);
             }
-            if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy.fallbackRouteIds));
+            if (hasRouting && pendingPolicy.intelligent?.preference === "local-only" && !local) {
+              option.disabled = true;
+              facts.push(this.english ? "Excluded by Local only" : "Escluso da Solo locale");
+            } else if (quotaSelection && !needsAccessChoice) facts.push(this.quotaFallbackLabel(pendingPolicy, model, !!accountId));
             if (claude && defaultCheck.checked) facts.push(this.t("La scelta vale per la chat corrente."));
             if (report && (report.externalActiveRequests !== void 0 || report.externalQueuedRequests !== void 0)) facts.push(this.t`Motore: ${report.externalActiveRequests ?? "\u2014"} attive · ${report.externalQueuedRequests ?? "\u2014"} in coda`);
             detail.textContent = facts.join(" \xB7 ");
@@ -31464,15 +31965,51 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (hasRouting) {
         const actions = this.el("div", "model-choice-footer model-policy-footer");
         actions.append(this.button(this.t("Scegli un modello"), () => showPane(0, true), { className: "button subtle", icon: "back" }));
-        if (!changingPersonalModel && this.route(this.routeId)) {
-          actions.append(this.button(this.t("Applica alla chat"), () => {
+        if (!changingPersonalModel && (this.route(this.routeId) || this.automaticModel)) {
+          const commit = (temporary) => {
             if (!current2() || !validateRouting()) return;
-            this.routingOverrides.set(this.routingKey, { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] });
-            this.saveDraft();
-            dialog.close();
-            this.updateComposer();
-            this.toast(this.t("Regole attive per i prossimi messaggi di questa conversazione."));
-          }, { className: "button primary", icon: "check" }));
+            const policy = structuredClone(pendingPolicy);
+            policy.intentRouting = this.automaticModel && policy.strategy !== "pinned";
+            if (policy.strategy === "pinned") policy.waitOnly = true;
+            if (policy.strategy === "pinned" && this.automaticModel) {
+              showPane(0, true);
+              this.toast(this.english ? "Choose the model to wait for." : "Scegli il modello da attendere.");
+              return;
+            }
+            const finish = () => {
+              if (!current2()) return;
+              if (temporary) this.nextRouting.set(dialogScope, policy);
+              else {
+                this.nextRouting.delete(dialogScope);
+                this.routingOverrides.set(dialogScope, policy);
+                this.saveDraft();
+              }
+              dialog.close();
+              this.updateComposer();
+              this.toast(temporary ? this.english ? "Applies to the next turn only." : "Regole attive solo per il prossimo turno." : this.t("Regole attive per i prossimi messaggi di questa conversazione."));
+            };
+            if (temporary || !this.conversation || !policy.intelligent && !this.conversation.intelligence) return finish();
+            return this.formAction(apply, error, async () => {
+              await saveChatIntelligence(policy.intelligent);
+              finish();
+            });
+          };
+          const apply = this.button(this.t("Applica alla chat"), () => commit(false), { className: "button primary", icon: "check" });
+          const once = this.button(this.english ? "Next turn only" : "Solo prossimo turno", () => commit(true), { className: "button subtle" });
+          actions.append(once, apply);
+          if (this.nextRouting.has(dialogScope) || this.conversation?.intelligence || this.routingOverrides.has(dialogScope)) {
+            const reset = this.button(this.english ? "Use inherited rules" : "Usa le regole predefinite", () => this.formAction(reset, error, async () => {
+              if (!current2()) return;
+              if (this.conversation?.intelligence) await saveChatIntelligence(void 0);
+              if (!current2()) return;
+              this.nextRouting.delete(dialogScope);
+              this.routingOverrides.delete(dialogScope);
+              this.saveDraft();
+              dialog.close();
+              this.updateComposer();
+            }), { className: "text-button" });
+            policyContent.append(reset);
+          }
         } else {
           actions.prepend(this.el("p", "fine-print", this.t("Per applicare le regole, scegli un modello compatibile.")));
         }
@@ -32238,7 +32775,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     turnSettings(intent) {
       const mission = intent.mode === "mission";
       const background = mission && this.nextBackground?.key === this.routingKey ? this.nextBackground : void 0;
-      const auto = this.automaticModel, routing = this.routing, autonomy = this.autonomy;
+      const auto = this.automaticModel, autonomy = this.autonomy;
+      const routing = this.nextRouting.has(this.routingKey) ? { ...this.routing, turnOnly: true } : this.routing;
       const route = auto ? void 0 : this.route(this.routeId);
       const reasoningEffort = route && this.reasoningPreference(route);
       const execution = mission || !!intent.terminal || !!intent.workspaceInspection;
@@ -32250,7 +32788,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         routeId: auto ? "" : this.routeId,
         ...mission && route && (this.q("#mode-select").value !== "mission" || background && this.workspaceTextTools(route)) ? { useSelectedWorkspaceModel: true } : {},
         ...reasoningEffort ? { reasoningEffort } : {},
-        routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
+        routing: auto ? { ...routing, strategy: "auto", intentRouting: true, accountSelection: routing.intelligent || routing.fallbackRouteIds.length ? void 0 : "same-model" } : routing,
         permissions: mission ? this.approvalPermissions : {
           write: !intent.terminal && this.approvalPermissions.write,
           commands: !!editorAutomatic || (!intent.terminal || intent.terminal.kind === "recipe") && this.approvalPermissions.commands,
@@ -32367,10 +32905,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const epoch = this.identityEpoch, projectId = this.projectId, originalThread = this.conversationId;
       const auto = this.automaticModel;
+      const temporaryPolicy = this.nextRouting.get(this.routingKey);
+      const savedPolicy = this.chatRouting();
       const settings = this.turnSettings(intent);
       const media = this.mediaChoice?.key === this.routingKey ? this.mediaChoice : void 0;
       const approval = this.currentApproval, background = this.nextBackground;
-      const { routeId, routing } = settings;
+      const { routeId } = settings;
       const attachmentIds = this.selectedAttachments.map((item) => item.id);
       const sentDraft = { text: input.value, attachmentIds, routeId: this.routeId, expectedWorkspace: settings.expectedWorkspace, ...this.personalPickerDraft() };
       this.saveDraft();
@@ -32393,10 +32933,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (steer) await this.api.request("POST", `/api/runs/${encodeURIComponent(steer.id)}/steer`, { text, attachmentIds });
         else {
           if (!thread) {
-            const conversation = await this.api.request("POST", "/api/conversations", { projectId, routeId, ...auto ? { intentRouting: true } : routeId ? { accountSelection: routing.strategy === "pinned" ? "pinned" : routing.accountSelection } : {} });
+            const chatPolicy = this.routingOverrides.get(this.routingKey);
+            const conversation = await this.api.request("POST", "/api/conversations", {
+              projectId,
+              routeId,
+              ...chatPolicy?.intelligent ? { intelligence: chatPolicy.intelligent } : {},
+              ...auto ? { intentRouting: true } : routeId ? { accountSelection: savedPolicy.strategy === "pinned" ? "pinned" : savedPolicy.accountSelection } : {}
+            });
             if (!viewing()) return;
             this.conversationId = conversation.id;
             thread = conversation.id;
+            if (temporaryPolicy && this.nextRouting.get(projectId + "/new") === temporaryPolicy) {
+              this.nextRouting.delete(projectId + "/new");
+              this.nextRouting.set(this.routingKey, temporaryPolicy);
+            }
             if (media && this.mediaChoice === media) media.key = this.routingKey;
             if (approval?.key === `${projectId}/new` && this.nextApproval === approval) {
               if (approval.automatic) {
@@ -32429,6 +32979,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         this.customParallel = false;
         const draftKey = `${projectId}/${originalThread || "new"}`;
+        const turnKey = projectId + "/" + (thread || "new");
+        if ((run || submission) && this.nextRouting.get(turnKey) === temporaryPolicy && !steer) this.nextRouting.delete(turnKey);
         const draft = this.drafts.get(draftKey);
         if (draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) {
           this.drafts.delete(draftKey);
