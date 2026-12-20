@@ -6,6 +6,8 @@ Sorgenti `abc43936697e`, runtime `3360e15e54ab`, VSIX `9a8e63170ac1`. Il [verbal
 
 Nella webapp e in VS Code, il menu Approvazioni e la guida mostrano **Manuale**, **Automatica** e **Full Access** senza numeri. L’ordine e i permessi restano invariati. Il selettore rimane arancione quando Full Access è attivo.
 
+Il runtime pubblicato in `181e50cb52d8` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **20 dicembre 2026 · Livelli di approvazione**
