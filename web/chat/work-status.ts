@@ -44,7 +44,7 @@ function downloadMeasurement(a:ChatMessageAction):Sample|undefined {
     if (!a.output || a.status!=='running' || describeAction(a,true).tool!=='download_file') return;
     const retry=/^Download .+ · nuovo tentativo tra (\d{1,5}) s · (\d{1,12}) byte ricevuti$/u.exec(a.output);
     if(retry) return {phase:'retry',read:Number(retry[2]),wait:Number(retry[1])};
-    const prefix=/^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte (?:ricevuti|confermati)(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
+    const prefix=/^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte (?:ricevuti|confermati)(?: · [<>]?\d{1,3}\.\d%)?(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
     if(prefix) {
         const read=Number(prefix[1]),total=Number(prefix[2]);
         if(read>total)return;

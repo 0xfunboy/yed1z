@@ -244,7 +244,10 @@ export async function transfer(request:ExecutionRequest, op:DownloadOperation, h
                     const now=Date.now();
                     if (now-lastEvent>=15_000) {
                         const rate=lastEvent ? (bytes-lastBytes)*1000/(now-lastEvent)/MiB : 0;
+                        const pct=total ? 100*bytes/total : 0;
+                        const progressText=pct<0.1 && bytes ? '<0.1' : pct>99.9 && total && bytes<total ? '>99.9' : pct.toFixed(1);
                         progress('Download '+op.path+' · '+bytes+(total ? ' / '+total : '')+' byte ricevuti'+
+                            (total ? ' · '+progressText+'%' : '')+
                             (rate ? ' · '+rate.toFixed(2)+' MiB/s' : ''));
                         lastEvent=now;
                         lastBytes=bytes;

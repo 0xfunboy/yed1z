@@ -10,6 +10,7 @@ const transfer={id:'one',title:'download_file · /models/shard',kind:'tool' as c
 test('transfer samples distinguish new bytes, resume, backoff and verification from successful publication',()=>{
     const sample=(output:string,en=false,at=now)=>transferSample({...transfer,output:'Download shard · '+output},en,at);
     assert.equal(transferSample(transfer,false,now),'30.3 KiB / 386.03 GiB · <0.1%');
+    assert.equal(sample('31029 / 414492791868 byte ricevuti · <0.1%'),'30.3 KiB / 386.03 GiB · <0.1%');
     assert.equal(sample('1 byte ricevuti'),'1 B');
     assert.equal(sample('99999 / 100000 byte ricevuti'),'97.7 KiB / 97.7 KiB · >99.9%');
     assert.equal(sample('100001 / 100000 byte ricevuti'),undefined);
