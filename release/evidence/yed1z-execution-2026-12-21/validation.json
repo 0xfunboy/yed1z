@@ -1206,5 +1206,119 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "5e35e6be3b2e666bd68ae0d83335093c8c6bc1670486af63b2fb524cb87badc2",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.151.0",
+      "1.151.1"
+    ],
+    "checkedAt": "2026-12-20T23:36:35.908216+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/cf9a993cfff80cce8979bd1e2a644bdf97694444/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "5e35e6be3b2e666bd68ae0d83335093c8c6bc1670486af63b2fb524cb87badc2",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-20T23:35:57+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+    "publicHealthDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+    "apiHealthDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+    "inferenceHealthDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "3ca8a2d68d4cfc70c4bce46a8c822b1d71c69e72a21725410240ff7d1a16cce2",
+    "updatedHosts": 4,
+    "refreshedSshTargets": 6,
+    "verifiedHosts": 4,
+    "verifiedSshTargets": 6,
+    "configUnchanged": false,
+    "configChangeScoped": true,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "coordinatorDownloads": {
+      "durable": true,
+      "allowlistedHosts": 13,
+      "existingHostListMatched": true,
+      "modelRootVerified": true,
+      "sameVolume": true,
+      "exampleDirectoryVerified": true,
+      "validatedWithLoadConfig": true
+    },
+    "lastVerifiedAt": "2026-12-20T23:36:22+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-20T23:36:32.105Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "ab4550dfc7b69a490cea759c4be6b24e3304da1c7a8d690870cc53b4a9e6d833"
+  },
+  "ci": {
+    "status": "success",
+    "commit": "cf9a993cfff80cce8979bd1e2a644bdf97694444",
+    "observedAt": "2026-12-20T23:41:18+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50695434632"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 156432019495,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 156432019686,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 156432019785,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "publicLoginCheck": {
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "clientErrors": 0,
+    "overflow": false,
+    "assetsMatched": [
+      "app.js",
+      "style.css"
+    ]
+  },
+  "coordinatorChecksAfterDeployment": {
+    "transfer": {
+      "scope": "Published VSIX as inert test data in an isolated folder. Real HTTPS, no model invocation.",
+      "resumedAfterBytes": 16384,
+      "verifiedBytes": 2069699,
+      "sha256": "5e35e6be3b2e666bd68ae0d83335093c8c6bc1670486af63b2fb524cb87badc2",
+      "existingFileReused": true
+    },
+    "inventory": {
+      "scope": "Read-only check using the production registry and a deployed SSH runner. No model contents read.",
+      "directoriesListed": 3,
+      "verifiedFileSizesPresent": 5,
+      "initialActionCount": 1
+    }
   }
 }
