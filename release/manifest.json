@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-20T01:58:29+00:00",
-  "revision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
-  "qualificationRevision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
-  "sourceRevision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
-  "sourceTree": "71dced81810ebc4d73999ef2586c23ab30b6b248",
+  "generatedAt": "2026-12-20T02:13:13.899Z",
+  "revision": "ffa5e3db2ec3901cd2150036d0c167a1e87d5e6b",
+  "qualificationRevision": "ffa5e3db2ec3901cd2150036d0c167a1e87d5e6b",
+  "sourceRevision": "ffa5e3db2ec3901cd2150036d0c167a1e87d5e6b",
+  "sourceTree": "af87805a117b29b03e9a5f97aaaa69e9a17aa469",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "3360e15e54ab7bceafc29e894fa784f2898bb2a5d445c7ff8a309b66e129db5b",
+  "runtimeArtifactDigest": "ab4550dfc7b69a490cea759c4be6b24e3304da1c7a8d690870cc53b4a9e6d833",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "9a8e63170ac17343104ce2614c7c9bdd4dc82b90a0210ff364c5028982d49107",
-  "vsixBytes": 2065117,
+  "vsixSha256": "3d681cca833b0d481d1d3b592d23ecfa3b21b1444aa015d9e5da3951ae919901",
+  "vsixBytes": 2067599,
   "validation": {
     "tests": {
-      "tests": 2357,
-      "pass": 2357,
+      "tests": 2362,
+      "pass": 2362,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,36 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-approval-labels-2026-12-20/validation.json"
+    "detail": "release/evidence/yed1z-chat-progress-2026-12-20/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa",
-    "verificationRecordedAfterPublication": true,
-    "previousLiveDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa"
+    "status": "qualified",
+    "previousDigest": "3360e15e54ab7bceafc29e894fa784f2898bb2a5d445c7ff8a309b66e129db5b",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
+    "head": "ffa5e3db2ec3901cd2150036d0c167a1e87d5e6b",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-approval-labels-2026-12-20/validation.json"
+    "release/evidence/yed1z-chat-progress-2026-12-20/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-approval-labels-2026-12-20",
-  "operationalIncrement": "Nomi delle modalità di approvazione",
+  "evidenceDirectory": "release/evidence/yed1z-chat-progress-2026-12-20",
+  "operationalIncrement": "Scelta del modello e ragionamento in chat",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-approval-labels-2026-12-20/validation.json",
+  "verification": "release/evidence/yed1z-chat-progress-2026-12-20/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
-    "runtimeArtifactDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa",
-    "vsixSha256": "91324cf6badc7e0980975731d043a384218cb0c1a1ae42fc29fab1d0f805539b",
-    "evidence": "release/evidence/yed1z-permission-levels-2026-12-20/validation.json"
+    "sourceRevision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
+    "runtimeArtifactDigest": "3360e15e54ab7bceafc29e894fa784f2898bb2a5d445c7ff8a309b66e129db5b",
+    "vsixSha256": "9a8e63170ac17343104ce2614c7c9bdd4dc82b90a0210ff364c5028982d49107",
+    "evidence": "release/evidence/yed1z-approval-labels-2026-12-20/validation.json"
   },
   "limits": [
     "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
@@ -122,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
+    "sourceCommit": "ffa5e3db2ec3901cd2150036d0c167a1e87d5e6b",
     "status": "qualified",
-    "runtimeArtifactDigest": "3360e15e54ab7bceafc29e894fa784f2898bb2a5d445c7ff8a309b66e129db5b",
-    "commit": "181e50cb52d87d81e3ff706ce84cfc71df4f91c0"
+    "runtimeArtifactDigest": "ab4550dfc7b69a490cea759c4be6b24e3304da1c7a8d690870cc53b4a9e6d833"
   },
   "ci": {
-    "status": "success",
-    "commit": "181e50cb52d87d81e3ff706ce84cfc71df4f91c0",
-    "observedAt": "2026-12-20T01:58:29+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50557046067"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "approval-labels",
+  "qualificationScope": "chat-progress",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

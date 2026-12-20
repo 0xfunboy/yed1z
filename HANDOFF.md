@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**20 dicembre 2026 · Scelta del modello e ragionamento in chat**
+
+Sorgenti `ffa5e3db2ec3`, runtime `ab4550dfc7b6`, VSIX `3d681cca833b`. Il [verbale di verifica](release/evidence/yed1z-chat-progress-2026-12-20/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+Nella webapp e in VS Code, una frase nel primo passaggio spiega la scelta del modello. Nella stessa scaletta, le sezioni richiudibili mostrano le sintesi pubbliche disponibili e le attività osservate. Il ragionamento privato del modello resta escluso dalla chat.
+
+**Consegne precedenti**
+
 **20 dicembre 2026 · Nomi delle modalità di approvazione**
 
 Sorgenti `abc43936697e`, runtime `3360e15e54ab`, VSIX `9a8e63170ac1`. Il [verbale di verifica](release/evidence/yed1z-approval-labels-2026-12-20/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `abc43936697e`, runtime `3360e15e54ab`, VSIX `9a8e63170ac1`. Il [verbal
 Nella webapp e in VS Code, il menu Approvazioni e la guida mostrano **Manuale**, **Automatica** e **Full Access** senza numeri. L’ordine e i permessi restano invariati. Il selettore rimane arancione quando Full Access è attivo.
 
 Il runtime pubblicato in `181e50cb52d8` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **20 dicembre 2026 · Livelli di approvazione**
 

@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Scelta del modello e ragionamento in chat](evidence/yed1z-chat-progress-2026-12-20/validation.json) | Nella webapp e in VS Code, il primo passaggio spiega la scelta del modello. Le sezioni richiudibili raccolgono le sintesi pubbliche disponibili e le attività osservate. |
 | [Nomi delle modalità di approvazione](evidence/yed1z-approval-labels-2026-12-20/validation.json) | Il selettore mostra Manuale, Automatica e Full Access senza numeri nella webapp e in VS Code. Le regole di approvazione restano invariate. |
 | [Livelli di approvazione](evidence/yed1z-permission-levels-2026-12-20/validation.json) | Manuale, Automatica e Full Access sul sito e in VS Code, con verifiche delle autorizzazioni e dei passaggi registrati. |
 | [Full Access e attività in chat](evidence/yed1z-access-activity-2026-12-20/validation.json) | Autorizzazioni dei comandi nella cartella della chat e indicazione delle azioni in corso. |
