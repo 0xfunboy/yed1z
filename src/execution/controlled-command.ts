@@ -114,40 +114,59 @@ function commandPrivatePath(relative:string):boolean {
     return relative.split('/').some(part=>privateHomeFiles.has(part.toLowerCase()) || !buildDirectories.has(part.toLowerCase()) && workbenchProtectedPath(part));
 }
 
-/** At a server home, expose the working directory and separately named
- * local arguments. A command string passed to a shell is opaque and
- * cannot add paths to the approved scope. */
-async function homeCommandDirectories(root:string,cwd:string,executable:string,args:string[]):Promise<Set<string>|undefined> {
+/** Source passed to an interpreter is opaque. In particular a multi-line
+ * program, or a long expression, must never be passed to lstat as a path. */
+function pathArguments(executable:string,args:string[]) {
+    const name=path.basename(executable);
+    const code=/^(?:python[\d.]*|bash|dash|sh|zsh)$/u.test(name) ? /^-[a-zA-Z]*c$/u
+        : /^(?:node|nodejs|ruby|perl)$/u.test(name) ? /^(?:-[ep]|--eval|--print)$/u : undefined;
+    return args.filter((arg,i)=>arg && !arg.startsWith('-') && !/[\x00-\x1f\x7f]/u.test(arg) &&
+        !(i && code?.test(args[i-1]!)) && Buffer.byteLength(arg)<4096 && arg.split('/').every(part=>Buffer.byteLength(part)<=255));
+}
+
+/** At a server home expose only the working tree and separately named
+ * path arguments. If a tree is too large, a second preflight may narrow
+ * it to the explicitly requested subdirectories before approval. */
+async function homeCommandDirectories(root:string,cwd:string,executable:string,args:string[],narrow=false):Promise<Set<string>|undefined> {
     if (root!==homedir() && !/^\/home\/[^/]+$/u.test(root)) return;
     const directories = new Set<string>();
-    for (const candidate of [cwd,executable,...args.filter(arg=>!arg.startsWith('-'))]) {
+    for (const candidate of [cwd,executable,...pathArguments(executable,args)]) {
         const absolute=path.resolve(cwd,candidate);
         if (!within(root,absolute) || absolute===root) continue;
-        const child=path.relative(root,absolute).split(path.sep)[0]!;
-        if (commandPrivatePath(child)) continue;
-        const entry=await lstat(path.join(root,child)).catch(error=>{
-            if (error.code==='ENOENT') return;
-            throw error;
-        });
-        if (entry?.isDirectory()) directories.add(child);
+        let directory='';
+        for (const child of path.relative(root,absolute).split(path.sep)) {
+            if (commandPrivatePath(child)) break;
+            const relative=path.join(directory,child);
+            const entry=await lstat(path.join(root,relative)).catch(error=>{
+                if (error.code==='ENOENT' || error.code==='ENAMETOOLONG') return;
+                throw error;
+            });
+            if (!entry?.isDirectory()) break;
+            directory=relative;
+            if (!narrow) break;
+        }
+        if (directory) directories.add(directory);
     }
     return directories;
 }
 
-async function masks(root:string,fd:number,signal:AbortSignal,homeDirectories?:ReadonlySet<string>):Promise<string[]> {
+const largeWorkspace = 'Comando non avviato. La cartella è troppo ampia. Restringi cwd e gli argomenti a una sottocartella. Per cercare file usa find_files o list_files nelle singole cartelle.';
+async function masks(root:string,fd:number,signal:AbortSignal,homeDirectories?:ReadonlySet<string>) {
     const result:string[]=[],queue=['.'];let entries=0,bytes=0;
+    const selected=homeDirectories && [...homeDirectories];
+    const hidden=new Set<string>();
     for (const directory of queue) {
         signal.throwIfAborted();
-        assert(queue.length<=4000 && entries<=100000,409,'COMMAND_WORKSPACE_LIMIT',
-            'La cartella è troppo ampia per verificare il confine del terminale. Seleziona una sottocartella.');
+        assert(queue.length<=4000 && entries<=100000,409,'COMMAND_WORKSPACE_LIMIT',largeWorkspace);
         const stream=await opendir(path.join('/proc/self/fd/'+fd,directory));
         for await (const entry of stream) {
             signal.throwIfAborted();
-            assert(++entries<=100000,409,'COMMAND_WORKSPACE_LIMIT','Seleziona una sottocartella per il terminale.');
+            assert(++entries<=100000,409,'COMMAND_WORKSPACE_LIMIT',largeWorkspace);
             const relative=path.posix.join(directory,entry.name),full=path.join(root,relative);
             const info=await lstat(path.join('/proc/self/fd/'+fd,relative));
             // External symlinks resolve inside the namespace, which has no host home or other workspace.
-            const unselectedDirectory=directory==='.' && info.isDirectory() && homeDirectories && !homeDirectories.has(entry.name);
+            const unselectedDirectory=info.isDirectory() && selected && !selected.some(dir=>within(dir,relative)||within(relative,dir));
+            if (unselectedDirectory && !commandPrivatePath(relative)) hidden.add(relative);
             const privateEntry=unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink!==1 ||
                 (!info.isFile() && !info.isDirectory() && !info.isSymbolicLink());
             if (privateEntry) {
@@ -159,7 +178,28 @@ async function masks(root:string,fd:number,signal:AbortSignal,homeDirectories?:R
             } else if (info.isDirectory()) queue.push(relative);
         }
     }
-    return result;
+    return {mounts:result,hidden};
+}
+
+/** Never expand the sandbox based on text in a script. Report only literal
+ * references to masked paths, so the model can correct a false negative
+ * without treating an empty mount or a private PID namespace as host state. */
+function commandView(root:string,cwd:string,args:string[],directories:ReadonlySet<string>|undefined,hidden:ReadonlySet<string>) {
+    const view={hostProcessesVisible:false};
+    if (!directories) return view;
+    const maskedReferences=new Set<string>();
+    for (const arg of args) {
+        for (const match of arg.matchAll(/["'`]([^"'`\r\n]{1,4096})["'`]/gu)) {
+            const absolute=path.resolve(cwd,match[1]!);
+            if (!within(root,absolute)) continue;
+            let relative=path.relative(root,absolute);
+            while (relative && relative!=='.') {
+                if (hidden.has(relative)) { maskedReferences.add(relative);break; }
+                relative=path.dirname(relative);
+            }
+        }
+    }
+    return {...view,homeDirectories:[...directories].sort(),maskedReferences:[...maskedReferences].sort()};
 }
 
 /** A distinct, mandatory-approval process path. Existing operator recipes keep their own contract. */
@@ -186,8 +226,22 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
                 409,'COMMAND_EXECUTABLE_CHANGED','L’eseguibile è cambiato dopo la proposta.');
         };
         await check();
-        const homeDirectories=await homeCommandDirectories(root,cwd,executable,op.args);
-        await masks(root,rootHandle.fd,request.signal,homeDirectories);
+        let homeDirectories=await homeCommandDirectories(root,cwd,executable,op.args);
+        try {
+            await masks(root,rootHandle.fd,request.signal,homeDirectories).catch(async error=>{
+                if (!(error instanceof AppError && error.code==='COMMAND_WORKSPACE_LIMIT' && homeDirectories)) throw error;
+                const narrow=await homeCommandDirectories(root,cwd,executable,op.args,true);
+                if (!narrow || [...homeDirectories].every(directory=>narrow.has(directory))) throw error;
+                await masks(root,rootHandle.fd,request.signal,narrow);
+                homeDirectories=narrow;
+            });
+        } catch (error) {
+            // Return a terminal preparation result to the SSH journal. A
+            // throw after admission would signal an uncertain mutation.
+            // VS Code uses its existing pre-confirmation error channel.
+            if (request.target.id.startsWith('editor:') || !(error instanceof AppError && error.code==='COMMAND_WORKSPACE_LIMIT')) throw error;
+            return {ok:false,output:largeWorkspace,data:{notStarted:true,reason:'workspace_limit'},evidence:[]};
+        }
         const timeoutMs=op.timeoutMs??90000;
         const detail=`Target: ${request.target.id}\nWorkspace: ${root}\nDirectory: ${cwd}\nExecutable: ${executable}\nArgv: ${JSON.stringify(op.args)}\nTimeout: ${timeoutMs} ms\nSandbox: ${COMMAND_SANDBOX}; filesystem del workspace, runtime in sola lettura, rete disabilitata, credenziali protette.\nProcess tree: 2 GiB memory, no swap, 128 tasks, 1 CPU.\nRoot identity: ${rootIdentity}\nDirectory identity: ${cwdIdentity}\nExecutable identity: ${exeIdentity}`;
         const approvalDetail=homeDirectories ? detail+'\nSottocartelle della home incluse: '+JSON.stringify([...homeDirectories].sort()) : detail;
@@ -195,7 +249,7 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
             targetId:request.target.id,workspace:request.workspace??'.',digest:sha256(approvalDetail)});
         if (!approved) return {ok:false,denied:true,output:'Comando rifiutato. Comando proposto non eseguito; non riproporre l’effetto con un altro strumento.',evidence:[]};
         await check();
-        const masked=await masks(root,rootHandle.fd,request.signal,homeDirectories);
+        const {mounts,hidden}=await masks(root,rootHandle.fd,request.signal,homeDirectories);
         const runtime=await nodeRuntime();
         // Use a dedicated namespace for installed runtimes so the Node
         // installation still works when ~/.local is masked. Never expose the
@@ -214,7 +268,7 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
             }
         }
         const mountArgs = await sandboxArguments([
-            '--bind-fd','4',root,'--bind-fd','5',cwd,...masked,'--ro-bind-fd','6',sandboxExecutable,
+            '--bind-fd','4',root,'--bind-fd','5',cwd,...mounts,'--ro-bind-fd','6',sandboxExecutable,
         ]);
         handles.push(mountArgs);
         const command=['/usr/bin/bwrap',...baseSandbox,...runtimeArgs,
@@ -225,8 +279,7 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
         const snapshot=async(before=false)=>{
             const files=new Map<string,string>();
             const bounded=new Workspace(root,AbortSignal.any([request.signal,AbortSignal.timeout(1500)]));
-            const exclude = (relative:string) => workbenchProtectedPath(relative) || commandPrivatePath(relative) ||
-                !!homeDirectories && relative.includes('/') && !homeDirectories.has(relative.split('/')[0]!);
+            const exclude = (relative:string) => workbenchProtectedPath(relative) || commandPrivatePath(relative) || hidden.has(relative);
             try { await workspaceDigest(bounded,files,{...(before?previous:undefined),exclude});return files; }
             catch { request.signal.throwIfAborted();return undefined; }
         };
@@ -238,15 +291,17 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
         try { observed=await runProcess(scoped.argv,{signal:request.signal,timeoutMs,userSystemd:true,passFiles:handles.map(handle=>handle.fd),onProcess:request.recordProcess}); }
         finally { await stopProcessScope(scoped.unit); }
         const terminal=terminalReceipt([op.executable,...op.args],cwd,observed.output,observed.truncated,observed.exitCode);
-        const evidence={...observed,output:undefined,kind:'process',targetId:request.target.id,workspace:request.workspace??'.',terminal};
-        const result:ExecutionResult={ok:observed.ok,output:observed.output,exitCode:observed.exitCode,evidence:[evidence],data:{sandbox:COMMAND_SANDBOX,resources:PROCESS_RESOURCES,network:false,fileChangesUnavailable:true}};
+        const visibility=commandView(root,cwd,op.args,homeDirectories,hidden);
+        const evidence={...observed,output:undefined,kind:'process',targetId:request.target.id,workspace:request.workspace??'.',terminal,visibility};
+        const sandbox={sandbox:COMMAND_SANDBOX,resources:PROCESS_RESOURCES,network:false,visibility};
+        const result:ExecutionResult={ok:observed.ok,output:observed.output,exitCode:observed.exitCode,evidence:[evidence],data:{...sandbox,fileChangesUnavailable:true}};
         if (observed.cancelled || observed.timedOut) return result;
         await check();
         const after=before && await snapshot();
         if (before && after) {
             const all=compareFileSnapshots(before,after),fileChanges=all.slice(0,256);
             result.changedFiles=fileChanges.map(change=>change.path);
-            result.data={sandbox:COMMAND_SANDBOX,resources:PROCESS_RESOURCES,network:false,fileChanges,...(all.length>256?{fileChangesTruncated:true}:{})};
+            result.data={...sandbox,fileChanges,...(all.length>256?{fileChangesTruncated:true}:{})};
             result.evidence.push(...await observedPatches(workspace,previous.texts,fileChanges,{targetId:evidence.targetId,
                 workspace:evidence.workspace,startedAt:evidence.startedAt,finishedAt:evidence.finishedAt}));
         }

@@ -8,12 +8,27 @@ type Controls = Pick<ViewControls,'el'|'time'|'document'>;
 
 // Deliberately narrow. Never swallow a request to check, change, retry or resume.
 export function asksForWorkStatus(text:string) {
-    return text.length<=100 && /^(?:(?:adesso|ora) )?(?:(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come procede|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(text.trim().replace(/\s+/gu,' ').replace(/ +([?!.])/gu,'$1'));
+    if(text.length>100) return false;
+    const request=text.trim().replace(/\s+/gu,' ').replace(/ +([?!.])/gu,'$1');
+    return /^(?:(?:adesso|ora) )?(?:(?:come (?:va|procede)(?: |[,?!.]+ ?))?(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come (?:va|procede)|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(request);
 }
 
-function executionNotice(run:Run,en:boolean) {
+const isDownload=(a:ChatMessageAction)=>a.kind==='tool' && describeAction(a,true).tool==='download_file';
+
+// An old turn can't answer a fresh question about an external script. Only
+// offer the download snapshot if the coordinator actually recorded that tool.
+export function hasWorkStatus(text:string,run:Run) {
+    if (/\bdownload\b/iu.test(text)) return run.tasks.some(task=>task.actions?.some(isDownload));
+    return activeRunStatuses.has(run.status);
+}
+
+function executionNotice(run:Run,en:boolean,transferring:boolean) {
     const spec=run.spec;
     if (spec?.editorWorkspace || spec?.editorChatFolder) return;
+    if (transferring) return en
+        ? 'YED1Z downloads continue on the server when you close the terminal, VS Code or the browser. Approvals can expire.'
+        : 'I download di YED1Z proseguono sul server se chiudi il terminale, VS Code o il browser. Le conferme possono scadere.';
+    if (spec?.terminal) return;
     if (spec?.serverScope || spec?.serverId || spec?.targetId) return en
         ? 'Server · You can close VS Code or the browser. Approvals can expire.'
         : 'Server · Puoi chiudere VS Code o il browser. Le conferme possono scadere.';
@@ -22,20 +37,28 @@ function executionNotice(run:Run,en:boolean) {
 // Only display a bounded runner measurement for an identified, live operation.
 // A rounded percentage is never used to infer success or publication.
 const MiB=1024**2;
-const size=(bytes:number)=>(bytes/MiB).toFixed(1)+' MiB';
-function downloadMeasurement(a:ChatMessageAction) {
+const size=(bytes:number)=>bytes<1024 ? bytes+' B' : bytes<MiB ? (bytes/1024).toFixed(1)+' KiB'
+    : bytes<1024*MiB ? (bytes/MiB).toFixed(1)+' MiB' : (bytes/(1024*MiB)).toFixed(2)+' GiB';
+type Sample={read:number,total?:number,speed?:number,phase?:'verification'|'resume'|'retry',wait?:number};
+function downloadMeasurement(a:ChatMessageAction):Sample|undefined {
     if (!a.output || a.status!=='running' || describeAction(a,true).tool!=='download_file') return;
-    const prefix=/^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte confermati(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
+    const retry=/^Download .+ · nuovo tentativo tra (\d{1,5}) s · (\d{1,12}) byte ricevuti$/u.exec(a.output);
+    if(retry) return {phase:'retry',read:Number(retry[2]),wait:Number(retry[1])};
+    const prefix=/^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte (?:ricevuti|confermati)(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
     if(prefix) {
-        const read=Number(prefix[1])/MiB,total=Number(prefix[2])/MiB;
-        if(total && read>total)return;
-        return {read,total,percent:total?(100*read/total).toFixed(1):undefined,speed:Number(prefix[3])};
+        const read=Number(prefix[1]),total=Number(prefix[2]);
+        if(read>total)return;
+        return {read,total,speed:Number(prefix[3])};
     }
+    const check=/^Download .+ · verifica SHA-256 su disco · (\d{1,12}) byte$/u.exec(a.output);
+    if(check) return {phase:'verification',read:Number(check[1])};
+    const resume=/^Download .+ · verifica di (\d{1,12}) byte prima della ripresa$/u.exec(a.output);
+    if(resume) return {phase:'resume',read:Number(resume[1])};
     const match=/^Download .+ · (\d{1,9}\.\d) MiB(?: \/ (\d{1,9}\.\d) MiB · (\d{1,3}\.\d)%)?(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
     if (!match) return;
     const [,read,total,percent,speed]=match;
     if (total && (Number(read)>Number(total) || Number(percent)>100)) return;
-    return {read:Number(read),total:Number(total),percent,speed:Number(speed)};
+    return {read:Number(read)*MiB,total:Number(total)*MiB,speed:Number(speed)};
 }
 
 export function transferSample(a:ChatMessageAction,en=false,now=Date.now()) {
@@ -43,33 +66,46 @@ export function transferSample(a:ChatMessageAction,en=false,now=Date.now()) {
     const elapsed=now-Date.parse(a.measuredAt??'');
     const fresh=elapsed>=0 && elapsed<45_000;
     const stale=elapsed>=45_000 ? ' · '+(en?'last reading ':'ultimo dato ')+Math.floor(elapsed/1000)+(en?' s ago':' s fa') : '';
-    if (describeAction(a,true).tool==='inspect_file') {
+    const tool=describeAction(a,true).tool;
+    if (tool==='inspect_file' || tool==='download_file' && a.output.startsWith('SHA-256 · ')) {
         const hash=/^SHA-256 · (\d{1,12}) \/ (\d{1,12}) byte$/u.exec(a.output);
         if(hash && Number(hash[1])<=Number(hash[2])) return 'SHA-256 · '+size(Number(hash[1]))+' / '+size(Number(hash[2]))+stale;
         return;
     }
-    if (describeAction(a,true).tool==='download_file' && a.output.endsWith(' · in attesa di uno spazio libero'))
+    if (tool==='download_file' && a.output.endsWith(' · in attesa di uno spazio libero'))
         return en?'Waiting for a transfer slot':'In attesa di uno slot di trasferimento';
     const sample=downloadMeasurement(a);
     if (!sample) return;
-    const {read,total,percent,speed}=sample;
-    const eta=total && speed>0 && read<total ? Math.ceil((total-read)/speed) : 0;
+    const {read,total,speed=0,phase,wait}=sample;
+    if(phase==='verification') return (en?'Verifying SHA-256 on disk':'Verifica SHA-256 su disco')+' · '+size(read)+stale;
+    if(phase==='resume') return (en?'Checking partial file before resuming':'Verifica del parziale prima della ripresa')+' · '+size(read)+stale;
+    if(phase==='retry') {
+        const left=fresh && wait ? wait-Math.floor(elapsed/1000) : 0;
+        return (en?'Retry scheduled':'Nuovo tentativo previsto')+(left>0?(en?' in ':' tra ')+left+' s':'')+' · '+size(read)+stale;
+    }
+    const ratio=total ? 100*read/total : 0;
+    const percent=ratio>0 && ratio<0.1 ? '<0.1' : ratio>99.9 && ratio<100 ? '>99.9' : ratio.toFixed(1);
+    const eta=total && speed>0 && read<total ? Math.ceil((total-read)/(speed*MiB)) : 0;
     const rate=fresh && speed>0 ? ' · '+speed.toFixed(2)+' MiB/s'+(eta?' · ≈ '+(eta>=120?Math.ceil(eta/60)+' min':eta+' s'):'') : '';
-    return read.toFixed(1)+' MiB'+(percent?' / '+total.toFixed(1)+' MiB · '+percent+'%':'')+rate+stale;
+    return size(read)+(total?' / '+size(total)+' · '+percent+'%':'')+rate+stale;
 }
 
-function totals(files:ChatMessageAction[],en:boolean) {
-    let checked=0,received=0,known=true;
+function totals(files:ChatMessageAction[],en:boolean,active:boolean) {
+    let checked=0,received=0,published=0,known=true;
     for(const a of files) {
         const bytes=a.observation?.fileBytes;
         if (bytes && a.evidenceId && ['succeeded','completed'].includes(a.status??'')) {
             if (a.observation?.checksumVerified) checked+=bytes;
-            if (a.observation?.fileChange==='created') received+=bytes;
+            if (a.observation?.fileChange==='created') published+=bytes;
         } else if (a.status==='succeeded' || a.status==='completed') known=false;
-        else received+=(downloadMeasurement(a)?.read??0)*MiB;
+        else if (active) received+=downloadMeasurement(a)?.read??0;
     }
-    if (!checked && !received) return;
-    return (!known ? (en?'Known samples · ':'Dati disponibili · '):'')+(en?'Received':'Ricevuti')+' ≈ '+size(received)+(checked || known ? ' · '+(en?'Verified':'Verificati')+' '+size(checked) : '');
+    if (!checked && !received && !published) return;
+    return [!known && (en?'Known samples':'Dati disponibili'),
+        received>0 && (en?'In progress':'In corso')+' ≈ '+size(received),
+        published>0 && (en?'Saved':'Salvati')+' '+size(published),
+        checked>0 && (en?'SHA-256 verified':'SHA-256 verificato')+' · '+size(checked)
+    ].filter(Boolean).join(' · ');
 }
 
 export function deliveryLabel(run:Run,en:boolean) {
@@ -108,16 +144,16 @@ export function expiredDownloadPaths(run:Run, approvals:readonly Approval[], his
 export function workStatus(ui:Controls,run:Run,en:boolean,review?:()=>void) {
     const box=ui.el('section','work-snapshot');
     const active=activeRunStatuses.has(run.status);
-    const notice=active && executionNotice(run,en);
     const title=deliveryLabel(run,en);
     const recorded=withReconciliations(run.tasks.flatMap(t=>t.actions??[]),run)??[];
-    const files=recorded.filter(a=>describeAction(a,active).tool==='download_file'&&a.kind==='tool');
+    const files=recorded.filter(isDownload);
+    const notice=active && executionNotice(run,en,files.some(a=>a.status==='running'));
     const done=files.filter(a=>a.evidenceId&&(a.status==='succeeded'||a.status==='completed')).length;
     const expired=files.filter(a=>a.status==='expired').length;
     const text=files.length ? (en?'Completed downloads':'Download completati')+' · '+done+'/'+files.length :
         active ? (en?'In progress':'In corso') : run.status==='succeeded' ? (en?'Turn ended':'Turno concluso') : (en?'Turn interrupted':'Turno interrotto');
     box.append(ui.el('strong','',text));
-    const bytes=totals(files,en);
+    const bytes=totals(files,en,active);
     if (bytes) box.append(ui.el('p','transfer-sample',bytes));
     if(title)box.append(ui.el('p','',title));
     if(notice)box.append(ui.el('p','work-location',notice));

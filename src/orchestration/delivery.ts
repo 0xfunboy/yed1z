@@ -24,10 +24,16 @@ export function deliveryFacts(name:string,args:Record<string,unknown>,result:Exe
         const exe=String(args.executable??args.recipeId??'').split(/[\\/]/u).at(-1) ?? '';
         const argv=Array.isArray(args.args)?args.args:[];
         const cmd=[exe,...argv].join(' ');
-        const test=/^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?(?:test|check)\b|(?:python\d* -m )?(?:pytest|unittest)\b|node --test\b|test$)/iu.test(cmd);
+        const preview=argv.some(part=>['--help','-h','--version','--dry-run','--list','--collect-only','--listTests'].includes(part));
+        const test=!preview && /^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?(?:test|check)\b|(?:python\d* -m )?(?:pytest|unittest)\b|node --test\b|test$)/iu.test(cmd);
         const build=/^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?build\b|cmake --build\b|make\b|build$)/iu.test(cmd);
         const launch=/\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : undefined;
-        return {commandCheck:{test,build,launch,passed:result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
+        const script=/^(?:python(?:[23](?:\.\d+)?)?|node|bash|sh|pwsh)(?:\.exe)?$/iu.test(exe)
+            ? argv.find(part=>typeof part==='string' && !part.startsWith('-')) : undefined;
+        const program=typeof script==='string' && !argv.some(part=>['-c','-e','-Command','--eval'].includes(part))
+            ? path.posix.basename(script.replaceAll('\\','/')) : exe;
+        const benchmark=!preview && program!=='test' && /(?:^|[._-])(?:bench(?:mark)?s?|smoke|eval|test|inference)(?:$|[._-])/iu.test(program);
+        return {commandCheck:{test,build,launch,...(benchmark && {benchmark:true}),passed:result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
     }
     if (!['download_file','inspect_file'].includes(name) || typeof args.path!=='string') return {};
     const data=result.data as {matches?:boolean;verified?:boolean;sha256?:string}|undefined;
@@ -36,9 +42,19 @@ export function deliveryFacts(name:string,args:Record<string,unknown>,result:Exe
         expected,actual,valid:!!(result.ok && actual && expected===actual && (name==='inspect_file'?data?.matches:data?.verified))} satisfies Observation};
 }
 
+/** A requested transfer is different from a past transfer, a status
+ * question, a request for instructions, or permission to write a file. */
 export function wantsDownloads(goal:string) {
-    return /(?:^|[.!?:,;]\s*|\b(?:e|poi|anche|please|and|then|puoi|devi)\s+)(?:scarica(?:mi|re)?|scarichi|download|get the files)\b/iu.test(goal) &&
-        !/\b(?:non|senza|never|don't|do not|without)\s+(?:scarica|download)/iu.test(goal);
+    const plain=goal.replace(/`{3}[^]*?`{3}/gu,' ').replace(/`[^`]*`/gu,' file ').trim();
+    if(/^downloads?\s*(?:[?!.]|$|(?:status|state|progress|complet\w*|fermo|bloccato|in corso|in pausa|finito|terminato|avviato|failed|done|running)\b)/iu.test(plain))return false;
+    if(/\b(?:non|senza|never|don't|do not|without)\s+(?:(?:ri)?scaric\w*|download\w*|avviare il download)\b/iu.test(plain) ||
+        /\b(?:dammi|mostrami|spiegami|scrivimi|give me|show me)\s+(?:(?:solo|il|un|i|lo|the|a)\s+)*(?:comand\w*|script|istruzioni|command|instructions|come|how)\b/iu.test(plain))return false;
+    return /(?:^|[.!?:,;]\s*|\b(?:e|poi|anche|please|and|then|puoi|devi|ok|va bene|per favore|inizia a|comincia a|procedi a|start|go ahead and)\s+)(?:(?:ri)?scarica(?:mi|re|lo|la|li|le|rlo|rla|rli|rle)?|scarichi|download(?:ing)?|get the files|(?:avvia|inizia|fai partire) (?:il |i )?downloads?)\b/iu.test(plain);
+}
+
+export function wantsPostTransferTest(goal:string) {
+    return /\b(?:testa(?:r)?l[oaie]|prova(?:r)?l[oaie]|collauda(?:r)?l[oaie]|(?:testa|prova|collauda) (?:il |i |la )?modell[oi]|(?:esegui|lancia|avvia|fai|run)(?: anche)? (?:il |i |un |the |a )?(?:benchmarks?|tests?)|(?:test|benchmark) (?:it|the model|them))\b/iu.test(goal) &&
+        !/\b(?:non|senza|don't|do not|without)\s+(?:test|prov|collaud|benchmark|esegui|lanci|avvi)/iu.test(goal);
 }
 
 const numbers:Record<string,number>={due:2,two:2,tre:3,three:3,quattro:4,four:4,cinque:5,five:5,sei:6,six:6,sette:7,seven:7,otto:8,eight:8,nove:9,nine:9,dieci:10,ten:10};
@@ -52,7 +68,8 @@ function transferItems(goal:string, receipts:Evidence[], completed:Set<string>):
     const key=(scope:string,p:string)=>scope+'\0'+p;
     // An isolated status check is scoped to the inspected artifact. Its
     // filename describes the publisher's set, not permission to repair it all.
-    const allParts=count>1 || /\b(?:tutti|tutte|inter[ao]|completa|completo|completare|all|complete|entire|shards|parti)\b/iu.test(goal);
+    const weights=!named.size && wantsDownloads(goal) && /\b(?:modell[oi]|models?|pesi|weights?|gguf|safetensors)\b/iu.test(goal);
+    const allParts=weights && !/\b(?:solo|only|singolo|single)\b/iu.test(goal) || count>1 || /\b(?:tutti|tutte|inter[ao]|completa|completo|completare|all|complete|entire|shards|parti)\b/iu.test(goal);
     const single=count===1 && named.size===1 && !/\b(?:tutti|all|completa|recover|recupera)\b/iu.test(goal);
     for(const receipt of receipts) {
         const details=receipt.details;
@@ -69,6 +86,7 @@ function transferItems(goal:string, receipts:Evidence[], completed:Set<string>):
         const matches=[...named].find(n=>n===file || !n.includes('/') && path.posix.basename(file)===n);
         const shard=segment.exec(file);
         if(named.size && !matches && !(shard && [...named].some(n=>segment.exec(n)?.[1]===shard[1]))) continue;
+        if(weights && receipt.title==='inspect_file' && !prev && /\.(?:py|sh|js|log|md|txt|json|yaml|yml)$/iu.test(file) && !/\b(?:config|manifest|tokenizer|metadata)\b/iu.test(goal)) continue;
         if(receipt.title==='inspect_file' && !obs.expected && !prev && !matches) continue;
         if(shard && !single && (allParts || receipt.title==='download_file') && Number(shard[3])<=9999 && Number(shard[2])>0 && Number(shard[2])<=Number(shard[3])) {
             count=Math.max(count,Number(shard[3]));
@@ -88,6 +106,9 @@ function transferItems(goal:string, receipts:Evidence[], completed:Set<string>):
         checks.set(id,{kind:'download',label:file,evidenceId:receipt.id,status,digest:prev?.digest??obs.expected});
     }
     const items:Item[]=[...checks.values()].map(({digest:_,...item})=>item);
+    if(weights && !items.some(i=>!/\.(?:py|sh|js|log|md|txt|json|yaml|yml)$/iu.test(i.label)) &&
+        !/\b(?:config|manifest|tokenizer|metadata)\b/iu.test(goal))
+        items.push({kind:'download',label:'Pesi del modello',status:'pending'});
     for(const name of named) if(!items.some(i=>i.label===name || path.posix.basename(i.label)===name))
         items.push({kind:'download',label:name,status:'pending'});
     while(items.length<count) items.push({kind:'download',label:'File '+(items.length+1),status:'pending'});
@@ -147,6 +168,18 @@ export function delivery(run:Run,receipts:Evidence[],completed:string[],options:
     const verifiedIds=new Set(completed);
     const goal=deliveryGoal(run);
     const items=options.transfer ? transferItems(goal,receipts,verifiedIds) : [];
+    if(options.transfer && wantsPostTransferTest(goal)) {
+        // A pre-flight test or a script written before the transfer is not
+        // evidence of a test run on the newly acquired files.
+        const ids=new Set(items.map(item=>item.evidenceId));
+        const last=receipts.findLastIndex(row=>ids.has(row.id));
+        const check=last>=0 && items.every(i=>i.status==='verified') ? receipts.slice(last+1).findLast(row=>{
+            const fact=row.details?.commandCheck as {test?:boolean;benchmark?:boolean}|undefined;
+            return row.title==='run_command' && (fact?.test || fact?.benchmark);
+        }) : undefined;
+        const passed=check?.ok && (check.details?.commandCheck as {passed?:boolean})?.passed;
+        items.push({kind:'test',label:'Esecuzione del test dopo il download',status:passed?'verified':check?'failed':'pending',evidenceId:check?.id});
+    }
     if(options.files) items.push(...softwareItems(goal,receipts,verifiedIds,options.files));
     const medium=run.spec?.mediaRequest ?? requestedMediaOutput(run.goal);
     if(medium) {

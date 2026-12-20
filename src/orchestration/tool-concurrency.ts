@@ -75,6 +75,7 @@ export function toolFootprint(action:PreparedAction):ToolFootprint {
             name==='container_status' ? ['container-prerequisite'] : []);
     }
     switch (name) {
+        case 'model_inventory': return access(args.mode==='verify'?'hash':'host',['host','privacy','fs/models'],[],args.mode==='verify');
         case 'inspect_file': return access('hash',[pathKey(args.path,base)],[],true);
         case 'read_file': return access('read',[output]);
         case 'query_typescript': return access('read',[output,...fileInputs(args.files)]);

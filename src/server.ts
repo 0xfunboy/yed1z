@@ -71,6 +71,7 @@ import { Store } from './store.ts';
 import { configureTaskModelPool } from './task-model-pool.ts';
 import { chatModelDirectory } from './orchestration/chat-models.ts';
 import { recipes, blueprint } from './studio/recipes.ts';
+import { inventoryContract } from './orchestration/model-inventory.ts';
 import { settingsTools } from './studio/settings-tools.ts';
 import { studioMcpTools } from './studio/gateway.ts';
 import { zipEntries,deliveryZip,threadDeliveries } from './thread-deliveries.ts';
@@ -794,7 +795,7 @@ export class Application {
             if (pathname === '/api/studio') {
                 const {inference,media,nodes}=chatModelDirectory(this.catalog,user,false);
                 const targets=this.config.targets.filter(t=>t.kind!=='editor' && this.workbench.canBrowseTarget(user,t.id));
-                const tools=settingsTools(user, media, targets);
+                const tools=settingsTools(user, media, targets, inventoryContract(this.workbench,user));
                 json(res,200,{inference,media,nodes,recipes,mcp:studioMcpTools.map(t=>t.name),tools});
                 return;
             }

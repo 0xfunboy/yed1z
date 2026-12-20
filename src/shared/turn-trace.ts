@@ -141,6 +141,7 @@ const workspaceParameters: Record<string, string[]> = {
     embed: ['modelId','source'], get_task: ['taskId','waitMs'],
     open_web_source: ['source','url','query','startLine','render'],
     list_files: ['destination', 'directory'],
+    model_inventory: ['server', 'mode', 'path', 'sha256'],
     inspect_file: ['destination', 'path', 'sha256'],
     find_files: ['query', 'directory'],
     search_files: ['query', 'directory'],

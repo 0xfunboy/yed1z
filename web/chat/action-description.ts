@@ -117,6 +117,9 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
         case 'rpc_health': return ['Verifico il nodo RPC e la sincronizzazione','verificare il nodo RPC e la sincronizzazione','check the RPC node and sync status'];
         case 'infra_read_file': return ['Leggo il documento autorizzato sul server','leggere il documento autorizzato sul server','read the authorized server document'];
         case 'service_restart': return ['Riavvio il servizio selezionato','riavviare il servizio selezionato','restart the selected service'];
+        case 'model_inventory': return args.get('mode')==='verify'
+            ? ['Verifico dimensione e SHA-256 del file sul server remoto','verificare il file sul server remoto','verify the file on the remote server']
+            : ['Controllo i pesi disponibili sul server remoto','controllare i pesi sul server remoto','check the weights on the remote server'];
         case 'inspect_file': return ['Verifico dimensione e SHA-256 del file','verificare dimensione e SHA-256 del file','check file size and SHA-256'];
         case 'read_file': {
             const range = start && end && end >= start ? (start === end ? 'la riga ' + start : 'le righe ' + start + '–' + end) : '';

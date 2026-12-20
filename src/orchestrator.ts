@@ -66,6 +66,7 @@ import { AppError, assert, id, now, safeError, str } from './util.ts';
 import type { WorkbenchServers } from './workbench-servers.ts';
 import { executeWorkspaceTerminal, resolveTerminalRequest } from './orchestration/workspace-terminal.ts';
 import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
+import { coordinatorDownloads } from './execution/download.ts';
 import { inspectStoppedDownload, needsDownloadCheck } from './orchestration/download-recovery.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 function reconciliationError(error:unknown):never {
@@ -800,11 +801,12 @@ export class Orchestrator {
             release();
         }
     }
-    // SSH workbench chats with an atomic download runner reserve each effect
+    // Workbench chats with an atomic download service reserve each effect
     // separately. An idle model or a transfer must not exclude unrelated reads.
     perActionLease(run:Run,target:ExecutionTarget):boolean {
-        return run.mode==='chat' && !!run.spec?.workspaceActions && !run.spec.terminal && !!run.spec.serverScope &&
-            target.kind==='ssh' && !!target.workspaceDownloadHosts?.length;
+        return run.mode==='chat' && !!run.spec?.workspaceActions && !run.spec.terminal &&
+            (!!run.spec.serverScope && target.kind==='ssh' && !!target.workspaceDownloadHosts?.length ||
+             !!run.spec.serverId && coordinatorDownloads(target));
     }
     async drive(user: User, run: Run, signal: AbortSignal): Promise<void> {
         this.assertExecutionAuthority(run);

@@ -1,7 +1,11 @@
+import { lstat } from 'node:fs/promises';
+import { Workspace } from '../execution/workspace.ts';
+import { directoryIdentity } from '../execution/workbench-protection.ts';
+import { inspectFile } from '../execution/file-inspection.ts';
 import { posix } from 'node:path';
 import type { Approval, Run, RunOperation, Conversation } from '../contracts.ts';
 import { execute } from '../execution/index.ts';
-import { checkDownload, downloadApproval, downloadPolicy } from '../execution/download.ts';
+import { checkDownload, coordinatorDownloads, downloadApproval, downloadPolicy } from '../execution/download.ts';
 import type { RunnerReceipt } from '../execution/runner-journal.ts';
 import type { ExecutionTarget } from '../execution/types.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
@@ -28,8 +32,9 @@ export function approvedDownload(target:ExecutionTarget, run:Run, op:RunOperatio
 }
 
 export function needsDownloadCheck(op:RunOperation) {
-    return op.kind==='write' && op.state==='uncertain' && op.remoteOperationId===op.id &&
-        (!!op.download || op.label.startsWith('download_file · '));
+    return op.kind==='write' && op.state==='uncertain' && (
+        op.remoteOperationId===op.id && (!!op.download || op.label.startsWith('download_file · ')) ||
+        !op.remoteOperationId && !!op.download?.localParentIdentity);
 }
 
 /** The node must match its durable request digest and check the executor,
@@ -39,7 +44,7 @@ export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOpe
     const actor=currentActor(host.store,run.ownerId,{projectId:run.projectId,trustedExecution:true});
     const project=host.assertRunScope(actor,host.store.projectFor(actor,run.projectId),run);
     const target=host.target(project);
-    if (target.kind!=='ssh' || target.id!==run.spec?.targetId || project.workspace!==run.spec.workspace) return;
+    if (target.id!==run.spec?.targetId || project.workspace!==run.spec.workspace) return;
     const intent=op.download ?? op.approvalIds?.map(key=>host.store.get<Approval>('approval',key))
         .flatMap(a=>a ? approvedDownload(target,run,op,a) ?? [] : [])[0];
     if (!intent) return;
@@ -53,6 +58,37 @@ export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOpe
     const resource=await canonicalWorkspaceResource(target,workspace);
     if (resource.machineId!==op.resource.machineId || op.resource.path!==posix.join(resource.path,request.path) &&
         (op.download || op.resource.path!==resource.path)) return;
+    if (target.kind==='local') {
+        // The coordinator owns an exclusive store lock. There is no detached
+        // executor to race after its process exits. Never dispatch a download
+        // from recovery, only attest the original parent and current contents.
+        if (!coordinatorDownloads(target) || !op.download?.localParentIdentity || workspace!==project.workspace ||
+            op.remoteOperationId || op.download.queued || !run.spec.serverId) return;
+        const root=new Workspace(resource.path,signal);
+        const sameParent=async()=>{
+            const dir=await root.resolve(posix.dirname(request.path));
+            const stat=await lstat(dir);
+            return stat.isDirectory() && directoryIdentity(stat)===op.download?.localParentIdentity;
+        };
+        if(!await sameParent())return;
+        const entry=await lstat(await root.resolve(request.path,true)).catch((error:NodeJS.ErrnoException)=>{
+            if(error.code!=='ENOENT')throw error;
+        });
+        if(entry) {
+            if(!entry.isFile() || !request.sha256 || entry.nlink!==1)return;
+            const operation={kind:'hash-file' as const,path:request.path,sha256:request.sha256};
+            const data=await inspectFile({target,workspace,signal,operation,approve:async()=>false},root,operation);
+            if(!data.matches || !data.bytes)return;
+        }
+        if(!await sameParent())return;
+        const current=currentActor(host.store,run.ownerId,{projectId:run.projectId,trustedExecution:true});
+        host.assertRunScope(current,host.store.projectFor(current,run.projectId),run);
+        record(host,run,op,signal,{outcome:entry?'applied':'not_applied',
+            note:entry?'SHA-256 e cartella verificati sul coordinatore.':'Destinazione assente nella cartella verificata.',
+            actorId:inspector},!!request.sha256);
+        return;
+    }
+    if (target.kind!=='ssh' || op.remoteOperationId!==op.id)return;
     const result=await execute({target,workspace,operation:{kind:'inspect_download',operationId:op.id,actorId:inspector,download:request},
         signal,approve:async()=>false});
     const receipt=result.data as RunnerReceipt|undefined;
@@ -63,12 +99,17 @@ export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOpe
     const observed=receipt.state==='reconciled' && receipt.reconciliation?.executorStopped && receipt.reconciliation ||
         (['failed','denied','succeeded'].includes(receipt.state) && receipt.result && receipt.result.ok===(receipt.state==='succeeded') &&
             {outcome:receipt.result.ok?'applied' as const:'not_applied' as const,note:'Ricevuta definitiva del download sul server · '+receipt.state,actorId:inspector});
-    if (!observed || signal.aborted || host.active.has(run.id)) return;
+    if (observed) record(host,run,op,signal,observed,!!receipt.downloadStage);
+}
+
+function record(host:Orchestrator,run:Run,op:RunOperation,signal:AbortSignal,
+    observed:Pick<NonNullable<RunOperation['reconciliation']>,'actorId'|'outcome'|'note'>,resumable:boolean) {
+    if (signal.aborted || host.active.has(run.id)) return;
     const latest=host.store.require<Run>('run',run.id);
     const operation=latest.operations?.find(o=>o.id===op.id);
     if (!operation || !needsDownloadCheck(operation) || operation.digest!==op.digest) return;
     const applied=observed.outcome==='applied';
-    const actionText=applied?'File verificato sul server.':receipt.downloadStage
+    const actionText=applied?'File verificato sul server.':resumable
         ? 'Nessun file pubblicato. Puoi chiedere di riprendere il download con una nuova autorizzazione.'
         : 'Download interrotto. Nessun file pubblicato.';
     operation.reconciliation={outcome:observed.outcome,note:observed.note,actorId:observed.actorId,

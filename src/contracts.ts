@@ -547,6 +547,8 @@ export interface RunOperation {
     executionWorkspace?: string;
     /** Approved public, query-free source. Internal only, for receipt verification. */
     download?: { workspace: string; request: import('./execution/download.ts').DownloadOperation;
+        /** Set after local approval, before staging. Only the coordinator writes this file. */
+        localParentIdentity?: string;
         /** No consent has been sent to an executor yet, even if the user has accepted. */
         queued?: true };
     steps?: import('./execution/types.ts').ExecutionStepReceipt[];

@@ -1,4 +1,4 @@
-import { downloadTool } from '../execution/download.ts';
+import { coordinatorDownloads, downloadTool } from '../execution/download.ts';
 import type { MediaType, SettingsTool, User } from '../contracts.ts';
 import { agentCommandRecipes, toolDefinitions } from '../execution/index.ts';
 import { infrastructureReads, resourceNames, type InfrastructureTool } from '../execution/infrastructure-policy.ts';
@@ -17,7 +17,7 @@ import { studioFileTool, studioMcpTools } from './gateway.ts';
 /** Discover built-in contracts without creating a turn or probing any host.
  * Only visible targets are supplied. Never return schemas, defaults, command
  * recipes, resource aliases or per-target values to the settings page. */
-export function settingsTools(user: Pick<User,'id'|'role'>, media: readonly {modelId:string; types:MediaType[]}[], targets: readonly ExecutionTarget[]): SettingsTool[] {
+export function settingsTools(user: Pick<User,'id'|'role'>, media: readonly {modelId:string; types:MediaType[]}[], targets: readonly ExecutionTarget[], inventory?:ToolDefinition): SettingsTool[] {
     if (user.id === 'guest' || user.role === 'viewer') return [];
     const result = new Map<string, SettingsTool>();
     const add = (kind: SettingsTool['kind'], definitions: readonly ToolDefinition[]) => {
@@ -35,6 +35,7 @@ export function settingsTools(user: Pick<User,'id'|'role'>, media: readonly {mod
     add('mcp', studioMcpTools);
     if (operator) add('studio', [studioFileTool]);
     add('models', [modelListTool, consultAgentsTool, ...consultationTools]);
+    if (operator && inventory) add('models',[inventory]);
     if (media.length) {
         const models = media.map(({modelId, types}) => ({id:modelId, types}));
         // Include conditional argument names for chats with attached inputs.
@@ -47,7 +48,7 @@ export function settingsTools(user: Pick<User,'id'|'role'>, media: readonly {mod
     // is registered. Both project and server-folder variants are represented.
     const schema = {id:'schema', kind:'local', nodeId:'schema', workspaceRoot:'.', commandSandbox:'linux-bwrap-v1', commands} as const;
     for (const folder of [false, true]) add('workspace', toolDefinitions(schema, !operator, folder, true, false, operator));
-    if (operator && targets.some(t=>t.kind==='ssh' && t.workspaceDownloadHosts?.length)) add('workspace',[downloadTool]);
+    if (operator && targets.some(t=>coordinatorDownloads(t) || t.kind==='ssh' && t.workspaceDownloadHosts?.length)) add('workspace',[downloadTool]);
     add('workspace', [reviewEvidenceTool]);
     add('web', [searchWebTool, ...webSourceTool(undefined)]);
     const infrastructure = new Map<InfrastructureTool, SettingsTool>();

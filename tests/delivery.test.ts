@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Run,Evidence,MediaJob } from '../src/contracts.ts';
-import { delivery, deliveryFacts, verifiedMedia, partialMessage } from '../src/orchestration/delivery.ts';
+import { delivery, deliveryFacts, verifiedMedia, partialMessage, wantsDownloads } from '../src/orchestration/delivery.ts';
 import { ChatObjective } from '../src/orchestration/chat-objective.ts';
 import { hash } from '../src/util.ts';
 
@@ -71,4 +71,31 @@ test('retry limits cover non-file observations, require new evidence and never t
     objective.recordRead('run_command','command',{...failed,ok:true},'fifth',true);
     assert.equal(objective.failedRead('service')?.attempts,2);
     assert.equal(objective.failedRead('denied')?.evidenceId,'permission');
+});
+
+test('transfer requests distinguish instructions, pasted commands and status questions',()=>{
+    for(const goal of ['se abbiamo spazio inizia a scaricarlo, hai controllato?', 'va bene scarica il modello, scaricalo bene con resume',
+        'Scaricali in models', 'Download `weights.bin`', 'Please download this file']) assert.ok(wantsDownloads(goal),goal);
+    for(const goal of ['come va hai finito ?', 'download completato?', 'Download status', 'ho scaricato i pesi, testali',
+        'Non scaricarli', 'Dammi solo il comando per scaricare il modello', 'Come posso scaricare il modello?',
+        'Ho eseguito `download a.bin`, cosa devo fare?', 'Analizza il problema senza scaricare nulla'])
+        assert.equal(wantsDownloads(goal),false,goal);
+});
+test('a model requires the complete shard set and a successful post-transfer test if requested',()=>{
+    const check=(...rows:Evidence[])=>delivery({...run,goal:'Scarica il modello e quando arriva testalo.'},rows,[],{transfer:true})!;
+    const cmd=(executable:string,...args:string[])=>({id:'ev_test',title:'run_command',ok:true,
+        details:deliveryFacts('run_command',{executable,args},{ok:true,exitCode:0,output:'',evidence:[]})} as Evidence);
+    const bench=cmd('python3','scripts/model_bench.py');
+    const config={...read(1),details:deliveryFacts('inspect_file',{path:'scripts/test.py',sha256:hash('ok')},
+        {ok:true,output:'',evidence:[],data:{sha256:hash('ok'),matches:true}})};
+    assert.equal(check(config).verified,0);
+    const parts=[1,2,3,4,5].map(i=>read(i));
+    assert.equal(check(parts[0]).expected,6);
+    assert.equal(check(bench,...parts).status,'partial');
+    for(const decoy of [cmd('test','-e','scripts/benchmark.py'),cmd('echo','scripts/benchmark.py'),
+        cmd('python3','bench.py','--help'),cmd('pytest','--collect-only')])
+        assert.equal(check(...parts,decoy).status,'partial');
+    assert.equal(check(...parts,{...bench,ok:false}).items.at(-1)?.status,'failed');
+    assert.equal(check(...parts,bench).status,'verified');
+    assert.equal(check(...parts,bench,read(4,'wrong')).status,'partial');
 });

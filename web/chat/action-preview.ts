@@ -39,6 +39,7 @@ const toolNames = new Map<string, [string,string]>([
     ['container_status',['Container','Containers']], ['service_status',['Stato servizio','Service status']],
     ['service_logs',['Eventi servizio','Service events']], ['rpc_health',['Stato RPC','RPC status']],
     ['infra_read_file',['File del server','Server file']], ['service_restart',['Riavvio servizio','Service restart']],
+    ['model_inventory',['Archivio modelli remoto','Remote model store']],
     ['inspect_file',['Verifica SHA-256','Verify SHA-256']],
     ['read_file',['Lettura file','Reading file']], ['list_files',['Esplorazione cartella','Browsing folder']],
     ['find_files',['Ricerca file','Finding files']], ['search_files',['Ricerca nel codice','Searching code']],

@@ -266,6 +266,20 @@ async function readWorkbench(request: ExecutionRequest): Promise<ExecutionResult
                 } catch (error) { if (error instanceof Error && 'status' in error) throw error; assert(false,400,'CURSOR','Cursore directory non valido.'); }
             }
             const page = entries.slice(offset, offset + 200);
+            // Partial files can grow while the name cursor is stable. Sample only
+            // visible regular entries on this page, after calculating the cursor.
+            if(!explorer && operation.kind==='browse-directory') {
+                for(const item of page) {
+                    if(item.kind!=='file' || item.restriction || item.browseOnly ||
+                        !/\.(?:part|partial|crdownload|safetensors|gguf|onnx|bin|pt|pth)$/iu.test(item.name)) continue;
+                    request.signal.throwIfAborted();
+                    const current=await lstat(item.path).catch(()=>undefined);
+                    if(current?.isFile() && current.nlink===1) {
+                        item.size=current.size;
+                        item.modifiedAt=current.mtime.toISOString();
+                    }
+                }
+            }
             data = {rootPath: root, path: resolved, ...(browseOnly && {browseOnly:true}), parent: resolved === root ? undefined : path.dirname(resolved), entries: page, omitted,
                 nextCursor: offset + page.length < entries.length ? Buffer.from(JSON.stringify({fingerprint,offset:offset+page.length})).toString('base64url') : undefined};
         }

@@ -66,7 +66,7 @@ export interface DesktopRepositories {
  * complete means that this call covers the full tool-readable result for the request. */
 export interface WorkspaceFileObservation {
     kind: 'list_files' | 'find_files'; serverId: string; targetId: string; workspacePath: string;
-    directory: string; entries: Pick<WorkbenchDirectoryEntry,'name'|'path'|'kind'>[];
+    directory: string; entries: Pick<WorkbenchDirectoryEntry,'name'|'path'|'kind'|'size'|'modifiedAt'>[];
     complete: boolean; nextCursor?: string; omitted?: number; query?: string;
 }
 export interface WorkbenchEntryIdentity extends WorkbenchDirectoryEntry { identity: string; }

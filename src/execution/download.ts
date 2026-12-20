@@ -38,6 +38,13 @@ const hex = /^[a-f0-9]{64}$/u;
 class DownloadError extends Error { override name='DownloadError'; }
 function check(ok:unknown, message:string):asserts ok { if (!ok) throw new DownloadError(message); }
 
+/** The coordinator is opt-in. Registered SSH roots retain their separate
+ * capability negotiation. An editor or a browsing-only root cannot opt in. */
+export function coordinatorDownloads(target:ExecutionTarget):boolean {
+    return target.kind==='local' && process.platform==='linux' && !target.workspaceSubdirectoriesOnly &&
+        target.workspaceDurableDownloads===true && !!target.workspaceDownloadHosts?.length;
+}
+
 export function downloadPolicy(target:ExecutionTarget):string {
     const hosts = target.workspaceDownloadHosts;
     check(Array.isArray(hosts) && hosts.length && hosts.length<=32 &&
@@ -237,8 +244,7 @@ export async function transfer(request:ExecutionRequest, op:DownloadOperation, h
                     const now=Date.now();
                     if (now-lastEvent>=15_000) {
                         const rate=lastEvent ? (bytes-lastBytes)*1000/(now-lastEvent)/MiB : 0;
-                        progress('Download '+op.path+' · '+(bytes/MiB).toFixed(1)+' MiB'+
-                            (total ? ' / '+(total/MiB).toFixed(1)+' MiB · '+(100*bytes/total).toFixed(1)+'%' : '')+
+                        progress('Download '+op.path+' · '+bytes+(total ? ' / '+total : '')+' byte ricevuti'+
                             (rate ? ' · '+rate.toFixed(2)+' MiB/s' : ''));
                         lastEvent=now;
                         lastBytes=bytes;
@@ -286,10 +292,12 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
     const startedAt=new Date().toISOString();
     const relative=request.workspace ?? '.';
     let publishing=false,cleanupFailed=false;
+    let releaseStage:(()=>void)|undefined;
     try {
         checkDownload(request.target,op);
         check(process.platform==='linux' && request.target.kind==='local' && request.operationId &&
-            request.assertWritable && relative!=='.' && path.posix.normalize(relative)!=='.' && !workbenchProtectedPath(relative),'Scegli una sottocartella autorizzata sul server Linux.');
+            request.assertWritable && (relative==='.' ? coordinatorDownloads(request.target) && !!request.downloadScope &&
+                op.path.includes('/') : path.posix.normalize(relative)!=='.' && !workbenchProtectedPath(relative)),'Scegli una sottocartella autorizzata sul server Linux.');
         const parent=path.dirname(op.path);
         const folder=await workspace.resolve(parent);
         const directory=await open(folder,constants.O_DIRECTORY|constants.O_NOFOLLOW|constants.O_RDONLY);
@@ -301,6 +309,12 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
                 request.signal.throwIfAborted();
                 await request.assertWritable!();
                 check(directoryIdentity(await lstat(await workspace.resolve(parent)))===identity,'Cartella di destinazione cambiata.');
+                if (request.downloadScope && !request.target.workspaceSubdirectoriesOnly && request.target.workspaceDurableDownloads) {
+                    const external=await lstat(destination+'.part').catch((e:NodeJS.ErrnoException)=>{
+                        if(e.code!=='ENOENT')throw e;
+                    });
+                    check(!external,'Esiste un parziale esterno .part. Controlla la crescita dei byte e la fonte prima di procedere. Nessun trasferimento duplicato.');
+                }
                 const existing=await lstat(destination).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='ENOENT')throw e;return undefined;});
                 check(!existing || allowExisting && !!request.stageDownload && op.sha256 && existing.isFile(),
                     'Il file esiste già. Scegli un nuovo nome.');
@@ -322,7 +336,8 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
                     evidence:[{kind:'download',targetId:request.target.id,workspace:relative,startedAt,
                         finishedAt:new Date().toISOString(),outputSha256:sha256(output)}]};
             }
-            const stage=await request.stageDownload?.(identity,pinned);
+            const stage=op.sha256 ? await request.stageDownload?.(identity,pinned) : undefined;
+            releaseStage=stage?.release;
             const temp=stage?.file ?? path.join(pinned,'.yed1z-download-'+randomUUID());
             const handle=stage ? await open(temp,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK) : await open(temp,'wx',0o600);
             try {
@@ -367,5 +382,5 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
             error instanceof DownloadError || (error as Error)?.name==='DownloadStageError' ? (error as Error).message :
             (error as NodeJS.ErrnoException)?.code==='ENOENT' ? 'Crea prima la cartella di destinazione.' : 'Download non riuscito. Verifica percorso, permessi e spazio libero.';
         return {ok:false,output,evidence:[]};
-    }
+    } finally {releaseStage?.();}
 }

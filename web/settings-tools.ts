@@ -19,6 +19,7 @@ const examples: Record<string, Copy> = {
   studio_assets: ['Mostrami gli asset di Game Studio generati in questa chat e le loro dipendenze.', 'Show the Game Studio assets generated in this chat and their dependencies.'],
   generate_asset: ['Genera un’anteprima di un bosco al tramonto per il mio gioco.', 'Generate a preview of a forest at sunset for my game.'],
   export_asset: ['Salva l’immagine appena generata in assets/bosco.png.', 'Save the image you just generated to assets/forest.png.'],
+  model_inventory: ['Controlla quali pesi sono già presenti sul server indicato e verifica il file scelto.', 'List the weights on the named server and verify the selected file.'],
   list_models: ['Quali modelli, generatori e strumenti puoi usare in questa chat?', 'Which models, generators and tools can you use in this chat?'],
   consult_agents: ['Usa più agenti per proporre in parallelo il codice e i test del sistema di salvataggio.', 'Use multiple agents to propose implementation code and tests for the save system in parallel.'],
   ask_model: ['Chiedi a un altro modello locale un secondo parere sulla soluzione.', 'Ask another local model for a second opinion on the solution.'],

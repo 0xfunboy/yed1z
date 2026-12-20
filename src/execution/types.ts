@@ -174,8 +174,8 @@ export interface ExecutionResult {
 export interface ExecutionRequest {
   /** Derived by the coordinator from owner, project and conversation, never from tool arguments. */
   downloadScope?: string;
-  /** Runner-only download supervisor. The worker may stage but never publish a file. */
-  stageDownload?: (identity:string,folder:string)=>Promise<{file:string;bytes:number;confirm:()=>Promise<void>;publish:(destination:string)=>void}>;
+  /** Supervisor controlled by the server, never by client or model arguments. */
+  stageDownload?: (identity:string,folder:string)=>Promise<{file:string;bytes:number;confirm:()=>Promise<void>;publish:(destination:string)=>void;release?:()=>void}>;
   /** Coordinator callback after approval. No turn consent for manually approved commands. */
   automaticTurn?: () => import('../editor-workspace-protocol.ts').EditorAutomaticTurn | undefined;
   /** Set by the coordinator for a coder command whose output should be collected. */

@@ -1,7 +1,7 @@
 import { turnOrchestration } from './status-orchestration.ts';
 import { defaultIntelligence } from '../src/shared/intelligent.ts';
 import type { IntelligentPolicy } from '../src/contracts.ts';
-import { asksForWorkStatus, expiredDownloadPaths, workStatus } from './chat/work-status.ts';
+import { asksForWorkStatus, expiredDownloadPaths, hasWorkStatus, workStatus } from './chat/work-status.ts';
 import { consultationLimits, defaultConsultationPolicy } from '../src/shared/consultation-policy.ts';
 import { ApprovalAlerts } from './chat/approval-alerts.ts';
 import { ServerPreparation } from './workbench/loading.ts';
@@ -10605,7 +10605,7 @@ export class ControlRoom {
     if (this.composerAttachmentCount || this.readingSharedChat || !asksForWorkStatus(text) ||
         !['auto','chat'].includes(this.q<HTMLSelectElement>('#mode-select').value)) return;
     const run=this.openChat ?? this.activeMission ?? this.latestRun();
-    if (run?.ownerId===this.data?.user.id && run && (run.tasks.some(t=>t.actions?.length) || run.delivery || activeRunStatuses.has(run.status))) return run;
+    if (run && run.ownerId===this.data?.user.id && hasWorkStatus(text,run)) return run;
   }
 
   private showWorkStatus(run:Run) {

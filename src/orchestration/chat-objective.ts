@@ -10,8 +10,15 @@ export function asksForTransferRecovery(goal:string) {
 
 const premature = /\b(?:non (?:ho|sono|ci sono|posso (?:più )?(?:usare|utilizzare))[^.?!\n]{0,55}\b(?:strumenti|tool)\b|(?:strumenti|tools?) (?:non (?:sono )?(?:più )?disponibili|(?:are )?(?:unavailable|no longer available))|no (?:more )?tools (?:are )?available|(?:per (?:proseguire|continuare)|riprendere) (?:in|nel) (?:un |il )?(?:turno successivo|prossimo turno)|(?:continue|resume) (?:in )?(?:a |the )?next turn)\b/iu;
 const blocker = /\b(?:rifiutat[oaie]|negat[oaie]|annullat[oaie]|revocat[oaie]|autorizzazione necessaria|denied|cancelled|declined)\b/iu;
+// A question mark cannot turn a request to copy commands into a missing
+// user decision. Never execute the prose; request a fresh structured action.
+export function manualHandoff(answer:string) {
+    const text=answer.replace(/`{3}[^]*?`{3}/gu,' ');
+    return /\b(?:esegui(?:re)?|lancia(?:re)?|incolla(?:re)?|avvia(?:re)?|copia(?:re)?|run|paste|execute)\b[^.?!\n]{0,65}\b(?:comand[oi]|terminale|script|shell|command|terminal|yourself)\b|\b(?:scrivimi|dimmi|rispondi|tell me|let me know)\s+[«"'“]?(?:fatto|finito|done|quando|when)\b/iu.test(text);
+}
+
 const guide = 'Work to the original objective in this turn. Compare every requested outcome with actual receipts. Advance the missing steps now using the offered tools. Start independent work together. Never repeat a dispatched effect, bypass a denial, change destination without checking it or treat a receipt as permission. Stop for a real constraint or missing user decision and identify it precisely.';
-const transfers = 'Check existing files at their actual destinations. Use inspect_file with expected SHA-256 from the verified manifest when available. Reading manifests or repeating directory listings does not verify binaries. Check the full set, including absent parts. For missing files use download_file only when offered, with a pinned URL and checksum, after checking placement and approvals. Do not overwrite or duplicate existing files.';
+const transfers = 'Check existing files at their actual destinations. Use inspect_file with expected SHA-256 from the verified manifest when available. Reading manifests or repeating directory listings does not verify binaries. Check the full set, including absent parts. For missing files use download_file only when offered, with a pinned URL and checksum, after checking placement and approvals. For a set larger than one batch, keep submitting the remaining files in bounded batches (up to 32 per batch). After the last verified receipt, execute requested tests with authorized tools in this same turn. Preparing a script, a preflight or a checksum is not an inference test. Do not overwrite or duplicate existing files.';
 
 export class ChatObjective {
     readonly recovery:boolean;
@@ -74,8 +81,8 @@ export class ChatObjective {
     }
     abandoned(answer:string) {return premature.test(answer.replace(/`[^`]*`/gu,'')) && !blocker.test(answer) && !this.blocked;}
     // A real user question or refusal must not be interpreted as permission.
-    canRepair(answer:string,independent=false) {
-        if ((!independent && (this.blocked || blocker.test(answer))) || this.repairs>=2 || answer.trimEnd().endsWith('?') && !this.abandoned(answer)) return false;
+    canRepair(answer:string,independent=false,handoff=false) {
+        if ((!independent && (this.blocked || blocker.test(answer))) || this.repairs>=2 || !handoff && answer.trimEnd().endsWith('?') && !this.abandoned(answer)) return false;
         this.repairs++;
         return true;
     }

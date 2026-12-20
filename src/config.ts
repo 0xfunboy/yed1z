@@ -213,9 +213,10 @@ export function loadConfig(file: string): Config {
         assert(Array.isArray(t.commands) && t.commands.length <= 100, 400, 'CONFIG', 'Ricette non valide.');
         if (t.workspaceDurableDownloads!==undefined)
             assert(typeof t.workspaceDurableDownloads==='boolean' && (!t.workspaceDurableDownloads || t.workspaceDownloadHosts?.length),
-                400,'CONFIG','I download persistenti richiedono un elenco di origini SSH autorizzate.');
+                400,'CONFIG','I download persistenti richiedono un elenco di origini autorizzate.');
         if (t.workspaceDownloadHosts !== undefined) {
-            assert(t.kind==='ssh',400,'CONFIG','I download richiedono un runner SSH.');
+            assert(t.kind==='ssh' || (t.kind==='local' && t.workspaceDurableDownloads===true && !t.workspaceSubdirectoriesOnly),
+                400,'CONFIG','Sul coordinatore abilita i download persistenti in un workspace autorizzato.');
             downloadPolicy(t);
         }
         unique(t.commands);

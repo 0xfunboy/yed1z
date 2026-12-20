@@ -4,7 +4,7 @@ import type { Project, Run, User } from '../contracts.ts';
 import type { ExecutionTarget, ToolDefinition } from '../execution/types.ts';
 import type { ToolCall } from '../adapters/types.ts';
 import type { WorkbenchServers } from '../workbench-servers.ts';
-import { checkDownload, downloadPolicy, type DownloadOperation } from '../execution/download.ts';
+import { checkDownload, coordinatorDownloads, downloadPolicy, type DownloadOperation } from '../execution/download.ts';
 import { assertNarrowWorkspace } from '../execution/workspace-scope.ts';
 import { workbenchProtectedPath } from '../execution/workbench-fs.ts';
 import { canonicalWorkspaceResource, type WorkspaceResource } from '../resource-quarantine.ts';
@@ -105,7 +105,8 @@ export async function storageAction(target: ExecutionTarget, workspace: string |
     if (call.name !== 'download_file' && !((call.name === 'create_directory' || read) && args.destination !== undefined)) return;
     const {destination,...input} = args;
     const shared = destination === 'models' ? models : undefined;
-    assert(target.kind === 'ssh' && workspace && workspace !== '.' &&
+    const local=coordinatorDownloads(target);
+    assert(workspace && (local || target.kind === 'ssh' && workspace !== '.') &&
         (destination === undefined || destination === 'workspace' && models || shared),
         403,'MODEL_ROOT','Destinazione non autorizzata.');
     const folder = shared?.workspace ?? workspace;
@@ -113,6 +114,8 @@ export async function storageAction(target: ExecutionTarget, workspace: string |
     assert(typeof file === 'string' && file.length <= 2048 && !/[\\\x00-\x1f\x7f]/u.test(file) &&
         (call.name==='list_files' && file==='.' || file.split('/').every(part=>part && !part.startsWith('.')) && !workbenchProtectedPath(file)),
         400,'MODEL_PATH','Indica un percorso relativo valido nella cartella di destinazione.');
+    if(local && folder==='.' && call.name==='download_file')
+        assert(file.includes('/'),400,'DOWNLOAD_ROOT','Usa una sottocartella autorizzata, ad esempio models/variante/file.');
     let download: StorageAction['download'];
     if (call.name === 'download_file') {
         const request: DownloadOperation = {kind:'download',url:input.url as string,path:file,

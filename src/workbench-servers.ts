@@ -313,7 +313,10 @@ export class WorkbenchServers {
             assert(includesFolder(directory,entry.path) && entry.path !== directory && entry.name === path.posix.basename(entry.path) &&
                 (!listing || path.posix.dirname(entry.path) === directory) && (entry.kind === 'file' || entry.kind === 'directory'),
                 409,'WORKSPACE_CHANGED','Una voce restituita non corrisponde alla directory richiesta.');
-            return {name:entry.name, path:relative(root,entry.path), kind:entry.kind};
+            return {name:entry.name, path:relative(root,entry.path), kind:entry.kind,
+                ...(listing && entry.kind==='file' && Number.isSafeInteger(entry.size) && entry.size!>=0 &&
+                    entry.modifiedAt && Number.isFinite(Date.parse(entry.modifiedAt)) &&
+                    {size:entry.size,modifiedAt:new Date(entry.modifiedAt).toISOString()})};
         });
         const projection: WorkspaceFileObservation = {
             kind:name, serverId:record.id, targetId:target.id, workspacePath:root, directory:relative(root,directory), entries,

@@ -68,6 +68,30 @@ export function recoveryFeedback(name:string,result:ExecutionResult,native:boole
     };
     if (name==='container_status' && (result.data as {available?:unknown}|undefined)?.available===false)
         return {instruction:'Container count is unknown. Do not repeat this check. For service health use an offered direct diagnostic such as rpc_health or service_status instead.'};
+    const preparation=result.data as {notStarted?:unknown;reason?:unknown} | undefined;
+    if (name==='run_command' && !native && !result.ok && !result.evidence.length && !result.changedFiles?.length &&
+        preparation?.notStarted===true && preparation.reason==='workspace_limit') return {
+        notStarted:true,reason:'workspace_limit',
+        instruction:'No process started. Use file tools in separate folders or a narrower working directory. Do not repeat the broad scan.'
+    };
+    // The verified process receipt preserves literal stdout. Even exit 0 does
+    // not turn a masked folder or a separate PID namespace into a host check.
+    const data=result.data as {sandbox?:unknown;visibility?:{hostProcessesVisible?:unknown;homeDirectories?:unknown;maskedReferences?:unknown}} | undefined;
+    if (name==='run_command' && !native && data?.sandbox==='linux-bwrap-v1' && data.visibility?.hostProcessesVisible===false) {
+        const {homeDirectories,maskedReferences}=data.visibility;
+        const paths=(values:unknown)=>Array.isArray(values) ? values.filter(name=>typeof name==='string' && name.length<=256).slice(0,16) : undefined;
+        const masked=paths(maskedReferences);
+        const home=paths(homeDirectories);
+        return {
+            sandboxView:{hostProcessesVisible:false,network:false,homeDirectories:home,maskedReferences:masked},
+            instruction:[
+                !result.ok && 'This command failed. Check possible side effects before further work.',
+                masked?.length && 'The command referred to masked directories. Disregard negative results about their contents even on exit 0.',
+                home && 'Only selected home subtrees are visible. Verify apparent absences with file tools. For another independent check use a narrow cwd or pass each path in a separate argv item.',
+                'Host processes are invisible. Do not infer a stopped download from ps or /proc. Check transfer status or file growth.'
+            ].filter(Boolean).join(' ')
+        };
+    }
     if (result.ok) return {};
     return {instruction:name==='run_command' ?
         'Inspect the receipt. A failure can still have side effects. Check the current state before further work. Never infer that software is absent solely from an exit code.' :
