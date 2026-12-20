@@ -579,6 +579,7 @@
     get_task: ["taskId", "waitMs"],
     open_web_source: ["source", "url", "query", "startLine", "render"],
     list_files: ["destination", "directory"],
+    model_inventory: ["server", "mode", "path", "sha256"],
     inspect_file: ["destination", "path", "sha256"],
     find_files: ["query", "directory"],
     search_files: ["query", "directory"],
@@ -787,6 +788,8 @@
         return ["Leggo il documento autorizzato sul server", "leggere il documento autorizzato sul server", "read the authorized server document"];
       case "service_restart":
         return ["Riavvio il servizio selezionato", "riavviare il servizio selezionato", "restart the selected service"];
+      case "model_inventory":
+        return args.get("mode") === "verify" ? ["Verifico dimensione e SHA-256 del file sul server remoto", "verificare il file sul server remoto", "verify the file on the remote server"] : ["Controllo i pesi disponibili sul server remoto", "controllare i pesi sul server remoto", "check the weights on the remote server"];
       case "inspect_file":
         return ["Verifico dimensione e SHA-256 del file", "verificare dimensione e SHA-256 del file", "check file size and SHA-256"];
       case "read_file": {
@@ -1075,60 +1078,89 @@
 
   // web/chat/work-status.ts
   function asksForWorkStatus(text) {
-    return text.length <= 100 && /^(?:(?:adesso|ora) )?(?:(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come procede|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(text.trim().replace(/\s+/gu, " ").replace(/ +([?!.])/gu, "$1"));
+    if (text.length > 100) return false;
+    const request = text.trim().replace(/\s+/gu, " ").replace(/ +([?!.])/gu, "$1");
+    return /^(?:(?:adesso|ora) )?(?:(?:come (?:va|procede)(?: |[,?!.]+ ?))?(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come (?:va|procede)|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(request);
   }
-  function executionNotice(run, en) {
+  var isDownload = (a) => a.kind === "tool" && describeAction(a, true).tool === "download_file";
+  function hasWorkStatus(text, run) {
+    if (/\bdownload\b/iu.test(text)) return run.tasks.some((task) => task.actions?.some(isDownload));
+    return activeRunStatuses.has(run.status);
+  }
+  function executionNotice(run, en, transferring) {
     const spec = run.spec;
     if (spec?.editorWorkspace || spec?.editorChatFolder) return;
+    if (transferring) return en ? "YED1Z downloads continue on the server when you close the terminal, VS Code or the browser. Approvals can expire." : "I download di YED1Z proseguono sul server se chiudi il terminale, VS Code o il browser. Le conferme possono scadere.";
+    if (spec?.terminal) return;
     if (spec?.serverScope || spec?.serverId || spec?.targetId) return en ? "Server \xB7 You can close VS Code or the browser. Approvals can expire." : "Server \xB7 Puoi chiudere VS Code o il browser. Le conferme possono scadere.";
   }
   var MiB = 1024 ** 2;
-  var size = (bytes) => (bytes / MiB).toFixed(1) + " MiB";
+  var size = (bytes) => bytes < 1024 ? bytes + " B" : bytes < MiB ? (bytes / 1024).toFixed(1) + " KiB" : bytes < 1024 * MiB ? (bytes / MiB).toFixed(1) + " MiB" : (bytes / (1024 * MiB)).toFixed(2) + " GiB";
   function downloadMeasurement(a) {
     if (!a.output || a.status !== "running" || describeAction(a, true).tool !== "download_file") return;
-    const prefix = /^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte confermati(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
+    const retry = /^Download .+ · nuovo tentativo tra (\d{1,5}) s · (\d{1,12}) byte ricevuti$/u.exec(a.output);
+    if (retry) return { phase: "retry", read: Number(retry[2]), wait: Number(retry[1]) };
+    const prefix = /^Download .+ · (\d{1,12})(?: \/ (\d{1,12}))? byte (?:ricevuti|confermati)(?: · [<>]?\d{1,3}\.\d%)?(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
     if (prefix) {
-      const read2 = Number(prefix[1]) / MiB, total2 = Number(prefix[2]) / MiB;
-      if (total2 && read2 > total2) return;
-      return { read: read2, total: total2, percent: total2 ? (100 * read2 / total2).toFixed(1) : void 0, speed: Number(prefix[3]) };
+      const read2 = Number(prefix[1]), total2 = Number(prefix[2]);
+      if (read2 > total2) return;
+      return { read: read2, total: total2, speed: Number(prefix[3]) };
     }
+    const check = /^Download .+ · verifica SHA-256 su disco · (\d{1,12}) byte$/u.exec(a.output);
+    if (check) return { phase: "verification", read: Number(check[1]) };
+    const resume = /^Download .+ · verifica di (\d{1,12}) byte prima della ripresa$/u.exec(a.output);
+    if (resume) return { phase: "resume", read: Number(resume[1]) };
     const match = /^Download .+ · (\d{1,9}\.\d) MiB(?: \/ (\d{1,9}\.\d) MiB · (\d{1,3}\.\d)%)?(?: · (\d{1,9}\.\d\d) MiB\/s)?$/u.exec(a.output);
     if (!match) return;
     const [, read, total, percent, speed] = match;
     if (total && (Number(read) > Number(total) || Number(percent) > 100)) return;
-    return { read: Number(read), total: Number(total), percent, speed: Number(speed) };
+    return { read: Number(read) * MiB, total: Number(total) * MiB, speed: Number(speed) };
   }
   function transferSample(a, en = false, now = Date.now()) {
     if (!a.output || a.status !== "running") return;
     const elapsed = now - Date.parse(a.measuredAt ?? "");
     const fresh2 = elapsed >= 0 && elapsed < 45e3;
     const stale = elapsed >= 45e3 ? " \xB7 " + (en ? "last reading " : "ultimo dato ") + Math.floor(elapsed / 1e3) + (en ? " s ago" : " s fa") : "";
-    if (describeAction(a, true).tool === "inspect_file") {
+    const tool = describeAction(a, true).tool;
+    if (tool === "inspect_file" || tool === "download_file" && a.output.startsWith("SHA-256 \xB7 ")) {
       const hash = /^SHA-256 · (\d{1,12}) \/ (\d{1,12}) byte$/u.exec(a.output);
       if (hash && Number(hash[1]) <= Number(hash[2])) return "SHA-256 \xB7 " + size(Number(hash[1])) + " / " + size(Number(hash[2])) + stale;
       return;
     }
-    if (describeAction(a, true).tool === "download_file" && a.output.endsWith(" \xB7 in attesa di uno spazio libero"))
+    if (tool === "download_file" && a.output.endsWith(" \xB7 in attesa di uno spazio libero"))
       return en ? "Waiting for a transfer slot" : "In attesa di uno slot di trasferimento";
     const sample = downloadMeasurement(a);
     if (!sample) return;
-    const { read, total, percent, speed } = sample;
-    const eta = total && speed > 0 && read < total ? Math.ceil((total - read) / speed) : 0;
+    const { read, total, speed = 0, phase, wait } = sample;
+    if (phase === "verification") return (en ? "Verifying SHA-256 on disk" : "Verifica SHA-256 su disco") + " \xB7 " + size(read) + stale;
+    if (phase === "resume") return (en ? "Checking partial file before resuming" : "Verifica del parziale prima della ripresa") + " \xB7 " + size(read) + stale;
+    if (phase === "retry") {
+      const left = fresh2 && wait ? wait - Math.floor(elapsed / 1e3) : 0;
+      return (en ? "Retry scheduled" : "Nuovo tentativo previsto") + (left > 0 ? (en ? " in " : " tra ") + left + " s" : "") + " \xB7 " + size(read) + stale;
+    }
+    const ratio = total ? 100 * read / total : 0;
+    const percent = ratio > 0 && ratio < 0.1 ? "<0.1" : ratio > 99.9 && ratio < 100 ? ">99.9" : ratio.toFixed(1);
+    const eta = total && speed > 0 && read < total ? Math.ceil((total - read) / (speed * MiB)) : 0;
     const rate = fresh2 && speed > 0 ? " \xB7 " + speed.toFixed(2) + " MiB/s" + (eta ? " \xB7 \u2248 " + (eta >= 120 ? Math.ceil(eta / 60) + " min" : eta + " s") : "") : "";
-    return read.toFixed(1) + " MiB" + (percent ? " / " + total.toFixed(1) + " MiB \xB7 " + percent + "%" : "") + rate + stale;
+    return size(read) + (total ? " / " + size(total) + " \xB7 " + percent + "%" : "") + rate + stale;
   }
-  function totals(files, en) {
-    let checked = 0, received = 0, known = true;
+  function totals(files, en, active) {
+    let checked = 0, received = 0, published = 0, known = true;
     for (const a of files) {
       const bytes = a.observation?.fileBytes;
       if (bytes && a.evidenceId && ["succeeded", "completed"].includes(a.status ?? "")) {
         if (a.observation?.checksumVerified) checked += bytes;
-        if (a.observation?.fileChange === "created") received += bytes;
+        if (a.observation?.fileChange === "created") published += bytes;
       } else if (a.status === "succeeded" || a.status === "completed") known = false;
-      else received += (downloadMeasurement(a)?.read ?? 0) * MiB;
+      else if (active) received += downloadMeasurement(a)?.read ?? 0;
     }
-    if (!checked && !received) return;
-    return (!known ? en ? "Known samples \xB7 " : "Dati disponibili \xB7 " : "") + (en ? "Received" : "Ricevuti") + " \u2248 " + size(received) + (checked || known ? " \xB7 " + (en ? "Verified" : "Verificati") + " " + size(checked) : "");
+    if (!checked && !received && !published) return;
+    return [
+      !known && (en ? "Known samples" : "Dati disponibili"),
+      received > 0 && (en ? "In progress" : "In corso") + " \u2248 " + size(received),
+      published > 0 && (en ? "Saved" : "Salvati") + " " + size(published),
+      checked > 0 && (en ? "SHA-256 verified" : "SHA-256 verificato") + " \xB7 " + size(checked)
+    ].filter(Boolean).join(" \xB7 ");
   }
   function deliveryLabel(run, en) {
     const delivery = run.delivery;
@@ -1157,15 +1189,15 @@
   function workStatus(ui, run, en, review) {
     const box = ui.el("section", "work-snapshot");
     const active = activeRunStatuses.has(run.status);
-    const notice = active && executionNotice(run, en);
     const title = deliveryLabel(run, en);
     const recorded = withReconciliations(run.tasks.flatMap((t) => t.actions ?? []), run) ?? [];
-    const files = recorded.filter((a) => describeAction(a, active).tool === "download_file" && a.kind === "tool");
+    const files = recorded.filter(isDownload);
+    const notice = active && executionNotice(run, en, files.some((a) => a.status === "running"));
     const done = files.filter((a) => a.evidenceId && (a.status === "succeeded" || a.status === "completed")).length;
     const expired = files.filter((a) => a.status === "expired").length;
     const text = files.length ? (en ? "Completed downloads" : "Download completati") + " \xB7 " + done + "/" + files.length : active ? en ? "In progress" : "In corso" : run.status === "succeeded" ? en ? "Turn ended" : "Turno concluso" : en ? "Turn interrupted" : "Turno interrotto";
     box.append(ui.el("strong", "", text));
-    const bytes = totals(files, en);
+    const bytes = totals(files, en, active);
     if (bytes) box.append(ui.el("p", "transfer-sample", bytes));
     if (title) box.append(ui.el("p", "", title));
     if (notice) box.append(ui.el("p", "work-location", notice));
@@ -1646,6 +1678,7 @@
     ["rpc_health", ["Stato RPC", "RPC status"]],
     ["infra_read_file", ["File del server", "Server file"]],
     ["service_restart", ["Riavvio servizio", "Service restart"]],
+    ["model_inventory", ["Archivio modelli remoto", "Remote model store"]],
     ["inspect_file", ["Verifica SHA-256", "Verify SHA-256"]],
     ["read_file", ["Lettura file", "Reading file"]],
     ["list_files", ["Esplorazione cartella", "Browsing folder"]],
@@ -8642,6 +8675,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Full Access. Un amministratore pu\xF2 autorizzare nella propria chat anche download e script di progetto come PowerShell. Verifica server e cartella e conferma la durata. Il valore proposto \xE8 un\u2019ora. Sempre mantiene il permesso anche dopo il riavvio. Il selettore diventa arancione. Passaci sopra per vedere la durata.", "Full Access. Administrators can also authorize downloads and project scripts such as PowerShell in their own chats. Verify the server and folder and confirm the duration. The default is one hour. Always keeps access active across restarts. The selector turns orange. Hover over it to see the duration."),
         c("Per revocare Full Access scegli Manuale oppure conferma Automatica. La revoca vale anche per le azioni successive del turno in corso. Alla scadenza si torna in Manuale. Riprendere un turno o cambiare modello conserva al massimo i permessi originali ancora validi.", "Choose Manual or confirm Automatic to revoke Full Access. Revocation applies to upcoming actions in the current turn as well. Expiry restores Manual mode. Resuming a turn or changing models retains at most its original permissions that are still valid."),
         c("Su Questo PC seleziona la cartella in una finestra attendibile di VS Code. Ogni invio automatico richiede una nuova verifica della cartella. I comandi locali hanno i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.", "On This PC, select the folder in a trusted VS Code window. Each automatic request requires a fresh folder check. Local commands run with your permissions and can access the network and files outside the folder."),
+        c("Sui server abilitati puoi chiudere la chat durante un download gi\xE0 autorizzato. In Stato trovi i byte ricevuti e le verifiche di integrit\xE0. Per riprendere dopo un\u2019interruzione, chiedilo nella stessa chat, mantenendo origine, destinazione e SHA-256. I download avviati a mano restano separati.", "On supported servers you can close the chat during an approved download. Status shows received bytes and integrity checks. To resume after an interruption, ask in the same chat with the same source, destination and SHA-256. Manually started downloads stay separate."),
         c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
         c("Per la prossima missione apri Autonomia e limiti dai tre puntini della chat e imposta permessi e budget. Le autorizzazioni personalizzate valgono per un solo invio. Poi ritrovi la modalit\xE0 della chat.", "For the next mission, open Autonomy and limits from the three dots in chat and set permissions and budget. Custom permissions apply to one message. The chat then returns to your saved mode."),
         c("Avvia la missione. Se compare una richiesta di approvazione, controlla azione, destinazione e contesto. Approva o rifiuta, poi verifica l\u2019esito in Attivit\xE0.", "Start the mission. If an approval request appears, check the action, destination and context. Approve or deny the request, then check the result in Activity.")
@@ -18926,6 +18960,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     studio_assets: ["Mostrami gli asset di Game Studio generati in questa chat e le loro dipendenze.", "Show the Game Studio assets generated in this chat and their dependencies."],
     generate_asset: ["Genera un\u2019anteprima di un bosco al tramonto per il mio gioco.", "Generate a preview of a forest at sunset for my game."],
     export_asset: ["Salva l\u2019immagine appena generata in assets/bosco.png.", "Save the image you just generated to assets/forest.png."],
+    model_inventory: ["Controlla quali pesi sono gi\xE0 presenti sul server indicato e verifica il file scelto.", "List the weights on the named server and verify the selected file."],
     list_models: ["Quali modelli, generatori e strumenti puoi usare in questa chat?", "Which models, generators and tools can you use in this chat?"],
     consult_agents: ["Usa pi\xF9 agenti per proporre in parallelo il codice e i test del sistema di salvataggio.", "Use multiple agents to propose implementation code and tests for the save system in parallel."],
     ask_model: ["Chiedi a un altro modello locale un secondo parere sulla soluzione.", "Ask another local model for a second opinion on the solution."],
@@ -33618,7 +33653,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     statusRequest(text) {
       if (this.composerAttachmentCount || this.readingSharedChat || !asksForWorkStatus(text) || !["auto", "chat"].includes(this.q("#mode-select").value)) return;
       const run = this.openChat ?? this.activeMission ?? this.latestRun();
-      if (run?.ownerId === this.data?.user.id && run && (run.tasks.some((t) => t.actions?.length) || run.delivery || activeRunStatuses.has(run.status))) return run;
+      if (run && run.ownerId === this.data?.user.id && hasWorkStatus(text, run)) return run;
     }
     showWorkStatus(run) {
       const epoch = this.identityEpoch;

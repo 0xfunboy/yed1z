@@ -2494,6 +2494,17 @@ async function readWorkbench(request2) {
         }
       }
       const page = entries2.slice(offset, offset + 200);
+      if (!explorer && operation.kind === "browse-directory") {
+        for (const item of page) {
+          if (item.kind !== "file" || item.restriction || item.browseOnly || !/\.(?:part|partial|crdownload|safetensors|gguf|onnx|bin|pt|pth)$/iu.test(item.name)) continue;
+          request2.signal.throwIfAborted();
+          const current = await (0, import_promises3.lstat)(item.path).catch(() => void 0);
+          if (current?.isFile() && current.nlink === 1) {
+            item.size = current.size;
+            item.modifiedAt = current.mtime.toISOString();
+          }
+        }
+      }
       data = {
         rootPath: root,
         path: resolved,
@@ -3881,6 +3892,9 @@ var DownloadError = class extends Error {
 function check(ok, message) {
   if (!ok) throw new DownloadError(message);
 }
+function coordinatorDownloads(target2) {
+  return target2.kind === "local" && process.platform === "linux" && !target2.workspaceSubdirectoriesOnly && target2.workspaceDurableDownloads === true && !!target2.workspaceDownloadHosts?.length;
+}
 function downloadPolicy(target2) {
   const hosts = target2.workspaceDownloadHosts;
   check(
@@ -4076,7 +4090,9 @@ async function transfer(request2, op, handle, folder, send = pinnedFetch, durabl
           const now2 = Date.now();
           if (now2 - lastEvent >= 15e3) {
             const rate = lastEvent ? (bytes - lastBytes) * 1e3 / (now2 - lastEvent) / MiB2 : 0;
-            progress("Download " + op.path + " \xB7 " + (bytes / MiB2).toFixed(1) + " MiB" + (total ? " / " + (total / MiB2).toFixed(1) + " MiB \xB7 " + (100 * bytes / total).toFixed(1) + "%" : "") + (rate ? " \xB7 " + rate.toFixed(2) + " MiB/s" : ""));
+            const pct = total ? 100 * bytes / total : 0;
+            const progressText = pct < 0.1 && bytes ? "<0.1" : pct > 99.9 && total && bytes < total ? ">99.9" : pct.toFixed(1);
+            progress("Download " + op.path + " \xB7 " + bytes + (total ? " / " + total : "") + " byte ricevuti" + (total ? " \xB7 " + progressText + "%" : "") + (rate ? " \xB7 " + rate.toFixed(2) + " MiB/s" : ""));
             lastEvent = now2;
             lastBytes = bytes;
           }
@@ -4124,9 +4140,10 @@ async function executeDownload(request2, workspace9, op, send = pinnedFetch) {
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const relative = request2.workspace ?? ".";
   let publishing = false, cleanupFailed = false;
+  let releaseStage;
   try {
     checkDownload(request2.target, op);
-    check(process.platform === "linux" && request2.target.kind === "local" && request2.operationId && request2.assertWritable && relative !== "." && import_node_path11.default.posix.normalize(relative) !== "." && !workbenchProtectedPath(relative), "Scegli una sottocartella autorizzata sul server Linux.");
+    check(process.platform === "linux" && request2.target.kind === "local" && request2.operationId && request2.assertWritable && (relative === "." ? coordinatorDownloads(request2.target) && !!request2.downloadScope && op.path.includes("/") : import_node_path11.default.posix.normalize(relative) !== "." && !workbenchProtectedPath(relative)), "Scegli una sottocartella autorizzata sul server Linux.");
     const parent = import_node_path11.default.dirname(op.path);
     const folder = await workspace9.resolve(parent);
     const directory = await (0, import_promises13.open)(folder, import_node_fs5.constants.O_DIRECTORY | import_node_fs5.constants.O_NOFOLLOW | import_node_fs5.constants.O_RDONLY);
@@ -4138,6 +4155,12 @@ async function executeDownload(request2, workspace9, op, send = pinnedFetch) {
         request2.signal.throwIfAborted();
         await request2.assertWritable();
         check(directoryIdentity(await (0, import_promises13.lstat)(await workspace9.resolve(parent))) === identity, "Cartella di destinazione cambiata.");
+        if (request2.downloadScope && !request2.target.workspaceSubdirectoriesOnly && request2.target.workspaceDurableDownloads) {
+          const external = await (0, import_promises13.lstat)(destination + ".part").catch((e) => {
+            if (e.code !== "ENOENT") throw e;
+          });
+          check(!external, "Esiste un parziale esterno .part. Controlla la crescita dei byte e la fonte prima di procedere. Nessun trasferimento duplicato.");
+        }
         const existing2 = await (0, import_promises13.lstat)(destination).catch((e) => {
           if (e.code !== "ENOENT") throw e;
           return void 0;
@@ -4177,7 +4200,8 @@ async function executeDownload(request2, workspace9, op, send = pinnedFetch) {
           }]
         };
       }
-      const stage = await request2.stageDownload?.(identity, pinned);
+      const stage = op.sha256 ? await request2.stageDownload?.(identity, pinned) : void 0;
+      releaseStage = stage?.release;
       const temp = stage?.file ?? import_node_path11.default.join(pinned, ".yed1z-download-" + (0, import_node_crypto6.randomUUID)());
       const handle = stage ? await (0, import_promises13.open)(temp, import_node_fs5.constants.O_RDONLY | import_node_fs5.constants.O_NOFOLLOW | import_node_fs5.constants.O_NONBLOCK) : await (0, import_promises13.open)(temp, "wx", 384);
       try {
@@ -4230,6 +4254,8 @@ async function executeDownload(request2, workspace9, op, send = pinnedFetch) {
     if (cleanupFailed || publishing && error?.code !== "EEXIST") throw error;
     const output2 = request2.signal.aborted ? "Download interrotto prima della pubblicazione. Nessun file creato." : error instanceof DownloadError || error?.name === "DownloadStageError" ? error.message : error?.code === "ENOENT" ? "Crea prima la cartella di destinazione." : "Download non riuscito. Verifica percorso, permessi e spazio libero.";
     return { ok: false, output: output2, evidence: [] };
+  } finally {
+    releaseStage?.();
   }
 }
 
@@ -4726,40 +4752,50 @@ var privateHomeFiles = /* @__PURE__ */ new Set([".bashrc", ".bash_profile", ".ba
 function commandPrivatePath(relative) {
   return relative.split("/").some((part) => privateHomeFiles.has(part.toLowerCase()) || !buildDirectories.has(part.toLowerCase()) && workbenchProtectedPath(part));
 }
-async function homeCommandDirectories(root, cwd, executable, args) {
+function pathArguments(executable, args) {
+  const name = import_node_path12.default.basename(executable);
+  const code = /^(?:python[\d.]*|bash|dash|sh|zsh)$/u.test(name) ? /^-[a-zA-Z]*c$/u : /^(?:node|nodejs|ruby|perl)$/u.test(name) ? /^(?:-[ep]|--eval|--print)$/u : void 0;
+  return args.filter((arg, i) => arg && !arg.startsWith("-") && !/[\x00-\x1f\x7f]/u.test(arg) && !(i && code?.test(args[i - 1])) && Buffer.byteLength(arg) < 4096 && arg.split("/").every((part) => Buffer.byteLength(part) <= 255));
+}
+async function homeCommandDirectories(root, cwd, executable, args, narrow = false) {
   if (root !== (0, import_node_os5.homedir)() && !/^\/home\/[^/]+$/u.test(root)) return;
   const directories = /* @__PURE__ */ new Set();
-  for (const candidate of [cwd, executable, ...args.filter((arg) => !arg.startsWith("-"))]) {
+  for (const candidate of [cwd, executable, ...pathArguments(executable, args)]) {
     const absolute = import_node_path12.default.resolve(cwd, candidate);
     if (!within(root, absolute) || absolute === root) continue;
-    const child = import_node_path12.default.relative(root, absolute).split(import_node_path12.default.sep)[0];
-    if (commandPrivatePath(child)) continue;
-    const entry = await (0, import_promises15.lstat)(import_node_path12.default.join(root, child)).catch((error) => {
-      if (error.code === "ENOENT") return;
-      throw error;
-    });
-    if (entry?.isDirectory()) directories.add(child);
+    let directory = "";
+    for (const child of import_node_path12.default.relative(root, absolute).split(import_node_path12.default.sep)) {
+      if (commandPrivatePath(child)) break;
+      const relative = import_node_path12.default.join(directory, child);
+      const entry = await (0, import_promises15.lstat)(import_node_path12.default.join(root, relative)).catch((error) => {
+        if (error.code === "ENOENT" || error.code === "ENAMETOOLONG") return;
+        throw error;
+      });
+      if (!entry?.isDirectory()) break;
+      directory = relative;
+      if (!narrow) break;
+    }
+    if (directory) directories.add(directory);
   }
   return directories;
 }
+var largeWorkspace = "Comando non avviato. La cartella \xE8 troppo ampia. Restringi cwd e gli argomenti a una sottocartella. Per cercare file usa find_files o list_files nelle singole cartelle.";
 async function masks(root, fd, signal, homeDirectories) {
   const result2 = [], queue = ["."];
   let entries2 = 0, bytes = 0;
+  const selected = homeDirectories && [...homeDirectories];
+  const hidden = /* @__PURE__ */ new Set();
   for (const directory of queue) {
     signal.throwIfAborted();
-    assert(
-      queue.length <= 4e3 && entries2 <= 1e5,
-      409,
-      "COMMAND_WORKSPACE_LIMIT",
-      "La cartella \xE8 troppo ampia per verificare il confine del terminale. Seleziona una sottocartella."
-    );
+    assert(queue.length <= 4e3 && entries2 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", largeWorkspace);
     const stream = await (0, import_promises15.opendir)(import_node_path12.default.join("/proc/self/fd/" + fd, directory));
     for await (const entry of stream) {
       signal.throwIfAborted();
-      assert(++entries2 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", "Seleziona una sottocartella per il terminale.");
+      assert(++entries2 <= 1e5, 409, "COMMAND_WORKSPACE_LIMIT", largeWorkspace);
       const relative = import_node_path12.default.posix.join(directory, entry.name), full = import_node_path12.default.join(root, relative);
       const info = await (0, import_promises15.lstat)(import_node_path12.default.join("/proc/self/fd/" + fd, relative));
-      const unselectedDirectory = directory === "." && info.isDirectory() && homeDirectories && !homeDirectories.has(entry.name);
+      const unselectedDirectory = info.isDirectory() && selected && !selected.some((dir) => within(dir, relative) || within(relative, dir));
+      if (unselectedDirectory && !commandPrivatePath(relative)) hidden.add(relative);
       const privateEntry2 = unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink !== 1 || !info.isFile() && !info.isDirectory() && !info.isSymbolicLink();
       if (privateEntry2) {
         assert(!info.isSymbolicLink(), 409, "COMMAND_PRIVATE_LINK", "La cartella contiene un collegamento privato. Seleziona una sottocartella disgiunta.");
@@ -4770,7 +4806,27 @@ async function masks(root, fd, signal, homeDirectories) {
       } else if (info.isDirectory()) queue.push(relative);
     }
   }
-  return result2;
+  return { mounts: result2, hidden };
+}
+function commandView(root, cwd, args, directories, hidden) {
+  const view = { hostProcessesVisible: false };
+  if (!directories) return view;
+  const maskedReferences = /* @__PURE__ */ new Set();
+  for (const arg of args) {
+    for (const match of arg.matchAll(/["'`]([^"'`\r\n]{1,4096})["'`]/gu)) {
+      const absolute = import_node_path12.default.resolve(cwd, match[1]);
+      if (!within(root, absolute)) continue;
+      let relative = import_node_path12.default.relative(root, absolute);
+      while (relative && relative !== ".") {
+        if (hidden.has(relative)) {
+          maskedReferences.add(relative);
+          break;
+        }
+        relative = import_node_path12.default.dirname(relative);
+      }
+    }
+  }
+  return { ...view, homeDirectories: [...directories].sort(), maskedReferences: [...maskedReferences].sort() };
 }
 async function executeControlledCommand(request2, workspace9, op) {
   validateProposedProcess(op);
@@ -4803,8 +4859,19 @@ async function executeControlledCommand(request2, workspace9, op) {
       );
     };
     await check4();
-    const homeDirectories = await homeCommandDirectories(root, cwd, executable, op.args);
-    await masks(root, rootHandle.fd, request2.signal, homeDirectories);
+    let homeDirectories = await homeCommandDirectories(root, cwd, executable, op.args);
+    try {
+      await masks(root, rootHandle.fd, request2.signal, homeDirectories).catch(async (error) => {
+        if (!(error instanceof AppError && error.code === "COMMAND_WORKSPACE_LIMIT" && homeDirectories)) throw error;
+        const narrow = await homeCommandDirectories(root, cwd, executable, op.args, true);
+        if (!narrow || [...homeDirectories].every((directory) => narrow.has(directory))) throw error;
+        await masks(root, rootHandle.fd, request2.signal, narrow);
+        homeDirectories = narrow;
+      });
+    } catch (error) {
+      if (request2.target.id.startsWith("editor:") || !(error instanceof AppError && error.code === "COMMAND_WORKSPACE_LIMIT")) throw error;
+      return { ok: false, output: largeWorkspace, data: { notStarted: true, reason: "workspace_limit" }, evidence: [] };
+    }
     const timeoutMs = op.timeoutMs ?? 9e4;
     const detail = `Target: ${request2.target.id}
 Workspace: ${root}
@@ -4829,7 +4896,7 @@ Executable identity: ${exeIdentity}`;
     });
     if (!approved) return { ok: false, denied: true, output: "Comando rifiutato. Comando proposto non eseguito; non riproporre l\u2019effetto con un altro strumento.", evidence: [] };
     await check4();
-    const masked = await masks(root, rootHandle.fd, request2.signal, homeDirectories);
+    const { mounts, hidden } = await masks(root, rootHandle.fd, request2.signal, homeDirectories);
     const runtime = await nodeRuntime();
     const runtimeArgs = ["--dir", "/runtime/bin"];
     if (runtime) runtimeArgs.push("--ro-bind", runtime.node, "/runtime/bin/node");
@@ -4851,7 +4918,7 @@ Executable identity: ${exeIdentity}`;
       "--bind-fd",
       "5",
       cwd,
-      ...masked,
+      ...mounts,
       "--ro-bind-fd",
       "6",
       sandboxExecutable
@@ -4881,7 +4948,7 @@ Executable identity: ${exeIdentity}`;
     const snapshot = async (before2 = false) => {
       const files = /* @__PURE__ */ new Map();
       const bounded = new Workspace(root, AbortSignal.any([request2.signal, AbortSignal.timeout(1500)]));
-      const exclude = (relative) => workbenchProtectedPath(relative) || commandPrivatePath(relative) || !!homeDirectories && relative.includes("/") && !homeDirectories.has(relative.split("/")[0]);
+      const exclude = (relative) => workbenchProtectedPath(relative) || commandPrivatePath(relative) || hidden.has(relative);
       try {
         await workspaceDigest(bounded, files, { ...before2 ? previous : void 0, exclude });
         return files;
@@ -4901,15 +4968,17 @@ Executable identity: ${exeIdentity}`;
       await stopProcessScope(scoped.unit);
     }
     const terminal = terminalReceipt([op.executable, ...op.args], cwd, observed.output, observed.truncated, observed.exitCode);
-    const evidence = { ...observed, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal };
-    const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, fileChangesUnavailable: true } };
+    const visibility = commandView(root, cwd, op.args, homeDirectories, hidden);
+    const evidence = { ...observed, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal, visibility };
+    const sandbox = { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, visibility };
+    const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { ...sandbox, fileChangesUnavailable: true } };
     if (observed.cancelled || observed.timedOut) return result2;
     await check4();
     const after = before && await snapshot();
     if (before && after) {
       const all = compareFileSnapshots(before, after), fileChanges = all.slice(0, 256);
       result2.changedFiles = fileChanges.map((change) => change.path);
-      result2.data = { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, fileChanges, ...all.length > 256 ? { fileChangesTruncated: true } : {} };
+      result2.data = { ...sandbox, fileChanges, ...all.length > 256 ? { fileChangesTruncated: true } : {} };
       result2.evidence.push(...await observedPatches(workspace9, previous.texts, fileChanges, {
         targetId: evidence.targetId,
         workspace: evidence.workspace,

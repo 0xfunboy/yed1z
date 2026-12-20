@@ -1,0 +1,1210 @@
+{
+  "configurationChecks": {
+    "scope": "Read-only comparison against previous coordinator settings in memory. Pointer rollback uses temporary files and SQLite.",
+    "trustedOrigins": 13,
+    "destinationOnSameVolume": true,
+    "existingAllowlistMatched": true,
+    "validatedWithCandidate": true,
+    "sshMappings": 6,
+    "syntheticRollback": {
+      "staleWriteRejected": true,
+      "partialTransactionRolledBack": true,
+      "integrityCheck": "ok"
+    }
+  },
+  "executionChecks": {
+    "scope": "Local tests and controlled transfers. No real multi-hundred-GB model transfer or provider session needed for the scenarios.",
+    "tests": [
+      "A coordinator checks named remote weights without switching chat or transferring contents via JSON proposals",
+      "A coordinator checks named remote weights without switching chat or transferring contents via native tools",
+      "Antigravity text sandbox preflight aborts promptly and never starts a CLI without its verified boundary",
+      "CLI account isolation is mandatory and runtime sandbox downgrade is rejected",
+      "Codex extra credits opt-in requires the exact official ChatGPT identity and retains the quota and sandbox gates",
+      "SSH download disconnect distinguishes transport loss before and after the approval write",
+      "SSH model store checks an existing shard once from an engine chat via JSON proposals",
+      "SSH model store checks an existing shard once from an engine chat via native tools",
+      "SSH negotiates asset export on existing calls, transfers only approved chunks and journals verified paths",
+      "SSH shared model download refusal via JSON proposals",
+      "SSH shared model download refusal via native tools",
+      "SSH workspace download refusal via JSON proposals",
+      "SSH workspace download refusal via native tools",
+      "VS Code pages notes and can publish and retract a handoff through the shared gateway transport",
+      "VS Code reviews exactly one turn’s pinned downloads and leaves other decisions intact",
+      "Web reviews exactly one turn’s pinned downloads and leaves other decisions intact",
+      "a Remote SSH host change invalidates a native handoff without a new server selection",
+      "a large home project falls back to the requested nested cwd before approval, never admitting excluded siblings",
+      "a late dependency joins a pending transfer without repeating it and new receipts keep their tool IDs",
+      "a long-window draft survives web to editor handoff before a route is selected",
+      "a mismatched mesh keeps the download available and retries only on request",
+      "a model requires the complete shard set and a successful post-transfer test if requested",
+      "a pending native terminal handoff is canceled on navigation without a fallback shell",
+      "a shared model download disconnected before consent does not interrupt sibling files",
+      "a stopped transfer needs a new exact grant before its partial can be reused",
+      "a tampered prefix, wrong checksum or revoked grant cannot publish a file",
+      "a timely decision survives a long queue but cannot be used for a different file, stale permission or second handoff",
+      "account-key handoff format cannot elevate roles or restore a revoked migrated key",
+      "an explicitly proposed shell and installed npm can run workspace scripts with dependencies in the sandbox",
+      "an observation for a different target cannot trigger the native SSH handoff",
+      "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+      "browser boundary qualifies a realistic 12-process tree including Chromium NamespaceSandbox PID-1 init and rejects forged secondary browser roles",
+      "browser boundary rejects sandbox disabling flag",
+      "browser boundary rejects unsandboxed zygote role",
+      "chat previews only the current message’s image attachments and retains downloads in VS Code",
+      "chat previews only the current message’s image attachments and retains downloads in Web",
+      "close keeps the download verifiable in history after a runner error in VS Code",
+      "close keeps the download verifiable in history after a runner error in Web",
+      "coordinator download recovery after a stop checks the approved path without replaying it",
+      "coordinator download replaces terminal handoff · 429 via native tools",
+      "coordinator download replaces terminal handoff · deny via JSON proposals",
+      "coordinator download replaces terminal handoff · deny via native tools",
+      "coordinator download replaces terminal handoff · timeout via native tools",
+      "coordinator download replaces terminal handoff · verify via JSON proposals",
+      "coordinator download replaces terminal handoff · verify via native tools",
+      "coordinator survives a disconnected transfer, verifies the saved prefix and reuses the result",
+      "direct download validates the approved URL and destination, streams across a signed redirect and seals the receipt",
+      "doc.docx uses authorized extracted text, refuses legacy base64 and downloads the unchanged original",
+      "doc.pdf uses authorized extracted text, refuses legacy base64 and downloads the unchanged original",
+      "download decisions are scoped to one destination and partial counts reflect receipts after compaction",
+      "download is limited to enabled servers, operators and writable child workspaces",
+      "download progress updates in the same expanded action while the task is running",
+      "download refreshes signed redirects and carries the pending tail and checksum over short CDN ranges",
+      "download summary distinguishes verified receipts and expired proposals from unrelated actions in either language",
+      "download worker stopped after fsync · changed",
+      "download worker stopped after fsync · corrupt",
+      "download worker stopped after fsync · ignoreRange",
+      "download worker stopped after fsync · ok",
+      "durable download recovers SSH loss at event without repeating grant or GET",
+      "durable download recovers SSH loss at result without repeating grant or GET",
+      "durable pinned downloads in the shared store preserve explicit approvals and per-file receipts",
+      "editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain",
+      "editor exports only on negotiated authenticated channel, binding consent and rechecking the file at download",
+      "editor jobs expose filename search and use the exact approval digest for sandbox commands",
+      "existing file is never overwritten or attributed to a new transfer · false",
+      "existing file is never overwritten or attributed to a new transfer · true",
+      "expired proposals never run and a restart fences only a transfer handed off to the runner",
+      "five SSH downloads prompt together, run two at a time and overlap a chat read",
+      "home command receipts flag masked paths and hidden host PIDs even on exit 0, separate paths give consistent readings",
+      "jobs are attached once to their own turn, PNG preview and downloads use the manifest, switching chats removes the choice",
+      "large download tolerates separated connection losses without repeating already hashed blocks",
+      "legacy SSH download inspection binds the approval and retires a stopped chat without replay",
+      "live server transfers show evidence and closed chats forward fresh questions · VS Code",
+      "live server transfers show evidence and closed chats forward fresh questions · web",
+      "model handoff recovers observed failures and follow-up diffs resolve server-owned lines",
+      "model hashes share two slots, fence transfers at the same path and release unrelated workspace work",
+      "native Explorer handoff keeps the active icon, a retry button and the original draft when the host fails",
+      "native IDE handoffs open only installed fixed views in the current editor with no project paths or command arguments",
+      "native downloads keep opaque file bytes and credentials in the extension host and reject stale bundles",
+      "native handoff RPC exposes capabilities and errors separately from project and editor binding",
+      "native portal handoff preserves project context using only the configured origin without credentials, arbitrary views or URLs",
+      "only pure progress questions offer an immediate snapshot",
+      "overlapping effects execute once and reads after a transfer leave the parent free",
+      "preview rejects a mismatched reply and can retry a failed image without losing the download",
+      "queued download approvals keep dependencies and release worker slots, including on cancellation",
+      "recovery requires the exact download, a stopped executor and observed absence, including legacy receipts",
+      "review of expired downloads prepares only an editable draft · false",
+      "review of expired downloads prepares only an editable draft · true",
+      "root and external partial files stay protected, even with an allowed host",
+      "runner measurements keep hash work, transfers and stale rates distinct",
+      "same file in another folder or without expected digest is not proof of the requested download",
+      "sandbox disabling markers are detected in flattened titles and NUL argv",
+      "sandbox hides sibling workspaces, credentials, hard links and host descriptors and denies host networking",
+      "sandbox lookup failure is a preflight observation, without approval, terminal or side effects",
+      "single-writer plan keeps the original goal and bounded repair feedback; explicitly different teamwork requires a capable planner",
+      "source download is bound to the verified run and the originating request even after changing model",
+      "the verified sandbox runs literal argv at the approved cwd and records bytes, diff and limits",
+      "thread footer delivers files across turns and model changes, preserves duplicate paths, and downloads the displayed revision",
+      "timeout and cancellation stop the sandbox and its descendant process without claiming success",
+      "transfer checklist validates every shard against its own latest version, keeping failures independent",
+      "transfer requests distinguish instructions, pasted commands and status questions",
+      "transfer samples distinguish new bytes, resume, backoff and verification from successful publication",
+      "uncertain transfer drains independent siblings and fences dependent tools transitively"
+    ],
+    "packageChanged": true,
+    "stagedSshHosts": 4
+  },
+  "reasoningChecks": {
+    "scope": "Public summary and signal fixtures, synthetic selection and actions, no real provider calls. Web and VS Code use temporary profiles.",
+    "liveProgress": {
+      "widths": [
+        1366,
+        360
+      ],
+      "publicSummary": true,
+      "reasoningDisclosure": true,
+      "noteNavigation": true,
+      "publicSteps": 2,
+      "stepsWithoutSummary": true,
+      "publicActionUpdate": true,
+      "measurementsSeparate": true,
+      "activityOnly": true,
+      "manualCollapse": true,
+      "finalCollapse": true,
+      "nestedMarkdown": true
+    },
+    "clients": [
+      {
+        "name": "pc-desktop",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "jumpToStep": 2,
+        "noOverflow": true
+      },
+      {
+        "name": "mounted-desktop",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "jumpToStep": 2,
+        "noOverflow": true
+      },
+      {
+        "name": "local-web",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "jumpToStep": 2,
+        "noOverflow": true
+      },
+      {
+        "name": "mobile-web",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "jumpToStep": 2,
+        "noOverflow": true
+      }
+    ]
+  },
+  "approvalLabelChecks": {
+    "scope": "Isolated Chromium and VS Code with a temporary coordinator. Display labels and grant revocation checked for each client in terminalChatChecks.",
+    "labels": [
+      "Manuale",
+      "Automatica",
+      "Full Access"
+    ],
+    "clients": [
+      "pc-desktop",
+      "mounted-desktop",
+      "local-web",
+      "mobile-web"
+    ],
+    "regressionTests": [
+      "ordered approval levels remain accessible across languages and a downgrade false",
+      "ordered approval levels remain accessible across languages and a downgrade true",
+      "a command entered in chat uses the chat approval setting without starting a mission"
+    ]
+  },
+  "terminalChatChecks": {
+    "checkedAt": "2026-12-20T23:32:13.262Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "sidebar": "primary",
+        "distinctMachinesAtSamePath": true,
+        "nativeTerminalOnThisPC": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "jumpToStep": 2,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 11,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 24,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "sidebar": "secondary",
+        "distinctMachinesAtSamePath": true,
+        "nativeTerminalOnThisPC": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "jumpToStep": 2,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 9,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 19,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "jumpToStep": 2,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 15,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 29,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "jumpToStep": 2,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 11,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 21,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      }
+    ],
+    "localCoordinator": {
+      "sameMachine": true,
+      "nativeBeforeChat": true,
+      "nativeAfterChat": true,
+      "confirmedRequests": 2,
+      "integratedRequests": 0,
+      "draftPreserved": true,
+      "externalModelsInvoked": 0
+    },
+    "scope": "Isolated VS Code and Chromium, synthetic administrator, temporary SQLite, one loopback model stream per send. Times are observations during these checks only."
+  },
+  "explorerChecks": {
+    "checkedAt": "2026-12-20T23:32:07.301Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "verifiedServerResponses": 3,
+        "sidebar": "primary",
+        "distinctMachinesAtSamePath": true,
+        "localNativeBeforeAndAfter": true,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "verifiedServerResponses": 3,
+        "sidebar": "secondary",
+        "distinctMachinesAtSamePath": true,
+        "localNativeBeforeAndAfter": true,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "verifiedServerResponses": 3,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "verifiedServerResponses": 3,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      }
+    ],
+    "localCoordinator": {
+      "sameMachine": true,
+      "nativeBeforeAndAfterChat": true,
+      "draftPreserved": true,
+      "modelCalls": 0
+    }
+  },
+  "attachmentChecks": {
+    "checkedAt": "2026-12-20T23:32:10.628Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "verification": "focus-bootstrap",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "verification": "focus-bootstrap",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "verification": "page-reload",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "verification": "page-reload",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      }
+    ]
+  },
+  "interactionChecks": {
+    "checkedAt": "2026-12-20T23:32:06.968Z",
+    "cases": [
+      {
+        "client": "desktop",
+        "scenario": "pc",
+        "width": 298,
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "desktop",
+        "scenario": "mounted",
+        "width": 298,
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "web",
+        "scenario": "local",
+        "width": 1380,
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "web",
+        "scenario": "mobile",
+        "width": 375,
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "web",
+        "scenario": "ssh",
+        "width": 1380,
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      }
+    ]
+  },
+  "remoteChecks": {
+    "checkedAt": "2026-12-20T23:33:52.886Z",
+    "realHosts": 4,
+    "verifiedSshTargets": 6,
+    "readOnlyLookups": 8,
+    "runnerHashesMatched": true,
+    "configurationHashesUnchanged": true,
+    "journalGenerationsUnchanged": true
+  },
+  "previousDirectDeployment": {
+    "sourceRevision": "ffa5e3db2ec3901cd2150036d0c167a1e87d5e6b",
+    "artifactDigest": "ab4550dfc7b69a490cea759c4be6b24e3304da1c7a8d690870cc53b4a9e6d833",
+    "vsixSha256": "3d681cca833b0d481d1d3b592d23ecfa3b21b1444aa015d9e5da3951ae919901"
+  },
+  "scope": "execution",
+  "qualifiedAt": "2026-12-20T23:33:59.575Z",
+  "sourceRevision": "9786eba3ae8a967026f9d400c917aff5d071bb06",
+  "sourceTree": "7ee3c1e45682284cc25008396954016dea218022",
+  "sourceTests": {
+    "tests": 2382,
+    "pass": 2382,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "ab4550dfc7b69a490cea759c4be6b24e3304da1c7a8d690870cc53b4a9e6d833",
+  "declaredLimits": [
+    "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
+    "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
+    "Le verifiche in sola lettura sui quattro host SSH reali confrontano gli hash del runner e della configurazione, i sei collegamenti e lo stato dei registri. Controllano anche la presenza e l’assenza di percorsi campione. Le prove dell’Explorer e degli allegati usano file di prova in ambiente isolato.",
+    "I test di trasferimento utilizzano dati di prova. Il rilascio non riavvia i download esterni e non dimostra l’inferenza su modelli ancora in trasferimento.",
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. La distribuzione diretta precedente è registrata separatamente."
+  ],
+  "runner": {
+    "sha256": "3ca8a2d68d4cfc70c4bce46a8c822b1d71c69e72a21725410240ff7d1a16cce2",
+    "previousSha256": "0effa57ed69590e22b595afccd405339d85921c362d47e2b943894457c42f755",
+    "changed": true,
+    "scope": "Built SSH runner in the qualified candidate"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2069699,
+  "vsixSha256": "5e35e6be3b2e666bd68ae0d83335093c8c6bc1670486af63b2fb524cb87badc2",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "ab4550dfc7b69a490cea759c4be6b24e3304da1c7a8d690870cc53b4a9e6d833",
+    "runtimeArtifactDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "A coordinator checks named remote weights without switching chat or transferring contents via JSON proposals",
+    "A coordinator checks named remote weights without switching chat or transferring contents via native tools",
+    "Antigravity discovery uses an actual ACP handshake and only advertised model choices",
+    "Antigravity merges incremental tool reports by ACP call ID and exposes only reasoning activity",
+    "Antigravity text sandbox preflight aborts promptly and never starts a CLI without its verified boundary",
+    "CLI account isolation is mandatory and runtime sandbox downgrade is rejected",
+    "Chat Completions streams reasoning and distinct tool argument fragments before the final receipt",
+    "Claude in direct chat reads files through the coordinator without obtaining write or command tools",
+    "Claude streams top-level answer text once and reports reasoning activity without its contents",
+    "Codex extra credits opt-in requires the exact official ChatGPT identity and retains the quota and sandbox gates",
+    "Codex keeps trusted coordinator instructions separate from user and tool history on the wire",
+    "Explorer drops previous root results on changes of server, user grants or restricted access",
+    "Full Access Always is explicit, survives refresh without a deadline and can still be revoked",
+    "Full Access Always persists across coordinator restarts and revocation survives a restart",
+    "Full Access confirms the chat, server, workspace and duration, sends the server grant and revokes while a run is active",
+    "Full Access covers workspace scripts but preserves separate decisions for high impact proposals",
+    "Full Access editor commands require a separate installation decision and never replay a denied install",
+    "Full Access expires on screen without a refresh and switches to Manual",
+    "Full Access fails closed on activation error, preserves a failed revocation and honors remote revocation",
+    "Full Access in a trusted VS Code chat uses the linked folder proof, and a revoked host cannot borrow the grant",
+    "Full Access is owner-only and bound to the current folder, role, clock and confirmation",
+    "Full Access never follows a changed folder and does not become available through a forged operator selection",
+    "Full Access recognizes Windows Git options only inside verified project folders",
+    "Full Access records the authorized process in its turn and still prompts after revocation",
+    "Full Access runs successive workspace scripts with the current PC proof and no extra approval",
+    "Full Access verifies nested Git status and history without additional PC prompts",
+    "HTTP admin chat service_restart with Full Access honors manual service policy",
+    "HTTP admin chat service_restart with Full Access inherits the automatic service grant",
+    "Linux desktop recognizes a coordinator registration only while its machine proof matches",
+    "Remote SSH on another server browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Remote SSH recognizes a coordinator registration only while its machine proof matches",
+    "Remote SSH routes a chat link to the far server on the matching Explorer surface",
+    "Remote SSH routes a chat link to the near server on the matching Explorer surface",
+    "Remote SSH without identity browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Remote SSH without workspace trust browses a registered server and previews its files inside YED1Z before opening a chat",
+    "SSH download disconnect distinguishes transport loss before and after the approval write",
+    "SSH model store checks an existing shard once from an engine chat via JSON proposals",
+    "SSH model store checks an existing shard once from an engine chat via native tools",
+    "SSH negotiates asset export on existing calls, transfers only approved chunks and journals verified paths",
+    "SSH shared model download refusal via JSON proposals",
+    "SSH shared model download refusal via native tools",
+    "SSH workspace download refusal via JSON proposals",
+    "SSH workspace download refusal via native tools",
+    "Studio project archive restores all source bytes and rejects a changed object without leaving partial files",
+    "VS Code blocks incomplete submissions, rechecks missing files and preserves the draft on failure",
+    "VS Code clipboard images are scoped draft attachments",
+    "VS Code keeps uploads when a new chat and its file both beat the catalog refresh",
+    "VS Code loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "VS Code opens library, draft, sent and edit attachments independently of removing or submitting",
+    "VS Code outside the SSH workspace host browses a registered server and previews its files inside YED1Z before opening a chat",
+    "VS Code pages notes and can publish and retract a handoff through the shared gateway transport",
+    "VS Code reconciles early frames, preview withdrawal and the verified answer",
+    "VS Code reviews exactly one turn’s pinned downloads and leaves other decisions intact",
+    "VS Code scopes the picker, draft restoration and submitted attachments to the current chat",
+    "VS Code uses only native Explorer from both activity bars and for Windows chat links",
+    "Web blocks incomplete submissions, rechecks missing files and preserves the draft on failure",
+    "Web clipboard images are scoped draft attachments",
+    "Web keeps uploads when a new chat and its file both beat the catalog refresh",
+    "Web loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "Web opens library, draft, sent and edit attachments independently of removing or submitting",
+    "Web reconciles early frames, preview withdrawal and the verified answer",
+    "Web reviews exactly one turn’s pinned downloads and leaves other decisions intact",
+    "Web scopes the picker, draft restoration and submitted attachments to the current chat",
+    "a Remote SSH host change invalidates a native handoff without a new server selection",
+    "a command entered in chat uses the chat approval setting without starting a mission",
+    "a large home project falls back to the requested nested cwd before approval, never admitting excluded siblings",
+    "a late dependency joins a pending transfer without repeating it and new receipts keep their tool IDs",
+    "a long-window draft survives web to editor handoff before a route is selected",
+    "a mismatched mesh keeps the download available and retries only on request",
+    "a model requires the complete shard set and a successful post-transfer test if requested",
+    "a pending native terminal handoff is canceled on navigation without a fallback shell",
+    "a provider with only a reasoning signal retains measured activity without inventing a summary",
+    "a quota failure after streamed reasoning cannot start an alternate account",
+    "a recorded Full Access approval is only visible inside its own receipt",
+    "a shared model download disconnected before consent does not interrupt sibling files",
+    "a stale Automatic dialog cannot revoke a newly activated Full Access grant",
+    "a stopped transfer needs a new exact grant before its partial can be reused",
+    "a tampered prefix, wrong checksum or revoked grant cannot publish a file",
+    "a timely decision survives a long queue but cannot be used for a different file, stale permission or second handoff",
+    "account-key handoff format cannot elevate roles or restore a revoked migrated key",
+    "admin Explorer browses read-only paths, never offers mutations and clears previews on a role change",
+    "an explicitly proposed shell and installed npm can run workspace scripts with dependencies in the sandbox",
+    "an inline image reaches only a vision route and its actual output budget, reasoning and answer survive the public facade",
+    "an observation for a different target cannot trigger the native SSH handoff",
+    "attachment ACL, integrity and shared-byte deletion preserve other owners’ files",
+    "attachment-only edits are persisted without requiring text input, including removal",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "automatic approval stays with one chat and a pending decision remains actionable",
+    "balanced team renders inherited model choices and keeps untouched defaults dynamic",
+    "browser boundary qualifies a realistic 12-process tree including Chromium NamespaceSandbox PID-1 init and rejects forged secondary browser roles",
+    "browser boundary rejects sandbox disabling flag",
+    "browser boundary rejects unsandboxed zygote role",
+    "busy preferred model uses an allowed alternative while preserving conversation and actual response route",
+    "chat previews only the current message’s image attachments and retains downloads in VS Code",
+    "chat previews only the current message’s image attachments and retains downloads in Web",
+    "close keeps the download verifiable in history after a runner error in VS Code",
+    "close keeps the download verifiable in history after a runner error in Web",
+    "consultations recheck the effective reasoning format even when absent from the stored route",
+    "coordinator download recovery after a stop checks the approved path without replaying it",
+    "coordinator download replaces terminal handoff · 429 via native tools",
+    "coordinator download replaces terminal handoff · deny via JSON proposals",
+    "coordinator download replaces terminal handoff · deny via native tools",
+    "coordinator download replaces terminal handoff · timeout via native tools",
+    "coordinator download replaces terminal handoff · verify via JSON proposals",
+    "coordinator download replaces terminal handoff · verify via native tools",
+    "coordinator survives a disconnected transfer, verifies the saved prefix and reuses the result",
+    "delivery failure protects the sent draft and subsequent input (typing: false)",
+    "delivery failure protects the sent draft and subsequent input (typing: true)",
+    "direct download validates the approved URL and destination, streams across a signed redirect and seals the receipt",
+    "doc.docx uses authorized extracted text, refuses legacy base64 and downloads the unchanged original",
+    "doc.pdf uses authorized extracted text, refuses legacy base64 and downloads the unchanged original",
+    "download decisions are scoped to one destination and partial counts reflect receipts after compaction",
+    "download is limited to enabled servers, operators and writable child workspaces",
+    "download progress updates in the same expanded action while the task is running",
+    "download refreshes signed redirects and carries the pending tail and checksum over short CDN ranges",
+    "download summary distinguishes verified receipts and expired proposals from unrelated actions in either language",
+    "download worker stopped after fsync · changed",
+    "download worker stopped after fsync · corrupt",
+    "download worker stopped after fsync · ignoreRange",
+    "download worker stopped after fsync · ok",
+    "durable download recovers SSH loss at event without repeating grant or GET",
+    "durable download recovers SSH loss at result without repeating grant or GET",
+    "durable pinned downloads in the shared store preserve explicit approvals and per-file receipts",
+    "editing only the attachments sends the replacement list over HTTP and keeps an unrelated draft",
+    "editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain",
+    "editor exports only on negotiated authenticated channel, binding consent and rechecking the file at download",
+    "editor jobs expose filename search and use the exact approval digest for sandbox commands",
+    "editor native consent in manual mode prompts for every command in the same folder and after reconnection",
+    "existing file is never overwritten or attributed to a new transfer · false",
+    "existing file is never overwritten or attributed to a new transfer · true",
+    "expired proposals never run and a restart fences only a transfer handed off to the runner",
+    "explicit model uses smart management while respecting manual pins and prior rules in VS Code",
+    "explicit model uses smart management while respecting manual pins and prior rules in Web",
+    "five SSH downloads prompt together, run two at a time and overlap a chat read",
+    "home command receipts flag masked paths and hidden host PIDs even on exit 0, separate paths give consistent readings",
+    "initial model choice explains selection in the existing step in VS Code",
+    "initial model choice explains selection in the existing step in Web",
+    "intelligent queue gives local work a grace period then admits an approved cloud route without another inference with explicit reasoning",
+    "jobs are attached once to their own turn, PNG preview and downloads use the manifest, switching chats removes the choice",
+    "large download tolerates separated connection losses without repeating already hashed blocks",
+    "legacy SSH download inspection binds the approval and retires a stopped chat without replay",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Controlla il materiale disponibile per questo turno.",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Crea il file approved.txt con il contenuto concordato.",
+    "live reasoning checkpoints survive refresh, replace partial summaries and never publish private fields",
+    "live server transfers show evidence and closed chats forward fresh questions · VS Code",
+    "live server transfers show evidence and closed chats forward fresh questions · web",
+    "local VS Code browses a registered server and previews its files inside YED1Z before opening a chat",
+    "local reasoning follows the engine's on/off or level contract in VS Code",
+    "local reasoning follows the engine's on/off or level contract in Web",
+    "local reasoning is scoped to the deployed provider and model with no duplicated Maya levels",
+    "manual model IDs work with an unsupported model catalog and remain explicitly unverified",
+    "manual models validate account, expose unknown capability and archive with restore",
+    "model handoff recovers observed failures and follow-up diffs resolve server-owned lines",
+    "model hashes share two slots, fence transfers at the same path and release unrelated workspace work",
+    "model settings describe a binary engine without overriding its reasoning contract",
+    "model-selected chat handles quota refusal at reasoning without changing model or replaying output",
+    "native Codex turn relays approvals, captures usage, captures reasoning and observes quota",
+    "native Explorer handoff keeps the active icon, a retry button and the original draft when the host fails",
+    "native IDE handoffs open only installed fixed views in the current editor with no project paths or command arguments",
+    "native downloads keep opaque file bytes and credentials in the extension host and reject stale bundles",
+    "native handoff RPC exposes capabilities and errors separately from project and editor binding",
+    "native large draft, message and attachment bodies use scoped transport limits",
+    "native portal handoff preserves project context using only the configured origin without credentials, arbitrary views or URLs",
+    "older coordinators keep the timed Full Access choices only",
+    "one-turn limits pause Full Access without renewing it, and choosing Automatic revokes it",
+    "only pure progress questions offer an immediate snapshot",
+    "ordered approval levels remain accessible across languages and a downgrade false",
+    "ordered approval levels remain accessible across languages and a downgrade true",
+    "overlapping effects execute once and reads after a transfer leave the parent free",
+    "preview rejects a mismatched reply and can retry a failed image without losing the download",
+    "providers without a public summary disclose only measured reasoning activity",
+    "public Qwen leaves reasoning to the engine by default and forwards an explicit budget",
+    "public action notes alone do not claim a reasoning signal or include generated descriptions",
+    "queued Full Access expires to Manual without blocking or passing a stale editor approval",
+    "queued download approvals keep dependencies and release worker slots, including on cancellation",
+    "read retries require matching coordinator arguments, tool and workspace",
+    "reasoning choices follow the model and are sent with the turn in VS Code",
+    "reasoning choices follow the model and are sent with the turn in Web",
+    "reasoning index follows public steps across updates, language, final answer and revocation in VS Code",
+    "reasoning index follows public steps across updates, language, final answer and revocation in Web",
+    "reasoning_content / stream=false",
+    "reasoning_content / stream=true",
+    "recovery requires the exact download, a stopped executor and observed absence, including legacy receipts",
+    "resume model choice handles cancellation, lost availability, stale turns and failures before the first reply",
+    "resuming a turn only keeps its own Full Access grant, original different-expiry editor false",
+    "resuming a turn only keeps its own Full Access grant, original different-expiry editor true",
+    "resuming a turn only keeps its own Full Access grant, original full_hidden editor false",
+    "resuming a turn only keeps its own Full Access grant, original full_hidden editor true",
+    "resuming a turn only keeps its own Full Access grant, original full_old editor false",
+    "resuming a turn only keeps its own Full Access grant, original full_old editor true",
+    "resuming a turn only keeps its own Full Access grant, original undefined editor false",
+    "resuming a turn only keeps its own Full Access grant, original undefined editor true",
+    "review of expired downloads prepares only an editable draft · false",
+    "review of expired downloads prepares only an editable draft · true",
+    "root and external partial files stay protected, even with an allowed host",
+    "runner measurements keep hash work, transfers and stale rates distinct",
+    "same file in another folder or without expected digest is not proof of the requested download",
+    "sandbox disabling markers are detected in flattened titles and NUL argv",
+    "sandbox hides sibling workspaces, credentials, hard links and host descriptors and denies host networking",
+    "sandbox lookup failure is a preflight observation, without approval, terminal or side effects",
+    "single-writer plan keeps the original goal and bounded repair feedback; explicitly different teamwork requires a capable planner",
+    "source download is bound to the verified run and the originating request even after changing model",
+    "successive image pastes retain all files in order as private chat attachments over HTTP",
+    "team Auto selects a model for each request and preserves the explicit choice plus the original API route",
+    "the API never retries an inline quota failure after reasoning or tool fragments, in JSON and streaming modes",
+    "the chat shows observed tool state and sources without claiming private reasoning",
+    "the verified sandbox runs literal argv at the approved cwd and records bytes, diff and limits",
+    "thread footer delivers files across turns and model changes, preserves duplicate paths, and downloads the displayed revision",
+    "timeout and cancellation stop the sandbox and its descendant process without claiming success",
+    "transfer checklist validates every shard against its own latest version, keeping failures independent",
+    "transfer requests distinguish instructions, pasted commands and status questions",
+    "transfer samples distinguish new bytes, resume, backoff and verification from successful publication",
+    "two local writers use separate worktrees and the combined candidate receives real executable verification, Full Access false",
+    "two local writers use separate worktrees and the combined candidate receives real executable verification, Full Access true",
+    "uncertain transfer drains independent siblings and fences dependent tools transitively"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-20T23:33:16.318Z",
+    "modelCalls": 0,
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "651c274c2c4f48c205eef4581d24a9c23fb23f86c76ac865209097b859461ba4",
+      "style.css": "14e36a1b290a8da852676c2f97aa56b02f596ad217b0f3a5b14315c3376e513f",
+      "index.html": "060f0a9249f8c9e285c09f2708d5f7e35377ae2c85d17d8964bc4486dc33e9fc"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "5e35e6be3b2e666bd68ae0d83335093c8c6bc1670486af63b2fb524cb87badc2",
+    "artifactDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

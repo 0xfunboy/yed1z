@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**21 dicembre 2026 · Trasferimenti dal coordinatore e continuità del lavoro in chat**
+
+Sorgenti `9786eba3ae8a`, runtime `4f2e5c3a3e49`, VSIX `5e35e6be3b2e`. Il [verbale di verifica](release/evidence/yed1z-execution-2026-12-21/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+La chat può usare il trasferimento HTTPS del coordinatore quando il server abilita le origini previste. La chat mantiene aperto l’obiettivo quando riceve un invito a eseguire il trasferimento a mano e può verificare i file già presenti. Un rifiuto esplicito ferma l’operazione. Le misure del trasferimento distinguono ricezione, ripresa e verifica. L’inventario dei modelli segue le autorizzazioni della macchina. I comandi segnalano i limiti di visibilità della sandbox.
+
+**Consegne precedenti**
+
 **20 dicembre 2026 · Scelta del modello e ragionamento in chat**
 
 Sorgenti `ffa5e3db2ec3`, runtime `ab4550dfc7b6`, VSIX `3d681cca833b`. Il [verbale di verifica](release/evidence/yed1z-chat-progress-2026-12-20/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +15,6 @@ Sorgenti `ffa5e3db2ec3`, runtime `ab4550dfc7b6`, VSIX `3d681cca833b`. Il [verbal
 Nella webapp e in VS Code, una frase nel primo passaggio spiega la scelta del modello. Nella stessa scaletta, le sezioni richiudibili mostrano le sintesi pubbliche disponibili e le attività osservate. Il ragionamento privato del modello resta escluso dalla chat.
 
 Il runtime pubblicato in `205a716c69ea` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **20 dicembre 2026 · Nomi delle modalità di approvazione**
 
