@@ -1,3 +1,4 @@
+import { restoreReasoning } from '../chat/reasoning.ts';
 import { executionDetails, modelActivity, type TraceAccess } from '../chat/turn-activity.ts';
 import { preserveStepOutputs } from '../chat/action-preview.ts';
 import type { Account, AgentTask, Bootstrap, ContextReport, ModelRoute, Project, Run, RunEvent } from '../../src/contracts.ts';
@@ -202,6 +203,7 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
     const steps = modelActivity({...ui, readEvidence:options.readEvidence,copyText:options.copyText,
       targetName:id => names.runTarget(run,id)}, {
       runId:run.id,taskId:task.id,actions:task.actions,summary:task.reasoningSummary,
+      reasoningStartedAt:task.reasoningStartedAt,thinkingMs:task.thinkingMs ?? task.metrics?.thinkingMs,
       timeline:task.timeline,finished:closedRunStatuses.has(run.status),
       liveStatus:live ? (en ? 'In progress' : 'In corso') : undefined,
     });
@@ -210,8 +212,12 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
       if (previous && steps.tagName === 'DETAILS' && previous.hasAttribute('data-live-progress') === live) {
         (steps as HTMLDetailsElement).open = previous.open;
         preserveStepOutputs(previous,steps);
-        const open = new Set([...previous.querySelectorAll<HTMLDetailsElement>('.trace-event[open]')].map(item=>item.dataset.traceKey));
-        for (const event of steps.querySelectorAll<HTMLDetailsElement>('.trace-event')) event.open = open.has(event.dataset.traceKey);
+        const open = new Map([...previous.querySelectorAll<HTMLDetailsElement>('.trace-event[open],.trace-reasoning[open]')].map(item=>[item.dataset.traceKey,item]));
+        for (const event of steps.querySelectorAll<HTMLDetailsElement>('.trace-event,.trace-reasoning')) {
+          const prior = open.get(event.dataset.traceKey);
+          event.open = !!prior;
+          if (prior) restoreReasoning(prior,event);
+        }
       }
       target.append(steps);
     }

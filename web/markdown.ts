@@ -1,3 +1,4 @@
+import { restoreReasoning } from './chat/reasoning.ts';
 import { appendFileText, fileLink, fileReference, type ChatLinks } from './chat/file-links.ts';
 import { restoreActivityFilter } from './chat/activity-filter.ts';
 import { preserveStepOutputs } from './chat/action-preview.ts';
@@ -384,6 +385,7 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       }
       panel.open = true;
     }
+    if (sameWorkspace && previous && panel.matches('.trace-reasoning')) traceFocus = restoreReasoning(previous,panel) ?? traceFocus;
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
   }
   if (sameWorkspace && !completed) traceFocus = restoreActivityFilter(current,replacement) ?? traceFocus;

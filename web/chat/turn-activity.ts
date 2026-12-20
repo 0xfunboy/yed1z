@@ -1,3 +1,4 @@
+import { reasoningDisclosure, type PublicNote, type ReasoningSignal } from './reasoning.ts';
 import { transferSample } from './work-status.ts';
 import { taskEvent, taskEvents } from './task-step.ts';
 import { stepReference } from './activity-filter.ts';
@@ -21,7 +22,7 @@ export interface TraceAccess {
     readEvidence(id: string): Promise<Evidence>;
     openArtifact(id: string, diff: boolean): Promise<void>;
 }
-interface Progress {
+interface Progress extends ReasoningSignal {
     runId?: string;
     taskId?: string;
     summary?: ProviderSummary;
@@ -73,6 +74,7 @@ function stepList(ui: Controls, progress: Progress) {
     const calls = (progress.actions ?? []).map((action,ordinal)=>({action,ordinal})).filter(({action})=>action.kind !== 'status');
     const live = !!progress.liveStatus;
     const groups = new Map<number, HTMLLIElement>();
+    const publicNotes: PublicNote[] = [];
     const approvedIds = new Set(progress.authorized?.map(op=>op.id));
     const approvedReceipts = new Set(progress.authorized?.map(op=>op.evidenceId));
     const newGroup = () => {
@@ -82,8 +84,9 @@ function stepList(ui: Controls, progress: Progress) {
         list.append(group);
         return group;
     };
-    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
+    const item = (source:'public'|'update'|'explanation', content:Node[], publicLength = content.length) => {
         const group = newGroup();
+        if (source !== 'explanation' && publicLength) publicNotes.push({step:group,content:content.slice(0,publicLength)});
         const step = ui.el('div','progress-step progress-' + source);
         step.title = source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
             : (en ? 'Model update' : 'Aggiornamento del modello');
@@ -138,7 +141,7 @@ function stepList(ui: Controls, progress: Progress) {
         const content = [...linked];
         for (const note of notes) content.push(ui.el('p','',note));
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
-        const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
+        const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content, linked.length + notes.length);
         const approved = !!(action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId));
         const waitingForSlot=info.waiting && info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
         if (info.waiting) {
@@ -172,14 +175,15 @@ function stepList(ui: Controls, progress: Progress) {
         const target = index !== undefined ? groups.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
         if (target) group.append(stepReference(ui,target,recovered,attempt.retrying));
     }
-    return {list, updates:list.childElementCount, actions:calls.length};
+    return {list, publicNotes, updates:list.childElementCount, actions:calls.length};
 }
 
 export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
     const {summary, liveStatus, taskLabel} = progress;
     const en = ui.document.documentElement.lang === 'en';
-    const {list, updates: count, actions} = stepList(ui,progress);
-    if (!count && !liveStatus) return;
+    const {list, publicNotes, updates: count, actions} = stepList(ui,progress);
+    const reasoning = reasoningDisclosure(ui,progress,publicNotes,hasPublicProgress(summary),progress.taskId,!!liveStatus);
+    if (!count && !liveStatus) return progress.finished ? reasoning : undefined;
     const title = en ? 'Steps' : 'Passaggi';
     const row = ui.el('span','model-progress-heading');
     const label = ui.el('span','model-progress-title', taskLabel ? title + ' · ' + taskLabel : title);
@@ -232,7 +236,9 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     const heading = ui.el('summary');
     heading.append(row);
     list.setAttribute('aria-label',en ? 'Updates and actions' : 'Aggiornamenti e azioni');
-    panel.append(heading,list);
+    panel.append(heading);
+    if (reasoning) panel.append(reasoning);
+    panel.append(list);
     if (progress.media?.size) panel.addEventListener('toggle',()=>{
         if (!panel.open) for (const video of panel.querySelectorAll('video')) if (!video.paused) video.pause();
     });

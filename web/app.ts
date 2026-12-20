@@ -2425,7 +2425,7 @@ export class ControlRoom {
       this.data?.runs.find(run => run.id === event.runId)?.tasks.some(task => task.id === event.taskId)) {
       this.paintStream('full');
     } else if (event.runId && (event.runId === this.openChat?.id || event.runId === this.activeMission?.id) &&
-      (event.type === 'tool.started' || event.type === 'tool.completed' || event.type === 'operation.updated' ||
+      (event.type === 'task.summary_updated' || event.type === 'tool.started' || event.type === 'tool.completed' || event.type === 'operation.updated' ||
        event.type === 'evidence.created' || event.type === 'approval.created' || event.type === 'approval.decided' ||
        event.type === 'approval.expired' || (event.type === 'task.status' && typeof event.data?.name === 'string'))) {
       // Short calls may finish inside the usual 250 ms coalescing window.

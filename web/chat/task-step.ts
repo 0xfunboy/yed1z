@@ -26,6 +26,28 @@ const labels = new Map<string,[string,string,string]>([
     ['interrupted',['Interrotto','Interrupted','interrupted']],
 ]);
 
+// Selection precedes admission. A queue or a switch may still follow it.
+// Translate only known routing reasons and leave the original in the details.
+const workloads = new Map<string,[string,string]>([
+    ['Richiesta breve',['questa richiesta breve','this short request']],
+    ['Conversazione',['questa conversazione','this conversation']],
+    ['Interfaccia e grafica',['il lavoro su interfaccia e grafica','this design task']],
+    ['Sviluppo',['questa attività di sviluppo','this coding task']],
+    ['Analisi complessa',['questa analisi complessa','this complex analysis']],
+]);
+function selectionSentence(event: TaskStep, en: boolean) {
+    const model = visibleToolText(event.model ?? '').trim();
+    if (!model) return en ? 'The model name is unavailable.' : 'Il nome del modello non è disponibile.';
+    if (event.reason === 'Modello scelto per la conversazione.')
+        return en ? `“${model}” is the model selected for this chat.` : `«${model}» è il modello scelto per questa chat.`;
+    const [label, criterion] = event.reason?.split(' · ',2) ?? [];
+    const purpose = workloads.get(label);
+    if (purpose && ['modello scelto','locale per preservare la quota cloud','inferenza locale','alternativa cloud autorizzata'].includes(criterion))
+        return en ? `YED1Z automatically selected “${model}” for ${purpose[1]}.`
+            : `YED1Z ha selezionato automaticamente «${model}» per ${purpose[0]}.`;
+    return en ? `“${model}” is the initial choice for this request.` : `«${model}» è la prima scelta per questa richiesta.`;
+}
+
 /** Coordinator records have an action boundary, including status entries.
  * The server clock can move backwards. Keep the recorded order for ties. */
 export function taskEvents(timeline?: readonly TaskStep[]) {
@@ -66,5 +88,13 @@ export function taskEvent(ui: Controls, group: HTMLLIElement, event: TaskStep, t
     field(en?'Model':'Modello',event.model);
     field(en?'Reason':'Motivo',event.reason);
     card.append(header,data);
+    if (event.kind === 'selection' && !group.previousElementSibling) {
+        const explanation = ui.el('div','progress-step progress-explanation');
+        explanation.title = en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z';
+        explanation.setAttribute('role','group');
+        explanation.setAttribute('aria-label',explanation.title);
+        explanation.append(ui.el('p','',selectionSentence(event,en)));
+        group.append(explanation);
+    }
     group.append(card);
 }

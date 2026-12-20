@@ -200,7 +200,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const live = message.status === 'streaming' && (!ui.run || activeRunStatuses.has(ui.run.status)) && chatTask?.control !== 'paused';
   if (assistant && message.status === 'streaming' &&
       (!ui.run || (!closedRunStatuses.has(ui.run.status) && ui.run.status !== 'interrupted'))) article.dataset.turnPending = '';
-  const started = chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
+  const metrics = message.metrics ?? ui.turnMetrics ?? chatTask?.metrics;
+  const thinkingMs = message.thinkingMs ?? metrics?.thinkingMs ?? chatTask?.thinkingMs;
+  const started = revoked ? undefined : chatTask?.reasoningStartedAt ?? message.reasoningStartedAt ?? ui.reasoningStartedAt;
   const summary = revoked ? undefined : live ? chatTask?.reasoningSummary ?? message.reasoningSummary : message.reasoningSummary ?? chatTask?.reasoningSummary;
   const media = new Map<string, StepMedia>();
   const unlinked: StepMedia[] = [];
@@ -213,6 +215,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   }
   const authorized = assistant && !revoked ? currentRun?.operations?.filter(op=>op.fullAccessApproved) : undefined;
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
+    reasoningStartedAt: started, thinkingMs: revoked ? undefined : thinkingMs,
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, authorized,
     showLastAction: live && !answer.trim() && chatTask?.status === 'running',
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
@@ -411,8 +414,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (files.childElementCount) attachments.append(ui.el('h3', 'message-section-title', title), files);
     if (attachments.childElementCount) article.append(attachments);
   }
-  const metrics = message.metrics ?? ui.turnMetrics ?? chatTask?.metrics;
-  const thinkingMs = message.thinkingMs ?? metrics?.thinkingMs ?? chatTask?.thinkingMs;
   const footer = messageFooter(message, ui, thinkingMs === undefined ? metrics
     : {source:'provider', ...metrics, thinkingMs});
   if (footer) article.append(footer);
@@ -490,6 +491,7 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
     const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
+      reasoningStartedAt:started,thinkingMs:task.thinkingMs ?? task.metrics?.thinkingMs,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
       authorized:run.operations?.filter(op=>op.taskId===task.id && op.fullAccessApproved),
       showLastAction: live && !task.output && task.status === 'running',
