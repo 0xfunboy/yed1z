@@ -6,6 +6,8 @@ Sorgenti `ffa5e3db2ec3`, runtime `ab4550dfc7b6`, VSIX `3d681cca833b`. Il [verbal
 
 Nella webapp e in VS Code, una frase nel primo passaggio spiega la scelta del modello. Nella stessa scaletta, le sezioni richiudibili mostrano le sintesi pubbliche disponibili e le attività osservate. Il ragionamento privato del modello resta escluso dalla chat.
 
+Il runtime pubblicato in `205a716c69ea` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner e le configurazioni sui quattro nodi SSH sono rimasti invariati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **20 dicembre 2026 · Nomi delle modalità di approvazione**
