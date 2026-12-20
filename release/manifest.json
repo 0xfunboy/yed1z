@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-19T23:45:44+00:00",
-  "revision": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
-  "qualificationRevision": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
-  "sourceRevision": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
-  "sourceTree": "effa68c6ff0aae1d93c07e92b9bea2b111d02c4d",
+  "generatedAt": "2026-12-20T00:02:31.197Z",
+  "revision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
+  "qualificationRevision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
+  "sourceRevision": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
+  "sourceTree": "71dced81810ebc4d73999ef2586c23ab30b6b248",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa",
+  "runtimeArtifactDigest": "3360e15e54ab7bceafc29e894fa784f2898bb2a5d445c7ff8a309b66e129db5b",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "91324cf6badc7e0980975731d043a384218cb0c1a1ae42fc29fab1d0f805539b",
-  "vsixBytes": 2065327,
+  "vsixSha256": "9a8e63170ac17343104ce2614c7c9bdd4dc82b90a0210ff364c5028982d49107",
+  "vsixBytes": 2065117,
   "validation": {
     "tests": {
       "tests": 2357,
@@ -41,36 +41,35 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-permission-levels-2026-12-20/validation.json"
+    "detail": "release/evidence/yed1z-approval-labels-2026-12-20/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "ceb65f06e7f182030b63b6d77717dbbbbc2637a8e851d590c3c5c316742a23b0",
-    "verificationRecordedAfterPublication": true,
-    "previousLiveDigest": "ceb65f06e7f182030b63b6d77717dbbbbc2637a8e851d590c3c5c316742a23b0"
+    "status": "qualified",
+    "previousDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
+    "head": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-permission-levels-2026-12-20/validation.json"
+    "release/evidence/yed1z-approval-labels-2026-12-20/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-permission-levels-2026-12-20",
-  "operationalIncrement": "Livelli di approvazione",
+  "evidenceDirectory": "release/evidence/yed1z-approval-labels-2026-12-20",
+  "operationalIncrement": "Nomi delle modalità di approvazione",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-permission-levels-2026-12-20/validation.json",
+  "verification": "release/evidence/yed1z-approval-labels-2026-12-20/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "e247d1de05f1cb3baa89d0a648797c1eea80b29b",
-    "runtimeArtifactDigest": "ceb65f06e7f182030b63b6d77717dbbbbc2637a8e851d590c3c5c316742a23b0",
-    "vsixSha256": "014ccbfcd50d94a700d2dc1222c8d80aa843403e275d4f94cd86526fb10e65ea",
-    "evidence": "release/evidence/yed1z-access-activity-2026-12-20/validation.json"
+    "sourceRevision": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
+    "runtimeArtifactDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa",
+    "vsixSha256": "91324cf6badc7e0980975731d043a384218cb0c1a1ae42fc29fab1d0f805539b",
+    "evidence": "release/evidence/yed1z-permission-levels-2026-12-20/validation.json"
   },
   "limits": [
     "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
@@ -122,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "0d804e9fa25e1dbc965c56dc3f6067e927420fef",
+    "sourceCommit": "abc43936697ea3b0cdd79cc852e72585c4010ef0",
     "status": "qualified",
-    "runtimeArtifactDigest": "4764e664088e0e41cbbf21983d904a61765c90901507f24bf36c180a4161fdfa",
-    "commit": "cfa28dd8a80710f54de1a8731a862cde3b6a93fa"
+    "runtimeArtifactDigest": "3360e15e54ab7bceafc29e894fa784f2898bb2a5d445c7ff8a309b66e129db5b"
   },
   "ci": {
-    "status": "success",
-    "commit": "cfa28dd8a80710f54de1a8731a862cde3b6a93fa",
-    "observedAt": "2026-12-19T23:45:44+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50554983541"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "permission-levels",
+  "qualificationScope": "approval-labels",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

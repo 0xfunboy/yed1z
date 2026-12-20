@@ -1423,7 +1423,6 @@
   }
 
   // src/shared/full-access.ts
-  var approvalLevel = { manual: 1, automatic: 2, full: 3 };
   var fullAccessMinutes = [15, 60, 240, 480, 1440];
   function isFullAccessDuration(value) {
     return value === "always" || fullAccessMinutes.some((minutes) => value === minutes);
@@ -8551,11 +8550,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       destination: "control",
       action: c("Apri la missione", "Open the mission"),
       keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom download sha256 full access",
-      summary: c("Le approvazioni hanno tre livelli. Ogni nuova chat parte dal livello 1. Il livello 3 include i permessi del livello 2 ed \xE8 il massimo disponibile nella chat.", "There are three approval levels. Each new chat starts at level 1. Level 3 includes level 2 permissions and is the highest level available in chat."),
+      summary: c("Ogni nuova chat parte in Manuale. Full Access include tutti i permessi di Automatica e offre la massima autonomia nella chat.", "Each new chat starts in Manual mode. Full Access includes all Automatic permissions and offers the highest level of autonomy in the chat."),
       steps: [
-        c("Livello 1 \xB7 Manuale. Controlla la proposta prima di autorizzare modifiche e comandi. Puoi scegliere Manuale in qualsiasi momento dal selettore Approvazioni.", "Level 1 \xB7 Manual. Review each proposal before authorizing edits or commands. Choose Manual at any time in the Approvals selector."),
-        c("Livello 2 \xB7 Automatica. Operatori e amministratori possono autorizzare modifiche ai file, ricette configurate e comandi locali ordinari. Verifica macchina e cartella e premi Attiva. La scelta vale per i prossimi invii in questa chat e cartella. Browser ed estensione la ricordano separatamente sul dispositivo.", "Level 2 \xB7 Automatic. Operators and administrators can authorize file edits, configured recipes and ordinary local commands. Verify the machine and folder and choose Enable. This applies to future messages in this chat and folder. Your browser and extension remember the choice separately on your device."),
-        c("Livello 3 \xB7 Full Access. Un amministratore pu\xF2 autorizzare nella propria chat anche download e script di progetto come PowerShell. Verifica server e cartella e conferma la durata. Il valore proposto \xE8 un\u2019ora. Sempre mantiene il permesso anche dopo il riavvio. Il selettore diventa arancione. Passaci sopra per vedere la durata.", "Level 3 \xB7 Full Access. Administrators can also authorize downloads and project scripts such as PowerShell in their own chats. Verify the server and folder and confirm the duration. The default is one hour. Always keeps access active across restarts. The selector turns orange. Hover over it to see the duration."),
+        c("Manuale. Controlla la proposta prima di autorizzare modifiche e comandi. Puoi scegliere Manuale in qualsiasi momento dal selettore Approvazioni.", "Manual. Review each proposal before authorizing edits or commands. Choose Manual at any time in the Approvals selector."),
+        c("Automatica. Operatori e amministratori possono autorizzare modifiche ai file, ricette configurate e comandi locali ordinari. Verifica macchina e cartella e premi Attiva. La scelta vale per i prossimi invii in questa chat e cartella. Browser ed estensione la ricordano separatamente sul dispositivo.", "Automatic. Operators and administrators can authorize file edits, configured recipes and ordinary local commands. Verify the machine and folder and choose Enable. This applies to future messages in this chat and folder. Your browser and extension remember the choice separately on your device."),
+        c("Full Access. Un amministratore pu\xF2 autorizzare nella propria chat anche download e script di progetto come PowerShell. Verifica server e cartella e conferma la durata. Il valore proposto \xE8 un\u2019ora. Sempre mantiene il permesso anche dopo il riavvio. Il selettore diventa arancione. Passaci sopra per vedere la durata.", "Full Access. Administrators can also authorize downloads and project scripts such as PowerShell in their own chats. Verify the server and folder and confirm the duration. The default is one hour. Always keeps access active across restarts. The selector turns orange. Hover over it to see the duration."),
         c("Per revocare Full Access scegli Manuale oppure conferma Automatica. La revoca vale anche per le azioni successive del turno in corso. Alla scadenza si torna in Manuale. Riprendere un turno o cambiare modello conserva al massimo i permessi originali ancora validi.", "Choose Manual or confirm Automatic to revoke Full Access. Revocation applies to upcoming actions in the current turn as well. Expiry restores Manual mode. Resuming a turn or changing models retains at most its original permissions that are still valid."),
         c("Su Questo PC seleziona la cartella in una finestra attendibile di VS Code. Ogni invio automatico richiede una nuova verifica della cartella. I comandi locali hanno i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.", "On This PC, select the folder in a trusted VS Code window. Each automatic request requires a fresh folder check. Local commands run with your permissions and can access the network and files outside the folder."),
         c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
@@ -22440,7 +22439,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const grantId = this.fullAccessGrant?.id;
       const { dialog, body } = this.modal(
         this.english ? "Enable automatic approvals?" : "Attivare le approvazioni automatiche?",
-        this.english ? `Level ${approvalLevel.automatic} \xB7 Only for this chat and folder on this device.` : `Livello ${approvalLevel.automatic} \xB7 Solo per questa chat e cartella su questo dispositivo.`,
+        this.english ? "Only for this chat and folder on this device." : "Solo per questa chat e cartella su questo dispositivo.",
         "automatic-approval-dialog"
       );
       const warning = this.usesEditorWorkspace ? this.english ? "Local commands run without further confirmation. They can use the network and access files outside the folder with your permissions. Recognized system installers still require approval." : "I comandi locali partono senza altre conferme. Possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi. I comandi riconosciuti come installazioni di sistema richiedono conferma." : this.english ? "File changes and approved command recipes run without further confirmation. Releases require separate approval." : "Le modifiche ai file e le ricette di comando autorizzate partono senza altre conferme. I rilasci richiedono un\u2019approvazione separata.";
@@ -22492,7 +22491,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const key = this.approvalStorageKey(), destination = this.approvalDestination, epoch = this.identityEpoch;
       const { dialog, body } = this.modal(
         this.english ? "Enable Full Access?" : "Attivare Full Access?",
-        this.english ? `Level ${approvalLevel.full} \xB7 Maximum permissions for this chat and folder. You can revoke access at any time.` : `Livello ${approvalLevel.full} \xB7 Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.`,
+        this.english ? "Maximum permissions for this chat and folder. You can revoke access at any time." : "Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.",
         "automatic-approval-dialog full-access-dialog"
       );
       this.approvalDetails(dialog, body, this.english ? "YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.");
@@ -22626,17 +22625,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.q("#approval-control").hidden = !this.operator || !this.project || this.readingSharedChat || guide;
       this.q("#approval-label").textContent = this.t("Approvazioni");
       select.disabled = this.sending || trash || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId);
-      const prefix = en ? "Level " : "Livello ";
-      const levelOption = (value, name) => {
+      const modeOption = (value, label2) => {
         const option = select.querySelector("option[value=" + value + "]");
-        const label2 = approvalLevel[value] + " \xB7 " + name;
         if (option.textContent !== label2) option.textContent = label2;
-        if (option.getAttribute("aria-label") !== prefix + label2) option.setAttribute("aria-label", prefix + label2);
         return option;
       };
-      levelOption("manual", this.t("Manuale"));
-      levelOption("automatic", this.t("Automatica")).disabled = !this.canChooseAutomatic;
-      const full = levelOption("full", "Full Access");
+      modeOption("manual", this.t("Manuale"));
+      modeOption("automatic", this.t("Automatica")).disabled = !this.canChooseAutomatic;
+      const full = modeOption("full", "Full Access");
       full.hidden = full.disabled = !this.fullAccessWorkspace;
       const custom = select.querySelector("option[value=custom]");
       custom.textContent = this.t("Personalizzata");
@@ -22645,8 +22641,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       select.value = mode;
       const accessHint = this.renderFullAccess(mode !== "full");
       const hint = mode === "full" ? (en ? "Maximum permissions. " : "Permessi massimi. ") + accessHint : trash ? en ? "Confirm the exact path before moving it to trash." : "Conferma il percorso prima di spostarlo nel cestino." : mode === "custom" ? en ? "Custom permissions for this request only." : "Permessi personalizzati solo per questo invio." : terminal?.kind === "recipe" ? approval?.permissions.commands ? en ? "The authorized command runs automatically." : "Il comando autorizzato parte automaticamente." : en ? "You can approve the exact command before it runs." : "Puoi approvare il comando prima che parta." : mode === "manual" ? this.t("Ti chiede conferma per modifiche, comandi e rilasci.") : this.usesEditorWorkspace ? en ? "File edits and ordinary local commands run automatically." : "Modifiche ai file e comandi locali ordinari partono automaticamente." : en ? "File edits and authorized recipes run automatically." : "Modifiche ai file e ricette autorizzate partono automaticamente.";
-      const level = select.selectedOptions[0]?.getAttribute("aria-label");
-      select.title = level ? level + ". " + hint : hint;
+      const name = select.selectedOptions[0]?.label;
+      select.title = name && mode !== "custom" ? name + ". " + hint : hint;
       this.q("#approval-mode-hint").textContent = select.title;
     }
     get canChooseAutomatic() {
