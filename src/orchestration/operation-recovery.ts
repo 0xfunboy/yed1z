@@ -4,6 +4,7 @@ import { directoryIdentity } from '../execution/workbench-protection.ts';
 import { inspectFile } from '../execution/file-inspection.ts';
 import { posix } from 'node:path';
 import type { Approval, Run, RunOperation, Conversation } from '../contracts.ts';
+import { confirmedUnstartedProcess } from '../execution/remote.ts';
 import { execute } from '../execution/index.ts';
 import { checkDownload, coordinatorDownloads, downloadApproval, downloadPolicy } from '../execution/download.ts';
 import type { RunnerReceipt } from '../execution/runner-journal.ts';
@@ -35,6 +36,36 @@ export function needsDownloadCheck(op:RunOperation) {
     return op.kind==='write' && op.state==='uncertain' && (
         op.remoteOperationId===op.id && (!!op.download || op.label.startsWith('download_file · ')) ||
         !op.remoteOperationId && !!op.download?.localParentIdentity);
+}
+
+export function needsOperationCheck(op:RunOperation) {
+    return needsDownloadCheck(op) || op.kind==='command' && op.state==='uncertain' &&
+        op.remoteOperationId===op.id && !!op.resource;
+}
+
+export async function inspectStoppedCommand(host:Orchestrator,run:Run,op:RunOperation,signal:AbortSignal) {
+    if (run.mode!=='chat' || op.kind!=='command' || !needsOperationCheck(op) || host.active.has(run.id) || !op.resource) return;
+    const authorized=()=>{
+        const actor=currentActor(host.store,run.ownerId,{projectId:run.projectId,trustedExecution:true});
+        const project=host.assertRunScope(actor,host.store.projectFor(actor,run.projectId),run);
+        const target=host.target(project);
+        if (target.kind!=='ssh' || target.id!==run.spec?.targetId || project.workspace!==run.spec.workspace ||
+            !target.resourceMachineId || op.resource?.machineId!==target.resourceMachineId) return;
+        const workspace=op.executionWorkspace ?? project.workspace;
+        if (!workspace) return;
+        if (workspace!==project.workspace) {
+            if (!run.spec.serverId || !target.workspaceSubdirectoriesOnly || project.workspace!=='.') return;
+            host.workbench.assertDestination(actor,run.spec.serverId,target.id,op.resource.path,true);
+        }
+        return {target,workspace};
+    };
+    const scope=authorized();
+    if (!scope) return;
+    const {target,workspace}=scope;
+    if ((await canonicalWorkspaceResource(target,workspace)).path!==op.resource.path) return;
+    if (!await confirmedUnstartedProcess(target,workspace,op.id,signal) || !authorized()) return;
+    record(host,run,op,signal,{outcome:'not_applied',actorId:'system:command-inspector',
+        note:'Il registro del server conferma che il runner si è fermato prima dell’avvio del processo.'},false);
 }
 
 /** The node must match its durable request digest and check the executor,
@@ -107,9 +138,11 @@ function record(host:Orchestrator,run:Run,op:RunOperation,signal:AbortSignal,
     if (signal.aborted || host.active.has(run.id)) return;
     const latest=host.store.require<Run>('run',run.id);
     const operation=latest.operations?.find(o=>o.id===op.id);
-    if (!operation || !needsDownloadCheck(operation) || operation.digest!==op.digest) return;
+    if (!operation || !needsOperationCheck(operation) || operation.digest!==op.digest || operation.kind!==op.kind ||
+        operation.executionWorkspace!==op.executionWorkspace || operation.resource?.path!==op.resource?.path ||
+        operation.resource?.machineId!==op.resource?.machineId) return;
     const applied=observed.outcome==='applied';
-    const actionText=applied?'File verificato sul server.':resumable
+    const actionText=op.kind==='command'?'Comando non avviato.':applied?'File verificato sul server.':resumable
         ? 'Nessun file pubblicato. Puoi chiedere di riprendere il download con una nuova autorizzazione.'
         : 'Download interrotto. Nessun file pubblicato.';
     operation.reconciliation={outcome:observed.outcome,note:observed.note,actorId:observed.actorId,

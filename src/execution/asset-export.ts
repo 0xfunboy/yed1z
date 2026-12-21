@@ -185,6 +185,7 @@ export async function publishAsset(request:Omit<ExecutionRequest,'operation'> & 
             assert(stat.isFile() && stat.nlink===1 && directoryIdentity(stat)===staged[index].identity &&
                 stat.size===contents[index].length,409,'EXECUTION_UNCERTAIN','File esportato non verificabile.');
             const digest=createHash('sha256');
+            signal.throwIfAborted();
             for await(const chunk of handle.createReadStream({signal,autoClose:false,end:stat.size-1}))digest.update(chunk);
             const saved=await lstat(await ws.resolve(file.path));
             assert(directoryIdentity(saved)===staged[index].identity && saved.nlink===1 && saved.ctimeMs===stat.ctimeMs &&

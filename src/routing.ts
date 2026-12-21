@@ -72,6 +72,8 @@ export interface RoutingRequest extends RouteRequirements {
     waitForExternal?: boolean;
     pauseForWorker?: boolean;
     automaticSwitch?: boolean;
+    /** Coordinator-only, bound to the user's selection, never an inferred fallback. */
+    explicitChatRouteId?: string;
 }
 export interface RouteReservation extends RouteDecision {
     route: ModelRoute;
@@ -334,6 +336,11 @@ export class RouteRouter {
         const family = request.accountSelection === 'same-model';
         if (family && (strategy !== 'auto' || request.alternativeRouteIds?.length)) throw new AppError(400, 'ROUTING', 'La selezione del modello consente solo i suoi account.');
         const automaticSwitch=request.automaticSwitch ?? (strategy==='auto' && !family);
+        // Smart fallback is compatible with a manual first choice. Only that
+        // route may use the same cold-start path as a pinned chat.
+        const explicit = request.purpose==='chat' && request.explicitChatRouteId===request.preferredRouteId
+            ? request.explicitChatRouteId : undefined;
+        const autonomous = (routeId: string) => automaticSwitch && routeId!==explicit;
         const ids = [...new Set([request.preferredRouteId, ...(strategy === 'auto' ? request.alternativeRouteIds ?? [] : [])])];
         const options: RouteRequirements = { ...request, nativeAllowed: request.nativeAllowed ?? false,
             accessAccountRotation: strategy === 'auto' || family || !!request.alternativeRouteIds?.length };
@@ -347,7 +354,7 @@ export class RouteRouter {
             const observation = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : undefined;
             return observation?.status === 'available' && observation.residentModel === entry.route.model;
         });
-        const needsResidency = (candidate: Candidate) => this.catalog.config.providers.some(provider =>
+        const needsResidency = (candidate: Candidate) => autonomous(candidate.route.id) && this.catalog.config.providers.some(provider =>
             provider.id === candidate.provider.id && provider.residency && provider.activation);
         while (true) {
             signal.throwIfAborted();
@@ -404,7 +411,7 @@ export class RouteRouter {
             const immediateOnly = Boolean(automaticSwitch && !requireFullPreflight && preferred && !needsResidency(preferred)
                 && !inspection!.busyResourceIds.length && !inspection!.queueCount && eligible.some(needsResidency));
             if (automaticSwitch && !immediateOnly) {
-                const preflight = checkAutonomousResidency(candidates, this.catalog, signal, started + maxWaitMs);
+                const preflight = checkAutonomousResidency(candidates.filter(c=>autonomous(c.route.id)), this.catalog, signal, started + maxWaitMs);
                 if (preflight) await preflight;
             }
             eligible = immediateOnly ? [preferred] : order(candidates.filter(candidate => !candidate.unavailable));
@@ -472,7 +479,7 @@ export class RouteRouter {
                         isolatedChat: this.permitsIsolatedChat(candidate.provider, candidate.account, options) });
                 let released = false;
                 return {
-                    automaticSwitch, creditAttemptId:credit.id, invoke:credit.invoke,
+                    automaticSwitch:autonomous(current.id), creditAttemptId:credit.id, invoke:credit.invoke,
                     ...resolved, release: () => {
                         if (released) return;
                         released = true;

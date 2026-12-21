@@ -67,7 +67,7 @@ import type { WorkbenchServers } from './workbench-servers.ts';
 import { executeWorkspaceTerminal, resolveTerminalRequest } from './orchestration/workspace-terminal.ts';
 import type { EditorExecutionScope, WorkbenchEntryIdentity } from './workbench-types.ts';
 import { coordinatorDownloads } from './execution/download.ts';
-import { inspectStoppedDownload, needsDownloadCheck } from './orchestration/download-recovery.ts';
+import { inspectStoppedCommand, inspectStoppedDownload, needsOperationCheck } from './orchestration/operation-recovery.ts';
 const terminal = new Set<Run['status']>(['succeeded', 'failed', 'cancelled']);
 function reconciliationError(error:unknown):never {
     const code=(error as NodeJS.ErrnoException)?.code;
@@ -211,9 +211,18 @@ export class Orchestrator {
             const originalRun = original.runId && this.store.get<Run>('run', original.runId);
             assert(!originalRun || originalRun.ownerId === user.id && (!originalRun.sourceMessageId || originalRun.sourceMessageId === original.id),
                 409, 'MESSAGE_EDIT', 'Puoi modificare una richiesta iniziale. Le indicazioni date a una missione fanno parte del suo storico.');
+            // A closed turn can still own an uncertain receipt. Keep it visible,
+            // without preventing edits to later requests or an explicit new copy.
+            const unsettled = this.store.unsettledConversationRunIds(conversation).map(key => this.store.require<Run>('run',key));
             assert(![...this.active.values()].some(activity => activity.run.conversationId === conversationId)
-                && !this.store.conversationHasOpenRuns(conversation) && !conversation.messages.some(message => message.status === 'streaming'),
-                409, 'ACTIVE_RUN', 'Concludi le attività aperte e riconcilia gli effetti incerti prima di modificare la conversazione.');
+                && !conversation.messages.some(message => message.status === 'streaming')
+                && unsettled.every(prior => prior.operations?.some(op => op.state === 'uncertain')
+                    && !prior.operations.some(op => ['dispatched','awaiting_approval','running'].includes(op.state))
+                    && (terminal.has(prior.status) || prior.mode === 'chat' && ['interrupted','paused'].includes(prior.status))),
+                409, 'ACTIVE_RUN', 'Concludi le attività aperte prima di modificare la conversazione.');
+            const affected = new Set(conversation.messages.slice(index).map(item => item.runId));
+            assert(rewrite.asCopy || unsettled.every(prior => terminal.has(prior.status) && !affected.has(prior.id)),
+                409, 'EDIT_PRESERVE_HISTORY', 'Una verifica è ancora aperta. Invia la modifica come nuovo messaggio per conservare lo storico.');
             // Validate before replacing the transcript. A direct API call must respect
             // the same library as the picker, including files inherited by a branch.
             const referenced = new Set(conversation.messages.flatMap(message => message.attachmentIds ?? []));
@@ -226,10 +235,12 @@ export class Orchestrator {
             const previousOmissions = originalRun ? originalRun.spec?.omittedAttachmentIds : undefined;
             omittedAttachmentIds = [...new Set([...(previousOmissions ?? []),...(original.attachmentIds ?? [])])]
                 .filter(key => !input.attachmentIds?.includes(key) && this.store.get<Artifact>('artifact',key));
-            replaced = conversation.messages.splice(index);
-            conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
-            if (index === 0 && conversation.automaticTitle === undefined && conversation.title === legacyRequestTitle(original.text)) {
-                conversation.automaticTitle = true;
+            if (!rewrite.asCopy) {
+                replaced = conversation.messages.splice(index);
+                conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
+                if (index === 0 && conversation.automaticTitle === undefined && conversation.title === legacyRequestTitle(original.text)) {
+                    conversation.automaticTitle = true;
+                }
             }
         }
         const baseProject = this.store.projectFor(user,conversation.projectId);
@@ -496,6 +507,9 @@ export class Orchestrator {
         const run: Run = {
             id: id('run'), projectId: project.id, conversationId, ownerId: user.id, goal: text,
             sourceMessageId, parentRunId: parentRun?.id, spec: { ...this.runSpec(project),
+                ...(intent.mode==='chat' && !intentRouting && routeId &&
+                    (input.routeId===routeId || savedRouteId===routeId && conversation.intentRouting!==true) &&
+                    {explicitChatRouteId:routeId}),
                 ...(omittedAttachmentIds?.length && {omittedAttachmentIds}),
                 ...(defaults ? {balancedTeam:{
                     pools:(['coder','researcher'] as const).filter(role => !!defaults.taskModelPool[role]),
@@ -672,25 +686,27 @@ export class Orchestrator {
             if (terminal.has(run.status)) this.editorWorkspaces?.releaseAutomaticTurn(run);
             this.active.delete(run.id);
             this.onTurnSettled?.(run);
-            if (run.mode==='chat' && run.operations?.some(needsDownloadCheck)) void this.checkDownloads([run]);
+            if (run.mode==='chat' && run.operations?.some(needsOperationCheck)) void this.checkInterruptedOperations([run]);
         });
     }
-    private readonly checkingDownloads=new Set<string>();
+    private readonly checkingOperations=new Set<string>();
     readonly inspectionShutdown=new AbortController();
-    async checkDownloads(runs:Run[]):Promise<void> {
+    async checkInterruptedOperations(runs:Run[]):Promise<void> {
         for (const run of runs) {
             if (run.mode!=='chat' || this.active.has(run.id)) continue;
-            for (const op of run.operations?.filter(needsDownloadCheck) ?? []) {
+            for (const op of run.operations?.filter(needsOperationCheck) ?? []) {
                 if (this.inspectionShutdown.signal.aborted) return;
-                if (this.checkingDownloads.has(op.id)) continue;
-                this.checkingDownloads.add(op.id);
+                if (this.checkingOperations.has(op.id)) continue;
+                this.checkingOperations.add(op.id);
                 try {
-                    await inspectStoppedDownload(this,run,op,AbortSignal.any([this.inspectionShutdown.signal,AbortSignal.timeout(600_000)]));
+                    const command=op.kind==='command';
+                    const inspect=command ? inspectStoppedCommand : inspectStoppedDownload;
+                    await inspect(this,run,op,AbortSignal.any([this.inspectionShutdown.signal,AbortSignal.timeout(command?15_000:600_000)]));
                 } catch (error) {
                     if (!this.inspectionShutdown.signal.aborted)
-                        this.emit(run,'download.verification_pending','Verifica automatica non conclusa. Puoi continuare le attività indipendenti.',
+                        this.emit(run,op.kind==='command'?'command.verification_pending':'download.verification_pending','Verifica automatica non conclusa. Puoi continuare le attività indipendenti.',
                             {operationId:op.id,code:(error as NodeJS.ErrnoException).code},op.taskId);
-                } finally { this.checkingDownloads.delete(op.id); }
+                } finally { this.checkingOperations.delete(op.id); }
             }
         }
     }

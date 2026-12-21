@@ -514,6 +514,8 @@ export interface ConversationRewrite {
     messageId: string;
     expectedLastMessageId: string;
     expectedHistoryRevision: number;
+    /** A separate request, with the original transcript and its receipts kept in place. */
+    asCopy?: boolean;
 }
 export type RunStatus = 'queued' | 'planning' | 'executing' | 'reviewing' | 'verifying' | 'awaiting_release' | 'deploying' | 'succeeded' | 'failed' | 'paused' | 'cancelled' | 'interrupted' | 'blocked';
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'blocked';
@@ -561,6 +563,8 @@ export interface RunOperation {
     reconciliation?: { outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; actorId: string; decidedAt: string; executorStopped?: boolean; evidence?: string };
 }
 export interface RunSpec {
+    /** Chat selection captured before fallback. A handover never changes this identity. */
+    explicitChatRouteId?: string;
     /** Documents removed from the edited request must not be reattached by automatic retrieval. */
     omittedAttachmentIds?: string[];
     editorChatFolder?: import('./editor-workspace-protocol.ts').EditorChatFolder;

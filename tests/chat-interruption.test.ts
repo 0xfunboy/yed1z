@@ -165,6 +165,55 @@ for (const native of [false,true]) test('a fresh message bypasses a stopped unce
     assert.equal(run.operations![0]!.state,'uncertain');
 });
 
+for (const native of [false,true]) for (const closed of [false,true]) test('editing a request with an uncertain receipt offers an explicit new message in '+(native?'VS Code':'Web')+' '+(closed?'after closing':'while interrupted'), async t=>{
+    const {api,run,thread}=interruptedDownload(native);
+    if(closed) run.status='cancelled';
+    api.state.workbenchFeatures={...api.state.workbenchFeatures,messageEditing:true};
+    const {root,dom,click,flush,buttonText}=await setup(t,api);
+    const draft=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+    draft.value='Da conservare';
+    draft.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    click('.chat-message-edit');
+    const dialog=root.querySelector<HTMLDialogElement>('.message-rewrite-dialog[open]')!;
+    assert.match(dialog.textContent!,/turno originale e le ricevute resteranno in chat/);
+    const save=buttonText('Invia come nuovo messaggio',dialog);
+    assert.equal(save.disabled,true);
+    const edit=dialog.querySelector('textarea')!;
+    edit.value='Elenca le verifiche da fare prima di riprovare.';
+    edit.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    save.click(); await flush();
+    const posts=api.calls.filter(c=>c.method==='POST' && /\/(rewrite|messages|cancel|reconcile|resume)$/.test(c.path));
+    assert.equal(posts.length,1);
+    assert.equal(posts[0]!.path,'/api/conversations/c1/messages');
+    assert.equal(posts[0]!.body.asCopy,true);
+    assert.equal(posts[0]!.body.messageId,thread.messages[0]!.id);
+    assert.equal(posts[0]!.body.expectedLastMessageId,thread.messages.at(-1)!.id);
+    assert.equal(posts[0]!.body.text,edit.value);
+    assert.equal(posts[0]!.body.queue,undefined);
+    assert.equal(draft.value,'Da conservare');
+    assert.equal(run.operations![0]!.state,'uncertain');
+});
+
+test('a verification outside the loaded activity page changes the edit choice without sending automatically', async t=>{
+    const api=new FixtureApi();
+    api.state.workbenchFeatures={...api.state.workbenchFeatures,messageEditing:true};
+    api.fault=(_method,path)=>path.endsWith('/rewrite') ? new ApiError('Verifica in corso',409,'EDIT_PRESERVE_HISTORY') : undefined;
+    const {root,dom,click,flush,buttonText}=await setup(t,api);
+    click('.chat-message-edit');
+    const dialog=root.querySelector<HTMLDialogElement>('.message-rewrite-dialog[open]')!;
+    const edit=dialog.querySelector('textarea')!;
+    edit.value='Usa questo testo aggiornato.';
+    edit.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+    buttonText('Salva e reinvia',dialog).click();
+    await flush();
+    assert.equal(api.calls.some(c=>c.path.endsWith('/messages')),false);
+    assert.match(dialog.textContent!,/conferma l’invio come nuovo messaggio/);
+    assert.equal(edit.value,'Usa questo testo aggiornato.');
+    buttonText('Invia come nuovo messaggio',dialog).click();
+    await flush();
+    assert.equal(api.calls.find(c=>c.path.endsWith('/messages'))?.body.asCopy,true);
+});
+
 for (const native of [false,true]) test('close keeps the download verifiable in history after a runner error in '+(native?'VS Code':'Web'), async t=>{
     const {api,run} = interruptedDownload(native);
     const {root,dom,flush,buttonText} = await setup(t,api);
@@ -195,12 +244,17 @@ for (const native of [false,true]) test('close keeps the download verifiable in 
     await flush();
     assert.equal(run.status,'cancelled');
     assert.equal(run.operations![0]!.state,'uncertain');
+    const summary=root.querySelector('.message-operation-summary')!;
+    assert.match(summary.textContent!,/Esito incerto.*Turno chiuso/);
+    assert.doesNotMatch(summary.textContent!,/Turno non riuscito/);
     assert.equal(next.hidden,true);
     assert.equal(input.value,'Bozza per dopo');
     assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
     busy=false;
     buttonText('Verifica esito',root.querySelector('.message-operation-summary')!).click();
     const after=root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    assert.match(after.textContent!,/Controlla i file e i processi/);
+    assert.match(after.textContent!,/Registrare l’esito non riesegue l’operazione/);
     assert.equal(after.querySelector('select')!.value,'');
     after.querySelector('select')!.value='not_applied';
     after.querySelector('textarea')!.value='File assente e processo terminato';

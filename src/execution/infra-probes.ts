@@ -58,6 +58,7 @@ async function usage(path: string) {
 async function diskUsage(root: string, signal: AbortSignal) {
     const [system, workspace] = await Promise.all([usage('/'), usage(root)]);
     let table = '', truncated = false;
+    signal.throwIfAborted();
     try {
         for await (const chunk of fs.createReadStream('/proc/self/mountinfo', {signal, encoding: 'utf8'})) {
             if (table.length + chunk.length > 512 * 1024) { truncated = true; break; }

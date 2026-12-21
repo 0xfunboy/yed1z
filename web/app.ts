@@ -4124,7 +4124,15 @@ export class ControlRoom {
     if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
     const epoch = this.identityEpoch;
     const expectedWorkspace = this.turnWorkspace();
-    const { dialog, body } = this.modal(this.english ? 'Edit message' : 'Modifica messaggio', this.english
+    // Keep an unresolved operation reachable from its original turn. The server
+    // checks the full history, including turns outside the loaded activity page.
+    const affected = new Set(chat.messages.slice(chat.messages.indexOf(message)).map(item => item.runId));
+    let asCopy = this.conversationRuns.some(run => run.operations?.some(op => op.state === 'uncertain')
+      && (affected.has(run.id) || !closedRunStatuses.has(run.status)));
+    const copyHint = this.english
+      ? 'An operation still needs verification. Your edit will be sent as a new message. The original turn and its receipts will stay in the chat.'
+      : 'Un’operazione è ancora da verificare. La modifica verrà inviata come nuovo messaggio. Il turno originale e le ricevute resteranno in chat.';
+    const { dialog, body } = this.modal(this.english ? 'Edit message' : 'Modifica messaggio', asCopy ? copyHint : this.english
       ? 'The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available.'
       : 'La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attività già eseguite rimangono disponibili.', 'message-rewrite-dialog');
     const form = this.el('form');
@@ -4132,7 +4140,8 @@ export class ControlRoom {
     text.rows = 7; text.required = true; text.value = message.text;
     text.maxLength = conversationMessageChars(this.automaticModel ? undefined : this.route(this.routeId)?.contextWindow);
     const error = this.el('p', 'form-error'); error.hidden = true;
-    const save = this.el('button', 'button primary', this.english ? 'Save and resend' : 'Salva e reinvia'); save.type = 'submit';
+    const copyLabel = this.english ? 'Send as new message' : 'Invia come nuovo messaggio';
+    const save = this.el('button', 'button primary', asCopy ? copyLabel : this.english ? 'Save and resend' : 'Salva e reinvia'); save.type = 'submit';
     const actions = this.el('div', 'dialog-actions');
     actions.append(this.button(this.t('Annulla'), () => dialog.close(), { className: 'button subtle' }), save);
     const stillViewing = () => !this.disposed && epoch === this.identityEpoch && this.conversationId === chat.id &&
@@ -4186,8 +4195,12 @@ export class ControlRoom {
         if (this.draftAttachments(attachmentIds).length !== files.length) throw new Error(this.t('File non più disponibile'));
         if (files.filter(file=>file.mime.startsWith('image/')).reduce((sum,file)=>sum+file.bytes,0)>MAX_BINARY_ATTACHMENT_BYTES)
           throw new Error(this.english ? 'The combined image size exceeds 5 MiB.' : 'Le immagini del turno superano complessivamente 5 MiB.');
-        const { intent, mode } = this.classifyComposerText(text.value, files.length, chat.messages.slice(0, chat.messages.indexOf(message)));
-        if (this.openChat || this.activeMission) throw new Error(this.english
+        const history = asCopy ? chat.messages : chat.messages.slice(0, chat.messages.indexOf(message));
+        const { intent, mode } = this.classifyComposerText(text.value, files.length, history);
+        const open = this.openChat;
+        const canContinue = asCopy && open && ['interrupted','paused'].includes(open.status)
+          && open.operations?.some(op => op.state === 'uncertain');
+        if (open && !canContinue || this.activeMission) throw new Error(this.english
           ? 'Finish the open activity before replacing this part of the chat.' : 'Concludi le attività aperte prima di sostituire questa parte della chat.');
         const blocker = this.composerBlocker(intent, false, text.value, true);
         if (blocker) throw new Error(blocker.text);
@@ -4196,9 +4209,9 @@ export class ControlRoom {
         try {
           const workspaceIsolation = intent.mode === 'mission' ? this.nextWorkspaceIsolation : undefined;
           const scope = this.routingKey, temporary = this.nextRouting.get(scope);
-          const run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
+          const run = await this.api.request<Run>('POST', `/api/conversations/${encodeURIComponent(chat.id)}/${asCopy ? 'messages' : 'rewrite'}`, {
             ...this.turnSettings(intent), expectedWorkspace, text: text.value, mode, ...(workspaceIsolation ? { workspaceIsolation } : {}),
-            messageId, attachmentIds, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id
+            messageId, attachmentIds, expectedHistoryRevision: chat.historyRevision ?? 0, expectedLastMessageId: last.id, ...(asCopy && {asCopy:true})
           });
           if (this.nextRouting.get(scope) === temporary) this.nextRouting.delete(scope);
           if (this.nextApproval === approval) this.nextApproval = undefined;
@@ -4211,6 +4224,16 @@ export class ControlRoom {
           await this.loading;
           await this.refresh();
           if (stillViewing()) this.q('#message-input').focus();
+        } catch (reason) {
+          if (!asCopy && reason instanceof ApiError && reason.code === 'EDIT_PRESERVE_HISTORY') {
+            // Ask for explicit confirmation of the changed effect. Never retry a submission here.
+            asCopy = true;
+            dialog.querySelector('.dialog-header p')!.textContent = copyHint;
+            save.textContent = copyLabel;
+            throw new Error(this.english ? 'Review the edit and confirm sending it as a new message.'
+              : 'Controlla la modifica e conferma l’invio come nuovo messaggio.');
+          }
+          throw reason;
         } finally {
           text.readOnly = false;
           if (!this.disposed && epoch === this.identityEpoch) { this.sending = false; this.updateComposer(); }
@@ -4723,8 +4746,8 @@ export class ControlRoom {
     const canClose = this.canControlRun(run);
     return {
       turn:true,
-      text: this.english ? 'Outcome unknown. You can send a new request. Check the operation before retrying it.'
-        : 'Esito incerto. Puoi inviare una nuova richiesta. Verifica l’operazione prima di ripeterla.',
+      text: this.english ? 'No confirmation from the machine. You can send a new request. Check what changed before repeating the operation.'
+        : 'Manca la conferma dalla macchina. Puoi inviare una nuova richiesta. Verifica cosa è cambiato prima di ripetere l’operazione.',
       label:this.english ? 'Close turn' : 'Chiudi turno',
       key:JSON.stringify([run.id, operation.id, run.updatedAt, canVerify, canClose]),
       verify:canVerify ? () => this.reconcileDialog(run, operation) : undefined,
@@ -6899,11 +6922,15 @@ export class ControlRoom {
   }
 
   private reconcileDialog(run: Run, operation: RunOperation): void {
-    const { dialog, body } = this.modal(this.t('Riconcilia l’effetto'), this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`);
+    const { dialog, body } = this.modal(run.mode === 'chat' ? (this.english ? 'Verify outcome' : 'Verifica esito') : this.t('Riconcilia l’effetto'),
+      run.mode === 'chat' ? (this.english
+        ? `YED1Z could not confirm what “${operation.label}” changed. Check the files and processes on the machine before recording an outcome.`
+        : `YED1Z non ha potuto confermare gli effetti di «${operation.label}». Controlla i file e i processi sulla macchina prima di registrare l’esito.`)
+        : this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`);
     if (run.mode === 'chat') {
       body.append(this.el('p','fine-print',this.english
-        ? 'If you are unsure, verify later. You can continue chatting without repeating this operation.'
-        : 'Se hai dubbi, rimanda la verifica. Puoi continuare in chat senza ripetere l’operazione.'));
+        ? 'Recording an outcome does not run the operation again. If you are unsure, choose “Verify later”. You can continue chatting while conflicting changes remain blocked.'
+        : 'Registrare l’esito non riesegue l’operazione. Se hai dubbi, scegli «Verifica più tardi». Puoi continuare in chat. Le modifiche in conflitto restano sospese.'));
       const others = run.operations?.filter(item => item.state === 'uncertain' && item.id !== operation.id);
       if (others?.length) {
         const list = this.el('details');

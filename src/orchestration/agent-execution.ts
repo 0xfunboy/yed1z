@@ -285,6 +285,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 preferPrimaryWhenFree: !httpAlternatives && run.mode === 'chat' && (!!smart || run.routing?.intentRouting === true && !!this.config.defaultConversationModel),
                 ownCodexOnly: !task.operatorModel && (run.routing?.intentRouting === true ||
                     task.role === 'reviewer' && run.spec?.balancedTeam?.reviewer === true),
+                explicitChatRouteId: isChat && task.role==='primary' ? run.spec?.explicitChatRouteId : undefined,
                 automaticSwitch: !pinned && (run.mode !== 'chat' && ['coder','researcher','reviewer'].includes(task.role) &&
                     run.routing?.strategy !== 'pinned' || run.routing?.strategy === 'auto' && !family), originalRouteId:initialRouteId,
                 accountSelection: allowFallback && family ? 'same-model' : undefined, excludedAccountIds: exhaustedAccounts,
@@ -2427,7 +2428,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         hostReadNames.add(call.name);
                         rememberRead({tool:call.name,args});
                     }
-                    if (operation && !executableUnavailable(resultTool)) mutatingToolCompleted = true;
+                    const noProcess = call.name==='run_command' && !resultTool.ok && !resultTool.evidence.length &&
+                        !resultTool.changedFiles?.length && (resultTool.data as {notStarted?:unknown}|undefined)?.notStarted===true;
+                    if (operation && !noProcess) mutatingToolCompleted = true;
                     const stopped = nativeCommand && operation && !resultTool.ok
                         ? confirmedEditorStop(resultTool.evidence,target?.id,project.workspace,operation.id) : undefined;
                     const uncertain = Boolean(operation && !stopped && resultTool.evidence.some(e => e.cancelled || e.timedOut || e.uncertain));

@@ -71,6 +71,7 @@ export async function inspectDownload(journal:RunnerJournal,target:ExecutionTarg
             try {
                 requireProof(sameFile(entry,await handle.stat()),'File del download cambiato.');
                 const hash=createHash('sha256');
+                signal.throwIfAborted();
                 for await(const chunk of handle.createReadStream({signal,autoClose:false,highWaterMark:1024**2,end:entry.size-1})) hash.update(chunk);
                 requireProof(hash.digest('hex')===download.sha256,'SHA-256 del file diverso da quello richiesto.');
             } finally { await handle.close(); }

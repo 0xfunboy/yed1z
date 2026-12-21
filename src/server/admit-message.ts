@@ -18,7 +18,11 @@ export async function admitMessage(app: Application, user: User, key: string, b:
 }): Promise<Run> {
     const checkDestination = () => checkTurnDestination(app.store, user, key, b.expectedWorkspace, options.fromBrowser);
     checkDestination();
-    const rewrite = options.rewrite ? {
+    // Copies use the append endpoint so even an older coordinator cannot truncate history.
+    const asCopy = b.asCopy === true;
+    assert(!asCopy || !options.rewrite, 400, 'INVALID', 'Invia la copia come nuovo messaggio.');
+    const rewrite = options.rewrite || asCopy ? {
+        asCopy,
         messageId: str(b.messageId, 'Messaggio da modificare', 120),
         expectedLastMessageId: str(b.expectedLastMessageId, 'Ultimo messaggio osservato', 120),
         expectedHistoryRevision: integer(b.expectedHistoryRevision, -1, 0, Number.MAX_SAFE_INTEGER - 1)
@@ -49,7 +53,7 @@ export async function admitMessage(app: Application, user: User, key: string, b:
         assert(typeof b.text === 'string', 400, 'INVALID', 'Messaggio non valido.');
         const conversation = app.store.own<Conversation>(user, 'conversation', key);
         const project = app.store.projectFor(user, conversation.projectId);
-        const webHistory = rewrite
+        const webHistory = rewrite && !rewrite.asCopy
             ? conversation.messages.slice(0, Math.max(0, conversation.messages.findIndex(message => message.id === rewrite.messageId)))
             : conversation.messages;
         // A connected editor declares its destination for every turn. Validate that

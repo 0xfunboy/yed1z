@@ -70,6 +70,11 @@ export function recoveryFeedback(name:string,result:ExecutionResult,native:boole
         return {instruction:'Container count is unknown. Do not repeat this check. For service health use an offered direct diagnostic such as rpc_health or service_status instead.'};
     const preparation=result.data as {notStarted?:unknown;reason?:unknown} | undefined;
     if (name==='run_command' && !native && !result.ok && !result.evidence.length && !result.changedFiles?.length &&
+        preparation?.notStarted===true && ['preparation_failed','runner_stopped'].includes(String(preparation.reason))) return {
+        notStarted:true,reason:preparation.reason,
+        instruction:'The runner confirmed no process started. Inspect the error, use a suitable file tool or correct the cause before trying another command. Respect all approval requirements.'
+    };
+    if (name==='run_command' && !native && !result.ok && !result.evidence.length && !result.changedFiles?.length &&
         preparation?.notStarted===true && preparation.reason==='workspace_limit') return {
         notStarted:true,reason:'workspace_limit',
         instruction:'No process started. Use file tools in separate folders or a narrower working directory. Do not repeat the broad scan.'

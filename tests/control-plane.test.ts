@@ -1661,6 +1661,44 @@ test('rewriting validates replacement files before removing history and accepts 
   assert.equal(f.app.knowledge.artifact(f.alice.user,old.id).artifact.id,old.id);
 });
 
+for (const status of ['cancelled','interrupted'] as const) test(status+' chat with uncertain effects can accept an edited copy and later edits without losing the receipt', async t=>{
+  const f=await fixture(t,{completion:async()=>result('Risposta senza strumenti')});
+  const chat=f.conversation(), base='/api/conversations/'+chat.id;
+  const first=await f.api(base+'/messages',{body:{mode:'chat',text:'Spiegami la procedura di verifica.'}});
+  assert.equal(first.status,202);
+  await f.app.orchestrator.idle(first.data.id);
+  const original=()=>f.app.store.require<Run>('run',first.data.id);
+  const history=()=>f.app.store.require<Conversation>('conversation',chat.id);
+  const run=original();
+  run.status=status;
+  run.operations=[{id:'uncertain-command',taskId:run.tasks[0]!.id,state:'uncertain',kind:'command',label:'run_command',digest:'command',startedAt:now()}];
+  f.app.store.put('run',run);
+  const before=history();
+  const replacement={messageId:run.sourceMessageId,expectedHistoryRevision:0,expectedLastMessageId:before.messages.at(-1)!.id,
+    text:'Spiegami i controlli manuali.',mode:'chat'};
+  const copy={...replacement,asCopy:true};
+  assert.equal((await f.api(base+'/rewrite',{body:replacement})).data.code,'EDIT_PRESERVE_HISTORY');
+  assert.equal((await f.api(base+'/rewrite',{body:copy})).status,400);
+  assert.equal((await f.api(base+'/messages',{body:{...copy,expectedHistoryRevision:2}})).data.code,'CONVERSATION_CHANGED');
+  assert.deepEqual(history().messages,before.messages);
+  const sent=await f.api(base+'/messages',{body:copy});
+  assert.equal(sent.status,202,JSON.stringify(sent.data));
+  await f.app.orchestrator.idle(sent.data.id);
+  assert.notEqual(sent.data.id,run.id);
+  assert.equal(original().status,'cancelled');
+  assert.deepEqual(original().operations,run.operations);
+  assert.equal(f.app.store.all('conversation-rewrite').length,0);
+  assert.deepEqual(history().messages.slice(0,before.messages.length),before.messages);
+  assert.equal((await f.api(base+'/messages',{body:copy})).data.code,'CONVERSATION_CHANGED');
+  const next=await f.api(base+'/rewrite',{body:{...replacement,messageId:sent.data.sourceMessageId,
+    expectedLastMessageId:history().messages.at(-1)!.id,text:'Riassumi le verifiche importanti.'}});
+  assert.equal(next.status,202,JSON.stringify(next.data));
+  await f.app.orchestrator.idle(next.data.id);
+  assert.deepEqual(history().messages.slice(0,before.messages.length),before.messages);
+  assert.deepEqual(original().operations,run.operations);
+  assert.equal((await f.api(base,{method:'DELETE'})).status,409);
+});
+
 test('a rewrite leaves the transcript untouched while an activity is in progress', async t => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -1676,6 +1714,9 @@ test('a rewrite leaves the transcript untouched while an activity is in progress
     }});
     assert.equal(rejected.status, 409);
     assert.equal(rejected.data.code, 'ACTIVE_RUN');
+    const copy=await f.api(base+'/messages',{body:{asCopy:true,text:'Nuovo messaggio',mode:'chat',messageId:original.messages[0]!.id,
+      expectedLastMessageId:original.messages.at(-1)!.id,expectedHistoryRevision:0}});
+    assert.equal(copy.data.code,'ACTIVE_RUN');
     assert.equal(f.app.store.all('conversation-rewrite').length, 0);
     assert.equal(f.app.store.require<Conversation>('conversation', conversation.id).messages[0]?.text, 'Richiesta in corso');
   } finally { release(); }
@@ -3910,11 +3951,11 @@ test('legacy SSH download inspection binds the approval and retires a stopped ch
   host.store.put('conversation',conversation);
   host.store.put('run',run);
   host.store.put('approval',{...approval,detail:approval.detail.replace('packs/m.gguf','other.gguf')});
-  await host.checkDownloads([run]);
+  await host.checkInterruptedOperations([run]);
   assert.equal(journal.get(key)?.state,'uncertain');
   await assert.rejects(host.assertWorkspaceWritable(project),errorCode('RESOURCE_QUARANTINED'));
   host.store.put('approval',approval);
-  await host.checkDownloads([run]);
+  await host.checkInterruptedOperations([run]);
   assert.equal(journal.get(key)?.reconciliation?.outcome,'not_applied');
   const observed=host.store.require<Run>('run',run.id);
   assert.equal(observed.status,'cancelled');
@@ -3980,4 +4021,51 @@ test('chat assigns distinct workspace snapshots to isolated agents and records a
   const reply=f.app.store.require<Conversation>('conversation',key).messages.at(-1)!;
   assert.equal(reply.actions?.filter(step=>step.invocation==='consult_agents(…)').length,1);
   assert.doesNotMatch(JSON.stringify(reply.actions?.map(step=>step.invocation)),/Plan interfaces|Suggest tests/);
+});
+
+test('a stopped SSH chat is released only after the gated command is proved unstarted on its target', {skip:process.platform!=='linux'},async t=>{
+  const {sshAssetHost}=await import('./ssh-asset-fixture.ts');
+  const {RunnerJournal}=await import('../src/execution/runner-journal.ts');
+  const {canonicalWorkspaceResource}=await import('../src/resource-quarantine.ts');
+  const {root,target}=await sshAssetHost(t);
+  target.resourceMachineId='verified-test-machine';
+  await writeFile(path.join(path.dirname(root),'config.json'),JSON.stringify({targets:[target]}));
+  const f=await fixture(t,{completion:async()=>{throw new Error('No model call on recovery');}});
+  f.app.config.targets.push(target);
+  const journal=new RunnerJournal(target.runnerStateDirectory!,[]);
+  t.after(()=>journal.close());
+  const workspace='project';
+  await mkdir(path.join(root,workspace));
+  const project={...f.project,targetId:target.id,workspace};
+  f.app.store.put('project',project);
+  const host=f.app.orchestrator,conversation=f.conversation();
+  const run=persistedRun(project,conversation,f.routes.planner.id);
+  run.mode='chat';
+  run.status='cancelled';
+  run.errorCode='REMOTE_UNCERTAIN';
+  run.spec={...host.runSpec(project),workspaceActions:true,definitionDigest:'fixture'};
+  const key=id('op'),resource=await canonicalWorkspaceResource(target,workspace);
+  const {receipt}=journal.admit(key,target,workspace,{kind:'process',executable:'bash',args:['-c','exit 1']},resource,1);
+  run.operations=[{id:key,taskId:'previous-task',kind:'command',state:'uncertain',label:'run_command · bash',
+      startedAt:now(),digest:'d'.repeat(64),remoteOperationId:key,resource}];
+  conversation.messages.push({id:id('msg'),role:'assistant',runId:run.id,createdAt:now(),status:'error',text:'Prior notes',
+      actions:[{id:key,title:'run_command',kind:'command',status:'uncertain'}]});
+  host.store.put('conversation',conversation);
+  host.store.put('run',run);
+  await host.checkInterruptedOperations([run]);
+  assert.equal(journal.get(key)?.state,'running');
+  await assert.rejects(host.assertWorkspaceWritable(project),errorCode('RESOURCE_QUARANTINED'));
+  journal.db.prepare('UPDATE receipts SET body=? WHERE operation_id=?').run(JSON.stringify({...receipt,runnerPid:2_147_483_647}),key);
+  await host.checkInterruptedOperations([run]);
+  const observed=host.store.require<Run>('run',run.id);
+  assert.equal(journal.get(key)?.reconciliation?.outcome,'not_applied');
+  assert.equal(observed.operations?.[0].reconciliation?.outcome,'not_applied');
+  assert.equal(observed.status,'cancelled');
+  assert.equal(observed.errorCode,undefined);
+  assert.equal(host.store.conversationHasOpenRuns(conversation),false);
+  const previous=host.store.require<Conversation>('conversation',conversation.id).messages.at(-1)!;
+  assert.equal(previous.text,'Prior notes');
+  assert.equal(previous.actions?.[0].status,'failed');
+  assert.match(previous.actions![0].output!,/Comando non avviato/u);
+  await host.assertWorkspaceWritable(project);
 });

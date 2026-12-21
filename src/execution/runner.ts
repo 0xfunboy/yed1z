@@ -103,7 +103,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', adminExplorerCapability, 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','workbench-scan-path-v1','chat-destination-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', adminExplorerCapability, 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','inspect-process-v1','workbench-scan-path-v1','chat-destination-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -112,7 +112,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
         if (typeof frame.workspace !== 'string' || !frame.operation || typeof frame.operation !== 'object') { fail(new Error('Invalid execution request.')); return; }
         const operation = frame.operation as Operation, mutating = isWorkspaceMutation(operation.kind);
         const infrastructure = isInfrastructureOperation(operation);
-        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt', 'inspect_download', 'hash-file'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
+        if (infrastructure !== Boolean(infrastructureBinding) || (!negotiated && (mutating || ['receipt', 'reconcile_receipt', 'inspect_process', 'inspect_download', 'hash-file'].includes(operation.kind))) || negotiated && frame.protocol !== 2) {
           fail(Object.assign(new Error('Protocol 2 negotiation is required before mutations or receipt control, and before file hashing. No effect was dispatched.'), { code: 'RUNNER_PROTOCOL_REQUIRED', effectDispatched: false })); return;
         }
         const attachment=durable && operation.kind==='download' && operation.sha256 && typeof frame.downloadScope==='string' &&
@@ -139,6 +139,13 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
             if (Object.keys(frame).some(key => !['type','protocol','operationId','workspace','operation'].includes(key)) || !validOperationId(frame.operationId))
               throw Object.assign(new Error('Invalid infrastructure frame.'), {code:'RUNNER_REQUEST',effectDispatched:false});
             requireInfrastructureOperation(operation,target.infrastructure);
+          }
+          if (operation.kind==='inspect_process') {
+            const resource=await canonicalWorkspaceResource(target,workspace);
+            const notStarted=isDeepStrictEqual(operation.resource,resource) && getJournal().inspectProcess(operation.operationId,target.id,workspace,resource,generation);
+            complete({ok:notStarted,output:notStarted?'Comando non avviato.':'Esito da verificare.',evidence:[],
+              data:{notStarted,operationId:operation.operationId,generation,targetId:target.id,workspace,resource}});
+            return;
           }
           if (operation.kind === 'receipt' || operation.kind === 'reconcile_receipt' || operation.kind === 'inspect_download') {
             const receipt = operation.kind === 'inspect_download'
@@ -226,6 +233,18 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               if(attachment && controller.signal.aborted && !stopped && (downloadApproved || attachment.resume))throw error;
               // No filesystem mutation before the verified delivery. A rejected
               // path, stale receipt or corrupt chunk must not quarantine the host.
+              // The launch gate writes the PID before releasing the process.
+              // Preparation errors have a definite outcome even after approval.
+              if (operation.kind==='process') {
+                const receipt=getJournal().get(operationId!);
+                if (receipt?.state==='running' && receipt.processGate && !receipt.processes.length) {
+                  const result={ok:false,evidence:[],output:'Comando non avviato. '+(error instanceof Error?error.message:'Preparazione interrotta.'),
+                    data:{notStarted:true,reason:'preparation_failed'}};
+                  getJournal().finish(operationId!,result);
+                  complete(result);
+                  return;
+                }
+              }
               if (operation.kind==='download' && !downloadApproved && getJournal().get(operationId!)?.state==='running') {
                 const result={ok:false,evidence:[],output:'Download non avviato. Verifica la cartella e le autorizzazioni.'};
                 getJournal().finish(operationId!,result);

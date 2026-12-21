@@ -12,7 +12,8 @@ import { Store } from '../src/store.ts';
 import { Catalog } from '../src/catalog.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { RouteRouter } from '../src/routing.ts';
-import type { Telemetry } from '../src/contracts.ts';
+import type { Conversation, Project, Run, Telemetry } from '../src/contracts.ts';
+import { id, now } from '../src/util.ts';
 
 async function listen(t:test.TestContext,server:Server) {
     await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
@@ -92,6 +93,68 @@ test('Auto uses an authorized resident alternative; pinned requests retain expli
     const explicit=await router.reserve({user,preferredRouteId:cold.id,strategy:'pinned',signal});
     try {await catalog.activate(chat.id,signal,undefined,{userId:user.id,automaticSwitch:explicit.automaticSwitch});}
     finally {explicit.release();}
+    assert.equal(getSwitches(),1);
+});
+
+test('a chat selection never authorizes a cold engine picked as a fallback or during handover',async t=>{
+    const {chat,encoder,config,signal,getSwitches,root}=await cluster(t);
+    chat.residency!.mode='observe';encoder.residency!.mode='observe';
+    const store=new Store(path.join(root,'state'));t.after(()=>store.close());
+    const user=store.createUser('Operator','admin').user;
+    const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));
+    catalog.seed(user);
+    const [cold,warm]=[chat,encoder].map(p=>catalog.models(user).find(m=>m.providerId===p.id)!);
+    const router=new RouteRouter(catalog);
+    const request={user,purpose:'chat',strategy:'auto',explicitChatRouteId:warm.id,signal} as const;
+    await assert.rejects(router.reserve({...request,preferredRouteId:warm.id,excludedAccountIds:new Set([warm.accountId]),
+        alternativeRouteIds:[cold.id]}),{code:'RESIDENCY_WAIT'});
+    await assert.rejects(router.reserve({...request,preferredRouteId:cold.id}),{code:'RESIDENCY_WAIT'});
+    const fallback=await router.reserve({...request,explicitChatRouteId:cold.id,preferredRouteId:cold.id,
+        excludedAccountIds:new Set([cold.accountId]),alternativeRouteIds:[warm.id]});
+    try {
+        assert.equal(fallback.route.id,warm.id);
+        assert.equal(fallback.automaticSwitch,true);
+    } finally {fallback.release();}
+    assert.equal(getSwitches(),0);
+});
+
+for (const effort of [undefined,'low']) test('smart chat starts the explicitly selected standby engine with '+(effort ?? 'default')+' reasoning',async t=>{
+    const {Application}=await import('../src/server.ts');
+    const {config,chat,encoder,root,token,getSwitches}=await cluster(t);
+    const env='YED1Z_TEST_RESIDENCY_CHAT';
+    process.env[env]=token;t.after(()=>{delete process.env[env];});
+    for (const p of config.providers) {
+        p.residency!.mode='observe';
+        p.secretEnv=env;
+        p.models![0].contextWindow=32768;
+    }
+    chat.models![0].supportedReasoningEfforts=['none','low','high'];
+    chat.models![0].reasoningEffortFormat='chat-completions';
+    config.port=0;
+    const app=new Application({config,directory:path.join(root,'app')});
+    t.after(()=>app.close());
+    const owner=app.store.createUser('Operator','admin');
+    app.catalog.seed(owner.user);
+    const [cold,warm]=[chat,encoder].map(p=>app.catalog.models(owner.user).find(m=>m.providerId===p.id)!);
+    const project=app.store.put<Project>('project',{id:id('prj'),ownerId:owner.user.id,memberIds:[],name:'Local inference',
+        description:'',routes:{primary:warm.id},verifyRecipeIds:[],createdAt:now(),updatedAt:now()});
+    const thread=app.store.put<Conversation>('conversation',{id:id('conv'),projectId:project.id,ownerId:owner.user.id,
+        title:'Cold start',messages:[],createdAt:now(),updatedAt:now()});
+    const port=await app.listen();
+    const response=await fetch('http://127.0.0.1:'+port+'/api/conversations/'+thread.id+'/messages',{
+        method:'POST',headers:{authorization:'Bearer '+owner.token,'content-type':'application/json'},
+        body:JSON.stringify({text:'Spiegami la cache associativa.',mode:'chat',routeId:cold.id,reasoningEffort:effort,
+            routing:{strategy:'auto',intentRouting:false,intelligent:{},maxWaitMs:1500}})
+    });
+    assert.equal(response.status,202);
+    const {id:runId}=await response.json();
+    await app.orchestrator.idle(runId);
+    const run=app.store.require<Run>('run',runId);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.ok(run.routing?.fallbackRouteIds.includes(warm.id));
+    assert.equal(run.reasoningEffort,effort);
+    assert.equal(run.tasks[0].routeId,cold.id);
+    assert.equal(run.tasks[0].attempts?.length,1);
     assert.equal(getSwitches(),1);
 });
 

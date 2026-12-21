@@ -94,7 +94,10 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const timeline = run?.mode === 'chat' ? run.tasks.at(-1)?.timeline : undefined;
     const attempts = failures.size ? failedAttempts(steps,timeline) : new Map<number,Attempt>();
     const recovered = [...attempts.values()].filter(item => item.recoveredBy !== undefined).length;
-    const turnFailed = run?.status === 'failed' || message.status === 'error';
+    // Closing an interrupted turn preserves the original message error for audit.
+    // Its outcome can still need verification even though the turn is closed.
+    const closedAfterError = run?.status === 'cancelled' && message.status === 'error';
+    const turnFailed = run?.status === 'failed' || message.status === 'error' && !closedAfterError;
     const turnInterrupted = run?.status === 'interrupted';
     const turnCancelled = run?.status === 'cancelled' || message.status === 'cancelled';
     const active = message.status === 'streaming' || !!run && activeRunStatuses.has(run.status);
@@ -104,6 +107,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const parts: string[] = [];
     if (uncertain) parts.push(english ? 'Uncertain outcome' : 'Esito incerto');
     if (turnInterrupted) parts.push(english ? 'Turn interrupted' : 'Turno interrotto');
+    else if (closedAfterError) parts.push(english ? 'Turn closed' : 'Turno chiuso');
     else if (turnFailed) parts.push(english ? 'Turn failed' : 'Turno non riuscito');
     else if (turnCancelled) parts.push(english ? 'Turn cancelled' : 'Turno annullato');
     else if (complete && !uncertain) {

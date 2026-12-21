@@ -6,6 +6,7 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { execute, artifactManifest, stageArtifact, quoteRemote } from '../src/execution/index.ts';
+import { Workspace, sha256, workspaceDigest } from '../src/execution/workspace.ts';
 import { canonicalWorkspaceResource, assertWorkspaceNotQuarantined } from '../src/resource-quarantine.ts';
 import { RunnerJournal } from '../src/execution/runner-journal.ts';
 import type { ExecutionTarget, Operation, ExecutionResult, WorkspaceRevision } from '../src/execution/types.ts';
@@ -79,6 +80,30 @@ test('SSH transport negotiates and executes terminal inspection in the node work
   assert.match(observed.evidence[0]?.terminal?.command ?? '',/\/(?:usr\/)?bin\/pwd$/u);
   assert.equal(observed.evidence[0]?.terminal?.cwd,path.join(f.workspace,'child'));
   assert.equal(observed.output.trim(),path.join(f.workspace,'child'));
+});
+
+test('a snapshot deadline between opening and reading a file rejects without an unhandled stream error', async t => {
+  const f = await fixture(t);
+  const body = Buffer.alloc(300_001, 65);
+  await writeFile(path.join(f.workspace, 'sample.txt'), body);
+  const deadline = new AbortController(), expired = new DOMException('Snapshot expired', 'TimeoutError');
+  const files = new Map<string, string>();
+  const snapshot = workspaceDigest(new Workspace(f.workspace, deadline.signal), files, {
+    // At this point open and stat have completed and the first read is about to start.
+    canRememberText() { deadline.abort(expired); return true; },
+    rememberText() { assert.fail('an incomplete preview was retained'); },
+  });
+  await assert.rejects(snapshot, error => error === expired);
+  assert.equal(files.size, 0);
+
+  const fresh = new Workspace(f.workspace, new AbortController().signal);
+  const digest = await workspaceDigest(fresh, files);
+  assert.equal(files.get('sample.txt'), sha256(body));
+  let preview: Buffer | undefined;
+  assert.equal(await workspaceDigest(fresh, undefined, {
+    canRememberText: () => true, rememberText: (_, content) => { preview = content; },
+  }), digest);
+  assert.deepEqual(preview, body);
 });
 
 test('artifact identity covers dist, build and .next while the source identity stays distinct', async t => {
@@ -284,4 +309,69 @@ test('node release persists each step intent/result and the artifact identity be
   assert.ok(receipt.steps[0].startedAt <= receipt.steps[0].finishedAt);
   assert.ok(receipt.processes.length >= 2); assert.ok(receipt.processes.every(item => item.closedAt));
   assert.equal(receipt.result.evidence.at(-1)?.artifactDigest, receipt.result.evidence.at(-1)?.healthArtifactDigest);
+});
+
+test('SSH process recovery requires a dead launcher, matching gate and no child, including closed children', {skip:process.platform!=='linux'}, async t=>{
+  const f=await fixture(t),resource=await canonicalWorkspaceResource(f.target,'.');
+  const journal=new RunnerJournal(f.state,[f.workspace]);
+  t.after(()=>journal.close());
+  const op={kind:'process' as const,executable:'bash',args:['-c','echo hello']};
+  const key='lost-before-gate';
+  const inspect=()=>journal.inspectProcess(key,f.target.id,'.',resource,1);
+  assert.equal(inspect(),false);
+  const {receipt}=journal.admit(key,f.target,'.',op,resource,1);
+  assert.equal(inspect(),false,'live writer');
+  const dead={...receipt,runnerPid:2_147_483_647};
+  const save=(value:typeof receipt)=>journal.db.prepare('UPDATE receipts SET body=? WHERE operation_id=?').run(JSON.stringify(value),key);
+  save({...dead,processGate:undefined});
+  assert.equal(inspect(),false,'legacy receipt has no gate');
+  save({...dead,processes:[{pid:2_147_483_646,startedAt:receipt.startedAt,closedAt:receipt.startedAt}]});
+  assert.equal(inspect(),false,'even a finished process could have changed the workspace');
+  save(dead);
+  assert.equal(journal.inspectProcess(key,'other','.',resource,1),false);
+  assert.equal(journal.inspectProcess(key,f.target.id,'child',resource,1),false);
+  assert.equal(journal.inspectProcess(key,f.target.id,'.',{...resource,machineId:'other'},1),false);
+  assert.equal(journal.get(key)?.state,'running');
+  const control={kind:'inspect_process' as const,operationId:key,resource};
+  const legacy=await runner(f,control,'recovery',{legacy:true}).completed;
+  assert.equal(legacy.error?.code,'RUNNER_PROTOCOL_REQUIRED');
+  assert.equal((await runner(f,control,'recovery').completed).result?.ok,true);
+  assert.equal(journal.get(key)?.reconciliation?.outcome,'not_applied');
+  assert.equal(inspect(),true,'idempotent inspection');
+  assert.throws(()=>journal.admit(key,f.target,'.',op,resource,1),{code:'REMOTE_UNCERTAIN'});
+  assert.equal(journal.admit('different-operation',f.target,'.',op,resource,1).replay,false);
+});
+
+test('SSH link loss before process launch sends one receipt check and never resends the command', {skip:process.platform!=='linux'},async t=>{
+  const f=await fixture(t);
+  f.target.resourceMachineId='fixture-machine';
+  await f.save();
+  const bin=path.join(f.root,'bin'),hook=path.join(f.root,'disconnect.mts'),log=path.join(f.root,'dispatches');
+  await mkdir(bin);
+  // Exit after the admission commit, before any command or approval can run.
+  await writeFile(hook,`
+    import {appendFileSync} from 'node:fs';
+    import {RunnerJournal} from ${JSON.stringify(new URL('../src/execution/runner-journal.ts',import.meta.url).href)};
+    const admit=RunnerJournal.prototype.admit;
+    RunnerJournal.prototype.admit=function(...args){
+      const value=admit.apply(this,args);
+      appendFileSync(${JSON.stringify(log)},args[3].kind+'\\n');
+      process.exit(1);
+    };
+  `);
+  const peer=[process.execPath,'--import',hook,path.resolve(import.meta.dirname,'../src/execution/runner-entry.ts'),
+    '--config',f.config,'--target',f.target.id].map(quoteRemote).join(' ');
+  await writeFile(path.join(bin,'ssh'),`#!/bin/sh\nexec ${peer}\n`,{mode:0o700});
+  const old=process.env.PATH;
+  process.env.PATH=bin+path.delimiter+old;
+  t.after(()=>{process.env.PATH=old;});
+  const response=await execute({target:{...f.target,kind:'ssh',sshHost:'fixture'},operationId:'lost-channel',
+    operation:{kind:'process',executable:'bash',args:['-c','exit 42']},signal:AbortSignal.timeout(10000),
+    approve:async()=>assert.fail('never reached')});
+  assert.equal(response.ok,false);
+  assert.deepEqual(response.data,{notStarted:true,reason:'runner_stopped'});
+  assert.equal(await readFile(log,'utf8'),'process\n');
+  const journal=new RunnerJournal(f.state,[f.workspace]);
+  try {assert.equal(journal.get('lost-channel')?.reconciliation?.outcome,'not_applied');}
+  finally {journal.close();}
 });

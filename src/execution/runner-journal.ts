@@ -17,6 +17,8 @@ export interface RunnerReceipt {
   resource: WorkspaceResource;
   /** Locks the same service across different aliases and workspaces on this node. */
   serviceDigest?: string;
+  /** Only controlled processes with a durable recordProcess gate can prove a negative. */
+  processGate?: {targetId:string; workspace:string};
   /** Captured before staging to protect recovery from a replaced directory. */
   downloadParentIdentity?: string;
   /** Coordinator-derived owner, project and conversation partition. */
@@ -202,6 +204,7 @@ export class RunnerJournal {
       }
       const time = new Date().toISOString();
       const receipt: RunnerReceipt = { protocol: 2, operationId, requestDigest, resource, generation, state: 'running', runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
+      if (operation.kind==='process') receipt.processGate={targetId:target.id,workspace};
       if (attachment) receipt.downloadScope=attachment.scope;
       if (serviceDigest) receipt.serviceDigest = serviceDigest;
       this.put(receipt); return { receipt, replay: false };
@@ -261,6 +264,33 @@ export class RunnerJournal {
       receipt.finishedAt = receipt.updatedAt = new Date().toISOString();
       for (const step of receipt.steps) if (step.state === 'running') step.state = 'uncertain';
       this.put(receipt); return receipt;
+    });
+  }
+  /** The child cannot execute until process('started') has committed. Verify
+   * the old executor and the empty launch history in the same write transaction.
+   * Neither a missing receipt nor an unmarked legacy command is proof. */
+  inspectProcess(operationId:string, targetId:string, workspace:string, resource:WorkspaceResource, generation:number):boolean {
+    return this.transaction(()=>{
+      this.fence(generation);
+      const receipt=this.get(operationId);
+      if (!receipt || receipt.protocol!==2 || receipt.operationId!==operationId || receipt.generation!==generation ||
+          receipt.processGate?.targetId!==targetId || receipt.processGate.workspace!==workspace ||
+          receipt.resource.machineId!==resource.machineId || receipt.resource.path!==resource.path ||
+          receipt.result || receipt.steps.length || receipt.processes.length || !receipt.processIdentity ||
+          !Number.isSafeInteger(receipt.runnerPid) || receipt.runnerPid<1 ||
+          processStillRunning(receipt.runnerPid,receipt.processIdentity)) return false;
+      const actorId='system:command-inspector';
+      if (receipt.state==='reconciled') return receipt.reconciliation?.actorId===actorId &&
+          receipt.reconciliation.outcome==='not_applied' && receipt.reconciliation.executorStopped===true;
+      if (receipt.state!=='running' && receipt.state!=='uncertain') return false;
+      const at=new Date().toISOString();
+      receipt.state='reconciled';
+      receipt.updatedAt=at;
+      receipt.finishedAt??=at;
+      receipt.reconciliation={actorId,outcome:'not_applied',executorStopped:true,decidedAt:at,
+        note:'Il runner si è fermato prima di autorizzare il processo. Nessun avvio registrato.'};
+      this.put(receipt);
+      return true;
     });
   }
   reconcile(operation: Extract<Operation, { kind: 'reconcile_receipt' }>, generation?:number): RunnerReceipt {

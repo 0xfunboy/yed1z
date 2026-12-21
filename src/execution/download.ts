@@ -349,6 +349,7 @@ export async function executeDownload(request:ExecutionRequest, workspace:Worksp
                     check(initial.isFile() && initial.nlink===1 && initial.size===stage.bytes && stage.bytes>0 &&
                         stage.bytes<=DOWNLOAD_MAX_BYTES,'Parziale modificato.');
                     const hash=createHash('sha256');
+                    request.signal.throwIfAborted();
                     for await(const chunk of handle.createReadStream({signal:request.signal,autoClose:false,highWaterMark:MiB,end:stage.bytes-1}))
                         hash.update(chunk);
                     check(hash.digest('hex')===op.sha256,'Impronta del file su disco non valida.');

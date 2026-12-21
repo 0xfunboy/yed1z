@@ -140,6 +140,11 @@ export async function workspaceDigest(workspace: Workspace, files?: Map<string, 
   const manifest = createHash('sha256');
   let entries = 0;
   let bytes = 0;
+  // The optional snapshot deadline may expire during open/stat. In Node 24 a
+  // ReadStream created with an already aborted signal can emit an unhandled
+  // error even when its async iterator rejects. Read from the pinned handle
+  // instead, with a single bounded scratch buffer across the traversal.
+  const scratch = Buffer.allocUnsafe(128 * 1024);
   async function visit(directory: string, depth: number): Promise<void> {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error('Workspace exceeds the verification snapshot depth limit.');
@@ -169,21 +174,25 @@ export async function workspaceDigest(workspace: Workspace, files?: Map<string, 
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error('Workspace entry changed during verification.');
         const content = createHash('sha256');
-        const preview: Buffer[] | undefined = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : undefined;
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
-          for await (const chunk of stream) {
-            content.update(chunk as Buffer);
-            preview?.push(chunk as Buffer);
-          }
+        const preview = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? Buffer.alloc(info.size) : undefined;
+        const buffer = preview ?? scratch;
+        let offset = 0;
+        while (offset < info.size) {
+          workspace.signal.throwIfAborted();
+          const start = preview ? offset : 0;
+          const { bytesRead } = await file.read(buffer, start, Math.min(scratch.length, info.size - offset), offset);
+          if (!bytesRead) throw new Error('Workspace file changed while reading the verification snapshot.');
+          content.update(buffer.subarray(start, start + bytesRead));
+          offset += bytesRead;
         }
         const after = await lstat(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+        workspace.signal.throwIfAborted();
+        if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs || after.mode !== info.mode) {
           throw new Error('Workspace changed while creating the verification snapshot. Retry the check.');
         }
         const digest = content.digest('hex');
         files?.set(relative, digest);
-        if (preview) options.rememberText?.(relative, Buffer.concat(preview));
+        if (preview) options.rememberText?.(relative, preview);
         manifest.update(JSON.stringify(['file', relative, info.mode & 0o777, digest]));
       } finally {
         await file.close();
@@ -191,5 +200,6 @@ export async function workspaceDigest(workspace: Workspace, files?: Map<string, 
     }
   }
   await visit(workspace.root, 0);
+  workspace.signal.throwIfAborted();
   return manifest.digest('hex');
 }

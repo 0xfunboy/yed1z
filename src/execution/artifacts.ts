@@ -45,6 +45,7 @@ async function collect(root: string, signal: AbortSignal, destination?: string):
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error('Artifact changed while opening a file.');
         const digest = createHash('sha256'); let readBytes = 0;
         if (before.size) {
+          signal.throwIfAborted();
           for await (const raw of source.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw as Buffer; digest.update(chunk); readBytes += chunk.length;
             if (output) {

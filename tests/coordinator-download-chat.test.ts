@@ -8,7 +8,7 @@ import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import type { Approval, Conversation, Evidence, Run } from '../src/contracts.ts';
 import { sha256 } from '../src/execution/workspace.ts';
-import { inspectStoppedDownload } from '../src/orchestration/download-recovery.ts';
+import { inspectStoppedDownload } from '../src/orchestration/operation-recovery.ts';
 import { now } from '../src/util.ts';
 
 for (const json of [false,true]) for (const scenario of (json?['verify','deny']:['verify','deny','429','timeout']))

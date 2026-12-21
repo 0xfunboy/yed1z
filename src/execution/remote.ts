@@ -1,3 +1,4 @@
+import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import { INSPECTION_DURATION_MS, validateFileInspection } from './file-inspection.ts';
 import { workbenchProtectedPath } from './workbench-protection.ts';
 import { adminExplorerCapability, fileInspectionCapability, fileReservationCapability, observeRunnerFileCapabilities, supportsFileReservations } from './runner-capabilities.ts';
@@ -42,9 +43,29 @@ export function executeRemoteAsset(request:AssetExportRequest, read:ResolvedAsse
   const asset=new AssetSender(request,read);
   return executeRemote({...request,operation:asset.intent},asset);
 }
+/** Inspect only the original, journal-gated process. Never resubmit its argv. */
+export async function confirmedUnstartedProcess(target:ExecutionTarget, workspace:string, operationId:string, signal:AbortSignal):Promise<boolean> {
+  if (target.kind!=='ssh' || !target.resourceMachineId || !validOperationId(operationId)) return false;
+  const resource=await canonicalWorkspaceResource(target,workspace);
+  const proof=await executeRemoteOnce({target,workspace,signal,operation:{kind:'inspect_process',operationId,resource},approve:async()=>false});
+  return proof.ok && isDeepStrictEqual(proof.data,{notStarted:true,operationId,generation:target.runnerGeneration??1,targetId:target.id,workspace,resource});
+}
+
 /** One-shot SSH runner. The optional asset stream is a correlated reply to an
  * approved, versioned export and cannot be invoked by an ordinary tool request. */
 export async function executeRemote(request: ExecutionRequest, asset?:AssetSender): Promise<ExecutionResult> {
+  if (request.operation.kind==='process' && request.operationId && !asset) {
+    try { return await executeRemoteOnce(request); }
+    catch (error) {
+      if (!(error instanceof RemoteExecutionUncertainError) || request.signal.aborted ||
+          error.operationId!==request.operationId) throw error;
+      const signal=AbortSignal.any([request.signal,AbortSignal.timeout(12_000)]);
+      const stopped=await confirmedUnstartedProcess(request.target,request.workspace??'.',request.operationId,signal).catch(()=>false);
+      if (!stopped) throw error;
+      return {ok:false,output:'Comando non avviato. Il registro del server conferma che il processo non è partito.',
+        data:{notStarted:true,reason:'runner_stopped'},evidence:[]};
+    }
+  }
   if(request.operation.kind!=='download' || !request.operation.sha256 || !request.target.workspaceDurableDownloads)
     return executeRemoteOnce(request,asset);
   if(!request.downloadScope || !/^[0-9a-f]{64}$/u.test(request.downloadScope))
@@ -90,6 +111,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
     infrastructureBinding = infrastructureAgreement(request.target);
   }
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
+  if (request.operation.kind === 'inspect_process') requiredCapabilities.push('inspect-process-v1');
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
   const inspection=request.operation.kind==='hash-file' ? request.operation : undefined;
   if (inspection) requiredCapabilities.push(fileInspectionCapability);

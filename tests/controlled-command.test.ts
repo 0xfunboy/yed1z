@@ -93,6 +93,22 @@ test('the verified sandbox runs literal argv at the approved cwd and records byt
     assert.equal((result.data as any).sandbox,COMMAND_SANDBOX);
 });
 
+for (const stage of ['before','after']) test(`an optional snapshot timeout ${stage} execution preserves the command receipt without replay`,linux,async t=>{
+    const f=await fixture(t);
+    await writeFile(path.join(f.root,'effects.txt'),'');
+    let snapshots=0;
+    const timeout=AbortSignal.timeout;
+    t.mock.method(AbortSignal,'timeout',(ms:number)=>ms===1500 && ++snapshots===(stage==='before'?1:2)
+        ? AbortSignal.abort(new DOMException('Snapshot expired','TimeoutError')) : timeout(ms));
+    const result=await f.run({executable:'node',args:['-e','require("fs").appendFileSync("effects.txt","once")'],timeoutMs:10000});
+    assert.equal(result.ok,true,result.output);
+    assert.equal(result.evidence[0].terminal?.exitCode,0);
+    assert.equal((result.data as any).fileChangesUnavailable,true);
+    assert.equal(result.changedFiles,undefined);
+    assert.equal(await readFile(path.join(f.root,'effects.txt'),'utf8'),'once');
+    assert.equal(snapshots,stage==='before'?1:2);
+});
+
 test('sandbox hides sibling workspaces, credentials, hard links and host descriptors and denies host networking',linux,async t=>{
     const f=await fixture(t),sibling=f.root+'-private';
     await mkdir(sibling);t.after(()=>rm(sibling,{recursive:true,force:true}));

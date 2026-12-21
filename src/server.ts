@@ -1966,7 +1966,7 @@ export class Application {
         recoverDelegations(this.store);
         this.media?.recover();
         this.acceptingRequests = true;
-        void this.orchestrator.checkDownloads(this.store.all<Run>('run'));
+        void this.orchestrator.checkInterruptedOperations(this.store.all<Run>('run'));
         this.orchestrator.resumeBackgroundMissions();
         void this.refreshEngines();
         this.timer = setInterval(() => {

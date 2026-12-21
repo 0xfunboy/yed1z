@@ -160,13 +160,16 @@ export class Store {
         this.db.prepare("DELETE FROM entities WHERE kind='full-access-grant' AND json_extract(data,'$.conversationId')=?").run(conversationId);
     }
     remove(kind: string, key: string): void { this.db.prepare('DELETE FROM entities WHERE kind=? AND id=?').run(kind, key); }
-    conversationHasOpenRuns(conversation: Conversation): boolean {
-        return !!this.db.prepare(`SELECT 1 FROM entities
+    unsettledConversationRunIds(conversation: Conversation): string[] {
+        return this.db.prepare(`SELECT id FROM entities
             WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
               AND (${openRunStatus}
                    OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
                               WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
-            LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
+            `).all(conversation.ownerId, conversation.projectId, conversation.id).map(row => String(row.id));
+    }
+    conversationHasOpenRuns(conversation: Conversation): boolean {
+        return this.unsettledConversationRunIds(conversation).length > 0;
     }
     deleteConversation(user: User, conversationId: string): void {
         this.transaction(() => {
