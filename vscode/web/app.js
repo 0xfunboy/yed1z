@@ -1853,7 +1853,7 @@
     const tone = display === "recovered" ? "succeeded" : display === "final" ? "failed" : display === "dispatched" ? "running" : display === "retrying" || display === "awaiting_approval" ? "pending" : display === "pending" ? "queued" : display;
     header.append(caption, preview, ui.pill(tone, outcomes.get(display)?.[index] ?? (en ? "Recorded" : "Osservato")));
     card.append(header);
-    const mount2 = (previousMedia) => {
+    const mount = (previousMedia) => {
       if (card.childElementCount > 1) return;
       const body = ui.el("div", "trace-tool-body");
       if (media) {
@@ -1957,9 +1957,9 @@
       void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, fullAccessApproved, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount: mount2 });
+    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, fullAccessApproved, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
     card.addEventListener("toggle", () => {
-      if (card.open) mount2();
+      if (card.open) mount();
       else if (media) {
         for (const video of card.querySelectorAll("video")) if (!video.paused) video.pause();
       }
@@ -4021,109 +4021,6 @@
     return { source: "unknown", blocked: false };
   }
 
-  // web/chat/collapse.ts
-  function collapseButton(ui, heading) {
-    const label2 = ui.document.documentElement.lang === "en" ? "Collapse" : "Comprimi";
-    const button = ui.button(label2, () => {
-      if (!heading.parentElement?.hasAttribute("open") && heading.getAttribute("aria-expanded") !== "true") return;
-      heading.click();
-      heading.focus({ preventScroll: true });
-      heading.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    }, { className: "turn-collapse", icon: "down" });
-    const title = (heading.querySelector(".model-progress-title") ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
-    if (title) button.setAttribute("aria-label", label2 + " \xB7 " + title);
-    return button;
-  }
-  function addTurnCollapse(ui, ...groups2) {
-    for (const group of groups2) for (const panel of group.children) {
-      const heading = panel.firstElementChild;
-      if (panel.tagName === "DETAILS" && heading?.tagName === "SUMMARY") {
-        panel.append(collapseButton(ui, heading));
-      }
-    }
-  }
-
-  // web/chat/reasoning.ts
-  var mount = /* @__PURE__ */ new WeakMap();
-  function restoreReasoning(previous, next) {
-    if (!previous.open || !next.open || !mount.has(next)) return;
-    if (previous.hasAttribute("data-all-notes")) next.dataset.allNotes = "";
-    mount.get(next)();
-    const active = previous.ownerDocument.activeElement;
-    if (active && previous.contains(active) && active.matches("button")) {
-      const key = active.getAttribute("data-note");
-      return next.querySelector(key ? '[data-note="' + key + '"]' : ".reasoning-expand") ?? next.querySelector("summary");
-    }
-  }
-  function reasoningDisclosure(ui, signal, notes, hasSummary, taskId, live) {
-    const { thinkingMs } = signal;
-    const measured2 = thinkingMs !== void 0 && Number.isFinite(thinkingMs) && thinkingMs > 0;
-    const observed = measured2 || !!signal.reasoningStartedAt && Number.isFinite(Date.parse(signal.reasoningStartedAt));
-    if (!observed && !notes.length) return;
-    const en = ui.document.documentElement.lang === "en";
-    const panel = ui.el("details", "trace-reasoning");
-    panel.dataset.traceKey = "reasoning-" + (taskId ?? "");
-    if (live) panel.dataset.liveProgress = "";
-    const title = ui.el("summary");
-    const label2 = hasSummary || observed ? en ? "Reasoning" : "Ragionamento" : en ? "Model notes" : "Note del modello";
-    const source = hasSummary ? en ? "Model summary" : "Sintesi del modello" : notes.length ? en ? "Public updates" : "Aggiornamenti pubblici" : en ? "Activity detected" : "Attivit\xE0 rilevata";
-    title.append(ui.el("strong", "", label2), ui.el("span", "reasoning-source", source));
-    panel.append(title, collapseButton(ui, title));
-    const show = () => {
-      if (panel.querySelector(".reasoning-content")) return;
-      const body = ui.el("div", "reasoning-content");
-      if (measured2) {
-        const duration = thinkingMs < 1e3 ? Math.round(thinkingMs) + " ms" : (thinkingMs / 1e3).toLocaleString(en ? "en" : "it", { maximumFractionDigits: 2 }) + " s";
-        body.append(ui.el("p", "reasoning-info", (en ? "Reported reasoning time" : "Tempo di ragionamento rilevato") + " \xB7 " + duration));
-      }
-      if (!notes.length) body.append(ui.el("p", "reasoning-info", en ? "The model reported reasoning activity without a public summary." : "Il modello ha segnalato attivit\xE0 di ragionamento senza fornire una sintesi pubblica."));
-      const rows = ui.el("div", "reasoning-notes");
-      const recent = 3;
-      const render = () => {
-        rows.replaceChildren();
-        for (const { step, content: content2 } of panel.hasAttribute("data-all-notes") ? notes : notes.slice(-recent)) {
-          const text = visibleToolText(content2.map((node) => node.textContent).join(" ")).replace(/\s+/gu, " ").trim();
-          const link = ui.button("", () => {
-            step.tabIndex = -1;
-            step.focus({ preventScroll: true });
-            step.scrollIntoView?.({ block: "nearest" });
-          }, { className: "reasoning-note", title: (en ? "Go to step " : "Vai al passaggio ") + step.value });
-          const excerpt = Array.from(text.slice(0, 480));
-          link.dataset.note = String(step.value);
-          link.append(
-            ui.el("span", "reasoning-number", "#" + step.value),
-            ui.el("span", "", excerpt.length > 220 ? excerpt.slice(0, 220).join("").trimEnd() + "\u2026" : text)
-          );
-          link.setAttribute("aria-label", link.title + " \xB7 " + link.lastElementChild.textContent);
-          rows.append(link);
-        }
-      };
-      if (notes.length > recent) {
-        const more = ui.button("", () => {
-          panel.toggleAttribute("data-all-notes");
-          update();
-          render();
-        }, { className: "reasoning-expand" });
-        const update = () => {
-          const all = panel.hasAttribute("data-all-notes");
-          more.setAttribute("aria-expanded", String(all));
-          more.textContent = all ? en ? "Show latest updates" : "Mostra solo gli ultimi aggiornamenti" : (en ? "Show all updates" : "Mostra tutti gli aggiornamenti") + " (" + notes.length + ")";
-        };
-        update();
-        body.append(more);
-      }
-      render();
-      if (notes.length) body.append(rows);
-      title.after(body);
-    };
-    mount.set(panel, show);
-    panel.addEventListener("toggle", () => {
-      if (panel.open) show();
-      else panel.querySelector(".reasoning-content")?.remove();
-    });
-    return panel;
-  }
-
   // web/chat/file-links.ts
   var filename = /^(?:dockerfile|makefile|readme|license|changelog|gemfile|procfile|[\p{L}\p{N}_.+-]*\.(?:gitignore|gitattributes|editorconfig|[cm]?[jt]sx?|pyi?|go|rs|rb|sh|ps1|bat|cmd|c|h|[ch]pp|cs|java|kt|php|swift|dart|gd|tscn|tres|godot|lua|vue|svelte|sql|mdx?|txt|rst|log|html?|css|sass|scss|less|xml|json[lc]?|ya?ml|toml|ini|cfg|conf|lock|csv|pdf|docx?|xlsx?|pptx?|svg|png|jpe?g|gif|ico|webp|avif|bmp|mp[34]|mov|webm|wav|ogg|glb|gltf|obj|fbx|zip|vsix|exe|msi|dmg|bin|pck|7z|tar|gz|apk|rar|wasm))$/iu;
   var drive = /^[a-z]:\//i;
@@ -4304,8 +4201,6 @@
   function filterSteps(panel, button, pressed) {
     button.setAttribute("aria-pressed", String(pressed));
     button.title = pressed ? button.dataset.all : button.dataset.filter;
-    const reasoning = panel.querySelector(":scope > .trace-reasoning");
-    if (reasoning) reasoning.hidden = pressed;
     for (const step of panel.querySelectorAll(":scope > .trace-summary > .progress-item")) {
       step.hidden = pressed && !step.dataset.attempt;
       if (step.hidden) {
@@ -6696,7 +6591,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
         panel.open = true;
       }
-      if (sameWorkspace && previous && panel.matches(".trace-reasoning")) traceFocus = restoreReasoning(previous, panel) ?? traceFocus;
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
       if (sameWorkspace && panel.open && active && active.parentElement === previous && active.classList.contains("turn-collapse"))
         traceFocus = panel.querySelector(":scope > .turn-collapse");
@@ -8563,7 +8457,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
         c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
-        c("In Passaggi, la prima frase spiega la scelta del modello. Apri Ragionamento per consultare la sintesi pubblica disponibile o il segnale di attivit\xE0 ricevuto. Se il modello invia solo note sulle azioni, apri Note del modello. Seleziona un aggiornamento per raggiungere il passaggio completo.", "In Steps, the first sentence explains the model choice. Open Reasoning to read the available public summary or see reported activity. If the model only sends action updates, open Model notes. Select an update to jump to the full step."),
+        c("In Passaggi, la prima frase spiega la scelta del modello. Ogni aggiornamento pubblico appare una sola volta nella scaletta. Apri una singola azione per consultarne i dettagli. In Misure trovi il tempo di ragionamento se il modello lo comunica.", "In Steps, the first sentence explains the model choice. Each public update appears once in the list. Open an action for details. Measurements shows reasoning time when the model reports it."),
         c("Seleziona un percorso nella chat. Sulla stessa macchina il file si apre in VS Code. Sul sito o per un\u2019altra macchina si apre in YED1Z con il file selezionato nell\u2019albero. Il link src/main.ts:12:3 porta alla riga 12, colonna 3. Se YED1Z non pu\xF2 verificare la macchina del server, usa l\u2019albero integrato.", "Select a path in chat. Files on the same machine open in VS Code. On the web or for another machine, YED1Z opens the file and selects it in the tree. The link src/main.ts:12:3 opens line 12, column 3. If YED1Z cannot verify the server\u2019s identity, it uses the built-in tree."),
         c("Se compare solo il nome, YED1Z usa la cartella indicata nella risposta. Un unico risultato si apre subito. Con pi\xF9 risultati puoi scegliere il percorso accanto al link. Nel workspace di VS Code gli eseguibili vengono selezionati in Explorer senza avviarli. In YED1Z puoi copiare il percorso anche quando la cartella di compilazione \xE8 protetta.", "For a filename on its own, YED1Z uses the folder mentioned in the reply. A single match opens directly. For multiple matches, choose a path next to the link. In a VS Code workspace, Explorer selects executables without running them. In YED1Z you can copy the path even when the build folder is protected."),
         c("Incolla un\u2019immagine nel messaggio con Ctrl+V o su Mac con \u2318V. La trovi tra gli allegati anche quando modifichi una richiesta. Attendi il caricamento prima di inviare.", "Paste an image into your message with Ctrl+V or \u2318V on Mac. It appears in the attachments, including when you edit a request. Wait for the upload to finish before sending."),
@@ -16719,6 +16613,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     void load();
   }
 
+  // web/chat/collapse.ts
+  function collapseButton(ui, heading) {
+    const label2 = ui.document.documentElement.lang === "en" ? "Collapse" : "Comprimi";
+    const button = ui.button(label2, () => {
+      if (!heading.parentElement?.hasAttribute("open") && heading.getAttribute("aria-expanded") !== "true") return;
+      heading.click();
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, { className: "turn-collapse", icon: "down" });
+    const title = (heading.querySelector(".model-progress-title") ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
+    if (title) button.setAttribute("aria-label", label2 + " \xB7 " + title);
+    return button;
+  }
+  function addTurnCollapse(ui, ...groups2) {
+    for (const group of groups2) for (const panel of group.children) {
+      const heading = panel.firstElementChild;
+      if (panel.tagName === "DETAILS" && heading?.tagName === "SUMMARY") {
+        panel.append(collapseButton(ui, heading));
+      }
+    }
+  }
+
   // web/chat/legacy-updates.ts
   function legacyConclusion(text) {
     if (!/\r?\n\r?\n/u.test(text) || !/^(?:Progress|Aggiornamento):[ \t]/imu.test(text)) return;
@@ -16901,7 +16817,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const calls = (progress.actions ?? []).map((action, ordinal) => ({ action, ordinal })).filter(({ action }) => action.kind !== "status");
     const live = !!progress.liveStatus;
     const groups2 = /* @__PURE__ */ new Map();
-    const publicNotes = [];
     const approvedIds = new Set(progress.authorized?.map((op) => op.id));
     const approvedReceipts = new Set(progress.authorized?.map((op) => op.evidenceId));
     const newGroup = () => {
@@ -16911,9 +16826,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       list.append(group);
       return group;
     };
-    const item = (source, content2, publicLength = content2.length) => {
+    const item = (source, content2) => {
       const group = newGroup();
-      if (source !== "explanation" && publicLength) publicNotes.push({ step: group, content: content2.slice(0, publicLength) });
       const step = ui.el("div", "progress-step progress-" + source);
       step.title = source === "explanation" ? en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z" : en ? "Model update" : "Aggiornamento del modello";
       step.setAttribute("role", "group");
@@ -16956,14 +16870,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       start = end;
       const info = describeAction(action, live);
       const update = publicActionUpdate(action.publicUpdate);
-      const paragraphs = new Set(linked.map((el) => el.textContent?.trim()));
-      const notes = update && update !== previousUpdate ? update.split("\n").filter((line) => !paragraphs.has(line)) : [];
+      const notes = [];
+      if (update && update !== previousUpdate) {
+        const lines = new Set(linked.flatMap((el) => (el.textContent ?? "").split("\n").map((line) => line.trim())));
+        for (const line of update.split("\n")) {
+          if (!lines.has(line)) notes.push(line);
+          lines.add(line);
+        }
+      }
       previousUpdate = update;
       const explained = linked.some((block) => block.matches("p,ol,ul,blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
       const content2 = [...linked];
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
-      const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2, linked.length + notes.length);
+      const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
       const approved = !!(action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId));
       const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
@@ -16993,14 +16913,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const target = index !== void 0 ? groups2.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
       if (target) group.append(stepReference(ui, target, recovered, attempt.retrying));
     }
-    return { list, publicNotes, updates: list.childElementCount, actions: calls.length };
+    return { list, actions: calls.length };
   }
   function modelActivity(ui, progress) {
     const { summary, liveStatus, taskLabel } = progress;
     const en = ui.document.documentElement.lang === "en";
-    const { list, publicNotes, updates: count2, actions } = stepList(ui, progress);
-    const reasoning = reasoningDisclosure(ui, progress, publicNotes, hasPublicProgress(summary), progress.taskId, !!liveStatus);
-    if (!count2 && !liveStatus) return progress.finished ? reasoning : void 0;
+    const { list, actions } = stepList(ui, progress);
+    const count2 = list.childElementCount;
+    if (!count2 && !liveStatus) return;
     const title = en ? "Steps" : "Passaggi";
     const row = ui.el("span", "model-progress-heading");
     const label2 = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
@@ -17052,9 +16972,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const heading = ui.el("summary");
     heading.append(row);
     list.setAttribute("aria-label", en ? "Updates and actions" : "Aggiornamenti e azioni");
-    panel.append(heading);
-    if (reasoning) panel.append(reasoning);
-    panel.append(list);
+    panel.append(heading, list);
     if (progress.media?.size) panel.addEventListener("toggle", () => {
       if (!panel.open) {
         for (const video of panel.querySelectorAll("video")) if (!video.paused) video.pause();
@@ -17516,8 +17434,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const authorized = assistant && !revoked ? currentRun?.operations?.filter((op) => op.fullAccessApproved) : void 0;
     const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
-      reasoningStartedAt: started,
-      thinkingMs: revoked ? void 0 : thinkingMs,
       summary,
       actions: recorded,
       attempts: observed?.attempts,
@@ -17794,8 +17710,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         summary: task.reasoningSummary,
         taskLabel: task.label,
         actions: task.actions,
-        reasoningStartedAt: started,
-        thinkingMs: task.thinkingMs ?? task.metrics?.thinkingMs,
         timeline: task.timeline,
         finished: closedRunStatuses.has(run.status),
         authorized: run.operations?.filter((op) => op.taskId === task.id && op.fullAccessApproved),
@@ -20969,8 +20883,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         taskId: task.id,
         actions: task.actions,
         summary: task.reasoningSummary,
-        reasoningStartedAt: task.reasoningStartedAt,
-        thinkingMs: task.thinkingMs ?? task.metrics?.thinkingMs,
         timeline: task.timeline,
         finished: closedRunStatuses.has(run.status),
         liveStatus: live ? en ? "In progress" : "In corso" : void 0
@@ -20980,12 +20892,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (previous && steps.tagName === "DETAILS" && previous.hasAttribute("data-live-progress") === live) {
           steps.open = previous.open;
           preserveStepOutputs(previous, steps);
-          const open = new Map([...previous.querySelectorAll(".trace-event[open],.trace-reasoning[open]")].map((item) => [item.dataset.traceKey, item]));
-          for (const event of steps.querySelectorAll(".trace-event,.trace-reasoning")) {
-            const prior = open.get(event.dataset.traceKey);
-            event.open = !!prior;
-            if (prior) restoreReasoning(prior, event);
-          }
+          const open = new Set([...previous.querySelectorAll(".trace-event[open]")].map((item) => item.dataset.traceKey));
+          for (const event of steps.querySelectorAll(".trace-event")) event.open = open.has(event.dataset.traceKey);
         }
         target.append(steps);
       }

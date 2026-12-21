@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**21 dicembre 2026 · Un’unica scaletta degli aggiornamenti**
+
+Sorgenti `d63f9520ba00`, runtime `32fdbb36b3b0`, VSIX `d5bd44bd9de3`. Il [verbale di verifica](release/evidence/yed1z-step-notes-2026-12-21/validation.json) distingue le prove in ambiente isolato dai controlli sui server.
+
+In **Passaggi** le note pubbliche e le sintesi del modello si leggono direttamente nella scaletta. La chat e le missioni usano la stessa presentazione. Gli aggiornamenti già collegati a un’azione restano accanto al relativo dettaglio. Le chat salvate usano la nuova vista senza migrazioni. Quando il modello comunica un tempo di ragionamento, la chat lo mostra in **Misure**.
+
+**Consegne precedenti**
+
 **21 dicembre 2026 · Sezioni richiudibili in chat e comandi nelle cartelle di progetto**
 
 Sorgenti `a3f5d9d051b8`, runtime `f16fdf0302f8`, VSIX `018a3c9e16c1`. Il [verbale di verifica](release/evidence/yed1z-shell-chat-2026-12-21/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -9,8 +17,6 @@ In fondo alle sezioni principali della risposta, **Comprimi** chiude il riquadro
 Il commit `87dc7d67` riproduce il runtime già in uso prima della consegna. L’aggiornamento mantiene il catalogo RTX, le attese per il caricamento dei modelli locali e tutti i file della vista classica di Engine Room.
 
 Il runtime pubblicato in `165389fb1977` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **21 dicembre 2026 · Trasferimenti dal coordinatore e continuità del lavoro in chat**
 

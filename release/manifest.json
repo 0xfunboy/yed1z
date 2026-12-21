@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-21T17:34:24+00:00",
-  "revision": "a3f5d9d051b890d2b88d04474f7759808368942b",
-  "qualificationRevision": "a3f5d9d051b890d2b88d04474f7759808368942b",
-  "sourceRevision": "a3f5d9d051b890d2b88d04474f7759808368942b",
-  "sourceTree": "47ed2208dedd501c54e3aaec38a89a3518bc3576",
+  "generatedAt": "2026-12-21T18:07:40.885Z",
+  "revision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
+  "qualificationRevision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
+  "sourceRevision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
+  "sourceTree": "3fdc650b702f1c2b471e01639bf58c281a03d457",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
+  "runtimeArtifactDigest": "32fdbb36b3b0f0c747b45a0f9470e61da32c493a2c667508fd90810404ae74bd",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "018a3c9e16c10dddf44bc9745c648255b06ded64f6403cfdefe79c946eff5822",
-  "vsixBytes": 2070396,
+  "vsixSha256": "d5bd44bd9de35531d633c26cba528da54a2a860ab3ed0756e56e301f8fa638b8",
+  "vsixBytes": 2068686,
   "validation": {
     "tests": {
-      "tests": 2395,
-      "pass": 2395,
+      "tests": 2397,
+      "pass": 2397,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,43 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-shell-chat-2026-12-21/validation.json"
+    "detail": "release/evidence/yed1z-step-notes-2026-12-21/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
-    "verificationRecordedAfterPublication": true,
-    "previousLiveDigest": "1076eebd80bdadc5a3a352bfce665b2d7a4fdd3f8fb2b87ec9fed190da55f2cb"
+    "status": "qualified",
+    "previousDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "a3f5d9d051b890d2b88d04474f7759808368942b",
+    "head": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-shell-chat-2026-12-21/validation.json"
+    "release/evidence/yed1z-step-notes-2026-12-21/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-shell-chat-2026-12-21",
-  "operationalIncrement": "Sezioni richiudibili in chat e comandi nelle cartelle di progetto",
+  "evidenceDirectory": "release/evidence/yed1z-step-notes-2026-12-21",
+  "operationalIncrement": "Aggiornamenti del modello nei passaggi della chat",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-shell-chat-2026-12-21/validation.json",
+  "verification": "release/evidence/yed1z-step-notes-2026-12-21/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "9786eba3ae8a967026f9d400c917aff5d071bb06",
-    "runtimeArtifactDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
-    "vsixSha256": "5e35e6be3b2e666bd68ae0d83335093c8c6bc1670486af63b2fb524cb87badc2",
-    "evidence": "release/evidence/yed1z-execution-2026-12-21/validation.json"
+    "sourceRevision": "a3f5d9d051b890d2b88d04474f7759808368942b",
+    "runtimeArtifactDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
+    "vsixSha256": "018a3c9e16c10dddf44bc9745c648255b06ded64f6403cfdefe79c946eff5822",
+    "evidence": "release/evidence/yed1z-shell-chat-2026-12-21/validation.json"
   },
   "limits": [
     "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
     "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
     "Le verifiche in sola lettura sui quattro host SSH reali confrontano gli hash del runner e della configurazione, i sei collegamenti e lo stato dei registri. Controllano anche la presenza e l’assenza di percorsi campione. Le prove dell’Explorer e degli allegati usano file di prova in ambiente isolato.",
     "Le prove dei comandi usano il runner e la sandbox Linux con un trasporto SSH simulato. Nessun comando di progetto è lanciato nelle chat degli utenti.",
-    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. La distribuzione diretta precedente è registrata separatamente."
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. Il runtime attivo prima del rilascio coincide con quello della pubblicazione precedente."
   ],
   "priorArchive": {
     "historical": true,
@@ -123,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "a3f5d9d051b890d2b88d04474f7759808368942b",
+    "sourceCommit": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
     "status": "qualified",
-    "runtimeArtifactDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
-    "commit": "165389fb197757cd5cf51d6b6aa520f803e2d4cd"
+    "runtimeArtifactDigest": "32fdbb36b3b0f0c747b45a0f9470e61da32c493a2c667508fd90810404ae74bd"
   },
   "ci": {
-    "status": "success",
-    "commit": "165389fb197757cd5cf51d6b6aa520f803e2d4cd",
-    "observedAt": "2026-12-21T17:34:24+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50857934579"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "shell-chat",
+  "qualificationScope": "step-notes",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
