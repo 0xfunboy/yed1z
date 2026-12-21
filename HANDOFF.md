@@ -1,8 +1,28 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**21 dicembre 2026 · Catalogo dei motori locali**
+
+Sorgenti `d77ca6124358`, runtime `f0e6d22d8e9e`, VSIX `b9aa20a972a1`. Il [verbale di verifica](release/evidence/yed1z-engine-catalog-2026-12-21/validation.json) distingue le prove isolate dai controlli sui server.
+
+La ricerca del modello in chat e nelle impostazioni riconosce gli alias autorizzati. Per le finestre effettive si può consultare anche `/modelli`. I valori comprendono istruzioni, storia, strumenti e risposta. L'operatore può ridurre il limite di un profilo gestito. Il vincolo del motore prevale su un valore superiore osservato durante l’aggiornamento. L'encoder MiniLM usa 512 token e rimane dedicato agli embedding.
+
+| Profili chat | Esecuzione | Contesto totale |
+|---|---|---:|
+| `nixlab-1214` | StrixFold, EVO 01 e 02 | 1.048.558 |
+| `deepseek-q2-kirei` | Kirei, EVO 01 e 02 | 1.048.576 |
+| `qwen4-evo` | EVO 01 | 1.048.576 |
+| `deepseek` con visione | EVO 01 e 02 | 262.144 |
+| `qwen38-uncensored-gufo` con visione | EVO 01 | 262.144 |
+| Qwen4 35B | RTX 3090 | 98.304 |
+| DeepSeek 1214 Maya-XS, GLM e GLM Abliterated | RTX 3090 | 131.072 |
+
+StrixFold riserva internamente 18 posizioni. Gufo conserva i limiti storici di ingresso e uscita per Copilot. La sede è separata dai gruppi di risorse. Tutti i profili EVO prenotano entrambi i gruppi e coordinano anche i lavori multimediali. Le richieste lunghe sui profili EVO configurati possono attendere fino a 50 minuti, entro il budget del turno. I limiti dei messaggi e la capacità del modello restano misure distinte. Per la RTX conservare le finestre verificate dopo il precedente riavvio durante una prova estesa di GLM.
+
+**Consegne precedenti**
+
 **21 dicembre 2026 · Profili locali sul coordinatore di 01-EVO-X3**
 
-Dalle 21.26 CET il coordinatore usa la build locale `5b6e6350d778`, ricavata da `4a1effa2a1e7` con le modifiche a limiti delle richieste e ammissione multimediale. Il pacchetto pubblicato e l’estensione installata restano quelli della consegna precedente. L’archivio operativo `2026-12-21-nixlab-1214` contiene la patch dei sorgenti, il manifest locale, le verifiche e le impronte SHA-256. Prima di un aggiornamento del servizio includere le modifiche nel candidato successivo.
+Alle 21.26 CET il coordinatore usava la build locale `5b6e6350d778`, ricavata da `4a1effa2a1e7` con le modifiche a limiti delle richieste e ammissione multimediale. Il pacchetto pubblicato e l’estensione installata restano quelli della consegna precedente. L’archivio operativo `2026-12-21-nixlab-1214` contiene la patch dei sorgenti, il manifest locale, le verifiche e le impronte SHA-256. Prima di un aggiornamento del servizio includere le modifiche nel candidato successivo.
 
 Le rotte aggiuntive sono `nixlab-1214`, `deepseek-q2-kirei` e `qwen4-evo`. Le tre prenotano entrambi i gruppi Strix. Anche i lavori CPU del nodo multimediale attendono il rilascio del blocco condiviso. Gufo conserva il nome storico e le associazioni delle chiavi. Qwen4 sulla RTX usa 98.304 posizioni. Le due modalità GLM e Maya-XS rimangono a 131.072 dopo un riavvio del nodo GPU durante la prova di GLM esteso. La causa resta da accertare.
 
@@ -15,8 +35,6 @@ Sorgenti `d63f9520ba00`, runtime `32fdbb36b3b0`, VSIX `d5bd44bd9de3`. Il [verbal
 In **Passaggi** le note pubbliche e le sintesi del modello si leggono direttamente nella scaletta. La chat e le missioni usano la stessa presentazione. Gli aggiornamenti già collegati a un’azione restano accanto al relativo dettaglio. Le chat salvate usano la nuova vista senza migrazioni. Quando il modello comunica un tempo di ragionamento, la chat lo mostra in **Misure**.
 
 Al momento della consegna il runtime pubblicato in `59a4e4125502` era attivo. Gli ingressi locali e pubblici esponevano lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS Intel. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **21 dicembre 2026 · Sezioni richiudibili in chat e comandi nelle cartelle di progetto**
 

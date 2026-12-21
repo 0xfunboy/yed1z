@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-21T18:30:18+00:00",
-  "revision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
-  "qualificationRevision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
-  "sourceRevision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
-  "sourceTree": "3fdc650b702f1c2b471e01639bf58c281a03d457",
+  "generatedAt": "2026-12-21T20:50:02.624Z",
+  "revision": "d77ca612435849bf44647ea0049fba9749fdc0e8",
+  "qualificationRevision": "d77ca612435849bf44647ea0049fba9749fdc0e8",
+  "sourceRevision": "d77ca612435849bf44647ea0049fba9749fdc0e8",
+  "sourceTree": "9d8006fcef0e7487b27a646af8ddd9c8fe9add22",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "32fdbb36b3b0f0c747b45a0f9470e61da32c493a2c667508fd90810404ae74bd",
+  "runtimeArtifactDigest": "f0e6d22d8e9e4f8c3e9e31eef4e2af0a730241238c42f773fb9ac482898a0d5b",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "d5bd44bd9de35531d633c26cba528da54a2a860ab3ed0756e56e301f8fa638b8",
-  "vsixBytes": 2068686,
+  "vsixSha256": "b9aa20a972a1162be3355f558958cb01e417ef11dad91acc5f795b8177368bfd",
+  "vsixBytes": 2069167,
   "validation": {
     "tests": {
-      "tests": 2397,
-      "pass": 2397,
+      "tests": 2407,
+      "pass": 2407,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,43 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-step-notes-2026-12-21/validation.json"
+    "detail": "release/evidence/yed1z-engine-catalog-2026-12-21/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
-    "verificationRecordedAfterPublication": true,
-    "previousLiveDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca"
+    "status": "qualified",
+    "previousDigest": "32fdbb36b3b0f0c747b45a0f9470e61da32c493a2c667508fd90810404ae74bd",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
+    "head": "d77ca612435849bf44647ea0049fba9749fdc0e8",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-step-notes-2026-12-21/validation.json"
+    "release/evidence/yed1z-engine-catalog-2026-12-21/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-step-notes-2026-12-21",
-  "operationalIncrement": "Aggiornamenti del modello nei passaggi della chat",
+  "evidenceDirectory": "release/evidence/yed1z-engine-catalog-2026-12-21",
+  "operationalIncrement": "Catalogo e finestre di contesto dei motori locali",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-step-notes-2026-12-21/validation.json",
+  "verification": "release/evidence/yed1z-engine-catalog-2026-12-21/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "a3f5d9d051b890d2b88d04474f7759808368942b",
-    "runtimeArtifactDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
-    "vsixSha256": "018a3c9e16c10dddf44bc9745c648255b06ded64f6403cfdefe79c946eff5822",
-    "evidence": "release/evidence/yed1z-shell-chat-2026-12-21/validation.json"
+    "sourceRevision": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
+    "runtimeArtifactDigest": "32fdbb36b3b0f0c747b45a0f9470e61da32c493a2c667508fd90810404ae74bd",
+    "vsixSha256": "d5bd44bd9de35531d633c26cba528da54a2a860ab3ed0756e56e301f8fa638b8",
+    "evidence": "release/evidence/yed1z-step-notes-2026-12-21/validation.json"
   },
   "limits": [
     "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
     "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
     "Le verifiche in sola lettura sui quattro host SSH reali confrontano gli hash del runner e della configurazione, i sei collegamenti e lo stato dei registri. Controllano anche la presenza e l’assenza di percorsi campione. Le prove dell’Explorer e degli allegati usano file di prova in ambiente isolato.",
     "Le prove dei comandi usano il runner e la sandbox Linux con un trasporto SSH simulato. Nessun comando di progetto è lanciato nelle chat degli utenti.",
-    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. Il runtime attivo prima del rilascio coincide con quello della pubblicazione precedente."
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. Il coordinatore aveva già ricevuto un aggiornamento locale successivo, verificato separatamente tramite il manifest della build e gli hash dei file."
   ],
   "priorArchive": {
     "historical": true,
@@ -123,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "d63f9520ba0004f3dc6074918d5fb58f2fb9159f",
+    "sourceCommit": "d77ca612435849bf44647ea0049fba9749fdc0e8",
     "status": "qualified",
-    "runtimeArtifactDigest": "32fdbb36b3b0f0c747b45a0f9470e61da32c493a2c667508fd90810404ae74bd",
-    "commit": "59a4e4125502f750702e7213bd01976f52c6a2ab"
+    "runtimeArtifactDigest": "f0e6d22d8e9e4f8c3e9e31eef4e2af0a730241238c42f773fb9ac482898a0d5b"
   },
   "ci": {
-    "status": "success",
-    "commit": "59a4e4125502f750702e7213bd01976f52c6a2ab",
-    "observedAt": "2026-12-21T18:30:18+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50867281795"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "step-notes",
+  "qualificationScope": "engine-catalog",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

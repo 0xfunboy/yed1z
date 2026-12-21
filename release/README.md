@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Catalogo e finestre di contesto dei motori locali](evidence/yed1z-engine-catalog-2026-12-21/validation.json) | Selezione per alias, limiti dei profili locali, attesa per i documenti lunghi e prenotazione dei nodi EVO. |
 | [Aggiornamenti del modello nei passaggi della chat](evidence/yed1z-step-notes-2026-12-21/validation.json) | Le note pubbliche compaiono una volta sola nel passaggio corrispondente. Una sola scaletta raccoglie gli aggiornamenti in diretta e quelli salvati. |
 | [Sezioni richiudibili in chat e comandi nelle cartelle di progetto](evidence/yed1z-shell-chat-2026-12-21/validation.json) | Comando Comprimi a fondo sezione e Bash con cartella di lavoro verificata nelle chat aperte alla radice del server. Inclusi il catalogo RTX e la gestione delle code di inferenza già in uso. |
 | [Trasferimenti dal coordinatore e continuità del lavoro in chat](evidence/yed1z-execution-2026-12-21/validation.json) | Download HTTPS dal coordinatore, archivio locale dei modelli e visibilità dei file durante le verifiche di un turno. |

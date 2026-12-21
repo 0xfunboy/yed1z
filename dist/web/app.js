@@ -126,10 +126,14 @@
     "gpt-oss-120b-medium": { tier: 7, label: "GPT-OSS 120B (Medium)" },
     "gemini-3.8-flash": { tier: 7, label: "Gemini 3.8 Flash" },
     "deepseek-v4.1-flash": { tier: 7 },
+    "deepseek-v4.1-flash-1214-strixfold": { tier: 7 },
+    "deepseek-v4.1-flash-q2-kirei": { tier: 7 },
+    "deepseek-v4.1-flash-1214-maya-xs": { tier: 7 },
     "glm-5.3-flash": { tier: 7 },
     "glm-5.3-flash-abliterated": { tier: 7 },
     "qwen4-35b-a3b-uncensored": { tier: 8, label: "Qwen4 35B A3B Uncensored" },
     "qwen4-35b-a3b-uncensored-gpu": { tier: 8 },
+    "qwen4-35b-a3b-evo": { tier: 8 },
     "qwen38-uncensored-gufo": { tier: 6, fast: true },
     "qwen3.8-flash-next-iq3_s": { tier: 6 },
     "gemma-4-31b-it": { tier: 5, label: "Gemma 4 31B IT" },
@@ -10659,7 +10663,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else if (signal.source === "manual" && signal.remaining !== void 0 && signal.remaining > 0) manualAvailable++;
         else unreported++;
       }
-      const keywords2 = members.flatMap((r) => [r.model, r.label, providers.get(r.providerId)?.label ?? "", ...r.nodeIds]).concat(tags).join(" ").toLocaleLowerCase();
+      const keywords2 = members.flatMap((r) => [r.model, r.label, providers.get(r.providerId)?.label ?? "", ...r.searchAliases ?? []]).concat(tags).join(" ").toLocaleLowerCase();
       return {
         key,
         model,
@@ -19258,6 +19262,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       ...nodes.map((node) => node.replace(/^strix(\d+)$/, "EVO$1")),
       model.model,
       model.id,
+      ...model.searchAliases ?? [],
+      model.contextWindow,
+      model.contextWindow?.toLocaleString(english ? "en" : "it"),
       ...caps,
       ...caps.map((cap) => capabilityLabel(cap, english))
     ].join(" ");
@@ -19477,11 +19484,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             [
               row.nodes?.join(" + ") || (entry.origin === "endpoint" ? row.source : ""),
               row.device,
+              row.context ? row.context.toLocaleString(english ? "en" : "it") + t(" token di contesto", " context tokens") : void 0,
               row.capabilities.map((key) => capabilityLabel(key, english)).join(", "),
               labels4[row.status] ?? row.status,
               row.resident ? t("in memoria", "loaded") : ""
             ],
-            [row.source, ...row.capabilities, ...(row.nodes ?? []).map(hardwareTerms)],
+            [row.source, row.context?.toString(), ...row.capabilities, ...(row.nodes ?? []).map(hardwareTerms)],
             row.status === "busy",
             row.queued
           );
@@ -23630,7 +23638,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return this.data.models.filter((model) => {
         const owner = this.provider(model.providerId);
         const account = this.account(model.accountId);
-        return owner?.enabled && (owner.id === provider || ["codex", "antigravity"].includes(provider) && owner.kind === provider || provider === "gemrouter-inference" && owner.tag === "gemrouter") && (!this.shortcutModel || model.model === this.shortcutModel) && account?.providerId === owner.id && account.status !== "error" && !model.archived && model.discoveryStatus !== "missing" && (this.usableRoute(model) || this.quotaLimitedChat(model)) && this.routeCompatible(model);
+        return owner?.enabled && (owner.id === provider || ["codex", "antigravity"].includes(provider) && owner.kind === provider || provider === "gemrouter-inference" && owner.tag === "gemrouter") && (!this.shortcutModel || model.model === this.shortcutModel || model.searchAliases?.includes(this.shortcutModel)) && account?.providerId === owner.id && account.status !== "error" && !model.archived && model.discoveryStatus !== "missing" && (this.usableRoute(model) || this.quotaLimitedChat(model)) && this.routeCompatible(model);
       });
     }
     applyShortcut() {
@@ -29986,7 +29994,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const caps = model.effectiveCapabilities ?? model.capabilities;
         if (!anyInference && !caps.some((key) => "cap:" + key === this.catalogKind)) return false;
         const text = [
-          source,
           routeTerms(section, model, this.english),
           model.label,
           model.providerId,
@@ -32316,6 +32323,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const title = personal ? this.account(model.accountId)?.label ?? choice.label : this.english ? "Automatic accounts" : "Account automatici";
           text.append(this.el("strong", "model-choice-name", title));
           const facts = personal ? [this.provider(model.providerId)?.label, this.english ? "Personal chat only \xB7 fixed account" : "Solo chat personale \xB7 account fisso", ...this.routeId === model.id ? [this.english ? "Current profile" : "Profilo attuale"] : []] : [...new Set(choice.ids.map((id) => this.provider(this.route(id)?.providerId)?.label)), this.english ? `${choice.eligibleAccounts} authorized accounts for this model` : `${choice.eligibleAccounts} account autorizzati per questo modello`];
+          if (model.contextWindow) facts.push(this.windowDescription(model) + " \xB7 " + this.formatNumber(model.contextWindow));
           if (choice.unreported) facts.push(this.english ? "Quota not reported for all accounts" : "Quota non comunicata per tutti gli account");
           if (recover) facts.push(this.english ? "In catalogue \xB7 activate for chat" : "Nel catalogo \xB7 attiva per la chat");
           else if (blocked) facts.push(blocked);
@@ -32415,6 +32423,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const blockedSwitch = availability?.lifecycleUncertain && reason === availability.reason;
             if (blockedSwitch) option.classList.add("switch-blocked");
             const facts = [blockedSwitch ? this.english ? "Quarantined" : "In quarantena" : reason || (inactive ? this.english ? "Disabled in YED1Z \xB7 reported by the provider" : "Disattivato in YED1Z \xB7 rilevato dal provider" : this.english ? "Selectable for this chat" : "Selezionabile per questa chat")];
+            if (model.contextWindow) facts.unshift(this.windowDescription(model) + " \xB7 " + this.formatNumber(model.contextWindow));
             if (profile) facts.unshift(this.teamModelDetail(profile));
             const installation = directory.connectionDetail(model);
             if (installation) facts.unshift(installation);
@@ -33018,6 +33027,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const identifier = this.el("dd");
       identifier.append(this.el("code", "", model.model));
       identity2.append(this.el("dt", "", this.t("Modello")), identifier);
+      if (model.searchAliases?.length) identity2.append(this.el("dt", "", "Alias"), this.el("dd", "", model.searchAliases.join(" \xB7 ")));
+      if (model.contextWindow) identity2.append(
+        this.el("dt", "", this.windowDescription(model)),
+        this.el("dd", "", this.formatNumber(model.contextWindow) + (this.english ? " tokens" : " token"))
+      );
       const efforts = this.reasoningLevels(model);
       if (efforts.length) {
         identity2.append(this.el("dt", "", this.t("Ragionamento")), this.el("dd", "", efforts.map((level) => this.reasoningLabel(level, model)).join(", ")));
@@ -33075,10 +33089,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       details.append(this.el("summary", "", this.t("Impostazioni e stime di routing")));
       const label2 = this.input("text", model.label);
       const context = this.input("number", model.contextWindowSource ? "" : model.contextWindow?.toString() ?? "", model.contextWindow?.toString() ?? this.t("Non dichiarato"));
-      context.min = "4096";
-      context.max = "2000000";
+      const limit = model.configuredContextWindow;
+      context.min = String(Math.min(4096, limit ?? 4096));
+      context.max = String(limit ?? 2e6);
+      context.readOnly = context.min === context.max;
+      context.required = !!limit && !context.readOnly;
+      const hint = !limit ? void 0 : context.readOnly ? this.english ? "Fixed by the engine." : "Valore fissato dal motore." : this.english ? `You can set a lower limit. The engine allows up to ${this.formatNumber(limit)} tokens.` : `Puoi impostare un limite inferiore. Il motore supporta fino a ${this.formatNumber(limit)} token.`;
       const fields = this.el("div", "form-grid");
-      fields.append(this.field(this.t("Nome visibile"), label2), this.field(this.t("Finestra di contesto, token"), context));
+      fields.append(this.field(this.t("Nome visibile"), label2), this.field(this.t("Finestra di contesto, token"), context, hint));
       const capabilities = this.el("fieldset", "model-capabilities");
       capabilities.append(this.el("legend", "", this.t("Capacit\xE0 del modello")));
       const choices = this.el("div", "resource-checkboxes");
@@ -33165,7 +33183,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const candidate = enabled.checked ? { currency: currency.value, inputPerMillion: Number(inputPrice.value), outputPerMillion: Number(outputPrice.value), ...speed.value ? { tokensPerSecond: Number(speed.value) } : {}, ...load.value ? { loadMs: Number(load.value) * 1e3 } : {}, ...quality.value ? { qualityTier: Number(quality.value) } : {} } : null;
           const unchanged = candidate && estimate && ["currency", "inputPerMillion", "outputPerMillion", "tokensPerSecond", "loadMs", "qualityTier"].every((key) => candidate[key] === estimate[key]);
           const routingEstimate = candidate ? unchanged ? estimate : { ...candidate, source: "operator", observedAt: (/* @__PURE__ */ new Date()).toISOString() } : null;
-          await this.api.request("PATCH", modelEndpoint, { label: label2.value.trim(), ...context.value ? { contextWindow: Number(context.value) } : {}, capabilities: declared, routingEstimate });
+          const updateContext = context.value && !context.readOnly && (!limit || Number(context.value) !== model.contextWindow);
+          const updateCaps = !limit || Array.from(capabilities.querySelectorAll("input")).some((check) => check.checked !== model.capabilities.includes(check.value));
+          await this.api.request("PATCH", modelEndpoint, {
+            label: label2.value.trim(),
+            ...updateContext && { contextWindow: Number(context.value) },
+            ...updateCaps && { capabilities: declared },
+            routingEstimate
+          });
           dialog.close();
           await this.refresh();
         });
