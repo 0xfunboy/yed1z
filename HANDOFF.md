@@ -8,6 +8,8 @@ In fondo alle sezioni principali della risposta, **Comprimi** chiude il riquadro
 
 Il commit `87dc7d67` riproduce il runtime già in uso prima della consegna. L’aggiornamento mantiene il catalogo RTX, le attese per il caricamento dei modelli locali e tutti i file della vista classica di Engine Room.
 
+Il runtime pubblicato in `165389fb1977` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **21 dicembre 2026 · Trasferimenti dal coordinatore e continuità del lavoro in chat**
