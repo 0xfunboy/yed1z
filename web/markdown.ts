@@ -387,6 +387,8 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
     }
     if (sameWorkspace && previous && panel.matches('.trace-reasoning')) traceFocus = restoreReasoning(previous,panel) ?? traceFocus;
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
+    if (sameWorkspace && panel.open && active && active.parentElement === previous && active.classList.contains('turn-collapse'))
+      traceFocus = panel.querySelector(':scope > .turn-collapse');
   }
   if (sameWorkspace && !completed) traceFocus = restoreActivityFilter(current,replacement) ?? traceFocus;
   const previousMeasures = current.querySelector('.message-measure-toggle');
@@ -398,6 +400,8 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       measuresPanel.hidden = false;
     }
     if (active === previousMeasures) traceFocus = nextMeasures;
+    if (!measuresPanel.hidden && active?.matches('.measure-details > .turn-collapse') && current.contains(active))
+      traceFocus = measuresPanel.querySelector('.turn-collapse');
   }
   current.replaceWith(replacement);
   traceFocus?.focus({preventScroll:true});

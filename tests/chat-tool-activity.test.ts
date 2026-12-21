@@ -224,7 +224,8 @@ test('mission workspace changes appear before the answer, persist across updates
   assert.equal(changes().querySelectorAll(':scope > details.turn-file-diff').length,19);
   assert.equal(changes().querySelector('details[open]'),null);
   assert.equal(changes().querySelector('.turn-file-count')?.textContent,'19');
-  assert.match(changes().lastElementChild!.textContent!,/src\/file-17.tsCreato/);
+  assert.ok(changes().lastElementChild!.matches('button.turn-collapse'));
+  assert.match(changes().lastElementChild!.previousElementSibling!.textContent!,/src\/file-17.tsCreato/);
   assert.match(file().textContent!,/src\/work.tsCreato/);
   assert.equal(requests,0);
   file().open = true;

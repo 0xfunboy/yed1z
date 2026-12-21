@@ -1,3 +1,4 @@
+import { collapseButton } from './collapse.ts';
 import { visibleToolText } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 
@@ -45,11 +46,11 @@ export function reasoningDisclosure(ui: Controls, signal: ReasoningSignal, notes
         : notes.length ? (en ? 'Public updates' : 'Aggiornamenti pubblici')
         : (en ? 'Activity detected' : 'Attività rilevata');
     title.append(ui.el('strong','',label),ui.el('span','reasoning-source',source));
-    panel.append(title);
+    panel.append(title, collapseButton(ui,title));
     // Keep long turns cheap to repaint. The ordered steps own the full text,
     // keyboard focus, file links, and Markdown. This is a compact reading index.
     const show = () => {
-        if (panel.childElementCount > 1) return;
+        if (panel.querySelector('.reasoning-content')) return;
         const body = ui.el('div','reasoning-content');
         if (measured) {
             const duration = thinkingMs < 1000 ? Math.round(thinkingMs)+' ms'
@@ -95,7 +96,7 @@ export function reasoningDisclosure(ui: Controls, signal: ReasoningSignal, notes
         }
         render();
         if (notes.length) body.append(rows);
-        panel.append(body);
+        title.after(body);
     };
     mount.set(panel,show);
     panel.addEventListener('toggle',()=>{

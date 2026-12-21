@@ -669,7 +669,8 @@ test('request and response expose the metrics for their own turn only in the foo
     const footer = message.querySelector('footer.message-footer')!;
     const measurements = footer.querySelector<HTMLElement>('.measure-details')!;
     const toggle = footer.querySelector<HTMLButtonElement>('.message-measure-toggle')!;
-    assert.deepEqual(Array.from(footer.querySelectorAll('button'), button => button.textContent), ['Condividi', 'Misure']);
+    assert.deepEqual(Array.from(footer.querySelectorAll('.message-footer-actions > button'), button => button.textContent), ['Condividi', 'Misure']);
+    assert.equal(measurements.querySelector(':scope > button.turn-collapse')?.textContent,'Comprimi');
     assert.equal(message.querySelectorAll('.stat-chip').length, measurements.querySelectorAll('.stat-chip').length);
     assert.equal(measurements.hidden, true);
     assert.equal(toggle.getAttribute('aria-controls'), measurements.id);

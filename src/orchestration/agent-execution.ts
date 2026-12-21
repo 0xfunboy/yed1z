@@ -23,6 +23,7 @@ import { supportsAssetExport } from '../execution/asset-transfer.ts';
 import { generationLimit, smallerProposal, toolResponseAllowance } from './generation-limit.ts';
 import { chatContinuation, recordedRead, resumeEvidenceTool } from './chat-continuation.ts';
 import { chatModelDirectory, chatModelPrompt, modelListTool } from './chat-models.ts';
+import { bindChildCommand, canSelectCommandFolder, childCommandInstructions, childCommandTool } from './child-command.ts';
 import { modelDestination, modelStoragePrompt, storageAction, withModelDestination } from './model-storage.ts';
 import { canRelayImages, generateChatAsset, mediaInputs, mediaInstructions, mediaProposal, mediaTools } from './chat-media.ts';
 import { executableUnavailable, hostLimitation, missingProgramMessage, needsInstallationApproval, recoveryFeedback, recoveryPolicy, unavailableToolHint } from './tool-recovery.ts';
@@ -455,8 +456,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let commandCapabilityReason: string | undefined;
         const commandRole = effectiveTaskRole(this.store,run,task);
         const browsingRoot = !!executionTarget?.workspaceSubdirectoriesOnly && (project.workspace ?? '.') === '.';
+        const selectableFolder = browsingRoot && executionTarget && canSelectCommandFolder(run,executionTarget);
         const assetTarget = executionTarget;
-        if (executionTarget && !browsingRoot && !toolReadOnly && ['admin','operator'].includes(user.role) && (!commandRole || commandRole.tools.includes('run_command'))) {
+        if (executionTarget && (!browsingRoot || selectableFolder) && !toolReadOnly && ['admin','operator'].includes(user.role) && (!commandRole || commandRole.tools.includes('run_command'))) {
             const capability = await getCommandCapability(executionTarget,signal);
             const probed={...executionTarget,commandSandbox:capability.commandSandbox};
             inheritFileReservations(executionTarget,probed);
@@ -470,6 +472,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(run.worktree && run.permissions.write && run.permissions.commands, 409, 'ACP_PERMISSIONS', 'Il writer Antigravity richiede un worktree isolato e autorizzazioni esplicite a scritture e comandi.');
         }
         const target = executionTarget;
+        const childCommands = selectableFolder && target?.commandSandbox === 'linux-bwrap-v1';
         const modelFolder = modelDestination(this.config,this.workbench,user,target,project,run);
         const receiptDefinitions = () => workspaceTextReview && run.mode==='mission' ? [reviewEvidenceTool]
             : resume?.hasObservations ? [resumeEvidenceTool] : handoff ? [historicalEvidenceTool]
@@ -514,8 +517,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const role = effectiveTaskRole(this.store, run, task);
             const workspace = target && (!isChat || canInspect || workspaceActions)
                 ? toolDefinitions(target, toolReadOnly, editorRoot, registeredRecipes, !!run.spec?.serverId, controlledCommandProposals())
-                    .filter(tool => !(browsingRoot && tool.name==='run_command') && (tool.name!=='download_file' || isChat && project.workspace && (project.workspace!=='.' || coordinatorDownloads(target))) && (!role || role.tools.includes(tool.name)))
-                    .map(tool => modelFolder ? withModelDestination(tool) : tool) : [];
+                    .filter(tool => !(browsingRoot && !childCommands && tool.name==='run_command') && (tool.name!=='download_file' || isChat && project.workspace && (project.workspace!=='.' || coordinatorDownloads(target))) && (!role || role.tools.includes(tool.name)))
+                    .map(tool => childCommands && tool.name==='run_command' ? childCommandTool(tool) : modelFolder ? withModelDestination(tool) : tool) : [];
             if (!role && inventory) workspace.push(inventory.tool);
             if (!role && hostInventory) {
                 const allowed = new Set(hostInventory.tools.map(tool=>tool.name));
@@ -602,7 +605,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 (tools.some(tool=>tool.name===resumeEvidenceTool.name) ? ' Use the recent observations first. No need to enumerate all earlier steps. If a specific result is missing, use read_turn_evidence with its evidenceId. The optional index takes {} or a string cursor from nextCursor. Missing excerpts do not mean missing actions.' : ''));
             if (relevantGaps.length) instructions.push('Unavailable diagnostics on this runner: '+JSON.stringify(relevantGaps)+
                 '. Report only relevant gaps. A missing Docker prerequisite means the container count is unknown. Use offered direct health checks for the requested service.');
-            if (browsingRoot) instructions.push('This is a server browsing root. Workspace processes require a selected child workspace. Do not retry commands here by changing cwd. Host diagnostics require a registered infrastructure tool, regardless of folder.');
+            if (childCommands && tools.some(tool=>tool.name==='run_command')) instructions.push(childCommandInstructions);
+            else if (browsingRoot) instructions.push('This is a server browsing root. Workspace processes require a selected child workspace. Do not retry commands here by changing cwd. Host diagnostics require a registered infrastructure tool, regardless of folder.');
             if(planning) instructions.push('Current phase: mission planning. Produce a structured task plan for the workers, not an execution report. The user objective describes their assignment; do not try to fulfill it yourself. Read-only inspection may inform planning when necessary. Do not request broader permissions because worker effects are unavailable to this planning task. Return the plan even when worker file, command or web work has not started; the coordinator admits the plan before workers execute.');
             if(needsWebPage() && tools.some(tool=>tool.name==='open_web_source')) instructions.push('This turn has public source candidates but still requires an observed page read. Use open_web_source before the final answer. Index snippets and promises to read do not complete web research. Cite only the actual observed result; if reading cannot succeed, the turn remains incomplete.');
             for (const name of webRecovery.failures.keys()) {
@@ -647,7 +651,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.');
             }
             else if (target?.kind==='editor' && !target.commandSandbox) instructions.push('Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.');
-            else instructions.push('Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. Ad-hoc commands require a separate approval and a verified runner sandbox; existing automatic grants do not authorize them. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
+            else instructions.push('Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. The verified runner sandbox and turn policy govern each proposed process. Full Access can authorize eligible project commands. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
             if (nativeCommands && target?.editorPlatform==='win32') instructions.push('Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.');
             if (serialTools) instructions.push('Operate sequentially. Check each outcome before advancing to the next independent step.');
             if (!serialTools && tools.length && !planning && !workspaceTextReview) instructions.push('Group independent actions in one tool batch. Start long tasks first. Use separate file tools for disjoint changes. Continue independent work while calls are pending. Wait for receipts before depending on results. Never poll, reissue or repeat an effect via another tool.');
@@ -1759,6 +1763,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // Every adapter enters the same prepare/validate/authorize boundary.
             // An invalid suffix cannot execute an otherwise valid batch prefix.
             let preparedActions: PreparedAction[];
+            const childScopes = new Map<string,Awaited<ReturnType<typeof bindChildCommand>>>();
             const mediaRequests = new Map<string,ReturnType<typeof mediaProposal>>();
             if(reply.calls.some(call=>call.name==='open_web_source')) webReadAttempted=true;
             try {
@@ -1773,6 +1778,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const calls=preparedActions.map(a=>a.call.name===studioFileTool.name
                         ? {id:a.call.id,name:'write_file',arguments:JSON.stringify(studioWrite(a.arguments))}:a.call);
                     preparedActions=prepareActionBatch(calls,registry,preparationScope('coordinator'),attemptedToolCalls);
+                }
+                if (childCommands && target) for (const action of preparedActions) {
+                    if (action.call.name === 'run_command')
+                        childScopes.set(action.call.id,await bindChildCommand(this.workbench,run,target,action.call,action.arguments));
                 }
                 for (const action of preparedActions) if (action.call.name === 'generate_asset') {
                     const actor = this.assertCurrentInputs(user,conversation,task.context!,run);
@@ -2233,11 +2242,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const leaf=scopedWrites && !storage && !storageError && ['write_file','apply_patch','create_directory'].includes(call.name)
                     && typeof args.path==='string' && !path.posix.isAbsolute(args.path) && !args.path.includes('\\')
                     && !args.path.split('/').includes('..') ? path.posix.join(project.workspace??'.',args.path) : undefined;
-                const lock=storage?.relative ?? leaf;
-                const resource=storage?.resource ?? (leaf ? await canonicalWorkspaceResource(target,leaf) : undefined);
+                const child = childScopes.get(call.id);
+                const lock=child?.workspace ?? storage?.relative ?? leaf;
+                const resource=storage?.resource ?? (lock ? await canonicalWorkspaceResource(target,lock) : undefined);
                 const download=storage?.download && admitDownload ? {...storage.download,queued:true as const} : storage?.download;
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!, undefined, 'op', resource, download) : undefined;
                 if (operation && storage?.verify) operation.executionWorkspace = storage.workspace;
+                if (operation && child) operation.executionWorkspace = child.workspace;
                 const action: ChatMessageAction = { id:operation?.id ?? id('act'), title:label,
                     kind:call.name === 'run_command' ? 'command' : 'tool', status:operation ? 'dispatched' : 'running',
                     publicUpdate, progressOffset:task.reasoningSummary?.text.length ?? 0, invocation:workspaceInvocation(call.name,args) };
@@ -2283,6 +2294,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             assert(!role || role.tools.includes(call.name==='export_asset' ? 'write_file' : call.name),403,'TEAM_TOOL_REVOKED','Permesso strumento revocato.');
                             if (editorRoot) await this.assertEditorWorkspace(user,project,run,signal);
                             await storage?.verify?.(current,signal);
+                            await child?.assertWritable(current,signal);
                             await this.assertWorkspaceWritable(lock ? {...project,workspace:lock} : project);
                             if(operation?.fullAccessApproved)assertFullAccess(this.store,run);
                             if (target.workspaceDurableDownloads && operation?.download?.request.sha256 && operation.state==='running')
@@ -2304,7 +2316,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             : !authorized
                             ? { ok:false, denied:true, output:signal.aborted ? 'Download annullato prima del trasferimento.' : 'Download non autorizzato. Non ripetere la richiesta.', evidence:[] }
                             : inventoryRead ? await inventoryRead.read(args,signal,transferProgress)
-                            : await executeTool(storage?.call ?? call, { target, workspace: storage?.workspace ?? project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
+                            : await executeTool(child?.call ?? storage?.call ?? call, { target, workspace: child?.workspace ?? storage?.workspace ?? project.workspace, signal, captureOutputs: !toolReadOnly && (task.role === 'coder' || workspaceActions), observeChanges:workspaceActions, operationId: operation?.id,
                                 ...(storage?.download && {
                                     downloadScope:sha256(JSON.stringify([run.ownerId,run.projectId,run.conversationId])),
                                     recordDownloadParent:coordinatorDownloads(target) && operation?.download ? identity=>{
@@ -2341,7 +2353,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                                         if (target.infrastructure?.services?.[String(args.resource)]?.automatic!==true)
                                             a={...a,requiresExplicitApproval:true};
                                     }
-                                    return this.approveExecution(run, task, a, signal, operation, call, install, wait, target.commandSandbox);
+                                    const decide=()=>this.approveExecution(run, task, a, signal, operation, call, install, wait, target.commandSandbox,child?.workspace);
+                                    return child ? child.approve(a,user,signal,decide) : decide();
                                 }, onEvent: e => {
                                     if ((call.name==='download_file' && e.kind==='download' || (call.name==='inspect_file' || call.name==='download_file') && e.kind==='hash-file') && e.message) {
                                         return transferProgress(e.message);
@@ -2371,6 +2384,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             : safeError(error), evidence: [] };
                     }
                     finally { releaseStorage?.(); }
+                    if (child && !completed) resultTool = child.receipt(resultTool);
                     if (operation && storage?.verify && resultTool.ok && !completed) {
                         const destination = storage.resource.path;
                         resultTool = {...resultTool,output:resultTool.output+'\n'+destination,

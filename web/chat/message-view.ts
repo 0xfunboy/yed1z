@@ -1,3 +1,4 @@
+import { addTurnCollapse, collapseButton } from './collapse.ts';
 import { attachmentButton } from './attachment-preview.ts';
 import { deliveryLabel } from './work-status.ts';
 import { legacyConclusion } from './legacy-updates.ts';
@@ -389,7 +390,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       evidencePanel.append(partial);
     }
   }
-  if (evidencePanel.childElementCount) article.append(evidencePanel);
+  if (evidencePanel.childElementCount) {
+    addTurnCollapse(ui, activity, evidencePanel);
+    article.append(evidencePanel);
+  }
   if (body.childElementCount) article.append(body);
   if (message.attachmentIds?.length) {
     const attachments = ui.el('section', 'message-attachments message-section');
@@ -451,6 +455,7 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext, metrics?: C
     });
     button.setAttribute('aria-controls', panel.id);
     button.setAttribute('aria-expanded', 'false');
+    panel.append(collapseButton(ui, button));
     actions.append(button);
     footer.append(panel);
   }
@@ -508,6 +513,7 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   if (execution) section.append(execution);
   const files = fileActivity(run,evidence,ui,ui);
   if (files) section.append(files);
+  addTurnCollapse(ui, section);
   return section;
 }
 

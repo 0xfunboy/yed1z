@@ -1826,10 +1826,14 @@ export class Orchestrator {
         assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
         return this.editorWorkspaces.automaticTurn(run);
     }
-    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow, sandbox?: ExecutionTarget['commandSandbox']): Promise<boolean> { if (a.kind === 'deployment')
+    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow, sandbox?: ExecutionTarget['commandSandbox'], verifiedChild?: string): Promise<boolean> { if (a.kind === 'deployment')
         return false;
         const level = turnLevel(this.store,run,a.kind);
-        const inScope = a.workspace===approvalWorkspace(run,task) && a.targetId===run.spec?.targetId;
+        const scope = approvalWorkspace(run,task);
+        const scopedChild = scope==='.' && !!verifiedChild && !!run.spec?.serverId && !!run.spec.serverDirectory &&
+            sandbox==='linux-bwrap-v1' && a.kind==='command' && operation?.kind==='command' && call?.name==='run_command' &&
+            a.workspace===verifiedChild && operation.executionWorkspace===verifiedChild;
+        const inScope = (a.workspace===scope || scopedChild) && a.targetId===run.spec?.targetId;
         const eligible = level>=approvalLevel.automatic && inScope && !installation;
         let explicitCommand = false, scopedCommand = false;
         if (call?.name === 'run_command') {

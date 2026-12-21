@@ -460,9 +460,10 @@ body:has(.control-room-interface) { padding: 0; }
 .message-measure-toggle .icon[data-icon=down] { width: 10px; height: 10px; flex-basis: 10px; }
 .message-measure-toggle[aria-expanded=true] .icon[data-icon=down] { transform: rotate(180deg); }
 .message-footer .measure-details {
-  min-width: 0; padding: 8px; margin-block-start: 4px;
+  min-width: 0; margin-block-start: 4px;
   border: 1px solid var(--room-divider); background: var(--bg);
 }
+.measure-details > .measure-values { padding: 8px; }
 .measure-values { display: flex; flex-wrap: wrap; gap: 5px; }
 .measure-values .stat-chip { max-width: 100%; overflow-wrap: anywhere; }
 .message-code { min-width: 0; margin-block: .75em; border: 1px solid var(--line); }
@@ -1734,6 +1735,16 @@ fieldset.choice-panel {
 }
 .turn-trace > summary, .trace-operation > summary { cursor: pointer; padding: .5rem .7rem; font-weight: 600; overflow-wrap: anywhere; }
 .turn-trace > :not(summary) { margin: .45rem .7rem .65rem; }
+:root[data-theme] button.turn-collapse {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  inline-size: 100%; min-height: 32px; padding: 5px 8px; margin: 0;
+  border: 0; border-block-start: 1px solid var(--message-section-border, var(--line));
+  border-radius: 0; background: transparent; color: var(--muted);
+  font-size: 12px; line-height: 1.3; cursor: pointer;
+}
+.turn-collapse .icon { width: 14px; height: 14px; flex-basis: 14px; transform: rotate(180deg); }
+:root[data-theme] button.turn-collapse:is(:hover, :focus-visible) { background: var(--hover); color: var(--text); }
+:root[data-theme] button.turn-collapse:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .trace-operation { min-width: 0; border: 1px solid var(--line); background: var(--panel); }
 .trace-operation > summary:hover { background: var(--hover); }
 .trace-operation[open] > summary { border-block-end: 1px solid var(--line); }
