@@ -1,5 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**21 dicembre 2026 · Recupero dei turni in chat**
+
+Sorgenti `a9d20e5f6eb7`, runtime `001dac67e465`, VSIX `fadf9dbacd21`. Il [verbale di verifica](release/evidence/yed1z-turn-recovery-2026-12-21/validation.json) distingue le prove isolate dai controlli sui server.
+
+Una scelta esplicita nella chat consente l’avvio da standby anche quando la gestione intelligente prevede alternative. L’avvio riguarda solo il modello scelto. Ogni alternativa automatica conserva i controlli sulla disponibilità dei nodi e sulla sostituzione del modello residente.
+
+Il runner SSH gestisce la scadenza della lettura dei file durante il controllo della cartella. Se scade un controllo facoltativo, il risultato disponibile del comando resta registrato. La verifica automatica può escludere l’avvio solo se identità, destinazione e generazione coincidono, il runner è terminato e il registro conferma che nessun processo è stato autorizzato. Quando manca una conferma dell’effetto, la verifica resta aperta e il comando non viene ripetuto automaticamente.
+
+Dopo un turno interrotto è possibile inviare una richiesta modificata come nuovo messaggio. Questa scelta conserva la conversazione precedente, le ricevute e le verifiche ancora da fare. Un turno realmente in esecuzione mantiene il blocco della modifica.
+
+**Consegne precedenti**
+
 **21 dicembre 2026 · Catalogo dei motori locali**
 
 Sorgenti `d77ca6124358`, runtime `f0e6d22d8e9e`, VSIX `b9aa20a972a1`. Il [verbale di verifica](release/evidence/yed1z-engine-catalog-2026-12-21/validation.json) distingue le prove isolate dai controlli sui server.
@@ -19,8 +31,6 @@ La ricerca del modello in chat e nelle impostazioni riconosce gli alias autorizz
 StrixFold riserva internamente 18 posizioni. Gufo conserva i limiti storici di ingresso e uscita per Copilot. La sede è separata dai gruppi di risorse. Tutti i profili EVO prenotano entrambi i gruppi e coordinano anche i lavori multimediali. Le richieste lunghe sui profili EVO configurati possono attendere fino a 50 minuti, entro il budget del turno. I limiti dei messaggi e la capacità del modello restano misure distinte. Per la RTX conservare le finestre verificate dopo il precedente riavvio durante una prova estesa di GLM.
 
 Il runtime pubblicato in `c046b4b0290b` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **21 dicembre 2026 · Profili locali sul coordinatore di 01-EVO-X3**
 

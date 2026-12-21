@@ -2473,6 +2473,7 @@ async function workspaceDigest(workspace2, files2, options = {}) {
   const manifest = createHash2("sha256");
   let entries3 = 0;
   let bytes = 0;
+  const scratch = Buffer.allocUnsafe(128 * 1024);
   async function visit(directory2, depth) {
     workspace2.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
@@ -2502,21 +2503,25 @@ async function workspaceDigest(workspace2, files2, options = {}) {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
         const content2 = createHash2("sha256");
-        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative2, info.size) ? [] : void 0;
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace2.signal, end: info.size - 1 });
-          for await (const chunk of stream) {
-            content2.update(chunk);
-            preview3?.push(chunk);
-          }
+        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative2, info.size) ? Buffer.alloc(info.size) : void 0;
+        const buffer = preview3 ?? scratch;
+        let offset = 0;
+        while (offset < info.size) {
+          workspace2.signal.throwIfAborted();
+          const start3 = preview3 ? offset : 0;
+          const { bytesRead } = await file.read(buffer, start3, Math.min(scratch.length, info.size - offset), offset);
+          if (!bytesRead) throw new Error("Workspace file changed while reading the verification snapshot.");
+          content2.update(buffer.subarray(start3, start3 + bytesRead));
+          offset += bytesRead;
         }
         const after = await lstat(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+        workspace2.signal.throwIfAborted();
+        if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
         const digest6 = content2.digest("hex");
         files2?.set(relative2, digest6);
-        if (preview3) options.rememberText?.(relative2, Buffer.concat(preview3));
+        if (preview3) options.rememberText?.(relative2, preview3);
         manifest.update(JSON.stringify(["file", relative2, info.mode & 511, digest6]));
       } finally {
         await file.close();
@@ -2524,6 +2529,7 @@ async function workspaceDigest(workspace2, files2, options = {}) {
     }
   }
   await visit(workspace2.root, 0);
+  workspace2.signal.throwIfAborted();
   return manifest.digest("hex");
 }
 
@@ -4621,6 +4627,7 @@ async function executeDownload(request2, workspace2, op, send = pinnedFetch) {
         if (stage) {
           check(initial.isFile() && initial.nlink === 1 && initial.size === stage.bytes && stage.bytes > 0 && stage.bytes <= DOWNLOAD_MAX_BYTES, "Parziale modificato.");
           const hash3 = createHash4("sha256");
+          request2.signal.throwIfAborted();
           for await (const chunk of handle.createReadStream({ signal: request2.signal, autoClose: false, highWaterMark: MiB2, end: stage.bytes - 1 }))
             hash3.update(chunk);
           check(hash3.digest("hex") === op.sha256, "Impronta del file su disco non valida.");
@@ -5022,6 +5029,7 @@ async function publishAsset(request2, deliver, beforeEffect) {
       const stat5 = await handle.stat();
       assert(stat5.isFile() && stat5.nlink === 1 && directoryIdentity(stat5) === staged[index].identity && stat5.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
       const digest6 = createHash5("sha256");
+      signal.throwIfAborted();
       for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat5.size - 1 })) digest6.update(chunk);
       const saved = await lstat6(await ws.resolve(file.path));
       assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat5.ctimeMs && digest6.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
@@ -6596,6 +6604,7 @@ async function usage(path47) {
 async function diskUsage(root, signal) {
   const [system, workspace2] = await Promise.all([usage("/"), usage(root)]);
   let table = "", truncated = false;
+  signal.throwIfAborted();
   try {
     for await (const chunk of fs.createReadStream("/proc/self/mountinfo", { signal, encoding: "utf8" })) {
       if (table.length + chunk.length > 512 * 1024) {
@@ -7263,6 +7272,7 @@ async function collect(root, signal, destination) {
         const digest7 = createHash10("sha256");
         let readBytes = 0;
         if (before.size) {
+          signal.throwIfAborted();
           for await (const raw of source4.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw;
             digest7.update(chunk);
@@ -8064,7 +8074,29 @@ function executeRemoteAsset(request2, read) {
   const asset = new AssetSender(request2, read);
   return executeRemote({ ...request2, operation: asset.intent }, asset);
 }
+async function confirmedUnstartedProcess(target2, workspace2, operationId, signal) {
+  if (target2.kind !== "ssh" || !target2.resourceMachineId || !validOperationId(operationId)) return false;
+  const resource = await canonicalWorkspaceResource(target2, workspace2);
+  const proof = await executeRemoteOnce({ target: target2, workspace: workspace2, signal, operation: { kind: "inspect_process", operationId, resource }, approve: async () => false });
+  return proof.ok && isDeepStrictEqual5(proof.data, { notStarted: true, operationId, generation: target2.runnerGeneration ?? 1, targetId: target2.id, workspace: workspace2, resource });
+}
 async function executeRemote(request2, asset) {
+  if (request2.operation.kind === "process" && request2.operationId && !asset) {
+    try {
+      return await executeRemoteOnce(request2);
+    } catch (error) {
+      if (!(error instanceof RemoteExecutionUncertainError) || request2.signal.aborted || error.operationId !== request2.operationId) throw error;
+      const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(12e3)]);
+      const stopped = await confirmedUnstartedProcess(request2.target, request2.workspace ?? ".", request2.operationId, signal).catch(() => false);
+      if (!stopped) throw error;
+      return {
+        ok: false,
+        output: "Comando non avviato. Il registro del server conferma che il processo non \xE8 partito.",
+        data: { notStarted: true, reason: "runner_stopped" },
+        evidence: []
+      };
+    }
+  }
   if (request2.operation.kind !== "download" || !request2.operation.sha256 || !request2.target.workspaceDurableDownloads)
     return executeRemoteOnce(request2, asset);
   if (!request2.downloadScope || !/^[0-9a-f]{64}$/u.test(request2.downloadScope))
@@ -8118,6 +8150,7 @@ async function executeRemoteOnce(request2, asset, continuity) {
     infrastructureBinding = infrastructureAgreement(request2.target);
   }
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request2.operation.kind) ? ["workbench-read"] : [], ...request2.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request2.operation.kind) ? ["workbench-trash"] : []];
+  if (request2.operation.kind === "inspect_process") requiredCapabilities.push("inspect-process-v1");
   if (request2.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
   const inspection = request2.operation.kind === "hash-file" ? request2.operation : void 0;
   if (inspection) requiredCapabilities.push(fileInspectionCapability);
@@ -20281,6 +20314,8 @@ var RouteRouter = class {
     const family = request2.accountSelection === "same-model";
     if (family && (strategy !== "auto" || request2.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
     const automaticSwitch = request2.automaticSwitch ?? (strategy === "auto" && !family);
+    const explicit = request2.purpose === "chat" && request2.explicitChatRouteId === request2.preferredRouteId ? request2.explicitChatRouteId : void 0;
+    const autonomous = (routeId) => automaticSwitch && routeId !== explicit;
     const ids = [.../* @__PURE__ */ new Set([request2.preferredRouteId, ...strategy === "auto" ? request2.alternativeRouteIds ?? [] : []])];
     const options = {
       ...request2,
@@ -20300,7 +20335,7 @@ var RouteRouter = class {
       const observation2 = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : void 0;
       return observation2?.status === "available" && observation2.residentModel === entry.route.model;
     });
-    const needsResidency = (candidate) => this.catalog.config.providers.some((provider) => provider.id === candidate.provider.id && provider.residency && provider.activation);
+    const needsResidency = (candidate) => autonomous(candidate.route.id) && this.catalog.config.providers.some((provider) => provider.id === candidate.provider.id && provider.residency && provider.activation);
     while (true) {
       signal.throwIfAborted();
       let user = this.currentActor(request2.user.id);
@@ -20350,7 +20385,7 @@ var RouteRouter = class {
       const inspection = preferred && this.catalog.scheduler.inspect(preferred.groups);
       const immediateOnly = Boolean(automaticSwitch && !requireFullPreflight && preferred && !needsResidency(preferred) && !inspection.busyResourceIds.length && !inspection.queueCount && eligible2.some(needsResidency));
       if (automaticSwitch && !immediateOnly) {
-        const preflight = checkAutonomousResidency(candidates2, this.catalog, signal, started + maxWaitMs);
+        const preflight = checkAutonomousResidency(candidates2.filter((c) => autonomous(c.route.id)), this.catalog, signal, started + maxWaitMs);
         if (preflight) await preflight;
       }
       eligible2 = immediateOnly ? [preferred] : order2(candidates2.filter((candidate) => !candidate.unavailable));
@@ -20433,7 +20468,7 @@ var RouteRouter = class {
         );
         let released = false;
         return {
-          automaticSwitch,
+          automaticSwitch: autonomous(current.id),
           creditAttemptId: credit.id,
           invoke: credit.invoke,
           ...resolved,
@@ -31619,6 +31654,11 @@ function recoveryFeedback(name, result2, native) {
   if (name === "container_status" && result2.data?.available === false)
     return { instruction: "Container count is unknown. Do not repeat this check. For service health use an offered direct diagnostic such as rpc_health or service_status instead." };
   const preparation = result2.data;
+  if (name === "run_command" && !native && !result2.ok && !result2.evidence.length && !result2.changedFiles?.length && preparation?.notStarted === true && ["preparation_failed", "runner_stopped"].includes(String(preparation.reason))) return {
+    notStarted: true,
+    reason: preparation.reason,
+    instruction: "The runner confirmed no process started. Inspect the error, use a suitable file tool or correct the cause before trying another command. Respect all approval requirements."
+  };
   if (name === "run_command" && !native && !result2.ok && !result2.evidence.length && !result2.changedFiles?.length && preparation?.notStarted === true && preparation.reason === "workspace_limit") return {
     notStarted: true,
     reason: "workspace_limit",
@@ -43922,6 +43962,7 @@ async function executeAgent(user, project, run2, task, readOnly, signal, onText,
         isolatedMission: run2.mode === "mission" && !interactive,
         preferPrimaryWhenFree: !httpAlternatives && run2.mode === "chat" && (!!smart || run2.routing?.intentRouting === true && !!this.config.defaultConversationModel),
         ownCodexOnly: !task.operatorModel && (run2.routing?.intentRouting === true || task.role === "reviewer" && run2.spec?.balancedTeam?.reviewer === true),
+        explicitChatRouteId: isChat && task.role === "primary" ? run2.spec?.explicitChatRouteId : void 0,
         automaticSwitch: !pinned2 && (run2.mode !== "chat" && ["coder", "researcher", "reviewer"].includes(task.role) && run2.routing?.strategy !== "pinned" || run2.routing?.strategy === "auto" && !family),
         originalRouteId: initialRouteId,
         accountSelection: allowFallback && family ? "same-model" : void 0,
@@ -46121,7 +46162,8 @@ ${m.content}`).join("\n\n");
             hostReadNames.add(call3.name);
             rememberRead({ tool: call3.name, args: args2 });
           }
-          if (operation && !executableUnavailable(resultTool)) mutatingToolCompleted = true;
+          const noProcess = call3.name === "run_command" && !resultTool.ok && !resultTool.evidence.length && !resultTool.changedFiles?.length && resultTool.data?.notStarted === true;
+          if (operation && !noProcess) mutatingToolCompleted = true;
           const stopped = nativeCommand && operation && !resultTool.ok ? confirmedEditorStop(resultTool.evidence, target2?.id, project.workspace, operation.id) : void 0;
           const uncertain = Boolean(operation && !stopped && resultTool.evidence.some((e) => e.cancelled || e.timedOut || e.uncertain));
           const approvalExpired = !!(operation?.approvalExpired && resultTool.denied && !uncertain);
@@ -47067,7 +47109,7 @@ Directory: ${recipe3.cwd ?? "."}`;
   }
 }
 
-// src/orchestration/download-recovery.ts
+// src/orchestration/operation-recovery.ts
 import { lstat as lstat15 } from "node:fs/promises";
 import { posix as posix2 } from "node:path";
 var inspector = "system:download-inspector";
@@ -47088,6 +47130,35 @@ function approvedDownload(target2, run2, op, approval2) {
 }
 function needsDownloadCheck(op) {
   return op.kind === "write" && op.state === "uncertain" && (op.remoteOperationId === op.id && (!!op.download || op.label.startsWith("download_file \xB7 ")) || !op.remoteOperationId && !!op.download?.localParentIdentity);
+}
+function needsOperationCheck(op) {
+  return needsDownloadCheck(op) || op.kind === "command" && op.state === "uncertain" && op.remoteOperationId === op.id && !!op.resource;
+}
+async function inspectStoppedCommand(host2, run2, op, signal) {
+  if (run2.mode !== "chat" || op.kind !== "command" || !needsOperationCheck(op) || host2.active.has(run2.id) || !op.resource) return;
+  const authorized = () => {
+    const actor = currentActor(host2.store, run2.ownerId, { projectId: run2.projectId, trustedExecution: true });
+    const project = host2.assertRunScope(actor, host2.store.projectFor(actor, run2.projectId), run2);
+    const target3 = host2.target(project);
+    if (target3.kind !== "ssh" || target3.id !== run2.spec?.targetId || project.workspace !== run2.spec.workspace || !target3.resourceMachineId || op.resource?.machineId !== target3.resourceMachineId) return;
+    const workspace3 = op.executionWorkspace ?? project.workspace;
+    if (!workspace3) return;
+    if (workspace3 !== project.workspace) {
+      if (!run2.spec.serverId || !target3.workspaceSubdirectoriesOnly || project.workspace !== ".") return;
+      host2.workbench.assertDestination(actor, run2.spec.serverId, target3.id, op.resource.path, true);
+    }
+    return { target: target3, workspace: workspace3 };
+  };
+  const scope3 = authorized();
+  if (!scope3) return;
+  const { target: target2, workspace: workspace2 } = scope3;
+  if ((await canonicalWorkspaceResource(target2, workspace2)).path !== op.resource.path) return;
+  if (!await confirmedUnstartedProcess(target2, workspace2, op.id, signal) || !authorized()) return;
+  record5(host2, run2, op, signal, {
+    outcome: "not_applied",
+    actorId: "system:command-inspector",
+    note: "Il registro del server conferma che il runner si \xE8 fermato prima dell\u2019avvio del processo."
+  }, false);
 }
 async function inspectStoppedDownload(host2, run2, op, signal) {
   if (run2.mode !== "chat" || !needsDownloadCheck(op) || host2.active.has(run2.id) || !op.resource) return;
@@ -47151,9 +47222,9 @@ function record5(host2, run2, op, signal, observed2, resumable) {
   if (signal.aborted || host2.active.has(run2.id)) return;
   const latest = host2.store.require("run", run2.id);
   const operation = latest.operations?.find((o) => o.id === op.id);
-  if (!operation || !needsDownloadCheck(operation) || operation.digest !== op.digest) return;
+  if (!operation || !needsOperationCheck(operation) || operation.digest !== op.digest || operation.kind !== op.kind || operation.executionWorkspace !== op.executionWorkspace || operation.resource?.path !== op.resource?.path || operation.resource?.machineId !== op.resource?.machineId) return;
   const applied = observed2.outcome === "applied";
-  const actionText = applied ? "File verificato sul server." : resumable ? "Nessun file pubblicato. Puoi chiedere di riprendere il download con una nuova autorizzazione." : "Download interrotto. Nessun file pubblicato.";
+  const actionText = op.kind === "command" ? "Comando non avviato." : applied ? "File verificato sul server." : resumable ? "Nessun file pubblicato. Puoi chiedere di riprendere il download con una nuova autorizzazione." : "Download interrotto. Nessun file pubblicato.";
   operation.reconciliation = {
     outcome: observed2.outcome,
     note: observed2.note,
@@ -47317,11 +47388,19 @@ var Orchestrator = class {
         "MESSAGE_EDIT",
         "Puoi modificare una richiesta iniziale. Le indicazioni date a una missione fanno parte del suo storico."
       );
+      const unsettled = this.store.unsettledConversationRunIds(conversation).map((key3) => this.store.require("run", key3));
       assert(
-        ![...this.active.values()].some((activity) => activity.run.conversationId === conversationId) && !this.store.conversationHasOpenRuns(conversation) && !conversation.messages.some((message) => message.status === "streaming"),
+        ![...this.active.values()].some((activity) => activity.run.conversationId === conversationId) && !conversation.messages.some((message) => message.status === "streaming") && unsettled.every((prior) => prior.operations?.some((op) => op.state === "uncertain") && !prior.operations.some((op) => ["dispatched", "awaiting_approval", "running"].includes(op.state)) && (terminal.has(prior.status) || prior.mode === "chat" && ["interrupted", "paused"].includes(prior.status))),
         409,
         "ACTIVE_RUN",
-        "Concludi le attivit\xE0 aperte e riconcilia gli effetti incerti prima di modificare la conversazione."
+        "Concludi le attivit\xE0 aperte prima di modificare la conversazione."
+      );
+      const affected = new Set(conversation.messages.slice(index).map((item) => item.runId));
+      assert(
+        rewrite.asCopy || unsettled.every((prior) => terminal.has(prior.status) && !affected.has(prior.id)),
+        409,
+        "EDIT_PRESERVE_HISTORY",
+        "Una verifica \xE8 ancora aperta. Invia la modifica come nuovo messaggio per conservare lo storico."
       );
       const referenced = new Set(conversation.messages.flatMap((message) => message.attachmentIds ?? []));
       assert(
@@ -47339,10 +47418,12 @@ var Orchestrator = class {
       );
       const previousOmissions = originalRun ? originalRun.spec?.omittedAttachmentIds : void 0;
       omittedAttachmentIds = [.../* @__PURE__ */ new Set([...previousOmissions ?? [], ...original.attachmentIds ?? []])].filter((key3) => !input.attachmentIds?.includes(key3) && this.store.get("artifact", key3));
-      replaced = conversation.messages.splice(index);
-      conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
-      if (index === 0 && conversation.automaticTitle === void 0 && conversation.title === legacyRequestTitle(original.text)) {
-        conversation.automaticTitle = true;
+      if (!rewrite.asCopy) {
+        replaced = conversation.messages.splice(index);
+        conversation.historyRevision = rewrite.expectedHistoryRevision + 1;
+        if (index === 0 && conversation.automaticTitle === void 0 && conversation.title === legacyRequestTitle(original.text)) {
+          conversation.automaticTitle = true;
+        }
       }
     }
     const baseProject = this.store.projectFor(user, conversation.projectId);
@@ -47658,6 +47739,7 @@ var Orchestrator = class {
       parentRunId: parentRun?.id,
       spec: {
         ...this.runSpec(project),
+        ...intent.mode === "chat" && !intentRouting && routeId && (input.routeId === routeId || savedRouteId === routeId && conversation.intentRouting !== true) && { explicitChatRouteId: routeId },
         ...omittedAttachmentIds?.length && { omittedAttachmentIds },
         ...defaults ? { balancedTeam: {
           pools: ["coder", "researcher"].filter((role) => !!defaults.taskModelPool[role]),
@@ -47869,31 +47951,33 @@ var Orchestrator = class {
       if (terminal.has(run2.status)) this.editorWorkspaces?.releaseAutomaticTurn(run2);
       this.active.delete(run2.id);
       this.onTurnSettled?.(run2);
-      if (run2.mode === "chat" && run2.operations?.some(needsDownloadCheck)) void this.checkDownloads([run2]);
+      if (run2.mode === "chat" && run2.operations?.some(needsOperationCheck)) void this.checkInterruptedOperations([run2]);
     });
   }
-  checkingDownloads = /* @__PURE__ */ new Set();
+  checkingOperations = /* @__PURE__ */ new Set();
   inspectionShutdown = new AbortController();
-  async checkDownloads(runs) {
+  async checkInterruptedOperations(runs) {
     for (const run2 of runs) {
       if (run2.mode !== "chat" || this.active.has(run2.id)) continue;
-      for (const op of run2.operations?.filter(needsDownloadCheck) ?? []) {
+      for (const op of run2.operations?.filter(needsOperationCheck) ?? []) {
         if (this.inspectionShutdown.signal.aborted) return;
-        if (this.checkingDownloads.has(op.id)) continue;
-        this.checkingDownloads.add(op.id);
+        if (this.checkingOperations.has(op.id)) continue;
+        this.checkingOperations.add(op.id);
         try {
-          await inspectStoppedDownload(this, run2, op, AbortSignal.any([this.inspectionShutdown.signal, AbortSignal.timeout(6e5)]));
+          const command = op.kind === "command";
+          const inspect2 = command ? inspectStoppedCommand : inspectStoppedDownload;
+          await inspect2(this, run2, op, AbortSignal.any([this.inspectionShutdown.signal, AbortSignal.timeout(command ? 15e3 : 6e5)]));
         } catch (error) {
           if (!this.inspectionShutdown.signal.aborted)
             this.emit(
               run2,
-              "download.verification_pending",
+              op.kind === "command" ? "command.verification_pending" : "download.verification_pending",
               "Verifica automatica non conclusa. Puoi continuare le attivit\xE0 indipendenti.",
               { operationId: op.id, code: error.code },
               op.taskId
             );
         } finally {
-          this.checkingDownloads.delete(op.id);
+          this.checkingOperations.delete(op.id);
         }
       }
     }
@@ -54888,7 +54972,10 @@ var FollowupQueues = class {
 async function admitMessage(app, user, key3, b, options) {
   const checkDestination = () => checkTurnDestination(app.store, user, key3, b.expectedWorkspace, options.fromBrowser);
   checkDestination();
-  const rewrite = options.rewrite ? {
+  const asCopy = b.asCopy === true;
+  assert(!asCopy || !options.rewrite, 400, "INVALID", "Invia la copia come nuovo messaggio.");
+  const rewrite = options.rewrite || asCopy ? {
+    asCopy,
     messageId: str(b.messageId, "Messaggio da modificare", 120),
     expectedLastMessageId: str(b.expectedLastMessageId, "Ultimo messaggio osservato", 120),
     expectedHistoryRevision: integer(b.expectedHistoryRevision, -1, 0, Number.MAX_SAFE_INTEGER - 1)
@@ -54920,7 +55007,7 @@ async function admitMessage(app, user, key3, b, options) {
     assert(typeof b.text === "string", 400, "INVALID", "Messaggio non valido.");
     const conversation = app.store.own(user, "conversation", key3);
     const project = app.store.projectFor(user, conversation.projectId);
-    const webHistory = rewrite ? conversation.messages.slice(0, Math.max(0, conversation.messages.findIndex((message) => message.id === rewrite.messageId))) : conversation.messages;
+    const webHistory = rewrite && !rewrite.asCopy ? conversation.messages.slice(0, Math.max(0, conversation.messages.findIndex((message) => message.id === rewrite.messageId))) : conversation.messages;
     const editorSession = !!project.editorFolder && !project.targetId && b.editorScope != null;
     const intent = classifyRequest(b.text, {
       mode,
@@ -55484,13 +55571,16 @@ var Store = class {
   remove(kind5, key3) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind5, key3);
   }
-  conversationHasOpenRuns(conversation) {
-    return !!this.db.prepare(`SELECT 1 FROM entities
+  unsettledConversationRunIds(conversation) {
+    return this.db.prepare(`SELECT id FROM entities
             WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
               AND (${openRunStatus}
                    OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
                               WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
-            LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
+            `).all(conversation.ownerId, conversation.projectId, conversation.id).map((row) => String(row.id));
+  }
+  conversationHasOpenRuns(conversation) {
+    return this.unsettledConversationRunIds(conversation).length > 0;
   }
   deleteConversation(user, conversationId) {
     this.transaction(() => {
@@ -58229,7 +58319,7 @@ var Application = class {
     recoverDelegations(this.store);
     this.media?.recover();
     this.acceptingRequests = true;
-    void this.orchestrator.checkDownloads(this.store.all("run"));
+    void this.orchestrator.checkInterruptedOperations(this.store.all("run"));
     this.orchestrator.resumeBackgroundMissions();
     void this.refreshEngines();
     this.timer = setInterval(() => {

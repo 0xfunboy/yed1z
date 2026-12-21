@@ -8393,6 +8393,7 @@ async function workspaceDigest(workspace, files, options = {}) {
   const manifest = createHash4("sha256");
   let entries3 = 0;
   let bytes = 0;
+  const scratch = Buffer.allocUnsafe(128 * 1024);
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
@@ -8422,21 +8423,25 @@ async function workspaceDigest(workspace, files, options = {}) {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
         const content = createHash4("sha256");
-        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
-          for await (const chunk of stream) {
-            content.update(chunk);
-            preview3?.push(chunk);
-          }
+        const preview3 = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? Buffer.alloc(info.size) : void 0;
+        const buffer = preview3 ?? scratch;
+        let offset = 0;
+        while (offset < info.size) {
+          workspace.signal.throwIfAborted();
+          const start = preview3 ? offset : 0;
+          const { bytesRead } = await file.read(buffer, start, Math.min(scratch.length, info.size - offset), offset);
+          if (!bytesRead) throw new Error("Workspace file changed while reading the verification snapshot.");
+          content.update(buffer.subarray(start, start + bytesRead));
+          offset += bytesRead;
         }
         const after = await lstat4(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+        workspace.signal.throwIfAborted();
+        if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
         const digest3 = content.digest("hex");
         files?.set(relative, digest3);
-        if (preview3) options.rememberText?.(relative, Buffer.concat(preview3));
+        if (preview3) options.rememberText?.(relative, preview3);
         manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest3]));
       } finally {
         await file.close();
@@ -8444,6 +8449,7 @@ async function workspaceDigest(workspace, files, options = {}) {
     }
   }
   await visit(workspace.root, 0);
+  workspace.signal.throwIfAborted();
   return manifest.digest("hex");
 }
 
@@ -9462,6 +9468,7 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
         if (stage) {
           check(initial.isFile() && initial.nlink === 1 && initial.size === stage.bytes && stage.bytes > 0 && stage.bytes <= DOWNLOAD_MAX_BYTES, "Parziale modificato.");
           const hash2 = createHash6("sha256");
+          request2.signal.throwIfAborted();
           for await (const chunk of handle.createReadStream({ signal: request2.signal, autoClose: false, highWaterMark: MiB, end: stage.bytes - 1 }))
             hash2.update(chunk);
           check(hash2.digest("hex") === op.sha256, "Impronta del file su disco non valida.");
@@ -11898,6 +11905,7 @@ async function usage(path27) {
 async function diskUsage(root, signal) {
   const [system, workspace] = await Promise.all([usage("/"), usage(root)]);
   let table = "", truncated = false;
+  signal.throwIfAborted();
   try {
     for await (const chunk of fs.createReadStream("/proc/self/mountinfo", { signal, encoding: "utf8" })) {
       if (table.length + chunk.length > 512 * 1024) {
@@ -12565,6 +12573,7 @@ async function collect(root, signal, destination) {
         const digest4 = createHash11("sha256");
         let readBytes = 0;
         if (before.size) {
+          signal.throwIfAborted();
           for await (const raw of source2.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw;
             digest4.update(chunk);
@@ -13263,7 +13272,29 @@ function sshArguments(target) {
   argv.push("--", host, remote);
   return argv;
 }
+async function confirmedUnstartedProcess(target, workspace, operationId, signal) {
+  if (target.kind !== "ssh" || !target.resourceMachineId || !validOperationId(operationId)) return false;
+  const resource = await canonicalWorkspaceResource(target, workspace);
+  const proof = await executeRemoteOnce({ target, workspace, signal, operation: { kind: "inspect_process", operationId, resource }, approve: async () => false });
+  return proof.ok && isDeepStrictEqual3(proof.data, { notStarted: true, operationId, generation: target.runnerGeneration ?? 1, targetId: target.id, workspace, resource });
+}
 async function executeRemote(request2, asset) {
+  if (request2.operation.kind === "process" && request2.operationId && !asset) {
+    try {
+      return await executeRemoteOnce(request2);
+    } catch (error) {
+      if (!(error instanceof RemoteExecutionUncertainError) || request2.signal.aborted || error.operationId !== request2.operationId) throw error;
+      const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(12e3)]);
+      const stopped = await confirmedUnstartedProcess(request2.target, request2.workspace ?? ".", request2.operationId, signal).catch(() => false);
+      if (!stopped) throw error;
+      return {
+        ok: false,
+        output: "Comando non avviato. Il registro del server conferma che il processo non \xE8 partito.",
+        data: { notStarted: true, reason: "runner_stopped" },
+        evidence: []
+      };
+    }
+  }
   if (request2.operation.kind !== "download" || !request2.operation.sha256 || !request2.target.workspaceDurableDownloads)
     return executeRemoteOnce(request2, asset);
   if (!request2.downloadScope || !/^[0-9a-f]{64}$/u.test(request2.downloadScope))
@@ -13317,6 +13348,7 @@ async function executeRemoteOnce(request2, asset, continuity) {
     infrastructureBinding = infrastructureAgreement(request2.target);
   }
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request2.operation.kind) ? ["workbench-read"] : [], ...request2.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request2.operation.kind) ? ["workbench-trash"] : []];
+  if (request2.operation.kind === "inspect_process") requiredCapabilities.push("inspect-process-v1");
   if (request2.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
   const inspection = request2.operation.kind === "hash-file" ? request2.operation : void 0;
   if (inspection) requiredCapabilities.push(fileInspectionCapability);
@@ -14371,6 +14403,8 @@ var RouteRouter = class {
     const family = request2.accountSelection === "same-model";
     if (family && (strategy !== "auto" || request2.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
     const automaticSwitch = request2.automaticSwitch ?? (strategy === "auto" && !family);
+    const explicit = request2.purpose === "chat" && request2.explicitChatRouteId === request2.preferredRouteId ? request2.explicitChatRouteId : void 0;
+    const autonomous = (routeId) => automaticSwitch && routeId !== explicit;
     const ids = [.../* @__PURE__ */ new Set([request2.preferredRouteId, ...strategy === "auto" ? request2.alternativeRouteIds ?? [] : []])];
     const options = {
       ...request2,
@@ -14390,7 +14424,7 @@ var RouteRouter = class {
       const observation2 = configured?.loadProbe ? currentLoad(this.catalog.loadObservations.get(entry.provider.id), configured.loadProbe) : void 0;
       return observation2?.status === "available" && observation2.residentModel === entry.route.model;
     });
-    const needsResidency = (candidate) => this.catalog.config.providers.some((provider) => provider.id === candidate.provider.id && provider.residency && provider.activation);
+    const needsResidency = (candidate) => autonomous(candidate.route.id) && this.catalog.config.providers.some((provider) => provider.id === candidate.provider.id && provider.residency && provider.activation);
     while (true) {
       signal.throwIfAborted();
       let user = this.currentActor(request2.user.id);
@@ -14440,7 +14474,7 @@ var RouteRouter = class {
       const inspection = preferred && this.catalog.scheduler.inspect(preferred.groups);
       const immediateOnly = Boolean(automaticSwitch && !requireFullPreflight && preferred && !needsResidency(preferred) && !inspection.busyResourceIds.length && !inspection.queueCount && eligible.some(needsResidency));
       if (automaticSwitch && !immediateOnly) {
-        const preflight = checkAutonomousResidency(candidates, this.catalog, signal, started + maxWaitMs);
+        const preflight = checkAutonomousResidency(candidates.filter((c) => autonomous(c.route.id)), this.catalog, signal, started + maxWaitMs);
         if (preflight) await preflight;
       }
       eligible = immediateOnly ? [preferred] : order(candidates.filter((candidate) => !candidate.unavailable));
@@ -14523,7 +14557,7 @@ var RouteRouter = class {
         );
         let released = false;
         return {
-          automaticSwitch,
+          automaticSwitch: autonomous(current.id),
           creditAttemptId: credit.id,
           invoke: credit.invoke,
           ...resolved,
@@ -16343,13 +16377,16 @@ var Store = class {
   remove(kind, key2) {
     this.db.prepare("DELETE FROM entities WHERE kind=? AND id=?").run(kind, key2);
   }
-  conversationHasOpenRuns(conversation) {
-    return !!this.db.prepare(`SELECT 1 FROM entities
+  unsettledConversationRunIds(conversation) {
+    return this.db.prepare(`SELECT id FROM entities
             WHERE kind='run' AND owner=? AND project=? AND json_extract(data,'$.conversationId')=?
               AND (${openRunStatus}
                    OR EXISTS (SELECT 1 FROM json_each(entities.data,'$.operations') op
                               WHERE json_extract(op.value,'$.state') IN ('dispatched','awaiting_approval','running','uncertain')))
-            LIMIT 1`).get(conversation.ownerId, conversation.projectId, conversation.id);
+            `).all(conversation.ownerId, conversation.projectId, conversation.id).map((row) => String(row.id));
+  }
+  conversationHasOpenRuns(conversation) {
+    return this.unsettledConversationRunIds(conversation).length > 0;
   }
   deleteConversation(user, conversationId) {
     this.transaction(() => {

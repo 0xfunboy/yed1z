@@ -1035,7 +1035,8 @@
     const timeline = run?.mode === "chat" ? run.tasks.at(-1)?.timeline : void 0;
     const attempts = failures.size ? failedAttempts(steps, timeline) : /* @__PURE__ */ new Map();
     const recovered = [...attempts.values()].filter((item) => item.recoveredBy !== void 0).length;
-    const turnFailed = run?.status === "failed" || message.status === "error";
+    const closedAfterError = run?.status === "cancelled" && message.status === "error";
+    const turnFailed = run?.status === "failed" || message.status === "error" && !closedAfterError;
     const turnInterrupted = run?.status === "interrupted";
     const turnCancelled = run?.status === "cancelled" || message.status === "cancelled";
     const active = message.status === "streaming" || !!run && activeRunStatuses.has(run.status);
@@ -1044,6 +1045,7 @@
     const parts = [];
     if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
     if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
+    else if (closedAfterError) parts.push(english ? "Turn closed" : "Turno chiuso");
     else if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
     else if (turnCancelled) parts.push(english ? "Turn cancelled" : "Turno annullato");
     else if (complete && !uncertain) {
@@ -8269,7 +8271,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Con modelli locali e cloud ogni turno ha fino a 7 giorni, 32.768 chiamate e 67.108.864 token di uscita complessivi. Usa /status per vedere i limiti del progetto. Le chat esistenti li adottano al prossimo invio o alla ripresa manuale. Restano valide le quote del provider e le scadenze delle singole operazioni. Dopo otto cicli consecutivi senza nuovi risultati o all\u2019ultima chiamata disponibile, YED1Z chiede al modello di riassumere il lavoro verificato e ci\xF2 che manca.", "With local and cloud models, each turn allows up to 7 days, 32,768 calls and 67,108,864 total output tokens. Use /status to check project limits. Existing chats pick them up on the next message or manual resume. Provider quotas and individual operation timeouts still apply. After eight consecutive rounds without new results or on the last available call, YED1Z asks the model to summarize verified work and remaining tasks."),
         c("Per continuare l\u2019ultimo turno, controlla i passaggi e scegli \xABRiprendi turno\xBB. I risultati salvati restano nello stesso messaggio e puoi riaprire le risposte parziali. Se il budget \xE8 esaurito, la ripresa ne autorizza uno nuovo. Le bozze restano separate.", "To continue the latest turn, review its steps and select \u201CResume turn\u201D. The saved results stay in the same message and you can expand earlier partial replies. Resuming with an exhausted budget authorizes a new allowance. Drafts stay separate."),
         c("Se raggiungi la quota o il turno si interrompe, scegli \xABRiprendi con altro modello\xBB. Seleziona un modello cloud o locale, poi conferma con \xABRiprendi turno\xBB. Il nuovo modello riceve la richiesta e i progressi salvati. La scelta vale soltanto per questo turno.", "If you reach a quota limit or the turn stops, choose \u201CResume with another model\u201D. Select a cloud or local model, then confirm with \u201CResume turn\u201D. The new model receives the request and saved progress. Your choice applies only to this turn."),
-        c("Usa \xABChiudi turno\xBB se preferisci proseguire con una nuova domanda. Se un\u2019operazione \xE8 incerta, prima usa \xABVerifica esito\xBB. Per i vecchi turni senza dati sufficienti puoi scegliere \xABPrepara continuazione\xBB e inviare la bozza dopo averla controllata.", "Choose \u201CClose turn\u201D to move on to a new question. If an operation is uncertain, use \u201CVerify outcome\u201D first. For older turns with missing records, use \u201CDraft a continuation\u201D and review the draft before sending it."),
+        c("Usa \xABChiudi turno\xBB se preferisci proseguire con una nuova domanda. Per i vecchi turni senza dati sufficienti puoi scegliere \xABPrepara continuazione\xBB e inviare la bozza dopo averla controllata.", "Choose \u201CClose turn\u201D to move on to a new question. For older turns with missing records, use \u201CDraft a continuation\u201D and review the draft before sending it."),
+        c("Se manca la conferma di un\u2019operazione, puoi continuare in chat. Quando modifichi quella richiesta, \xABInvia come nuovo messaggio\xBB mantiene lo storico. Prima di ripetere l\u2019operazione controlla cosa \xE8 cambiato sulla macchina e registra solo ci\xF2 che hai osservato con \xABVerifica esito\xBB.", "If an operation has no confirmation, you can continue chatting. When editing that request, \u201CSend as new message\u201D preserves the original turn. Before repeating the operation, check what changed on the machine and use \u201CVerify outcome\u201D to record only what you observed."),
         c("Se una risposta si interrompe prima di eseguire modifiche, usa Recupera domanda per riaprire la bozza. L\u2019invio resta a te. Se sono gi\xE0 partiti comandi o scritture, verifica le ricevute prima di continuare.", "If a response stops before any changes, use Recover question to restore your draft. You decide when to send it. If commands or writes have already started, review the receipts before continuing."),
         c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
       ],
@@ -25962,7 +25965,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!chat || !message || !last || chat.ownerId !== this.data?.user.id || !this.canWrite) return;
       const epoch = this.identityEpoch;
       const expectedWorkspace = this.turnWorkspace();
-      const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", this.english ? "The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attivit\xE0 gi\xE0 eseguite rimangono disponibili.", "message-rewrite-dialog");
+      const affected = new Set(chat.messages.slice(chat.messages.indexOf(message)).map((item) => item.runId));
+      let asCopy = this.conversationRuns.some((run) => run.operations?.some((op) => op.state === "uncertain") && (affected.has(run.id) || !closedRunStatuses.has(run.status)));
+      const copyHint = this.english ? "An operation still needs verification. Your edit will be sent as a new message. The original turn and its receipts will stay in the chat." : "Un\u2019operazione \xE8 ancora da verificare. La modifica verr\xE0 inviata come nuovo messaggio. Il turno originale e le ricevute resteranno in chat.";
+      const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", asCopy ? copyHint : this.english ? "The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attivit\xE0 gi\xE0 eseguite rimangono disponibili.", "message-rewrite-dialog");
       const form = this.el("form");
       const text = this.el("textarea");
       text.rows = 7;
@@ -25971,7 +25977,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       text.maxLength = conversationMessageChars(this.automaticModel ? void 0 : this.route(this.routeId)?.contextWindow);
       const error = this.el("p", "form-error");
       error.hidden = true;
-      const save = this.el("button", "button primary", this.english ? "Save and resend" : "Salva e reinvia");
+      const copyLabel = this.english ? "Send as new message" : "Invia come nuovo messaggio";
+      const save = this.el("button", "button primary", asCopy ? copyLabel : this.english ? "Save and resend" : "Salva e reinvia");
       save.type = "submit";
       const actions = this.el("div", "dialog-actions");
       actions.append(this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }), save);
@@ -26036,8 +26043,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (this.draftAttachments(attachmentIds).length !== files.length) throw new Error(this.t("File non pi\xF9 disponibile"));
           if (files.filter((file) => file.mime.startsWith("image/")).reduce((sum, file) => sum + file.bytes, 0) > MAX_BINARY_ATTACHMENT_BYTES)
             throw new Error(this.english ? "The combined image size exceeds 5 MiB." : "Le immagini del turno superano complessivamente 5 MiB.");
-          const { intent, mode } = this.classifyComposerText(text.value, files.length, chat.messages.slice(0, chat.messages.indexOf(message)));
-          if (this.openChat || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
+          const history = asCopy ? chat.messages : chat.messages.slice(0, chat.messages.indexOf(message));
+          const { intent, mode } = this.classifyComposerText(text.value, files.length, history);
+          const open = this.openChat;
+          const canContinue = asCopy && open && ["interrupted", "paused"].includes(open.status) && open.operations?.some((op) => op.state === "uncertain");
+          if (open && !canContinue || this.activeMission) throw new Error(this.english ? "Finish the open activity before replacing this part of the chat." : "Concludi le attivit\xE0 aperte prima di sostituire questa parte della chat.");
           const blocker = this.composerBlocker(intent, false, text.value, true);
           if (blocker) throw new Error(blocker.text);
           const approval = this.currentApproval;
@@ -26048,7 +26058,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           try {
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
             const scope = this.routingKey, temporary = this.nextRouting.get(scope);
-            const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/rewrite`, {
+            const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/${asCopy ? "messages" : "rewrite"}`, {
               ...this.turnSettings(intent),
               expectedWorkspace,
               text: text.value,
@@ -26057,7 +26067,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               messageId,
               attachmentIds,
               expectedHistoryRevision: chat.historyRevision ?? 0,
-              expectedLastMessageId: last.id
+              expectedLastMessageId: last.id,
+              ...asCopy && { asCopy: true }
             });
             if (this.nextRouting.get(scope) === temporary) this.nextRouting.delete(scope);
             if (this.nextApproval === approval) this.nextApproval = void 0;
@@ -26071,6 +26082,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             await this.loading;
             await this.refresh();
             if (stillViewing()) this.q("#message-input").focus();
+          } catch (reason) {
+            if (!asCopy && reason instanceof ApiError && reason.code === "EDIT_PRESERVE_HISTORY") {
+              asCopy = true;
+              dialog.querySelector(".dialog-header p").textContent = copyHint;
+              save.textContent = copyLabel;
+              throw new Error(this.english ? "Review the edit and confirm sending it as a new message." : "Controlla la modifica e conferma l\u2019invio come nuovo messaggio.");
+            }
+            throw reason;
           } finally {
             text.readOnly = false;
             if (!this.disposed && epoch === this.identityEpoch) {
@@ -26592,7 +26611,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const canClose = this.canControlRun(run);
       return {
         turn: true,
-        text: this.english ? "Outcome unknown. You can send a new request. Check the operation before retrying it." : "Esito incerto. Puoi inviare una nuova richiesta. Verifica l\u2019operazione prima di ripeterla.",
+        text: this.english ? "No confirmation from the machine. You can send a new request. Check what changed before repeating the operation." : "Manca la conferma dalla macchina. Puoi inviare una nuova richiesta. Verifica cosa \xE8 cambiato prima di ripetere l\u2019operazione.",
         label: this.english ? "Close turn" : "Chiudi turno",
         key: JSON.stringify([run.id, operation.id, run.updatedAt, canVerify, canClose]),
         verify: canVerify ? () => this.reconcileDialog(run, operation) : void 0,
@@ -29123,9 +29142,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       parent.append(section);
     }
     reconcileDialog(run, operation) {
-      const { dialog, body } = this.modal(this.t("Riconcilia l\u2019effetto"), this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`);
+      const { dialog, body } = this.modal(
+        run.mode === "chat" ? this.english ? "Verify outcome" : "Verifica esito" : this.t("Riconcilia l\u2019effetto"),
+        run.mode === "chat" ? this.english ? `YED1Z could not confirm what \u201C${operation.label}\u201D changed. Check the files and processes on the machine before recording an outcome.` : `YED1Z non ha potuto confermare gli effetti di \xAB${operation.label}\xBB. Controlla i file e i processi sulla macchina prima di registrare l\u2019esito.` : this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`
+      );
       if (run.mode === "chat") {
-        body.append(this.el("p", "fine-print", this.english ? "If you are unsure, verify later. You can continue chatting without repeating this operation." : "Se hai dubbi, rimanda la verifica. Puoi continuare in chat senza ripetere l\u2019operazione."));
+        body.append(this.el("p", "fine-print", this.english ? "Recording an outcome does not run the operation again. If you are unsure, choose \u201CVerify later\u201D. You can continue chatting while conflicting changes remain blocked." : "Registrare l\u2019esito non riesegue l\u2019operazione. Se hai dubbi, scegli \xABVerifica pi\xF9 tardi\xBB. Puoi continuare in chat. Le modifiche in conflitto restano sospese."));
         const others = run.operations?.filter((item) => item.state === "uncertain" && item.id !== operation.id);
         if (others?.length) {
           const list = this.el("details");

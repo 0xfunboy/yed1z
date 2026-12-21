@@ -1802,6 +1802,7 @@ async function workspaceDigest(workspace9, files, options2 = {}) {
   const manifest = (0, import_node_crypto2.createHash)("sha256");
   let entries2 = 0;
   let bytes = 0;
+  const scratch = Buffer.allocUnsafe(128 * 1024);
   async function visit(directory, depth) {
     workspace9.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
@@ -1831,21 +1832,25 @@ async function workspaceDigest(workspace9, files, options2 = {}) {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
         const content = (0, import_node_crypto2.createHash)("sha256");
-        const preview = opened.nlink === 1 && options2.canRememberText?.(relative, info.size) ? [] : void 0;
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace9.signal, end: info.size - 1 });
-          for await (const chunk of stream) {
-            content.update(chunk);
-            preview?.push(chunk);
-          }
+        const preview = opened.nlink === 1 && options2.canRememberText?.(relative, info.size) ? Buffer.alloc(info.size) : void 0;
+        const buffer2 = preview ?? scratch;
+        let offset = 0;
+        while (offset < info.size) {
+          workspace9.signal.throwIfAborted();
+          const start = preview ? offset : 0;
+          const { bytesRead } = await file.read(buffer2, start, Math.min(scratch.length, info.size - offset), offset);
+          if (!bytesRead) throw new Error("Workspace file changed while reading the verification snapshot.");
+          content.update(buffer2.subarray(start, start + bytesRead));
+          offset += bytesRead;
         }
         const after = await (0, import_promises.lstat)(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+        workspace9.signal.throwIfAborted();
+        if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
         const digest5 = content.digest("hex");
         files?.set(relative, digest5);
-        if (preview) options2.rememberText?.(relative, Buffer.concat(preview));
+        if (preview) options2.rememberText?.(relative, preview);
         manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest5]));
       } finally {
         await file.close();
@@ -1853,6 +1858,7 @@ async function workspaceDigest(workspace9, files, options2 = {}) {
     }
   }
   await visit(workspace9.root, 0);
+  workspace9.signal.throwIfAborted();
   return manifest.digest("hex");
 }
 
@@ -3566,6 +3572,7 @@ async function publishAsset(request2, deliver, beforeEffect) {
       const stat4 = await handle.stat();
       assert(stat4.isFile() && stat4.nlink === 1 && directoryIdentity(stat4) === staged[index].identity && stat4.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
       const digest5 = (0, import_node_crypto4.createHash)("sha256");
+      signal.throwIfAborted();
       for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat4.size - 1 })) digest5.update(chunk);
       const saved = await (0, import_promises9.lstat)(await ws.resolve(file.path));
       assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat4.ctimeMs && digest5.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
@@ -4209,6 +4216,7 @@ async function executeDownload(request2, workspace9, op, send = pinnedFetch) {
         if (stage) {
           check(initial.isFile() && initial.nlink === 1 && initial.size === stage.bytes && stage.bytes > 0 && stage.bytes <= DOWNLOAD_MAX_BYTES, "Parziale modificato.");
           const hash2 = (0, import_node_crypto6.createHash)("sha256");
+          request2.signal.throwIfAborted();
           for await (const chunk of handle.createReadStream({ signal: request2.signal, autoClose: false, highWaterMark: MiB2, end: stage.bytes - 1 }))
             hash2.update(chunk);
           check(hash2.digest("hex") === op.sha256, "Impronta del file su disco non valida.");
@@ -5598,6 +5606,7 @@ async function usage(path29) {
 async function diskUsage(root, signal) {
   const [system, workspace9] = await Promise.all([usage("/"), usage(root)]);
   let table = "", truncated = false;
+  signal.throwIfAborted();
   try {
     for await (const chunk of import_node_fs7.default.createReadStream("/proc/self/mountinfo", { signal, encoding: "utf8" })) {
       if (table.length + chunk.length > 512 * 1024) {
@@ -6248,6 +6257,7 @@ async function collect(root, signal, destination) {
         const digest6 = (0, import_node_crypto13.createHash)("sha256");
         let readBytes = 0;
         if (before.size) {
+          signal.throwIfAborted();
           for await (const raw of source3.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw;
             digest6.update(chunk);

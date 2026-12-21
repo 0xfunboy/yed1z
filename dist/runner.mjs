@@ -521,6 +521,7 @@ async function usage(path20) {
 async function diskUsage(root, signal) {
   const [system, workspace] = await Promise.all([usage("/"), usage(root)]);
   let table = "", truncated = false;
+  signal.throwIfAborted();
   try {
     for await (const chunk of fs.createReadStream("/proc/self/mountinfo", { signal, encoding: "utf8" })) {
       if (table.length + chunk.length > 512 * 1024) {
@@ -1062,6 +1063,7 @@ async function workspaceDigest(workspace, files, options = {}) {
   const manifest = createHash5("sha256");
   let entries2 = 0;
   let bytes = 0;
+  const scratch = Buffer.allocUnsafe(128 * 1024);
   async function visit(directory, depth) {
     workspace.signal.throwIfAborted();
     if (depth > 64) throw new Error("Workspace exceeds the verification snapshot depth limit.");
@@ -1091,21 +1093,25 @@ async function workspaceDigest(workspace, files, options = {}) {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
         const content = createHash5("sha256");
-        const preview = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? [] : void 0;
-        if (info.size > 0) {
-          const stream = file.createReadStream({ autoClose: false, signal: workspace.signal, end: info.size - 1 });
-          for await (const chunk of stream) {
-            content.update(chunk);
-            preview?.push(chunk);
-          }
+        const preview = opened.nlink === 1 && options.canRememberText?.(relative, info.size) ? Buffer.alloc(info.size) : void 0;
+        const buffer = preview ?? scratch;
+        let offset = 0;
+        while (offset < info.size) {
+          workspace.signal.throwIfAborted();
+          const start = preview ? offset : 0;
+          const { bytesRead } = await file.read(buffer, start, Math.min(scratch.length, info.size - offset), offset);
+          if (!bytesRead) throw new Error("Workspace file changed while reading the verification snapshot.");
+          content.update(buffer.subarray(start, start + bytesRead));
+          offset += bytesRead;
         }
         const after = await lstat(absolute);
-        if (after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.mode !== info.mode) {
+        workspace.signal.throwIfAborted();
+        if (after.dev !== info.dev || after.ino !== info.ino || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs || after.mode !== info.mode) {
           throw new Error("Workspace changed while creating the verification snapshot. Retry the check.");
         }
         const digest3 = content.digest("hex");
         files?.set(relative, digest3);
-        if (preview) options.rememberText?.(relative, Buffer.concat(preview));
+        if (preview) options.rememberText?.(relative, preview);
         manifest.update(JSON.stringify(["file", relative, info.mode & 511, digest3]));
       } finally {
         await file.close();
@@ -1113,6 +1119,7 @@ async function workspaceDigest(workspace, files, options = {}) {
     }
   }
   await visit(workspace.root, 0);
+  workspace.signal.throwIfAborted();
   return manifest.digest("hex");
 }
 
@@ -2471,6 +2478,7 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
         if (stage) {
           check2(initial.isFile() && initial.nlink === 1 && initial.size === stage.bytes && stage.bytes > 0 && stage.bytes <= DOWNLOAD_MAX_BYTES, "Parziale modificato.");
           const hash2 = createHash7("sha256");
+          request2.signal.throwIfAborted();
           for await (const chunk of handle.createReadStream({ signal: request2.signal, autoClose: false, highWaterMark: MiB, end: stage.bytes - 1 }))
             hash2.update(chunk);
           check2(hash2.digest("hex") === op.sha256, "Impronta del file su disco non valida.");
@@ -3828,6 +3836,7 @@ async function collect(root, signal, destination) {
         const digest4 = createHash9("sha256");
         let readBytes = 0;
         if (before.size) {
+          signal.throwIfAborted();
           for await (const raw of source2.createReadStream({ autoClose: false, signal, end: before.size - 1 })) {
             const chunk = raw;
             digest4.update(chunk);
@@ -4952,6 +4961,7 @@ var RunnerJournal = class {
       }
       const time = (/* @__PURE__ */ new Date()).toISOString();
       const receipt2 = { protocol: 2, operationId, requestDigest, resource, generation, state: "running", runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
+      if (operation.kind === "process") receipt2.processGate = { targetId: target.id, workspace };
       if (attachment) receipt2.downloadScope = attachment.scope;
       if (serviceDigest) receipt2.serviceDigest = serviceDigest;
       this.put(receipt2);
@@ -5019,6 +5029,32 @@ var RunnerJournal = class {
       for (const step of receipt2.steps) if (step.state === "running") step.state = "uncertain";
       this.put(receipt2);
       return receipt2;
+    });
+  }
+  /** The child cannot execute until process('started') has committed. Verify
+   * the old executor and the empty launch history in the same write transaction.
+   * Neither a missing receipt nor an unmarked legacy command is proof. */
+  inspectProcess(operationId, targetId, workspace, resource, generation) {
+    return this.transaction(() => {
+      this.fence(generation);
+      const receipt2 = this.get(operationId);
+      if (!receipt2 || receipt2.protocol !== 2 || receipt2.operationId !== operationId || receipt2.generation !== generation || receipt2.processGate?.targetId !== targetId || receipt2.processGate.workspace !== workspace || receipt2.resource.machineId !== resource.machineId || receipt2.resource.path !== resource.path || receipt2.result || receipt2.steps.length || receipt2.processes.length || !receipt2.processIdentity || !Number.isSafeInteger(receipt2.runnerPid) || receipt2.runnerPid < 1 || processStillRunning(receipt2.runnerPid, receipt2.processIdentity)) return false;
+      const actorId = "system:command-inspector";
+      if (receipt2.state === "reconciled") return receipt2.reconciliation?.actorId === actorId && receipt2.reconciliation.outcome === "not_applied" && receipt2.reconciliation.executorStopped === true;
+      if (receipt2.state !== "running" && receipt2.state !== "uncertain") return false;
+      const at = (/* @__PURE__ */ new Date()).toISOString();
+      receipt2.state = "reconciled";
+      receipt2.updatedAt = at;
+      receipt2.finishedAt ??= at;
+      receipt2.reconciliation = {
+        actorId,
+        outcome: "not_applied",
+        executorStopped: true,
+        decidedAt: at,
+        note: "Il runner si \xE8 fermato prima di autorizzare il processo. Nessun avvio registrato."
+      };
+      this.put(receipt2);
+      return true;
     });
   }
   reconcile(operation, generation) {
@@ -5099,6 +5135,7 @@ async function inspectDownload(journal, target, workspace, op, generation, signa
       try {
         requireProof(sameFile(entry, await handle.stat()), "File del download cambiato.");
         const hash2 = createHash10("sha256");
+        signal.throwIfAborted();
         for await (const chunk of handle.createReadStream({ signal, autoClose: false, highWaterMark: 1024 ** 2, end: entry.size - 1 })) hash2.update(chunk);
         requireProof(hash2.digest("hex") === download.sha256, "SHA-256 del file diverso da quello richiesto.");
       } finally {
@@ -5291,6 +5328,7 @@ async function publishAsset(request2, deliver, beforeEffect) {
       const stat2 = await handle.stat();
       assert(stat2.isFile() && stat2.nlink === 1 && directoryIdentity(stat2) === staged[index].identity && stat2.size === contents[index].length, 409, "EXECUTION_UNCERTAIN", "File esportato non verificabile.");
       const digest3 = createHash11("sha256");
+      signal.throwIfAborted();
       for await (const chunk of handle.createReadStream({ signal, autoClose: false, end: stat2.size - 1 })) digest3.update(chunk);
       const saved = await lstat12(await ws.resolve(file.path));
       assert(directoryIdentity(saved) === staged[index].identity && saved.nlink === 1 && saved.ctimeMs === stat2.ctimeMs && digest3.digest("hex") === file.sha256, 409, "EXECUTION_UNCERTAIN", "Contenuto esportato non verificabile.");
@@ -5505,7 +5543,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             }
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...durable ? ["workspace-download-resume-v1"] : [], ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", adminExplorerCapability, "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "workbench-scan-path-v1", "chat-destination-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
+            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...durable ? ["workspace-download-resume-v1"] : [], ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", adminExplorerCapability, "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "inspect-process-v1", "workbench-scan-path-v1", "chat-destination-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
           } catch (error2) {
             fail(error2);
           }
@@ -5522,7 +5560,7 @@ async function startRunner(argv = process.argv.slice(2)) {
         }
         const operation = frame.operation, mutating = isWorkspaceMutation(operation.kind);
         const infrastructure = isInfrastructureOperation(operation);
-        if (infrastructure !== Boolean(infrastructureBinding) || !negotiated && (mutating || ["receipt", "reconcile_receipt", "inspect_download", "hash-file"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
+        if (infrastructure !== Boolean(infrastructureBinding) || !negotiated && (mutating || ["receipt", "reconcile_receipt", "inspect_process", "inspect_download", "hash-file"].includes(operation.kind)) || negotiated && frame.protocol !== 2) {
           fail(Object.assign(new Error("Protocol 2 negotiation is required before mutations or receipt control, and before file hashing. No effect was dispatched."), { code: "RUNNER_PROTOCOL_REQUIRED", effectDispatched: false }));
           return;
         }
@@ -5554,6 +5592,17 @@ async function startRunner(argv = process.argv.slice(2)) {
             if (Object.keys(frame).some((key) => !["type", "protocol", "operationId", "workspace", "operation"].includes(key)) || !validOperationId(frame.operationId))
               throw Object.assign(new Error("Invalid infrastructure frame."), { code: "RUNNER_REQUEST", effectDispatched: false });
             requireInfrastructureOperation(operation, target.infrastructure);
+          }
+          if (operation.kind === "inspect_process") {
+            const resource = await canonicalWorkspaceResource(target, workspace);
+            const notStarted = isDeepStrictEqual3(operation.resource, resource) && getJournal().inspectProcess(operation.operationId, target.id, workspace, resource, generation);
+            complete({
+              ok: notStarted,
+              output: notStarted ? "Comando non avviato." : "Esito da verificare.",
+              evidence: [],
+              data: { notStarted, operationId: operation.operationId, generation, targetId: target.id, workspace, resource }
+            });
+            return;
           }
           if (operation.kind === "receipt" || operation.kind === "reconcile_receipt" || operation.kind === "inspect_download") {
             const receipt2 = operation.kind === "inspect_download" ? await inspectDownload(getJournal(), target, workspace, operation, generation, controller.signal) : operation.kind === "receipt" ? getJournal().get(operation.operationId) : getJournal().reconcile(operation, generation);
@@ -5653,6 +5702,20 @@ async function startRunner(argv = process.argv.slice(2)) {
           } catch (error2) {
             if (admitted) {
               if (attachment && controller.signal.aborted && !stopped && (downloadApproved || attachment.resume)) throw error2;
+              if (operation.kind === "process") {
+                const receipt2 = getJournal().get(operationId);
+                if (receipt2?.state === "running" && receipt2.processGate && !receipt2.processes.length) {
+                  const result2 = {
+                    ok: false,
+                    evidence: [],
+                    output: "Comando non avviato. " + (error2 instanceof Error ? error2.message : "Preparazione interrotta."),
+                    data: { notStarted: true, reason: "preparation_failed" }
+                  };
+                  getJournal().finish(operationId, result2);
+                  complete(result2);
+                  return;
+                }
+              }
               if (operation.kind === "download" && !downloadApproved && getJournal().get(operationId)?.state === "running") {
                 const result2 = { ok: false, evidence: [], output: "Download non avviato. Verifica la cartella e le autorizzazioni." };
                 getJournal().finish(operationId, result2);
