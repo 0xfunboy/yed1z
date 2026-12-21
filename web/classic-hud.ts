@@ -36,8 +36,8 @@ interface Snapshot {
   nodes?: { id: string; label: string }[];
   speculative?: {accepted:number; drafted:number; percent:number; observedAt:string; providerId:string; model?:string; status:string};
   upstreamTelemetry?: NodeReading[]; links?: LinkReading[];
-  engines?: {id: string; label: string; nodeIds: string[]; status: string; readinessObservedAt?:string; lastReadiness?:{status:string;observedAt:string}}[];
-  models?: {providerId: string; model: string; label: string; nodeIds: string[]; enabled: boolean}[];
+  engines?: {id: string; label: string; nodeIds: string[]; switchable?: boolean; load?: string; status: string; readinessObservedAt?:string; lastReadiness?:{status:string;observedAt:string}}[];
+  models?: {providerId: string; model: string; label: string; nodeIds: string[]; enabled: boolean; archived?: boolean}[];
   stats?: {
     samples?: Sample[]; latest?: Sample; totals?: {total_tokens?: number};
     legacy?: {totals: {total_requests?: number; total_tokens?: number}; importedAt?: string};
@@ -272,36 +272,113 @@ function inference(data: Snapshot, lang: Language, connected: boolean) {
 export function engineLabel(engine: NonNullable<Snapshot['engines']>[number],lang:Language,connected:boolean,feedAt?:string) {
   const state=(value:string)=>value==='ready'?copy[lang].ready:value==='standby'?copy[lang].standby:copy[lang].unknown;
   const last=engine.lastReadiness ?? (!connected && engine.status!=='unknown' ? {status:engine.status,observedAt:engine.readinessObservedAt ?? feedAt} : undefined);
-  if (last) return copy[lang].unknown+' · '+copy[lang].last+': '+state(last.status)+' · '+stamp(last.observedAt,lang);
+  // A stopped engine has no readiness endpoint. Show how to use it when the
+  // shared node is available; never infer readiness from free capacity.
+  const onDemand = connected && engine.switchable && engine.status === 'unknown';
+  const label = onDemand && engine.load === 'available' ? (lang === 'it' ? 'Su richiesta' : 'On demand')
+    : onDemand && engine.load === 'busy' ? (lang === 'it' ? 'Risorsa occupata' : 'Resource busy')
+    : undefined;
+  if (last) return (label ?? copy[lang].unknown)+' · '+copy[lang].last+': '+state(last.status)+' · '+stamp(last.observedAt,lang);
+  if (label) return label;
   return state(engine.status);
 }
-function routes(data: Snapshot, lang: Language, connected:boolean) {
-  const list = byId('cuda-model-routes');
-  if (!list) return;
+interface SwitchControls {
+  unlocked: boolean;
+  pending: ReadonlySet<string>;
+  select: (providerId: string) => void;
+}
+type Engine = NonNullable<Snapshot['engines']>[number];
+type Group = Map<Engine, string[]>;
+
+// A switch loads one engine. Routes sharing it are separate chat choices, even
+// when both use the same weights (for example GLM and its abliterated variant).
+function engineButtons(id: string, group: Group, lang: Language, connected: boolean, controls: SwitchControls) {
+  const row = byId(id);
+  if (!row) return;
+  const previous = new Map([...row.querySelectorAll('button')].map(b => [b.dataset.providerId, b]));
+  const busy = [...group.keys()].some(e => controls.pending.has(e.id));
+  const buttons = [];
+  for (const [engine, labels] of group) {
+    let button = previous.get(engine.id);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'switch-btn';
+      button.dataset.providerId = engine.id;
+      const pip = document.createElement('span'), info = document.createElement('span');
+      const title = document.createElement('span'), description = document.createElement('span');
+      pip.className = 'btn-pip';
+      info.className = 'btn-info';
+      title.className = 'btn-title';
+      description.className = 'btn-desc';
+      info.append(title, description);
+      button.append(pip, info);
+    }
+    const ready = connected && engine.status === 'ready';
+    const pending = controls.pending.has(engine.id);
+    button.disabled = !connected || busy;
+    button.classList.toggle('is-locked', !controls.unlocked);
+    button.classList.toggle('active', ready);
+    button.classList.toggle('loading', pending);
+    button.setAttribute('aria-busy', String(pending));
+    button.onclick = () => controls.select(engine.id);
+    const status = pending ? (lang === 'it' ? 'Cambio in corso' : 'Switching')
+      : connected ? engineLabel(engine, lang, true) : copy[lang].offline;
+    const names = labels.map(label => label.split(' · ')[0]);
+    const title = (new Set(names).size === labels.length ? names : labels).join(' / ');
+    const detail = labels.length === 1 ? labels[0].split(' · ').slice(1).join(' · ')
+      : labels.length + (lang === 'it' ? ' varianti' : ' variants');
+    button.querySelector('.btn-title')!.textContent = (controls.unlocked ? '⚡ ' : '🔒 ') + title;
+    button.querySelector('.btn-desc')!.textContent = [detail, status].filter(Boolean).join(' · ');
+    buttons.push(button);
+  }
+  // An unchanged set of buttons must retain keyboard focus during polling.
+  if (row.children.length !== buttons.length || buttons.some((button,i) => row.children[i] !== button)) {
+    row.replaceChildren(...buttons);
+  }
+}
+
+export function routes(data: Snapshot, lang: Language, connected: boolean, controls?: SwitchControls) {
   const engines = new Map(data.engines?.map(e => [e.id, e]));
+  const cuda: Group = new Map(), strix: Group = new Map();
   const added = new Set<string>();
   const links = [];
   for (const model of data.models ?? []) {
     const provider = engines.get(model.providerId);
-    if (!model.enabled || !model.nodeIds.includes('aireward') || !provider) continue;
+    if (!model.enabled || model.archived || !provider) continue;
+    const group = model.nodeIds.includes('aireward') ? cuda :
+      model.nodeIds.some(id => id === 'strix01' || id === 'strix02') ? strix : undefined;
+    if (!group) continue;
     const query = new URLSearchParams({view:'control', provider:model.providerId, model:model.model});
     const href = '/control#'+query;
     if (added.has(href)) continue;
     added.add(href);
+    if (provider.switchable) {
+      const labels = group.get(provider) ?? [];
+      labels.push(model.label);
+      group.set(provider, labels);
+    }
+    if (group !== cuda) continue;
     const a = document.createElement('a'), label = document.createElement('span'), state = document.createElement('small');
     a.href = href;
     label.textContent = model.label;
     state.textContent = engineLabel(provider,lang,connected,data.server_time);
     a.append(label,state); links.push(a);
   }
+  if (controls) {
+    engineButtons('strix-engine-switches', strix, lang, connected, controls);
+    engineButtons('cuda-engine-switches', cuda, lang, connected, controls);
+  }
+  const list = byId('cuda-model-routes');
+  if (!list) return;
   // Preserve keyboard focus when a routine poll confirms an unchanged catalog.
   const signature = JSON.stringify(links.map(a => [a.getAttribute('href'),a.textContent]));
   if (signature !== list.dataset.routes) { list.replaceChildren(...links); list.dataset.routes = signature; }
 }
-export function readings(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string,pct: number) => void) {
+export function readings(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string,pct: number) => void, controls?: SwitchControls) {
   nodes(data,lang,connected,dial,bar);
   inference(data,lang,connected);
-  routes(data,lang,connected);
+  routes(data,lang,connected,controls);
   const engines=data.engines ?? [];
   const active=engines.filter(e=>e.status==='ready').map(e=>e.label).join(' + ');
   const historical=engines.filter(e=>e.status==='unknown' && e.lastReadiness?.status==='ready')
@@ -311,6 +388,7 @@ export function readings(data: Snapshot, lang: Language, connected: boolean, dia
   const last=connected ? historical : [lastActive,historical].filter(Boolean).join(' + ');
   const summary=(connected ? current : copy[lang].unknown)+(last ? ' · '+copy[lang].last+': '+last : '');
   text('active-model-title',engines.length ? summary : '—');
+  text('cfs-active-summary',connected ? current : copy[lang].offline);
   text('feed-status',(connected ? 'Online' : copy[lang].offline)+(data.server_time ? ' · '+stamp(data.server_time,lang) : ''));
 }
 export function dailyBreakdown(totals: Record<string, number|undefined>): number[] {

@@ -1119,7 +1119,7 @@ body:not(.crt-active) .crt-overlay {
 
 .matrix-btn-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1138,6 +1138,11 @@ body:not(.crt-active) .crt-overlay {
   outline: none;
 }
 
+.matrix-btn-row .switch-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.switch-btn:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
+.switch-btn:disabled { cursor: not-allowed; }
+.switch-btn.loading { cursor: progress; }
+.switch-btn .btn-title, .switch-btn .btn-desc { white-space: normal; overflow-wrap: anywhere; }
 .switch-btn:hover {
   background: rgba(0, 242, 254, 0.08);
   border-color: var(--neon-cyan);
@@ -1209,6 +1214,7 @@ body:not(.crt-active) .crt-overlay {
 }
 
 .cfs-val {
+  overflow-wrap: anywhere;
   color: var(--neon-cyan);
   font-weight: 800;
 }
@@ -1858,7 +1864,7 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
 .model-routes { display: grid; gap: 6px; }
 .model-routes h3 { font-size: 11px; font-weight: 600; color: var(--text-muted); }
 .model-routes .all-model-routes { display: inline-flex; margin-top: 8px; }
-#cuda-model-routes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(170px,100%),1fr)); gap: 5px; }
+#cuda-model-routes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(228px,100%),1fr)); gap: 5px; }
 .model-routes a { padding: 5px 7px; border: 1px solid var(--border-line); color: var(--neon-cyan); background: var(--bg-subpod); text-decoration: none; font-size: 11px; overflow-wrap: anywhere; }
 .model-routes a:hover { border-color: var(--neon-cyan); }
 .model-routes a small { display: block; color: var(--text-muted); }

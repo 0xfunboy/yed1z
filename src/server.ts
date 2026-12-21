@@ -1011,7 +1011,10 @@ export class Application {
             const target = input.target === 'aireward' ? 'cuda' : input.target;
             const stopping=input.action==='stop' || input.model==='stop';
             const providerId = input.providerId === undefined ? (stopping && target==='cuda' ? this.config.providers.find(p=>p.id.startsWith('cuda-') && p.activation?.stop)?.id : [target, input.model].join('-')) : str(input.providerId, 'Provider');
-            const activation=this.config.providers.find(p=>p.id===providerId)?.activation;
+            const provider = this.config.providers.find(p => p.id === providerId);
+            const activation = provider?.activation;
+            // Keep manual GPU selection behind work already admitted on the same node.
+            const maxWaitMs = !stopping && provider?.tag === 'local' && activation?.nodeProtocol ? 90_000 : 10_000;
             const stop=activation?.stop;
             if (stopping) assert(stop,400,'ACTIVATION','Arresto non configurato per questo motore.');
             assert(this.config.providers.some(p => p.id === providerId && p.activation), 400, 'ACTIVATION', 'Nessuna attivazione configurata per il motore selezionato.');
@@ -1020,7 +1023,7 @@ export class Application {
             const controller = new AbortController();
             res.once('close', () => controller.abort());
             const signal = AbortSignal.any([controller.signal, this.shutdown.signal, AbortSignal.timeout(600000)]);
-            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: 'pinned', maxWaitMs: 10000, waitForExternal: true });
+            const lease = await new RouteRouter(this.catalog).reserve({ user, preferredRouteId: route.id, signal, strategy: 'pinned', maxWaitMs, waitForExternal: true });
             const switching = (async () => {
                 try {
                     if (stopping && stop) await stopLifecycleOperation(this.catalog, route.providerId, signal, { userId: user.id });

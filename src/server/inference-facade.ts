@@ -160,7 +160,12 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     // A single local generation can hold the hardware through a long prefill.
     // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.
     const pinnedChatStream = !responses && b.stream === true && preferences.strategy === 'pinned';
-    const queueBudgetMs = pinnedChatStream && local ? 120_000 : 8_000;
+    // A cold model on a shared local GPU can take a minute. A second pinned
+    // JSON request must be able to wait for that launch. Keep the existing edge
+    // deadline for JSON and honor shorter explicit waits, including zero.
+    const queuedLocalModel = preferences.strategy === 'pinned' && configured?.tag === 'local' && configured.activation?.nodeProtocol;
+    const queueBudgetMs = pinnedChatStream && local ? 120_000 :
+        queuedLocalModel ? (coldJsonDeadline === undefined ? 120_000 : 90_000) : 8_000;
     const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
     const created = Math.floor(Date.now() / 1000);
     const heartbeatMs = 10_000;

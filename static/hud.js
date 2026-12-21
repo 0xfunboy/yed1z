@@ -26,7 +26,8 @@ var ClassicHud = (() => {
     engineLabel: () => engineLabel,
     forgetNetwork: () => forgetNetwork,
     operatorDialogIcons: () => operatorDialogIcons,
-    readings: () => readings
+    readings: () => readings,
+    routes: () => routes
   });
 
   // web/ui/icons.ts
@@ -48,10 +49,12 @@ var ClassicHud = (() => {
     down: "m6 9 6 6 6-6",
     download: "M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5",
     edit: "m15 4 5 5M3 21l6-1L21 8a3 3 0 0 0-5-5L4 15z",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2",
     explorer: "M8 3H4v18h13V8H8z M8 3v5h9 M8 3h8l5 5v10",
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
     eyeOff: "M3 3l18 18 M10 5.2c6-1.6 12 6.8 12 6.8s-1.1 2-3.1 3.8 M6.2 6.5A25 25 0 0 0 2 12s4 7 10 7a11 11 0 0 0 4.6-1.2 M9.5 10.1a3 3 0 0 0 4.4 4.4",
     file: "M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h6",
+    image: "M2 4h20v16H2zM2 17l5-5 3 3 6-7 6 7M10 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
     filePlus: "M14 2H5v20h14V7zM14 2v6h5M9 15h6M12 12v6",
     keyboard: "M3 6h18v12H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M7 15h10",
     folder: "M3 5h6l2 2h10v13H3z",
@@ -353,22 +356,74 @@ var ClassicHud = (() => {
   function engineLabel(engine, lang, connected, feedAt) {
     const state = (value) => value === "ready" ? copy[lang].ready : value === "standby" ? copy[lang].standby : copy[lang].unknown;
     const last = engine.lastReadiness ?? (!connected && engine.status !== "unknown" ? { status: engine.status, observedAt: engine.readinessObservedAt ?? feedAt } : void 0);
-    if (last) return copy[lang].unknown + " \xB7 " + copy[lang].last + ": " + state(last.status) + " \xB7 " + stamp(last.observedAt, lang);
+    const onDemand = connected && engine.switchable && engine.status === "unknown";
+    const label = onDemand && engine.load === "available" ? lang === "it" ? "Su richiesta" : "On demand" : onDemand && engine.load === "busy" ? lang === "it" ? "Risorsa occupata" : "Resource busy" : void 0;
+    if (last) return (label ?? copy[lang].unknown) + " \xB7 " + copy[lang].last + ": " + state(last.status) + " \xB7 " + stamp(last.observedAt, lang);
+    if (label) return label;
     return state(engine.status);
   }
-  function routes(data, lang, connected) {
-    const list = byId("cuda-model-routes");
-    if (!list) return;
+  function engineButtons(id, group, lang, connected, controls) {
+    const row = byId(id);
+    if (!row) return;
+    const previous = new Map([...row.querySelectorAll("button")].map((b) => [b.dataset.providerId, b]));
+    const busy = [...group.keys()].some((e) => controls.pending.has(e.id));
+    const buttons = [];
+    for (const [engine, labels] of group) {
+      let button = previous.get(engine.id);
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "switch-btn";
+        button.dataset.providerId = engine.id;
+        const pip = document.createElement("span"), info = document.createElement("span");
+        const title2 = document.createElement("span"), description = document.createElement("span");
+        pip.className = "btn-pip";
+        info.className = "btn-info";
+        title2.className = "btn-title";
+        description.className = "btn-desc";
+        info.append(title2, description);
+        button.append(pip, info);
+      }
+      const ready = connected && engine.status === "ready";
+      const pending = controls.pending.has(engine.id);
+      button.disabled = !connected || busy;
+      button.classList.toggle("is-locked", !controls.unlocked);
+      button.classList.toggle("active", ready);
+      button.classList.toggle("loading", pending);
+      button.setAttribute("aria-busy", String(pending));
+      button.onclick = () => controls.select(engine.id);
+      const status = pending ? lang === "it" ? "Cambio in corso" : "Switching" : connected ? engineLabel(engine, lang, true) : copy[lang].offline;
+      const names = labels.map((label) => label.split(" \xB7 ")[0]);
+      const title = (new Set(names).size === labels.length ? names : labels).join(" / ");
+      const detail = labels.length === 1 ? labels[0].split(" \xB7 ").slice(1).join(" \xB7 ") : labels.length + (lang === "it" ? " varianti" : " variants");
+      button.querySelector(".btn-title").textContent = (controls.unlocked ? "\u26A1 " : "\u{1F512} ") + title;
+      button.querySelector(".btn-desc").textContent = [detail, status].filter(Boolean).join(" \xB7 ");
+      buttons.push(button);
+    }
+    if (row.children.length !== buttons.length || buttons.some((button, i) => row.children[i] !== button)) {
+      row.replaceChildren(...buttons);
+    }
+  }
+  function routes(data, lang, connected, controls) {
     const engines = new Map(data.engines?.map((e) => [e.id, e]));
+    const cuda = /* @__PURE__ */ new Map(), strix = /* @__PURE__ */ new Map();
     const added = /* @__PURE__ */ new Set();
     const links = [];
     for (const model of data.models ?? []) {
       const provider = engines.get(model.providerId);
-      if (!model.enabled || !model.nodeIds.includes("aireward") || !provider) continue;
+      if (!model.enabled || model.archived || !provider) continue;
+      const group = model.nodeIds.includes("aireward") ? cuda : model.nodeIds.some((id) => id === "strix01" || id === "strix02") ? strix : void 0;
+      if (!group) continue;
       const query = new URLSearchParams({ view: "control", provider: model.providerId, model: model.model });
       const href = "/control#" + query;
       if (added.has(href)) continue;
       added.add(href);
+      if (provider.switchable) {
+        const labels = group.get(provider) ?? [];
+        labels.push(model.label);
+        group.set(provider, labels);
+      }
+      if (group !== cuda) continue;
       const a = document.createElement("a"), label = document.createElement("span"), state = document.createElement("small");
       a.href = href;
       label.textContent = model.label;
@@ -376,16 +431,22 @@ var ClassicHud = (() => {
       a.append(label, state);
       links.push(a);
     }
+    if (controls) {
+      engineButtons("strix-engine-switches", strix, lang, connected, controls);
+      engineButtons("cuda-engine-switches", cuda, lang, connected, controls);
+    }
+    const list = byId("cuda-model-routes");
+    if (!list) return;
     const signature = JSON.stringify(links.map((a) => [a.getAttribute("href"), a.textContent]));
     if (signature !== list.dataset.routes) {
       list.replaceChildren(...links);
       list.dataset.routes = signature;
     }
   }
-  function readings(data, lang, connected, dial, bar) {
+  function readings(data, lang, connected, dial, bar, controls) {
     nodes(data, lang, connected, dial, bar);
     inference(data, lang, connected);
-    routes(data, lang, connected);
+    routes(data, lang, connected, controls);
     const engines = data.engines ?? [];
     const active = engines.filter((e) => e.status === "ready").map((e) => e.label).join(" + ");
     const historical = engines.filter((e) => e.status === "unknown" && e.lastReadiness?.status === "ready").map((e) => e.label + " \xB7 " + stamp(e.lastReadiness.observedAt, lang)).join(" + ");
@@ -394,6 +455,7 @@ var ClassicHud = (() => {
     const last = connected ? historical : [lastActive, historical].filter(Boolean).join(" + ");
     const summary = (connected ? current : copy[lang].unknown) + (last ? " \xB7 " + copy[lang].last + ": " + last : "");
     text("active-model-title", engines.length ? summary : "\u2014");
+    text("cfs-active-summary", connected ? current : copy[lang].offline);
     text("feed-status", (connected ? "Online" : copy[lang].offline) + (data.server_time ? " \xB7 " + stamp(data.server_time, lang) : ""));
   }
   function dailyBreakdown(totals) {

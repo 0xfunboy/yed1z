@@ -265,6 +265,48 @@ test('pinned stream activation errors use HTTP before output and SSE errors afte
   assert.equal(failure.error?.code, 503); assert.match(failure.error!.message, /Lifecycle fixture unavailable/);
 });
 
+test('local node activation lets a pinned JSON request wait behind a cold load and respects zero wait', {timeout: 10000}, async t => {
+  const calls: string[] = [];
+  const f = await fixture(t, { tag:'local', completion: async r => {
+    calls.push(r.messages[0].content);
+    return result('Ready');
+  } });
+  f.config.providers[0].activation = {nodeProtocol:true, modelsUrl:'http://127.0.0.1:1/v1/models', expectedModel:f.route.model};
+  t.mock.method(f.app.catalog, 'activate', async () => {});
+  const release = await f.app.scheduler.acquire(['fixture-resource'], new AbortController().signal);
+  const post = (content:string, maxWaitMs?:number) => f.request('/v1/chat/completions', {
+    model:f.route.id, messages:[{role:'user', content}], routing:{strategy:'pinned', maxWaitMs},
+  });
+  const denied = await post('immediate',0);
+  assert.equal(denied.status,503);
+  assert.equal((await denied.json()).error.code,'QUEUE_TIMEOUT');
+
+  const pending = Promise.withResolvers<void>();
+  const acquire = f.app.scheduler.acquireAny.bind(f.app.scheduler);
+  t.mock.method(f.app.scheduler,'acquireAny',(...args:Parameters<typeof acquire>) => {
+    const reservation = acquire(...args);
+    pending.resolve();
+    return reservation;
+  });
+  t.mock.timers.enable({apis:['setTimeout','setInterval','Date'],now:Date.now()});
+  try {
+    const answer = post('next');
+    await pending.promise;
+    t.mock.timers.tick(60_000);
+    assert.equal(f.app.scheduler.queue.length,1);
+    assert.deepEqual(calls,[]);
+    release();
+    const response = await answer;
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).choices[0].message.content,'Ready');
+    assert.deepEqual(calls,['next']);
+    assert.equal(f.app.scheduler.queue.length,0);
+  } finally {
+    release();
+    t.mock.timers.reset();
+  }
+});
+
 test('pinned local chat streams keep the client connected during a 120-second queue', { timeout: 10000 }, async t => {
   const finish = Promise.withResolvers<void>();
   const f = await fixture(t, { tag: 'cluster', completion: async request => {
