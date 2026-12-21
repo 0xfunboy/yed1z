@@ -64,13 +64,6 @@ test('terminal details request exact evidence only on expansion, show actual com
             element.textContent = content ?? '';
             return element;
         },
-        button(label:string, action:()=>void, options?:{className?:string}) {
-            const button=doc.createElement('button');
-            button.className=options?.className ?? '';
-            button.textContent=label;
-            button.addEventListener('click',action);
-            return button;
-        },
         pill(status:string, text?:string) { return this.el('span', `pill ${statusTone(status)}`, text); },
     } as ViewControls;
     try {
@@ -93,7 +86,8 @@ test('terminal details request exact evidence only on expansion, show actual com
         assert.equal(summaryDetails(undefined,ui), undefined);
         const summary = summaryDetails(providerSummary('codex','Public summary'),ui)!;
         assert.match(summary.textContent!, /Public summary/);
-        assert.equal(summary.querySelector('.trace-reasoning > .turn-collapse')?.textContent,'Comprimi');
+        assert.equal(summary.querySelectorAll('.progress-public').length,1);
+        assert.equal(summary.querySelector('.trace-reasoning'),null);
 
         const inspection = { ...run, spec:{ terminal:{ kind:'inspect', inspection:'directory' } }, operations:[],
             tasks:[{ id:'t', label:'Orchestratore', actions:[{ terminal:terminalReceipt(['pwd'],'/workspace','/workspace\n',false,0) }] }] } as Run;

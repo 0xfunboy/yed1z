@@ -27,11 +27,8 @@ for (const native of [false,true]) test('collapse from the bottom of live steps 
   assert.ok(steps().open);
   assert.ok(steps().querySelector('.progress-live-footer'));
   assert.equal(steps().querySelector('.trace-tool .turn-collapse'),null);
-  const notes = steps().querySelector<HTMLDetailsElement>('.trace-reasoning')!;
-  notes.open = true;
-  footer(notes).click();
-  assert.ok(!notes.open && steps().open);
-  assert.equal(root.ownerDocument.activeElement,notes.querySelector('summary'));
+  assert.equal(steps().querySelectorAll('button.turn-collapse').length,1);
+  assert.equal(steps().querySelector('.trace-reasoning'),null);
   footer(steps()).focus();
   task.reasoningSummary.text += '\n\nConfronto i risultati.';
   await app.refresh();

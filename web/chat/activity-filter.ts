@@ -6,8 +6,6 @@ type Controls = Pick<ViewControls,'el'|'button'|'document'>;
 function filterSteps(panel: HTMLDetailsElement, button: HTMLButtonElement, pressed: boolean) {
     button.setAttribute('aria-pressed',String(pressed));
     button.title = (pressed ? button.dataset.all : button.dataset.filter)!;
-    const reasoning = panel.querySelector<HTMLElement>(':scope > .trace-reasoning');
-    if (reasoning) reasoning.hidden = pressed;
     for (const step of panel.querySelectorAll<HTMLElement>(':scope > .trace-summary > .progress-item')) {
         step.hidden = pressed && !step.dataset.attempt;
         if (step.hidden) for (const video of step.querySelectorAll('video')) if (!video.paused) video.pause();

@@ -216,7 +216,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   }
   const authorized = assistant && !revoked ? currentRun?.operations?.filter(op=>op.fullAccessApproved) : undefined;
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
-    reasoningStartedAt: started, thinkingMs: revoked ? undefined : thinkingMs,
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, authorized,
     showLastAction: live && !answer.trim() && chatTask?.status === 'running',
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
@@ -496,7 +495,6 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
     const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
-      reasoningStartedAt:started,thinkingMs:task.thinkingMs ?? task.metrics?.thinkingMs,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
       authorized:run.operations?.filter(op=>op.taskId===task.id && op.fullAccessApproved),
       showLastAction: live && !task.output && task.status === 'running',

@@ -1,4 +1,3 @@
-import { restoreReasoning } from './chat/reasoning.ts';
 import { appendFileText, fileLink, fileReference, type ChatLinks } from './chat/file-links.ts';
 import { restoreActivityFilter } from './chat/activity-filter.ts';
 import { preserveStepOutputs } from './chat/action-preview.ts';
@@ -385,7 +384,6 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
       }
       panel.open = true;
     }
-    if (sameWorkspace && previous && panel.matches('.trace-reasoning')) traceFocus = restoreReasoning(previous,panel) ?? traceFocus;
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
     if (sameWorkspace && panel.open && active && active.parentElement === previous && active.classList.contains('turn-collapse'))
       traceFocus = panel.querySelector(':scope > .turn-collapse');

@@ -2125,11 +2125,8 @@ try {
                 await closedActions(panel,1);
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 assert.match(await panel.locator('.progress-explanation').innerText(),/app\.ts/);
-                const reasoning = panel.locator(':scope > details.trace-reasoning');
-                await reasoning.locator('summary').press('Enter');
-                await reasoning.locator('.reasoning-info').filter({hasText:'senza fornire una sintesi pubblica'}).waitFor();
-                assert.equal(await reasoning.locator('.reasoning-note').count(),0);
-                await reasoning.locator('summary').press('Enter');
+                const duplicateIndex = reply.locator('.trace-reasoning,.reasoning-note');
+                assert.equal(await duplicateIndex.count(),0);
                 const paragraphs = ['Verifico dove viene avviata l’applicazione.',
                     'La guida indica due possibili punti di ingresso. Confronto i moduli importati e i percorsi dichiarati nella configurazione per identificare la versione che viene caricata quando si apre la schermata iniziale.'];
                 const note = paragraphs.join('\n');
@@ -2139,6 +2136,8 @@ try {
                 const annotated = panel.locator('ol.trace-summary > li.progress-item > .progress-update');
                 await annotated.waitFor();
                 assert.deepEqual(await annotated.locator('p').allTextContents(),paragraphs);
+                assert.equal(await duplicateIndex.count(),0);
+                for (const paragraph of paragraphs) assert.equal((await reply.textContent() ?? '').split(paragraph).length,2);
                 assert.ok(await annotated.evaluate((el:HTMLElement)=>el.scrollWidth<=el.clientWidth+1));
                 assert.equal(await panel.locator('.progress-step').count(),1);
                 assert.equal(await panel.locator('.progress-update + .progress-record .trace-tool-preview').innerText(),'read_file(path="src/app.ts")');
@@ -2148,9 +2147,8 @@ try {
                 await panel.locator('.trace-summary strong code').waitFor();
                 assert.equal(await reply.locator('.message-content').count(),0);
                 await layout(ui,'chat-progress-'+width);
-                await reasoning.locator('summary').press('Enter');
-                await reasoning.locator('[data-note="1"]').waitFor();
-                assert.match(await reasoning.innerText(),/Sintesi del modello/);
+                assert.equal(await duplicateIndex.count(),0);
+                assert.equal((await reply.textContent() ?? '').split('Controllo il file src/app.ts.').length,2);
                 await panel.locator(':scope > summary').press('Enter');
                 task.reasoningSummary.text += '\n\nConfronto i risultati dei test.';
                 publish();
@@ -2158,11 +2156,9 @@ try {
                 assert.equal(await panel.getAttribute('open'),null);
                 await panel.locator(':scope > summary').press('Enter');
                 await panel.locator('ol.trace-summary').getByText('Confronto i risultati dei test.').waitFor();
-                await reasoning.locator('[data-note="2"]').waitFor();
-                assert.equal(await reasoning.locator('.reasoning-note').count(),2);
-                await reasoning.locator('[data-note="2"]').press('Enter');
-                assert.equal(await panel.locator('.progress-item[data-step="2"]:focus').count(),1);
-                assert.ok(await reasoning.evaluate((el:HTMLElement)=>el.scrollWidth<=el.clientWidth+1));
+                assert.equal(await duplicateIndex.count(),0);
+                assert.equal(await reply.getByText('Confronto i risultati dei test.',{exact:true}).count(),1);
+                assert.equal(await panel.locator('.progress-item[data-step="2"] .progress-public').innerText(),'Confronto i risultati dei test.');
                 answer.text = '## Verifica\n\n**File `src/app.ts`**\n\n---\n\n4. **Distribuzione**\n   - `npm test`';
                 answer.status = 'complete'; task.status = run.status = 'succeeded'; task.thinkingMs = 1250;
                 publish();
@@ -2173,7 +2169,7 @@ try {
                 assert.doesNotMatch(await body.innerText(),/---|\*\*|`/);
                 assert.equal(await panel.getAttribute('open'),null);
                 assert.equal(await panel.getAttribute('data-live-progress'),null);
-                assert.equal(await reasoning.getAttribute('open'),null);
+                assert.equal(await duplicateIndex.count(),0);
                 await panel.locator(':scope > summary').press('Enter');
                 await panel.locator('ol.trace-summary').getByText('Confronto i risultati dei test.').waitFor();
                 assert.equal(await panel.getByRole('listitem').count(),2);
@@ -2183,7 +2179,7 @@ try {
                 await layout(ui,'chat-progress-result-'+width);
                 await ui.goto('about:blank');
             }
-            return {widths:[1366,360],publicSummary:true,reasoningDisclosure:true,noteNavigation:true,publicSteps:2,stepsWithoutSummary:true,publicActionUpdate:true,measurementsSeparate:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
+            return {widths:[1366,360],publicSummary:true,singleTimeline:true,duplicateIndexAbsent:true,publicSteps:2,stepsWithoutSummary:true,publicActionUpdate:true,measurementsSeparate:true,activityOnly:true,manualCollapse:true,finalCollapse:true,nestedMarkdown:true};
         } finally {
             await ui.close();
             application!.store.remove('run',runId);

@@ -35,7 +35,7 @@ Le risposte privilegiano il risultato, poi le prove e i limiti rilevanti. Il for
 
 I riquadri principali della risposta, inclusi Passaggi, File interessati, Fonti web e Misure, hanno una freccia **Comprimi** anche in fondo. Il controllo chiude il proprio riquadro, riporta il focus sul titolo e mantiene la scelta durante gli aggiornamenti. Le singole righe interne conservano lo stato.
 
-La frase sopra **Scelta del modello** distingue la scelta della chat da quella automatica quando il motivo è noto. In **Passaggi**, il riquadro richiudibile **Ragionamento** raccoglie le sintesi pubbliche disponibili o segnala l’attività osservata e l’eventuale durata misurata. In assenza di un segnale di ragionamento le sole note operative sono indicate come **Note del modello**. I riferimenti portano agli stessi passaggi senza aggiungere numeri o ripetere chiamate.
+La frase sopra **Scelta del modello** distingue la scelta della chat da quella automatica quando il motivo è noto. In **Passaggi** le sintesi pubbliche e le note operative compaiono una volta sola nella scaletta, accanto all’azione collegata quando il legame è registrato. Questa regola vale anche per le chat storiche e le missioni. Un segnale di attività aggiorna lo stato in diretta. La durata misurata resta in **Misure**. Nessuno dei due genera un riquadro di testo aggiuntivo.
 
 Ogni chiamata in **Passaggi** ha un solo numero, anche quando il modello la introduce con più paragrafi. La stessa riga raggruppa spiegazione, operazione, stato e risultato. I conteggi, le righe lette, le modifiche e il codice di uscita derivano dai dati strutturati delle operazioni autorizzate. Un estratto non prova che una ricerca sia completa. Il pannello delle missioni usa la stessa presentazione.
 
