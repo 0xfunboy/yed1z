@@ -749,35 +749,23 @@ async function fetchTelemetry() {
 }
 
 function updateHUD(data) {
-  const engines = data.engines || [];
-  setText('control-status-pill', feedConnected ? 'ONLINE' : 'OFFLINE');
-  document.getElementById('control-status-pill').className = 'alert-pill-retro alert-'+(feedConnected ? 'healthy' : 'warn');
-  ClassicHud.readings(data,currentLang,feedConnected,drawAnalogDial,renderLedBar);
-  updateMatrixButtons(feedConnected ? data : {});
-  setText('cfs-active-summary', engines.map(e=>e.label+' · '+ClassicHud.engineLabel(e,currentLang,feedConnected,data.server_time)).join(' | ') || '—');
+  if (!switchesInFlight.size) {
+    setText('control-status-pill', feedConnected ? 'ONLINE' : 'OFFLINE');
+    document.getElementById('control-status-pill').className = 'alert-pill-retro alert-'+(feedConnected ? 'healthy' : 'warn');
+  }
+  ClassicHud.readings(data,currentLang,feedConnected,drawAnalogDial,renderLedBar,switchControls());
   renderTokensChart(data.stats?.daily_tokens || {});
   renderSessionsTable(data.stats?.recent_sessions || []);
 }
 
-function updateMatrixButtons(data) {
-  const strixDs = document.getElementById('btn-switch-strix-ds41');
-  const strixQw = document.getElementById('btn-switch-strix-qwen');
-  const airQw = document.getElementById('btn-switch-air-qwen');
-  const airDs = document.getElementById('btn-switch-air-ds41');
-  const airGlm = document.getElementById('btn-switch-air-glm');
+const switchesInFlight = new Set();
 
-  if (strixDs) strixDs.classList.toggle('active', data.active_strix === 'deepseek');
-  if (strixQw) strixQw.classList.toggle('active', data.active_strix === 'qwen');
-  if (airQw) airQw.classList.toggle('active', data.active_aireward === 'qwen38-strata');
-  if (airDs) airDs.classList.toggle('active', data.active_aireward === 'ds41-strata');
-  if (airGlm) airGlm.classList.toggle('active', data.active_aireward === 'glm-5.3-flash' || data.active_aireward === 'glm');
+function switchControls() {
+  return { unlocked: isAdminUnlocked(), pending: switchesInFlight, select: switchModel };
+}
 
-  const summary = document.getElementById('cfs-active-summary');
-  if (summary) {
-    const s1 = data.active_strix ? data.active_strix.toUpperCase() : 'STANDBY';
-    const s2 = data.active_aireward ? data.active_aireward.toUpperCase() : 'STANDBY';
-    summary.textContent = `STRIX: ${s1} | AIREWARD: ${s2}`;
-  }
+function refreshSwitches() {
+  ClassicHud.routes(lastTelemetry || {}, currentLang, feedConnected, switchControls());
 }
 
 // ============================================================================
@@ -824,29 +812,7 @@ function setAdminUnlocked(unlocked, token = null) {
     btnAuthLabel.textContent = unlocked ? dict.btn_lock : dict.btn_unlock;
   }
 
-  // Update Switch buttons lock state and tags
-  const btnIds = [
-    { id: 'btn-switch-strix-ds41', tag: 'lock-tag-strix-ds41' },
-    { id: 'btn-switch-strix-qwen', tag: 'lock-tag-strix-qwen' },
-    { id: 'btn-switch-air-qwen', tag: 'lock-tag-air-qwen' },
-    { id: 'btn-switch-air-ds41', tag: 'lock-tag-air-ds41' },
-    { id: 'btn-switch-air-glm', tag: 'lock-tag-air-glm' }
-  ];
-
-  btnIds.forEach(({ id, tag }) => {
-    const btn = document.getElementById(id);
-    const tagEl = document.getElementById(tag);
-    if (btn) {
-      if (unlocked) {
-        btn.classList.remove('is-locked');
-      } else {
-        btn.classList.add('is-locked');
-      }
-    }
-    if (tagEl) {
-      tagEl.textContent = unlocked ? '⚡' : '🔒';
-    }
-  });
+  refreshSwitches();
 }
 
 async function verifySavedAdminToken() {
@@ -980,7 +946,7 @@ async function submitAdminAuth() {
       setTimeout(() => {
         closeAdminModal();
         if (actionToExecute) {
-          switchModel(actionToExecute.target, actionToExecute.model);
+          switchModel(actionToExecute.providerId);
         }
       }, 500);
     } else {
@@ -1006,41 +972,37 @@ async function submitAdminAuth() {
   }
 }
 
-async function switchModel(target, model) {
+async function switchModel(providerId) {
+  // After login, use only a switch still present in the current public catalog.
+  const button = [...document.querySelectorAll('.matrix-btn-row button')].find(b => b.dataset.providerId === providerId);
+  if (!button || button.disabled || !feedConnected) return;
   if (!isAdminUnlocked()) {
-    openAdminModal({ target, model });
+    openAdminModal({ providerId });
     return;
   }
 
+  switchesInFlight.add(providerId);
+  refreshSwitches();
   const pill = document.getElementById('control-status-pill');
-  const summary = document.getElementById('cfs-active-summary');
   if (pill) {
     pill.className = 'alert-pill-retro alert-warn';
     pill.textContent = 'SWITCHING...';
   }
-  if (summary) {
-    summary.textContent = `SWITCHING ${target.toUpperCase()} -> ${model.toUpperCase()}...`;
-  }
-
-  const btnId = target === 'strix' 
-    ? (model === 'deepseek' ? 'btn-switch-strix-ds41' : 'btn-switch-strix-qwen')
-    : (model === 'deepseek' ? 'btn-switch-air-ds41' : (model === 'glm' ? 'btn-switch-air-glm' : 'btn-switch-air-qwen'));
-  const btn = document.getElementById(btnId);
-  if (btn) btn.classList.add('loading');
 
   try {
     const res = await fetch('/api/switch', {
       method: 'POST',
+      credentials: 'omit',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${currentAdminToken}`
       },
-      body: JSON.stringify({ target, model, admin_key: currentAdminToken })
+      body: JSON.stringify({ providerId })
     });
 
     if (res.status === 401) {
       lockAdminSession();
-      openAdminModal({ target, model });
+      openAdminModal({ providerId });
       if (pill) {
         pill.className = 'alert-pill-retro alert-crit';
         pill.textContent = 'AUTH REQ';
@@ -1067,7 +1029,12 @@ async function switchModel(target, model) {
       pill.textContent = 'COMM ERR';
     }
   } finally {
-    if (btn) btn.classList.remove('loading');
+    switchesInFlight.delete(providerId);
+    refreshSwitches();
+    if (switchesInFlight.size && pill) {
+      pill.className = 'alert-pill-retro alert-warn';
+      pill.textContent = 'SWITCHING...';
+    }
     setTimeout(fetchTelemetry, 1500);
   }
 }

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=ed618f7c2852cd1c">
+  <link rel="stylesheet" href="/static/style.css?v=fa7ac318e504759c">
 </head>
 <body class="crt-active">
   <!-- CRT Phosphor Scanline & Shadow Mask Overlay -->
@@ -617,53 +617,16 @@
                 <span class="mg-icon">AMD</span>
                 <span data-i18n="strix_group">DUAL STRIX HALO CLUSTER (256GB LPDDR5X)</span>
               </div>
-              <div class="matrix-btn-row">
-                <button class="switch-btn is-locked" id="btn-switch-strix-ds41" onclick="switchModel('strix', 'deepseek')">
-                  <span class="btn-pip" id="pip-strix-ds41"></span>
-                  <div class="btn-info">
-                    <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-strix-ds41">🔒</span> DeepSeek V4.1 Dual TP2</span>
-                    <span class="btn-desc">Dual gfx1151 · Q2-iMat</span>
-                  </div>
-                </button>
-                <button class="switch-btn is-locked" id="btn-switch-strix-qwen" onclick="switchModel('strix', 'qwen')">
-                  <span class="btn-pip" id="pip-strix-qwen"></span>
-                  <div class="btn-info">
-                    <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-strix-qwen">🔒</span> Qwen 3.8 Flash Gufo</span>
-                    <span class="btn-desc">Uncensored · Dual Strix</span>
-                  </div>
-                </button>
-              </div>
+              <div class="matrix-btn-row" id="strix-engine-switches"></div>
             </div>
 
             <!-- Aireward CUDA Engine Controls -->
             <div class="matrix-group">
               <div class="matrix-group-title">
                 <span class="mg-icon text-emerald">NV</span>
-                <span><span data-server-node="aireward">Server-Prod-GPU</span> <small>RTX 3090 · 64 GB DDR5</small></span>
+                <span><span data-server-node="aireward">Server-Prod-GPU</span> <small>RTX 3090 · 128 GB DDR5</small></span>
               </div>
-              <div class="matrix-btn-row">
-                <button class="switch-btn is-locked" id="btn-switch-air-qwen" onclick="switchModel('aireward', 'qwen')">
-                  <span class="btn-pip" id="pip-air-qwen"></span>
-                  <div class="btn-info">
-                    <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-air-qwen">🔒</span> Qwen 3.8 Strata IQ3_S</span>
-                    <span class="btn-desc">Native CUDA · MTP</span>
-                  </div>
-                </button>
-                <button class="switch-btn is-locked" id="btn-switch-air-ds41" onclick="switchModel('aireward', 'deepseek')">
-                  <span class="btn-pip" id="pip-air-ds41"></span>
-                  <div class="btn-info">
-                    <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-air-ds41">🔒</span> DeepSeek V4.1 Strata CUDA</span>
-                    <span class="btn-desc">IST-DAS 2.00bpw · Ampere 24GB</span>
-                  </div>
-                </button>
-                <button class="switch-btn is-locked" id="btn-switch-air-glm" onclick="switchModel('aireward', 'glm')">
-                  <span class="btn-pip" id="pip-air-glm"></span>
-                  <div class="btn-info">
-                    <span class="btn-title"><span class="btn-lock-tag" id="lock-tag-air-glm">🔒</span> GLM-5.3 Flash Maya-XS</span>
-                    <span class="btn-desc">Project Maya · 128K context</span>
-                  </div>
-                </button>
-              </div>
+              <div class="matrix-btn-row" id="cuda-engine-switches"></div>
             </div>
           </div>
 
@@ -816,7 +779,7 @@
     </div>
   </div>
 
-  <script src="/static/hud.js?v=6a4588ef44c4ec96"></script>
-  <script src="/static/app.js?v=b8ca39e12b998afc"></script>
+  <script src="/static/hud.js?v=0870a3144e12c5e3"></script>
+  <script src="/static/app.js?v=ca09716247591a75"></script>
 </body>
 </html>

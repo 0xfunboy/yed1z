@@ -7,8 +7,8 @@
     },
     {
       "name": "classic/app.js",
-      "bytes": 40629,
-      "sha256": "b8ca39e12b998afc37127ee4d526126c1b931dd9452814389fc9b4fa4b6da27a"
+      "bytes": 38793,
+      "sha256": "ca09716247591a75fb95a7e1c9430e619b2b697a03ba489a766096a6229bdb84"
     },
     {
       "name": "classic/assets/strix_halo_die_schematic.jpg",
@@ -22,18 +22,18 @@
     },
     {
       "name": "classic/hud.js",
-      "bytes": 24261,
-      "sha256": "6a4588ef44c4ec96229f2c143702feeb8687c19e9e206b386b04bb1ca99a1b38"
+      "bytes": 27671,
+      "sha256": "0870a3144e12c5e37f298f28e5f54029ba2cd8e0622726635bf78919f0b0813c"
     },
     {
       "name": "classic/index.html",
-      "bytes": 38586,
-      "sha256": "ce9e37a2cb7a634306a12d919a832f40e4a867613b1fb467d5d2ec8b104782a8"
+      "bytes": 36149,
+      "sha256": "6ab46b94345c4b7820c1dd049572faa3808ab2c4064b2b3140b20848e48e54a1"
     },
     {
       "name": "classic/style.css",
-      "bytes": 43815,
-      "sha256": "ed618f7c2852cd1c6f0ab4755fdbaf712d58e66bb49b6b954f3805fa33ce6adf"
+      "bytes": 44211,
+      "sha256": "fa7ac318e504759cec42905e4f54bc17294f9cecd279b32a074fdc11f23411cf"
     },
     {
       "name": "cli.mjs",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 3080614,
-      "sha256": "be60dfc4513d540ca34ab6a48542f838a68a4aab0a7a32a275fdc0e795895dac"
+      "bytes": 3088208,
+      "sha256": "ff6575ed33ffeb26d7841751ccc5f57430f9b7ebf6b3e0178354057d5c29e8f1"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 2169177,
-      "sha256": "651c274c2c4f48c205eef4581d24a9c23fb23f86c76ac865209097b859461ba4"
+      "bytes": 2171572,
+      "sha256": "4242c7b81a4739e087dad117ded80fbc749452f6cff4a4bac7402214da495b5d"
     },
     {
       "name": "web/cockpit.css",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "060f0a9249f8c9e285c09f2708d5f7e35377ae2c85d17d8964bc4486dc33e9fc"
+      "sha256": "a100b6595e9fe5738c375ef5c57bfc0bbad9fe7da3cba0f7fdf417e2a9a6f7f6"
     },
     {
       "name": "web/logo.png",
@@ -207,11 +207,11 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 379420,
-      "sha256": "14e36a1b290a8da852676c2f97aa56b02f596ad217b0f3a5b14315c3376e513f"
+      "bytes": 380176,
+      "sha256": "c52527c2c724b90e041e95eb5a85e104db7221486b7633c2bbd0d117ffb614b1"
     }
   ],
-  "artifactDigest": "4f2e5c3a3e4962587160349919737ccdc448c1b9d65be99e943c9eee7fe437ff",
+  "artifactDigest": "f16fdf0302f8c9dc0f437d61faca6ac53063fb5a7f4b1593be3c2f39aa9c7bca",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

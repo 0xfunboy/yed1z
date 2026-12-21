@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**21 dicembre 2026 · Sezioni richiudibili in chat e comandi nelle cartelle di progetto**
+
+Sorgenti `a3f5d9d051b8`, runtime `f16fdf0302f8`, VSIX `018a3c9e16c1`. Il [verbale di verifica](release/evidence/yed1z-shell-chat-2026-12-21/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
+
+In fondo alle sezioni principali della risposta, **Comprimi** chiude il riquadro e riporta il focus al titolo. Nelle chat aperte sulla radice di un server che consente i comandi soltanto nelle sottocartelle, Bash può lavorare in una cartella di progetto esplicita e verificata. Restano validi i vincoli del server e le approvazioni della chat.
+
+Il commit `87dc7d67` riproduce il runtime già in uso prima della consegna. L’aggiornamento mantiene il catalogo RTX, le attese per il caricamento dei modelli locali e tutti i file della vista classica di Engine Room.
+
+**Consegne precedenti**
+
 **21 dicembre 2026 · Trasferimenti dal coordinatore e continuità del lavoro in chat**
 
 Sorgenti `9786eba3ae8a`, runtime `4f2e5c3a3e49`, VSIX `5e35e6be3b2e`. Il [verbale di verifica](release/evidence/yed1z-execution-2026-12-21/validation.json) distingue le prove in ambiente isolato dai controlli in sola lettura sui quattro host SSH.
@@ -7,8 +17,6 @@ Sorgenti `9786eba3ae8a`, runtime `4f2e5c3a3e49`, VSIX `5e35e6be3b2e`. Il [verbal
 La chat può usare il trasferimento HTTPS del coordinatore quando il server abilita le origini previste. La chat mantiene aperto l’obiettivo quando riceve un invito a eseguire il trasferimento a mano e può verificare i file già presenti. Un rifiuto esplicito ferma l’operazione. Le misure del trasferimento distinguono ricezione, ripresa e verifica. L’inventario dei modelli segue le autorizzazioni della macchina. I comandi segnalano i limiti di visibilità della sandbox.
 
 Il runtime pubblicato in `cf9a993cfff8` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il coordinatore usa lo stesso elenco di 13 origini HTTPS già autorizzate per il server GPU. Il coordinatore conserva i parziali dei trasferimenti verificabili. L’archivio locale è configurato nella cartella models del nodo, sullo stesso volume. I nuovi runner su quattro host SSH servono le sei destinazioni esistenti. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **20 dicembre 2026 · Scelta del modello e ragionamento in chat**
 

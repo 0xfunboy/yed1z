@@ -4021,6 +4021,28 @@
     return { source: "unknown", blocked: false };
   }
 
+  // web/chat/collapse.ts
+  function collapseButton(ui, heading) {
+    const label2 = ui.document.documentElement.lang === "en" ? "Collapse" : "Comprimi";
+    const button = ui.button(label2, () => {
+      if (!heading.parentElement?.hasAttribute("open") && heading.getAttribute("aria-expanded") !== "true") return;
+      heading.click();
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, { className: "turn-collapse", icon: "down" });
+    const title = (heading.querySelector(".model-progress-title") ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
+    if (title) button.setAttribute("aria-label", label2 + " \xB7 " + title);
+    return button;
+  }
+  function addTurnCollapse(ui, ...groups2) {
+    for (const group of groups2) for (const panel of group.children) {
+      const heading = panel.firstElementChild;
+      if (panel.tagName === "DETAILS" && heading?.tagName === "SUMMARY") {
+        panel.append(collapseButton(ui, heading));
+      }
+    }
+  }
+
   // web/chat/reasoning.ts
   var mount = /* @__PURE__ */ new WeakMap();
   function restoreReasoning(previous, next) {
@@ -4046,9 +4068,9 @@
     const label2 = hasSummary || observed ? en ? "Reasoning" : "Ragionamento" : en ? "Model notes" : "Note del modello";
     const source = hasSummary ? en ? "Model summary" : "Sintesi del modello" : notes.length ? en ? "Public updates" : "Aggiornamenti pubblici" : en ? "Activity detected" : "Attivit\xE0 rilevata";
     title.append(ui.el("strong", "", label2), ui.el("span", "reasoning-source", source));
-    panel.append(title);
+    panel.append(title, collapseButton(ui, title));
     const show = () => {
-      if (panel.childElementCount > 1) return;
+      if (panel.querySelector(".reasoning-content")) return;
       const body = ui.el("div", "reasoning-content");
       if (measured2) {
         const duration = thinkingMs < 1e3 ? Math.round(thinkingMs) + " ms" : (thinkingMs / 1e3).toLocaleString(en ? "en" : "it", { maximumFractionDigits: 2 }) + " s";
@@ -4092,7 +4114,7 @@
       }
       render();
       if (notes.length) body.append(rows);
-      panel.append(body);
+      title.after(body);
     };
     mount.set(panel, show);
     panel.addEventListener("toggle", () => {
@@ -6676,6 +6698,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (sameWorkspace && previous && panel.matches(".trace-reasoning")) traceFocus = restoreReasoning(previous, panel) ?? traceFocus;
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
+      if (sameWorkspace && panel.open && active && active.parentElement === previous && active.classList.contains("turn-collapse"))
+        traceFocus = panel.querySelector(":scope > .turn-collapse");
     }
     if (sameWorkspace && !completed) traceFocus = restoreActivityFilter(current2, replacement) ?? traceFocus;
     const previousMeasures = current2.querySelector(".message-measure-toggle");
@@ -6687,6 +6711,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         measuresPanel.hidden = false;
       }
       if (active === previousMeasures) traceFocus = nextMeasures;
+      if (!measuresPanel.hidden && active?.matches(".measure-details > .turn-collapse") && current2.contains(active))
+        traceFocus = measuresPanel.querySelector(".turn-collapse");
     }
     current2.replaceWith(replacement);
     traceFocus?.focus({ preventScroll: true });
@@ -8220,6 +8246,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Sul Web e sulle altre macchine usa il terminale di YED1Z. Controlla server e percorso. Per partire da una sottocartella usa Apri terminale qui in Esplora file.", "On the web and for other machines, use the YED1Z terminal. Check the server and path. To start in a subfolder, use Open terminal here in Explorer."),
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again."),
+        c("Se la chat parte dalla cartella principale di un server SSH, YED1Z pu\xF2 eseguire Bash nella sottocartella del progetto verificata dal runner Linux. La chat resta nella cartella iniziale. Il comando vede solo il progetto autorizzato e funziona senza rete. Per PowerShell scegli una cartella attendibile in VS Code su Windows.", "When chat starts at an SSH server root, YED1Z can run Bash in the project subfolder verified by the Linux runner. Chat stays in the original folder. The command can access only the authorized project and runs offline. For PowerShell, select a trusted folder in VS Code on Windows."),
         c("Su Questo PC la chat pu\xF2 eseguire comandi locali. In Manuale conferma ogni comando nativo in chat e in VS Code. Per automatizzare i comandi ordinari scegli Approvazioni \u2192 Automatica. Leggi l\u2019avviso e premi Attiva. I comandi riconosciuti come installazioni di sistema richiedono conferma. I processi nativi possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.", "On This PC, chat can run local commands. In Manual mode, confirm each native command in chat and in VS Code. To automate ordinary commands, choose Approvals \u2192 Automatic, read the warning and choose Enable. Recognized system installers still require approval. Native processes can access the network and files outside the folder with your permissions."),
         c("VS Code ricorda la scelta per te su questo dispositivo, per questa chat e cartella, finch\xE9 non torni a Manuale. Lascia VS Code aperto e connesso. Ogni invio automatico riceve un\u2019autorizzazione distinta. Se modifichi un messaggio in coda, la sua autorizzazione decade.", "VS Code remembers your choice on this device for this chat and folder until you switch back to Manual. Keep VS Code open and connected. Each message you send in Automatic mode gets a separate authorization. Editing a queued message revokes its authorization."),
         c("Su Questo PC il filtro aggiuntivo per le cartelle di sistema \xE8 disattivato di default. Puoi attivarlo nelle impostazioni di VS Code con yed1z.enableFolderGuard. Il filtro si attiva anche se aggiungi percorsi a yed1z.protectedFolders o richiedi comandi isolati con yed1z.requireIsolatedCommands. Queste scelte restano valide dopo l\u2019aggiornamento.", "On This PC the additional system folder filter is off by default. You can enable it in VS Code settings with yed1z.enableFolderGuard. Adding paths to yed1z.protectedFolders or requiring isolated commands with yed1z.requireIsolatedCommands also turns it on. These choices survive updates."),
@@ -8546,7 +8573,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Apri la matita su un tuo messaggio. Puoi togliere allegati o aggiungerne con la graffetta, anche lasciando il testo invariato. \xABSalva e reinvia\xBB sostituisce la parte successiva della conversazione. Le operazioni gi\xE0 eseguite restano valide.", "Use the pencil on your message. Remove attachments or add them with the paperclip, even with no change to the text. \u201CSave and resend\u201D replaces the rest of the conversation. Completed actions remain in effect."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
         c("\xABTurno completato con avvisi\xBB distingue il risultato dai singoli errori. Seleziona il numero di tentativi falliti per filtrarli. \xABRecuperato\xBB porta alla stessa operazione riuscita. \xABFile aggiornato\xBB indica una modifica successiva. Scegli \xABMostra tutti i passaggi\xBB per tornare alla scaletta.", "\u201CTurn completed with warnings\u201D separates the outcome from individual errors. Select the failed attempt count to filter the steps. \u201CRecovered\u201D links to a successful retry of the same operation. \u201CFile updated\u201D links to a later change. Choose \u201CShow all steps\u201D to return to the full list."),
-        c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Token counts and timings are in Measurements."),
+        c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Per chiudere un riquadro lungo usa la freccia Comprimi in fondo. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Use the Collapse arrow at the bottom of a long section to close it. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
         c("Scrivi \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri Risultati della ricerca web per leggere la sintesi, se disponibile, e gli estratti delle fonti. La dicitura Pagina consultata indica quali pagine sono state aperte.", "Ask \u201CSearch the web for the Node.js documentation\u201D. With a local model, YED1Z retrieves public sources for the model. Open Web search results to read the summary, when available, and source excerpts. The Page read label identifies the pages that were opened."),
         c("Se il modello invia due volte parametri non validi allo stesso strumento web, YED1Z lo disattiva per il resto del turno. Una diagnosi locale pu\xF2 proseguire con i dati verificati del server. Se hai richiesto la lettura di una pagina, controlla che sia riuscita in Attivit\xE0 \u2192 Passaggi.", "If the model sends invalid arguments to the same web tool twice, YED1Z disables it for the rest of the turn. Local diagnostics can continue using verified server data. If you asked to read a page, check Activity \u2192 Steps for a successful read.")
@@ -17657,7 +17684,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         evidencePanel.append(partial);
       }
     }
-    if (evidencePanel.childElementCount) article2.append(evidencePanel);
+    if (evidencePanel.childElementCount) {
+      addTurnCollapse(ui, activity, evidencePanel);
+      article2.append(evidencePanel);
+    }
     if (body.childElementCount) article2.append(body);
     if (message.attachmentIds?.length) {
       const attachments = ui.el("section", "message-attachments message-section");
@@ -17725,6 +17755,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       button.setAttribute("aria-controls", panel.id);
       button.setAttribute("aria-expanded", "false");
+      panel.append(collapseButton(ui, button));
       actions.append(button);
       footer.append(panel);
     }
@@ -17782,6 +17813,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (execution) section.append(execution);
     const files = fileActivity(run, evidence, ui, ui);
     if (files) section.append(files);
+    addTurnCollapse(ui, section);
     return section;
   }
   function addCodeCopy(body, ui) {
