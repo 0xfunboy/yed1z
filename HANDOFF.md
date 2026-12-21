@@ -6,6 +6,8 @@ Sorgenti `d63f9520ba00`, runtime `32fdbb36b3b0`, VSIX `d5bd44bd9de3`. Il [verbal
 
 In **Passaggi** le note pubbliche e le sintesi del modello si leggono direttamente nella scaletta. La chat e le missioni usano la stessa presentazione. Gli aggiornamenti già collegati a un’azione restano accanto al relativo dettaglio. Le chat salvate usano la nuova vista senza migrazioni. Quando il modello comunica un tempo di ragionamento, la chat lo mostra in **Misure**.
 
+Il runtime pubblicato in `59a4e4125502` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS Intel. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **21 dicembre 2026 · Sezioni richiudibili in chat e comandi nelle cartelle di progetto**
