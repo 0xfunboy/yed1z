@@ -18,6 +18,8 @@ La ricerca del modello in chat e nelle impostazioni riconosce gli alias autorizz
 
 StrixFold riserva internamente 18 posizioni. Gufo conserva i limiti storici di ingresso e uscita per Copilot. La sede è separata dai gruppi di risorse. Tutti i profili EVO prenotano entrambi i gruppi e coordinano anche i lavori multimediali. Le richieste lunghe sui profili EVO configurati possono attendere fino a 50 minuti, entro il budget del turno. I limiti dei messaggi e la capacità del modello restano misure distinte. Per la RTX conservare le finestre verificate dopo il precedente riavvio durante una prova estesa di GLM.
 
+Il runtime pubblicato in `c046b4b0290b` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **21 dicembre 2026 · Profili locali sul coordinatore di 01-EVO-X3**
