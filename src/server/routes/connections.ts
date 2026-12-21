@@ -2,7 +2,7 @@ import type { IncomingMessage,ServerResponse } from 'node:http';
 import { updateAccountRoutingPolicy } from '../../account-routing-settings.ts';
 import type { InferenceRequest,InferenceResult } from '../../adapters/types.ts';
 import type { Catalog } from '../../catalog.ts';
-import type { Config } from '../../config.ts';
+import { managedWindow, type Config } from '../../config.ts';
 import { ConnectionHealth } from '../../connection-health.ts';
 import type { ConnectionInput } from '../../connection-types.ts';
 import type { Connections } from '../../connections.ts';
@@ -15,6 +15,12 @@ import { AppError,assert,endpoint,id,integer,now,safeError,str,textList } from '
 import { operator } from '../auth.ts';
 import { body,json } from '../http.ts';
 import { reviewProviderAccess } from '../provider-access-review.ts';
+
+function windowSetting(config: Config, providerId: string, model: string, value: unknown) {
+    const limit = managedWindow(config.providers.find(p=>p.id===providerId),model);
+    const contextWindow = value === undefined ? limit : integer(value,16384,Math.min(4096,limit ?? 4096),limit ?? 2_000_000);
+    return {contextWindow, operatorContextWindow:limit && contextWindow !== limit ? contextWindow : undefined};
+}
 
 export interface ConnectionRoutesContext {
     config: Config;
@@ -322,7 +328,6 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         assert(account.providerId === providerId, 400, 'ACCOUNT', 'Account e provider devono corrispondere.');
         assert(!context.store.all<ModelRoute>('model').some(m => m.accountId === accountId && m.model === modelName), 409, 'MODEL_EXISTS', 'Modello già registrato. Modifica la rotta esistente.');
         const label = b.label === undefined ? modelName : str(b.label, 'Nome', 200);
-        const contextWindow = b.contextWindow === undefined ? undefined : integer(b.contextWindow, 16384, 4096, 2000000);
         const capabilities = b.capabilities ? textList(b.capabilities) : [];
         assert(capabilities.every(c => ['chat', 'tools', 'embedding', 'vision'].includes(c)), 400, 'CAPABILITY', 'Capacità non valida.');
         const m: ModelRoute = {
@@ -333,7 +338,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
             model: modelName,
             nodeIds: provider.nodeIds,
             resourceGroupIds: provider.resourceGroupIds,
-            contextWindow,
+            ...windowSetting(context.config,providerId,modelName,b.contextWindow),
             capabilities,
             capabilitySource: capabilities.length ? 'operator' : 'unknown',
             enabled: true
@@ -375,7 +380,7 @@ export async function connectionRoutes(context: ConnectionRoutesContext, req: In
         }
         if (b.routingEstimate !== undefined) { if (b.routingEstimate === null) delete m.routingEstimate; else m.routingEstimate = validateRouteCostEstimate(b.routingEstimate); }
         if (b.contextWindow !== undefined)
-            m.contextWindow = integer(b.contextWindow, 16384, 4096, 2000000);
+            Object.assign(m,windowSetting(context.config,m.providerId,m.model,b.contextWindow));
         if (b.capabilities !== undefined) {
             m.capabilities = textList(b.capabilities);
             assert(m.capabilities.every(x => ['chat', 'tools', 'embedding', 'vision'].includes(x)), 400, 'CAPABILITY', 'Capacità non valida.');

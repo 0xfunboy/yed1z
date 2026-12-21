@@ -250,7 +250,7 @@ export class MediaService {
             const user=this.store.require<User>('user',e.ownerId);
             const check=()=>{signal.throwIfAborted();revalidate?.();this.validate(user,e);};
             release=await this.admission.reserve(signal,{scope:{userId:e.ownerId,projectId:e.projectId},
-                onQueued:wait=>{if(job.position!==wait.position){job.position=wait.position;persist();}}},check,job.model.vram_mb===0);
+                onQueued:wait=>{if(job.position!==wait.position){job.position=wait.position;persist();}}},check);
             check();
             if (this.worker===runOnEvo && job.model.node==='EVO02') {
                 const budget=capacity(this.catalog.telemetry.get('strix02'),'unified',job.model.vram_mb);

@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
-import { defaultConfig, type Config } from '../src/config.ts';
+import { defaultConfig, loadConfig, type Config } from '../src/config.ts';
 import type { Account, ModelRoute, Provider } from '../src/contracts.ts';
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest, InferenceResult, ToolCall } from '../src/adapters/types.ts';
@@ -485,6 +485,89 @@ test('long-context Chat Completions and Responses forward full messages only to 
     tools: [{type: 'function', function: {name: 'lookup', parameters: largeSchema}}]});
   assert.equal(schemaRequest.status, 413);
   assert.equal(received.length, 5);
+});
+
+test('only managed local nodes can configure an extended prefill deadline', async t => {
+  const f = await fixture(t, { tag:'cluster' });
+  const provider = f.config.providers[0];
+  const file = path.join(f.workspace, 'node.json');
+  provider.activation = { nodeProtocol:true, modelsUrl:provider.baseUrl + '/models', expectedModel:f.route.model, longPromptTimeoutMs:3_000_000 };
+  await writeFile(file,JSON.stringify(f.config));
+  assert.equal(loadConfig(file).providers[0].activation?.longPromptTimeoutMs,3_000_000);
+  f.app.catalog.seed(f.owner.user);
+  assert.ok(!('activation' in f.app.store.require<Provider>('provider',provider.id)));
+  for (const change of [{tag:'cloud'}, {baseUrl:'https://example.com/v1'},
+    ...[{nodeProtocol:false},{longPromptTimeoutMs:3_000_001},{longPromptTimeoutMs:60_000},{longPromptTimeoutMs:'900000'}]
+      .map(update=>({activation:{...provider.activation,...update}}))]) {
+    await writeFile(file,JSON.stringify({...f.config,providers:[{...provider,...change}]}));
+    assert.throws(()=>loadConfig(file), {code:'CONFIG'});
+  }
+});
+
+test('large single-route inputs extend both API and adapter deadlines without granting the budget to other routes', async t => {
+  const calls: InferenceRequest[] = [];
+  const f = await fixture(t, {tag:'cluster', completion:async request=>{ calls.push(request); return result('ok'); }});
+  const provider = f.config.providers[0];
+  provider.activation = {nodeProtocol:true, modelsUrl:provider.baseUrl + '/models', expectedModel:f.route.model, longPromptTimeoutMs:3_000_000};
+  provider.models![0].contextWindow = 1_048_576;
+  f.app.catalog.seed(f.owner.user);
+  t.mock.method(f.app.catalog,'activate',async()=>{});
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const deadlines = t.mock.method(AbortSignal,'timeout',(ms:number)=>timeout(ms));
+  const prompt = 'a'.repeat(520_000);
+  const chat = (content:string,routing?:object)=>f.request('/v1/chat/completions',{model:f.route.id,messages:[{role:'user',content}],routing});
+  for (const send of [()=>chat(prompt),()=>chat(prompt,{strategy:'auto', accountSelection:'same-model'}),
+    ()=>f.request('/v1/responses',{model:f.route.id,input:prompt})]) {
+    deadlines.mock.resetCalls();
+    const response = await send();
+    assert.equal(response.status,200,await response.text());
+    assert.equal(calls.at(-1)?.timeoutMs,3_000_000);
+    assert.ok(deadlines.mock.calls.some(call=>call.arguments[0]===3_000_000));
+  }
+  const ordinary = async (text:string,routing?:object)=>{
+    deadlines.mock.resetCalls();
+    const response = await chat(text,routing);
+    assert.equal(response.status,200,await response.text());
+    assert.equal(calls.at(-1)?.timeoutMs,undefined);
+    assert.ok(deadlines.mock.calls.some(call=>call.arguments[0]===600_000));
+    assert.ok(!deadlines.mock.calls.some(call=>call.arguments[0]===3_000_000));
+  };
+  await ordinary('short');
+  const second = f.app.catalog.addAccount(f.owner.user,provider.id,'Alternate');
+  f.app.store.put<ModelRoute>('model',{...f.route,id:id('mdl'),contextWindow:1_048_576,accountId:second.id});
+  await ordinary(prompt,{strategy:'auto',accountSelection:'same-model'});
+  provider.activation.nodeProtocol=false;
+  await ordinary(prompt);
+  provider.activation.nodeProtocol=true;
+  delete provider.activation.longPromptTimeoutMs;
+  await ordinary(prompt);
+});
+
+test('the 98k Qwen4 exception is scoped to the qualified local node, without weakening the reservation floor', async t => {
+  const calls: InferenceRequest[] = [];
+  const f = await fixture(t,{providerId:'cuda-qwen4',tag:'local',model:'qwen4-35b-a3b-uncensored-gpu',
+    completion:async request=>{ calls.push(request); return result('ok'); }});
+  const provider = f.config.providers[0];
+  provider.activation = {nodeProtocol:true, modelsUrl:provider.baseUrl + '/models', expectedModel:f.route.model};
+  t.mock.method(f.app.catalog,'activate',async()=>{});
+  provider.models![0].contextWindow = 98_304;
+  f.app.catalog.seed(f.owner.user);
+  const profile = f.app.store.require<ModelRoute>('model',f.route.id);
+  const other = f.app.store.put<ModelRoute>('model',{...profile,id:id('mdl'),model:'ordinary-98k'});
+  const input=' x'.repeat(92_000);
+  const messages=[{role:'user',content:input}];
+  const post=(model:string,routing?:object)=>f.request('/v1/chat/completions',{model,messages,routing});
+  assert.equal((await post(profile.id)).status,200);
+  assert.equal((await f.request('/v1/responses',{model:profile.model,input})).status,200);
+  assert.ok(calls.every(request=>request.messages[0].content===input));
+  assert.equal((await post(other.id)).status,400);
+  assert.equal((await post(profile.id,{strategy:'auto',fallbackRouteIds:[other.id]})).status,400);
+  provider.activation.nodeProtocol=false;
+  assert.equal((await post(profile.id)).status,400);
+  provider.activation.nodeProtocol=true;
+  f.app.store.put<ModelRoute>('model',{...profile,contextWindow:32_768});
+  assert.equal((await post(profile.id)).status,400);
+  assert.equal(calls.length,2);
 });
 
 test('facade streams tool calls and final usage, then forwards the canonical assistant/tool roundtrip without executing a tool', { timeout: 10000 }, async t => {

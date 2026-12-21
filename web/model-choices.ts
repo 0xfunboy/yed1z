@@ -101,7 +101,9 @@ export function modelChoices(data: Bootstrap, routes: ModelRoute[], compatible: 
             else if (signal.source === 'manual' && signal.remaining !== undefined && signal.remaining > 0) manualAvailable++;
             else unreported++;
         }
-        const keywords = members.flatMap(r => [r.model,r.label,providers.get(r.providerId)?.label ?? '',...r.nodeIds]).concat(tags).join(' ').toLocaleLowerCase();
+        // The picker indexes physical hosts via routeTerms. Node reservations
+        // can also cover machines where this model never runs.
+        const keywords = members.flatMap(r => [r.model,r.label,providers.get(r.providerId)?.label ?? '',...r.searchAliases ?? []]).concat(tags).join(' ').toLocaleLowerCase();
         return {key,model,label,tier,tags,ids:members.map(r => r.id),keywords,eligibleAccounts:counted.size,observedAvailable,manualAvailable,unreported,queue,
             busy:enabled.length > 0 && enabled.every(r => reports.get(r.id)?.status === 'busy'),compatible:allowed.length>0};
     }).sort((a,b) => b.tier - a.tier || a.label.localeCompare(b.label) || a.key.localeCompare(b.key));

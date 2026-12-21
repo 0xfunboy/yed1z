@@ -1,6 +1,7 @@
 import { defaultIntelligence } from '../src/shared/intelligent.ts';
 import { once } from 'node:events';
 import { Store } from '../src/store.ts';
+import { projectTeamProfile } from '../src/team-profile.ts';
 import { availableTaskModels, configureTaskModelPool } from '../src/task-model-pool.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -335,6 +336,43 @@ test('a short greeting in direct chat uses the selected model while service stat
     assert.equal(status.status, 202);
     assert.equal(status.data.intent, 'service');
     assert.equal(f.calls.length, 1);
+});
+
+test('managed long chat uses the selected engine prefill limit and retains the project deadline', async t => {
+    const deadlines:number[]=[];
+    const f:Awaited<ReturnType<typeof fixture>> = await fixture(t,{workspace:false,complete:async () => {
+        deadlines.push([...f.app.orchestrator.active.values()][0].deadlineAt! - Date.now());
+        return answer('OK');
+    }});
+    t.mock.method(f.app.catalog,'activate',async()=>{});
+    const provider=f.config.providers[0];
+    const engineProfile=provider.models![0];
+    engineProfile.contextWindow=1_048_558;
+    provider.activation={nodeProtocol:true,expectedModel:engineProfile.model,modelsUrl:provider.baseUrl+'/models',longPromptTimeoutMs:3_000_000};
+    f.app.catalog.seed(f.owner.user);
+    const route=f.app.store.require<ModelRoute>('model',f.routes[provider.id].id);
+    assert.equal(route.contextWindow,engineProfile.contextWindow);
+    const send=async (text:string)=>{
+        const sent=await f.send(await f.conversation(),{mode:'chat',routeId:route.id,text});
+        assert.equal(sent.status,202);
+        const run=await f.done(sent.data);
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(f.calls.at(-1)?.model.contextWindow,route.contextWindow);
+        return f.calls.at(-1)?.timeoutMs;
+    };
+    const long=' a'.repeat(260_000);
+    assert.equal(await send(long),3_000_000);
+    assert.ok(deadlines[0]>3_000_000);
+    assert.equal(await send('Riassumi il titolo.'),90_000);
+    provider.activation.expectedModel='other-engine';
+    assert.equal(await send(long),600_000);
+    provider.activation.expectedModel=route.model;
+    const project=f.app.store.require<Project>('project',f.project.id);
+    const profile=projectTeamProfile(project);
+    f.app.store.put<Project>('project',{...project,teamProfile:{...profile,source:'configured',
+        limits:{...profile.limits,maxDurationMs:1_200_000}}});
+    assert.equal(await send(long),3_000_000);
+    assert.ok(deadlines.at(-1)!<=1_200_000);
 });
 
 test('conversation messages reach the HTTP engine intact on explicit and inherited long-context routes', async t => {

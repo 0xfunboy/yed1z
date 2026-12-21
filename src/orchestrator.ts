@@ -83,7 +83,7 @@ interface Active {
     run: Run;
     controller: AbortController;
     requested?: 'pause' | 'cancel';
-    extendChatDeadline?: (working?: boolean) => void;
+    extendChatDeadline?: (working?: boolean, requestTimeoutMs?: number) => void;
     deadlineAt?: number;
     promise: Promise<void>;
 }
@@ -831,9 +831,10 @@ export class Orchestrator {
         if (active) active.deadlineAt=started+initialBudget;
         let deadline = setTimeout(abort, initialBudget).unref();
         if (active && run.mode === 'chat' && chatBudget < remaining) {
-            active.extendChatDeadline = (working = false) => {
+            active.extendChatDeadline = (working = false, requestTimeoutMs = LONG_CHAT_HTTP_MS) => {
                 // Progress lifts the startup guard. It never resets the chat clock.
-                const budget = working ? remaining : Math.min(remaining, longChatBudget);
+                const extraPrefill = Math.max(0, requestTimeoutMs - LONG_CHAT_HTTP_MS);
+                const budget = working ? remaining : Math.min(remaining, longChatBudget + extraPrefill);
                 if (budget <= chatBudget) return;
                 chatBudget = budget;
                 active.deadlineAt = started + budget;

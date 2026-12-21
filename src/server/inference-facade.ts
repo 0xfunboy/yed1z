@@ -7,6 +7,7 @@ import type { Store } from '../store.ts';
 import type { InferenceRequest, InferenceResult } from '../adapters/types.ts';
 import { ConnectionHealth } from '../connection-health.ts';
 import { accountsForModel } from '../model-accounts.ts';
+import { localInferenceSource } from '../inference-sources.ts';
 import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from '../model-aliases.ts';
 import { chatMessages, chatTools, generationOptions } from '../chat-wire.ts';
 import { templateGenerationOptions } from '../model-reasoning.ts';
@@ -55,14 +56,15 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         const health = new ConnectionHealth(context.catalog);
         const data = models.map(m => {
             const provider = context.store.require<Provider>('provider', m.providerId);
-            return { id: m.id, object: 'model', created: Math.floor(Date.parse(provider.createdAt) / 1000),
+            const capabilities = m.effectiveCapabilities ?? m.capabilities;
+            return { id: m.id, capabilities, object: 'model', created: Math.floor(Date.parse(provider.createdAt) / 1000),
                 readiness: health.route(m),
                 owned_by: m.providerId, name: m.label, underlying_model: m.mayaAbliteration?.baseModel ?? m.model,
                 ...(m.mayaAbliteration ? {variant: 'abliterated'} : {}), context_length: m.contextWindow,
                 ...(m.supportedReasoningEfforts?.length ? {supported_reasoning_efforts: m.supportedReasoningEfforts,
                     ...(m.defaultReasoningEffort ? {default_reasoning_effort: m.defaultReasoningEffort} : {})} : {}),
                 aliases: [...aliases].filter(([, routes]) => routes.some(route => route.id === m.id)).map(([name]) => name),
-                endpoints: ['codex', 'antigravity', 'claude-cli'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
+                endpoints: !capabilities.includes('chat') ? [] : ['codex', 'antigravity', 'claude-cli'].includes(provider.kind) ? ['conversation'] : ['conversation', 'chat/completions', 'responses'] };
         });
         const byId = new Map(data.map(record => [record.id, record]));
         const stableIds = legacyCatalogEntries(aliases).filter(entry => !byId.has(entry.id))
@@ -97,7 +99,19 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const route = matches[0];
     assert(route, 404, 'MODEL', 'Modello non trovato.');
     assert(context.store.require<Provider>('provider', route.providerId).kind !== 'claude-cli', 409, 'CLI_CONVERSATION_ONLY', 'Claude Code è disponibile nella chat personale della Control Room.');
-    const largeWindow = (route.contextWindow ?? 0) >= LARGE_WINDOW_TOKENS;
+    const configured = context.config.providers.find(provider => provider.id === route.providerId);
+    const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
+    let remaining = family ? accountsForModel(context.catalog, route, available, familyScope).filter(candidate => {
+        const kind = context.store.require<Provider>('provider', candidate.providerId).kind;
+        return kind !== 'codex' && kind !== 'antigravity' && kind !== 'claude-cli';
+    }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
+    const managed = remaining.length === 1 && remaining[0] === route.id && configured?.activation?.nodeProtocol === true &&
+        localInferenceSource(configured) && configured.activation.expectedModel === (route.mayaAbliteration?.baseModel ?? route.model);
+    // This single-slot profile was qualified with a 92k-token input. Other engines retain the normal large-window floor.
+    const fastQwen = managed && route.providerId === 'cuda-qwen4' && route.model === 'qwen4-35b-a3b-uncensored-gpu' &&
+        route.contextWindow === 98_304;
+    const windowFloor = fastQwen ? 98_304 : LARGE_WINDOW_TOKENS;
+    const largeWindow = (route.contextWindow ?? 0) >= windowFloor;
     // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
     // more UTF-16 code units than that envelope. Tokenization belongs to the engine.
     const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
@@ -121,7 +135,9 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     assert(largeWindow || !needsLargeWindow, 413, 'SIZE', 'Contesto troppo grande.');
     const controller = new AbortController();
     res.once('close', () => controller.abort());
-    const signal = AbortSignal.any([controller.signal, context.shutdown, AbortSignal.timeout(10 * 60000)]);
+    const longPromptTimeout = managed && largeWindow && textSize > STANDARD_CONTEXT_CHARS
+        ? configured.activation?.longPromptTimeoutMs : undefined;
+    const signal = AbortSignal.any([controller.signal, context.shutdown, AbortSignal.timeout(longPromptTimeout ?? 600_000)]);
     const assertRequest = () => {
         signal.throwIfAborted();
         try {
@@ -138,7 +154,6 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         Number.isInteger(qwenReasoningBudget) && qwenReasoningBudget >= -1 && qwenReasoningBudget <= 2_147_483_647),
     400, 'REASONING_BUDGET', 'reasoning_budget_tokens richiede un intero da -1 a 2147483647.');
     const preferredId = route.id;
-    const configured = context.config.providers.find(provider => provider.id === route.providerId);
     const local = configured?.tag === 'local' || configured?.tag === 'cluster';
     const limit = local ? Math.max(32000, route.maxOutputTokens ?? route.contextWindow ?? 32000) : 32000;
     const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
@@ -148,15 +163,10 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const creditInput = Math.ceil((Buffer.byteLength(JSON.stringify([messages,tools]))+formatBytes) / 3);
     const creditTokens = creditInput + (maxOutputTokens ?? (outputSchema ? historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096 : 1));
     const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
-    const minimumContextTokens = Math.max(needsLargeWindow ? LARGE_WINDOW_TOKENS : 0, largeOutput, outputSchema ? creditTokens : 0) || undefined;
+    const minimumContextTokens = Math.max(needsLargeWindow ? windowFloor : 0, largeOutput, outputSchema ? creditTokens : 0) || undefined;
     const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
         ? Date.now() + 90_000 : undefined;
-    const compatibleIds = new Set(available.filter(model => compatibleModelProfile(route, model)).map(model => model.id));
     const exhaustedAccounts = new Set<string>();
-    let remaining = family ? accountsForModel(context.catalog, route, available, familyScope).filter(candidate => {
-        const kind = context.store.require<Provider>('provider', candidate.providerId).kind;
-        return kind !== 'codex' && kind !== 'antigravity' && kind !== 'claude-cli';
-    }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
     // A single local generation can hold the hardware through a long prefill.
     // Let a pinned chat stream queue through that work, within the edge's HTTP timeout.
     const pinnedChatStream = !responses && b.stream === true && preferences.strategy === 'pinned';
@@ -234,6 +244,9 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         context.trackInFlight(1);
         try {
             assertRequest();
+            // Same-model account membership can change during admission. Never transfer an exception to another route.
+            if (longPromptTimeout || fastQwen && needsLargeWindow)
+                assert(route.id === preferredId, 409, 'MODEL_CHANGED', 'La rotta per il contesto esteso è cambiata durante l’attesa.');
             const kind = resolved.connection.kind;
             assert(!outputSchema || (route.id===preferredId && route.harnessToolTransport==='json-proposals' && kind==='openai-compatible'),
                 409,'HARNESS_ROUTE','La rotta prenotata non accetta proposte YED1Z.');
@@ -279,6 +292,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             const defaultDeepSeek = legacyProvider === 'strix-deepseek' && options.reasoningEffort === undefined &&
                 options.templateReasoningEffort === undefined && options.enableThinking !== false;
             const inferenceRequest: InferenceRequest = { connection: resolved.connection, ...(outputSchema && {outputSchema}),
+                ...(longPromptTimeout && {timeoutMs: longPromptTimeout}),
                 model: { ...engineOptions, ...(defaultDeepSeek ? {enableThinking:true, templateReasoningEffort:'xhigh'} : {}), id: route.model, contextWindow: route.contextWindow, maxOutputTokens: outputBudget,
                     ...(qwenChat && qwenReasoningBudget !== undefined ? { reasoningBudgetTokens: qwenReasoningBudget } : {}) },
                 secret: resolved.secret, messages: qwenChat ? [{ role: 'system', content: qwenChatGuidance }, ...messages] : messages, tools, signal, onText: text => {

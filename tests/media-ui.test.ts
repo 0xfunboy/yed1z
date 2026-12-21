@@ -56,6 +56,9 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' picks a local
   api.native = native;
   api.state.mediaModels = [];
   const ui = await setup(t,api);
+  // Start with an empty client cache, then keep the bootstrap returned on
+  // focus in sync with /api/media, as it is for an available generator.
+  api.state.mediaModels = api.models;
   ui.click('#model-picker');
   await ui.flush();
   assert.equal(ui.root.querySelector('details[data-model-section="creative:images"]')?.hasAttribute('open'),false);
@@ -77,6 +80,8 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' picks a local
   api.fault = (method,path) => method==='POST' && path.endsWith('/messages') ? Error('Offline') : undefined;
   ui.click('#send'); await ui.flush();
   assert.equal(ui.root.querySelector<HTMLElement>('#media-choice')!.hidden,false);
+  await ui.app.refresh();
+  assert.equal(ui.root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
   api.fault = undefined;
   ui.click('#send'); await ui.flush();
   const post = api.calls.filter(c=>c.path.endsWith('/messages'));

@@ -1,5 +1,5 @@
 import type { ModelRoute } from './contracts.ts';
-import type { Config } from './config.ts';
+import type { Config, SeedProvider } from './config.ts';
 
 // Aliases exported by the original gateway, scoped to explicitly configured engine providers.
 const legacy: Record<string,string[]> = {
@@ -18,17 +18,21 @@ export function isLegacyModelName(providerId: string, model: string): boolean {
         || (providerId === 'cuda-glm' && mayaVariantAliases.includes(name));
 }
 
+export function profileAliases(provider: SeedProvider, model: NonNullable<SeedProvider['models']>[number]): string[] {
+    if (model.aliases) return model.aliases;
+    if (model.mayaAbliteration)
+        return provider.id === 'cuda-glm' && model.model === mayaVariantId ? mayaVariantAliases : [model.model];
+    if (provider.tag && ['cluster','local'].includes(provider.tag) && Object.hasOwn(legacy, provider.id) &&
+        provider.models?.filter(m => !m.mayaAbliteration).length === 1) return legacy[provider.id];
+    return [];
+}
+
 export function aliasRoutes(config:Config,models:ModelRoute[]) {
     const aliases = new Map<string,ModelRoute[]>();
     for(const provider of config.providers) {
         const routes=models.filter(m=>m.providerId===provider.id && m.enabled);
-        const definitions = provider.models ?? [];
-        const singlePhysical = definitions.filter(m => !m.mayaAbliteration).length === 1;
-        for(const model of definitions) {
-            const defaults = model.mayaAbliteration
-                ? (provider.id === 'cuda-glm' && model.model === mayaVariantId ? mayaVariantAliases : [model.model])
-                : (singlePhysical && provider.tag && ['cluster','local'].includes(provider.tag) && Object.hasOwn(legacy, provider.id) ? legacy[provider.id] : []);
-            const configured = model.aliases ?? defaults;
+        for(const model of provider.models ?? []) {
+            const configured = profileAliases(provider,model);
             for(const alias of configured) {
                 const available=routes.filter(m=>m.model===model.model);
                 if(available.length) aliases.set(alias,[...(aliases.get(alias) ?? []), ...available]);

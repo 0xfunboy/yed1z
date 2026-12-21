@@ -2039,7 +2039,7 @@ export class ControlRoom {
       const account = this.account(model.accountId);
       return owner?.enabled && (owner.id === provider || (['codex', 'antigravity'].includes(provider) && owner.kind === provider) ||
         (provider === 'gemrouter-inference' && owner.tag === 'gemrouter')) &&
-        (!this.shortcutModel || model.model === this.shortcutModel) &&
+        (!this.shortcutModel || model.model === this.shortcutModel || model.searchAliases?.includes(this.shortcutModel)) &&
         account?.providerId === owner.id && account.status !== 'error' && !model.archived &&
         model.discoveryStatus !== 'missing' && (this.usableRoute(model) || this.quotaLimitedChat(model)) && this.routeCompatible(model);
     });
@@ -7659,7 +7659,7 @@ export class ControlRoom {
       const section = directory.sectionFor(model), origin = inferenceOrigin(provider);
       const caps = model.effectiveCapabilities ?? model.capabilities;
       if (!anyInference && !caps.some(key=>'cap:'+key===this.catalogKind)) return false;
-      const text = [source,routeTerms(section,model,this.english),model.label,model.providerId,provider?.label,provider?.inferenceDevice,this.account(model.accountId)?.label,
+      const text = [routeTerms(section,model,this.english),model.label,model.providerId,provider?.label,provider?.inferenceDevice,this.account(model.accountId)?.label,
         origin, origin === 'local' ? this.t('Locale') : ''].join(' ').toLocaleLowerCase();
       return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every(word => text.includes(word));
     });
@@ -9530,6 +9530,7 @@ export class ControlRoom {
         const facts=personal
           ? [this.provider(model.providerId)?.label, this.english?'Personal chat only · fixed account':'Solo chat personale · account fisso', ...(this.routeId===model.id?[this.english?'Current profile':'Profilo attuale']:[])]
           : [...new Set(choice.ids.map(id=>this.provider(this.route(id)?.providerId)?.label)), this.english?`${choice.eligibleAccounts} authorized accounts for this model`:`${choice.eligibleAccounts} account autorizzati per questo modello`];
+        if (model.contextWindow) facts.push(this.windowDescription(model) + ' · ' + this.formatNumber(model.contextWindow));
         if (choice.unreported) facts.push(this.english ? 'Quota not reported for all accounts' : 'Quota non comunicata per tutti gli account');
         if (recover) facts.push(this.english ? 'In catalogue · activate for chat' : 'Nel catalogo · attiva per la chat');
         else if(blocked)facts.push(blocked);
@@ -9618,6 +9619,7 @@ export class ControlRoom {
           const blockedSwitch = availability?.lifecycleUncertain && reason === availability.reason;
           if (blockedSwitch) option.classList.add('switch-blocked');
           const facts = [blockedSwitch ? (this.english ? 'Quarantined' : 'In quarantena') : reason || (inactive ? (this.english ? 'Disabled in YED1Z · reported by the provider' : 'Disattivato in YED1Z · rilevato dal provider') : (this.english?'Selectable for this chat':'Selezionabile per questa chat'))];
+          if (model.contextWindow) facts.unshift(this.windowDescription(model) + ' · ' + this.formatNumber(model.contextWindow));
           if (profile) facts.unshift(this.teamModelDetail(profile));
           const installation = directory.connectionDetail(model);
           if (installation) facts.unshift(installation);
@@ -10176,6 +10178,9 @@ export class ControlRoom {
     const identity = this.el('dl','model-settings-identity');
     const identifier = this.el('dd'); identifier.append(this.el('code','',model.model));
     identity.append(this.el('dt','',this.t('Modello')), identifier);
+    if (model.searchAliases?.length) identity.append(this.el('dt','','Alias'),this.el('dd','',model.searchAliases.join(' · ')));
+    if (model.contextWindow) identity.append(this.el('dt','',this.windowDescription(model)),
+      this.el('dd','',this.formatNumber(model.contextWindow) + (this.english ? ' tokens' : ' token')));
     const efforts = this.reasoningLevels(model);
     if (efforts.length) {
       identity.append(this.el('dt','',this.t('Ragionamento')),this.el('dd','',efforts.map(level => this.reasoningLabel(level,model)).join(', ')));
@@ -10233,9 +10238,17 @@ export class ControlRoom {
     details.append(this.el('summary', '', this.t('Impostazioni e stime di routing')));
     const label = this.input('text', model.label);
     const context = this.input('number', model.contextWindowSource ? '' : model.contextWindow?.toString() ?? '', model.contextWindow?.toString() ?? this.t('Non dichiarato'));
-    context.min = '4096'; context.max = '2000000';
+    const limit = model.configuredContextWindow;
+    context.min = String(Math.min(4096, limit ?? 4096));
+    context.max = String(limit ?? 2000000);
+    context.readOnly = context.min === context.max;
+    context.required = !!limit && !context.readOnly;
+    const hint = !limit ? undefined : context.readOnly
+      ? (this.english ? 'Fixed by the engine.' : 'Valore fissato dal motore.')
+      : (this.english ? `You can set a lower limit. The engine allows up to ${this.formatNumber(limit)} tokens.`
+        : `Puoi impostare un limite inferiore. Il motore supporta fino a ${this.formatNumber(limit)} token.`);
     const fields = this.el('div','form-grid');
-    fields.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context));
+    fields.append(this.field(this.t('Nome visibile'), label), this.field(this.t('Finestra di contesto, token'), context, hint));
     const capabilities = this.el('fieldset','model-capabilities');
     capabilities.append(this.el('legend','',this.t('Capacità del modello')));
     const choices = this.el('div','resource-checkboxes');
@@ -10291,7 +10304,12 @@ export class ControlRoom {
       const candidate = enabled.checked ? { currency: currency.value, inputPerMillion: Number(inputPrice.value), outputPerMillion: Number(outputPrice.value), ...(speed.value ? { tokensPerSecond: Number(speed.value) } : {}), ...(load.value ? { loadMs: Number(load.value) * 1000 } : {}), ...(quality.value ? { qualityTier: Number(quality.value) } : {}) } : null;
       const unchanged = candidate && estimate && ['currency', 'inputPerMillion', 'outputPerMillion', 'tokensPerSecond', 'loadMs', 'qualityTier'].every(key => (candidate as Record<string, unknown>)[key] === (estimate as unknown as Record<string, unknown>)[key]);
       const routingEstimate = candidate ? unchanged ? estimate : { ...candidate, source: 'operator', observedAt: new Date().toISOString() } : null;
-      await this.api.request('PATCH', modelEndpoint, { label: label.value.trim(), ...(context.value ? { contextWindow: Number(context.value) } : {}), capabilities: declared, routingEstimate });
+      // Saving a label must not pin the engine's current defaults as operator overrides.
+      const updateContext = context.value && !context.readOnly && (!limit || Number(context.value) !== model.contextWindow);
+      const updateCaps = !limit || Array.from(capabilities.querySelectorAll<HTMLInputElement>('input'))
+        .some(check => check.checked !== model.capabilities.includes(check.value));
+      await this.api.request('PATCH', modelEndpoint, { label: label.value.trim(), ...(updateContext && { contextWindow: Number(context.value) }),
+        ...(updateCaps && {capabilities: declared}), routingEstimate });
       dialog.close(); await this.refresh();
     }); });
   }

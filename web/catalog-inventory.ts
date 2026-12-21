@@ -17,7 +17,8 @@ export function routeTerms(section:ModelSection, model:ModelRoute, english:boole
   const caps = model.effectiveCapabilities ?? model.capabilities;
   const nodes = section.id.startsWith('machine:') ? section.id.slice(8).split('+') : [];
   return [catalogTitles(english).chat,section.title,section.detail,...section.aliases ?? [],...nodes,
-    ...nodes.map(node=>node.replace(/^strix(\d+)$/,'EVO$1')),model.model,model.id,
+    ...nodes.map(node=>node.replace(/^strix(\d+)$/,'EVO$1')),model.model,model.id,...model.searchAliases ?? [],
+    model.contextWindow, model.contextWindow?.toLocaleString(english?'en':'it'),
     ...caps,...caps.map(cap=>capabilityLabel(cap,english))].join(' ');
 }
 

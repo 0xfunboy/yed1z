@@ -1,12 +1,20 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**21 dicembre 2026 · Profili locali sul coordinatore di 01-EVO-X3**
+
+Dalle 21.26 CET il coordinatore usa la build locale `5b6e6350d778`, ricavata da `4a1effa2a1e7` con le modifiche a limiti delle richieste e ammissione multimediale. Il pacchetto pubblicato e l’estensione installata restano quelli della consegna precedente. L’archivio operativo `2026-12-21-nixlab-1214` contiene la patch dei sorgenti, il manifest locale, le verifiche e le impronte SHA-256. Prima di un aggiornamento del servizio includere le modifiche nel candidato successivo.
+
+Le rotte aggiuntive sono `nixlab-1214`, `deepseek-q2-kirei` e `qwen4-evo`. Le tre prenotano entrambi i gruppi Strix. Anche i lavori CPU del nodo multimediale attendono il rilascio del blocco condiviso. Gufo conserva il nome storico e le associazioni delle chiavi. Qwen4 sulla RTX usa 98.304 posizioni. Le due modalità GLM e Maya-XS rimangono a 131.072 dopo un riavvio del nodo GPU durante la prova di GLM esteso. La causa resta da accertare.
+
+**Consegna pubblicata precedente**
+
 **21 dicembre 2026 · Un’unica scaletta degli aggiornamenti**
 
 Sorgenti `d63f9520ba00`, runtime `32fdbb36b3b0`, VSIX `d5bd44bd9de3`. Il [verbale di verifica](release/evidence/yed1z-step-notes-2026-12-21/validation.json) distingue le prove in ambiente isolato dai controlli sui server.
 
 In **Passaggi** le note pubbliche e le sintesi del modello si leggono direttamente nella scaletta. La chat e le missioni usano la stessa presentazione. Gli aggiornamenti già collegati a un’azione restano accanto al relativo dettaglio. Le chat salvate usano la nuova vista senza migrazioni. Quando il modello comunica un tempo di ragionamento, la chat lo mostra in **Misure**.
 
-Il runtime pubblicato in `59a4e4125502` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS Intel. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+Al momento della consegna il runtime pubblicato in `59a4e4125502` era attivo. Gli ingressi locali e pubblici esponevano lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS Intel. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
 
 **Consegne precedenti**
 

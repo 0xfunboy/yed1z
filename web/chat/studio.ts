@@ -8,7 +8,7 @@ import { mediaTypeLabel } from './media.ts';
 interface Studio {
   recipes: {id:string; title:string; entry:string; genre:string; engine:string}[];
   nodes: {name:string; backend:string; profileGpu?:string; profileCpu?:string; gpu?:string; status:string; ramGiB?:number; freeRamGiB?:number; vramGiB?:number; freeVramGiB?:number}[];
-  inference: {name:string; source:string; origin?:string; nodes?:string[]; device?:string; capabilities:string[]; status:string; resident?:boolean; queued?:number}[];
+  inference: {name:string; source:string; origin?:string; nodes?:string[]; device?:string; capabilities:string[]; context?:number; status:string; resident?:boolean; queued?:number}[];
   media: {modelId:string; name?:string; types:MediaType[]; node?:string; busy?:boolean; queued?:number; procedural?:boolean; description?:string}[];
   mcp:string[];
 }
@@ -146,9 +146,10 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
       const section=group(chat,entry.id,title);
       for(const row of entry.items){
         model(section,row.name,[row.nodes?.join(' + ') || (entry.origin==='endpoint'?row.source:''),row.device,
+          row.context ? row.context.toLocaleString(english?'en':'it')+t(' token di contesto',' context tokens') : undefined,
           row.capabilities.map(key=>capabilityLabel(key,english)).join(', '),
           labels[row.status]??row.status,row.resident?t('in memoria','loaded'):''],
-          [row.source,...row.capabilities,...(row.nodes??[]).map(hardwareTerms)],row.status==='busy',row.queued);
+          [row.source,row.context?.toString(),...row.capabilities,...(row.nodes??[]).map(hardwareTerms)],row.status==='busy',row.queued);
       }
     }
     const creative=catalogHeading(body.ownerDocument,'creative',english);

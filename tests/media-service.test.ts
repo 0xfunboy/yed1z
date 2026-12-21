@@ -231,6 +231,17 @@ test('cold Dual Strix activation takes both memory domains, warm media leaves th
     chat.release();
     await assert.rejects(scheduler.acquire(groups,signal,{maxWaitMs:0}),{code:'QUEUE_TIMEOUT'});
     media();
+    // A resident dual engine can take the same runtime lock between two jobs,
+    // including jobs with zero VRAM. Check again on each dispatch.
+    warm=false;
+    const dual=await scheduler.acquire(groups,signal);
+    await assert.rejects(gate.reserve(signal,{scope:{userId:f.user.id},maxWaitMs:0},()=>{}),{code:'QUEUE_TIMEOUT'});
+    assert.equal(activated,1);
+    dual();
+    const next=await acquire();
+    assert.equal(activated,2);
+    assert.deepEqual(scheduler.inspect(groups).busyResourceIds,groups);
+    next();
     provider.enabled=false;
     await assert.rejects(acquire(),{code:'MEDIA_CONFIG'});
     assert.equal(scheduler.inspect([...groups,'media:evo02']).activeCount,0);

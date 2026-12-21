@@ -28,10 +28,11 @@ export class MediaAdmission {
         lifecycleJournal(this.catalog.store).assertAvailable(lifecycleResources(provider,config));
         return provider.activation;
     }
-    async reserve(signal:AbortSignal,options:ScheduleOptions,check:()=>void,cpuOnly=false){
+    async reserve(signal:AbortSignal,options:ScheduleOptions,check:()=>void){
         const {scheduler}=this.catalog;
         options={...options,auxiliaryWork:true};
-        if(!this.shared||cpuOnly)return scheduler.acquire([mediaGroup],signal,options);
+        // The EVO runner takes runtime.lock even for CPU work. A resident dual engine owns it until switched out.
+        if(!this.shared)return scheduler.acquire([mediaGroup],signal,options);
         // Only a positively identified resident Qwen permits parallel work.
         // Never hold a partial reservation while waiting to acquire the pair.
         const release=await scheduler.acquire([mediaGroup],signal,options);

@@ -13,7 +13,7 @@ import type { EditorJob, EditorMount } from '../src/editor-workspace-protocol.ts
 import { hash, id, now } from '../src/util.ts';
 import { classifyRequest } from '../src/shared/intent.ts';
 import { codexWorkspaceReply, prepareWorkspaceText } from '../src/orchestration/text-workspace-tools.ts';
-import { chatModelDirectory, chatModelPrompt, modelListTool } from '../src/orchestration/chat-models.ts';
+import { chatModelAnswer, chatModelDirectory, chatModelPrompt, modelListTool } from '../src/orchestration/chat-models.ts';
 import { hardware } from '../src/studio/inventory.ts';
 import { mediaTools } from '../src/orchestration/chat-media.ts';
 import { sshAssetHost } from './ssh-asset-fixture.ts';
@@ -292,6 +292,29 @@ test('Windows workspace and Linux inference retain the actual installation and g
     assert.ok(partial.nextOffset>0 && partial.nextOffset<directory.media.length);
     assert.match(JSON.stringify(partial.inferenceIndex),/new-local-model/);
     assert.deepEqual(directory.page(partial.nextOffset).models[0],directory.media[partial.nextOffset]);
+});
+
+test('model discovery preserves exact usable windows across compact local families, list_models and chat',async t=>{
+    const f=await fixture(t,()=>answer('OK'));
+    const first=f.app.store.put<ModelRoute>('model',{...f.route,model:'deepseek-v4.1-flash-1214-strixfold',contextWindow:1_048_558,maxOutputTokens:8192});
+    const second=f.app.store.put<ModelRoute>('model',{...first,id:'other-installation',model:'deepseek-v4.1-flash-q2-kirei',contextWindow:1_048_576});
+    for(let i=0;i<20;i++) f.models.push({...image,id:'image-'+i,name:'Artist '+i,node:'EVO02',description:'Original artwork '.repeat(9)});
+    const directory=chatModelDirectory(f.app.catalog,f.owner.user,false);
+    const prompt=chatModelPrompt(directory,first,[modelListTool],2400);
+    const json=prompt.split('\n').find(line=>line.startsWith('{"models":'))!;
+    assert.ok(Buffer.byteLength(json)<=2400);
+    const data=JSON.parse(json);
+    assert.equal(data.activeContext,first.contextWindow);
+    for (const route of [first,second]) {
+        const family=data.inferenceIndex.find((row:{names:string[]})=>row.names.includes(route.model));
+        assert.equal(family.context,route.contextWindow);
+        const detail=directory.inference.find(row=>row.name===route.model)!;
+        assert.equal(detail.context,route.contextWindow);
+        assert.equal(detail.maxOutputTokens,route.maxOutputTokens);
+    }
+    const answerText=chatModelAnswer(f.app.catalog,f.owner.user,false);
+    assert.match(answerText,/strixfold.*1\.048\.558 token/);
+    assert.match(answerText,/kirei.*1\.048\.576 token/);
 });
 
 test('inventory discards stale metric values and future GPU observations without losing configured profiles',async t=>{

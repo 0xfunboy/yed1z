@@ -257,6 +257,12 @@ export interface ModelRoute {
     nodeIds: string[];
     resourceGroupIds: string[];
     contextWindow?: number;
+    /** Optional lower cap explicitly requested by the operator on a managed engine. */
+    operatorContextWindow?: number;
+    /** From the current engine profile, added to the public model at read time. */
+    configuredContextWindow?: number;
+    /** Human-facing search terms only. Never used as request or routing IDs. */
+    searchAliases?: string[];
     /** Observed for this account and selector in an empty ACP session. */
     acpContextWindow?: number;
     /** Derived on lookup only when no explicit window was configured or advertised. */

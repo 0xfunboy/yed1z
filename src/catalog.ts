@@ -1,3 +1,4 @@
+import { profileAliases } from './model-aliases.ts';
 import { routeTopology } from './model-identity.ts';
 import { routeQuotaSignal, usesSubscriptionQuota } from './account-routing-policy.ts';
 import { workspaceEffects } from './resource-quarantine.ts';
@@ -13,7 +14,7 @@ import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-
 import { inspectAntigravityUsage, nativeAccountBusy } from './adapters/native.ts';
 import { normalizeTelemetry } from './adapters/telemetry.ts';
 import type { AdapterConnection,InferenceResult,QuotaObservation } from './adapters/types.ts';
-import { type Config } from './config.ts';
+import { managedWindow, type Config, type SeedProvider } from './config.ts';
 import { ConnectionHealth } from './connection-health.ts';
 import type { Account,Bootstrap,Metrics,ModelRoute,NetworkLink,Project,Provider,Quota,Telemetry,User } from './contracts.ts';
 import { claudeModelVersion,teamModelProfiles,teamProvider,type TeamProvider } from './shared/team-models.ts';
@@ -33,6 +34,12 @@ import { ChatActivity } from './chat-activity.ts';
 import { Scheduler } from './scheduler.ts';
 import { Store } from './store.ts';
 import { AppError,assert,hash,id,now,safeError } from './util.ts';
+function profileWindow(provider: SeedProvider | undefined, profile: {model:string;contextWindow?:number}, old?: ModelRoute, observed?: number) {
+    const ceiling = managedWindow(provider,profile.model);
+    if (!ceiling) return observed ?? old?.contextWindow ?? profile.contextWindow;
+    return Math.min(ceiling, old?.operatorContextWindow ?? ceiling, observed ?? ceiling);
+}
+
 export class Catalog {
     media?: Pick<import('./media.ts').MediaService, 'models' | 'generate' | 'list' | 'latest' | 'get' | 'file'>;
     readonly chatActivity = new ChatActivity();
@@ -286,7 +293,7 @@ export class Catalog {
                 const discoveryStatus = physical?.discoveryStatus === 'missing' ? 'missing' : old?.discoveryStatus ?? physical?.discoveryStatus;
                 // A seed can evolve until discovery or an operator takes ownership of the capabilities.
                 const useSeed = !old || (!old.capabilitiesOverridden && old.capabilitySource === 'operator' && old.discoveryStatus === undefined);
-                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, ...routeTopology(old, p), contextWindow: old?.contextWindow ?? m.contextWindow, routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
+                this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: p.id, accountId: a.id, label: old?.label ?? m.label, model: m.model, mayaAbliteration: m.mayaAbliteration, ...routeTopology(old, p), contextWindow: profileWindow(seed,m,old), routingEstimate: old?.routingEstimate ?? m.routingEstimate, capabilities: (useSeed ? m.capabilities : undefined) ?? old?.capabilities ?? m.capabilities ?? ['chat'], capabilitySource: old?.capabilitySource ?? 'operator', discoveryStatus, enabled: p.enabled && !old?.archived && discoveryStatus !== 'missing' && (!native || discoveryStatus === 'present' || (discoveryStatus === undefined && old?.enabled === true)) });
             }
         }
     }
@@ -378,19 +385,33 @@ export class Catalog {
         return route ? {embedding:route.id} : {};
     }
     withObservedCapabilities(route: ModelRoute): ModelRoute {
-        const {effectiveCapabilities:_,harnessToolTransport:_transport,...stored}=route;
+        const stored = {...route};
+        delete stored.effectiveCapabilities;
+        delete stored.harnessToolTransport;
+        delete stored.searchAliases;
+        delete stored.configuredContextWindow;
         const provider = this.store.get<Provider>('provider', route.providerId);
         const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
         if (claude && (stored.label === claude.familyLabel || stored.label === claude.id ||
             stored.label.startsWith(claude.familyLabel + ' ') && /^\d+(?:\.\d+)+$/u.test(stored.label.slice(claude.familyLabel.length + 1))))
             stored.label = claude.label;
-        const configured = !stored.reasoningEffortsOverridden && provider &&
-            this.config.providers.find(candidate => candidate.id === provider.id)?.models?.find(model => model.model === route.model);
+        const seed = this.config.providers.find(candidate => candidate.id === route.providerId);
+        const profile = seed?.models?.find(model => model.model === route.model);
+        const configured = !stored.reasoningEffortsOverridden && provider && profile;
+        const ceiling = managedWindow(seed,route.model);
+        if (ceiling) {
+            stored.configuredContextWindow = ceiling;
+            stored.contextWindow = Math.min(ceiling,stored.contextWindow ?? ceiling,stored.operatorContextWindow ?? ceiling);
+        }
+        if (seed && localInferenceSource(seed) && profile) {
+            const names = new Set(profileAliases(seed,profile).filter(name => name !== route.model && !/^mdl_/i.test(name)));
+            if (names.size) stored.searchAliases = [...names];
+        }
         const localReasoning = !stored.reasoningEffortsOverridden && provider && builtInLocalReasoning(provider, route.model);
         const reasoning = configured && configured.supportedReasoningEfforts !== undefined
             ? {supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat}
             : localReasoning;
-        const transport = this.config.providers.find(candidate=>candidate.id===route.providerId)?.models?.find(model=>model.model===route.model)?.harnessToolTransport;
+        const transport = profile?.harnessToolTransport;
         const declared = {...stored,...reasoning,...(transport ? {harnessToolTransport:transport} : {})};
         const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
         const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
@@ -790,7 +811,7 @@ export class Catalog {
                         model: m.model,
                         mayaAbliteration: m.mayaAbliteration,
                         ...routeTopology(old, provider),
-                        contextWindow: old?.contextWindow ?? m.contextWindow,
+                        contextWindow: profileWindow(seed,m,old),
                         maxOutputTokens: old?.maxOutputTokens, routingEstimate: old?.routingEstimate ?? m.routingEstimate,
                         capabilities: old?.capabilities ?? m.capabilities ?? ['chat'],
                         discoveryStatus: old?.discoveryStatus === 'missing' ? undefined : old?.discoveryStatus,
@@ -860,7 +881,7 @@ export class Catalog {
                         ? configured?.capabilities ?? old?.capabilities : undefined;
                     return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, ...(!old?.reasoningEffortsOverridden ? {supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort} : {}), mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider),
                         ...(m.acpContextWindow && !old?.archived && {acpContextWindow:m.acpContextWindow}),
-                        contextWindow: m.contextWindow ?? old?.contextWindow ?? configured?.contextWindow, maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                        contextWindow: profileWindow(seed, configured ?? {model:m.id}, old, m.contextWindow), maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);

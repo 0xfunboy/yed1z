@@ -9,6 +9,7 @@ import { validateResidency, type ResidencyPolicy } from './residency.ts';
 import type { LoadProbe } from './load-types.ts';
 import { validateLoadProbe } from './inference-load.ts';
 import { validateRouteCostEstimate } from './route-cost.ts';
+import { localInferenceSource } from './inference-sources.ts';
 import { configuredReasoningEfforts, reasoningEffortFormat, supportsOperatorReasoning } from './model-reasoning.ts';
 import { assert, endpoint, integer, object, str, textList } from './util.ts';
 export interface Activation {
@@ -24,6 +25,8 @@ export interface Activation {
     modelsUrl: string;
     expectedModel: string;
     timeoutMs?: number;
+    /** End-to-end API budget for long inputs on a managed local engine. */
+    longPromptTimeoutMs?: number;
 }
 export interface SeedProvider extends Omit<Provider, 'ownerId' | 'createdAt' | 'claudeSubscription'> {
     models?: Array<{
@@ -284,6 +287,8 @@ export function loadConfig(file: string): Config {
             }
         }
         for (const model of p.models ?? []) {
+            if (model.contextWindow !== undefined && localInferenceSource(p))
+                model.contextWindow = integer(model.contextWindow, 16384, 1, 2_000_000);
             if (model.routingEstimate !== undefined) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
             if (model.supportedReasoningEfforts === undefined && model.reasoningEffortFormat === undefined) continue;
             assert(supportsOperatorReasoning(p) && model.supportedReasoningEfforts !== undefined, 400, 'CONFIG',
@@ -302,6 +307,10 @@ export function loadConfig(file: string): Config {
     }
     for (const p of cfg.providers)
         if (p.activation) {
+            const longPrompt = p.activation.longPromptTimeoutMs;
+            if (longPrompt !== undefined) assert(p.activation.nodeProtocol === true && localInferenceSource(p) &&
+                Number.isSafeInteger(longPrompt) && longPrompt >= 600_000 && longPrompt <= 3_000_000,
+                400, 'CONFIG', 'Il limite per input lunghi richiede un motore locale gestito e una durata fra 10 e 50 minuti.');
             if(p.activation.lifecycleSecretEnv) assert(/^[A-Z_][A-Z0-9_]{0,120}$/.test(p.activation.lifecycleSecretEnv),400,'CONFIG','Nome variabile lifecycle non valido.');
             for (const field of [p.activation.switchSecretEnv, p.activation.modelsSecretEnv, p.activation.stop?.secretEnv, p.activation.stop?.healthSecretEnv])
                 assert(field === undefined || /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(field), 400, 'CONFIG', 'Nome variabile della credenziale lifecycle non valido.');
@@ -320,6 +329,16 @@ export function loadConfig(file: string): Config {
         }
     return cfg;
 }
+/** A switchable engine's allocated context can be smaller than the model's training
+ * window. Unmanaged providers still own their discovery metadata. */
+export function managedWindow(provider: SeedProvider | undefined, model: string) {
+    if (!provider || !localInferenceSource(provider)) return;
+    const profile = provider.models?.find(entry => entry.model === model);
+    if (!profile?.contextWindow) return;
+    if (provider.activation?.nodeProtocol && provider.activation.expectedModel === (profile.mayaAbliteration?.baseModel ?? model)
+        || profile.capabilities?.length === 1 && profile.capabilities[0] === 'embedding') return profile.contextWindow;
+}
+
 export function routeResources(model: ModelRoute, config: Config, provider?: Provider): string[] {
     const nodes = new Set([...model.nodeIds, ...provider?.nodeIds ?? []]);
     const inferred = config.resourceGroups.filter(g => g.nodeIds.some(id => nodes.has(id))).map(g => g.id);

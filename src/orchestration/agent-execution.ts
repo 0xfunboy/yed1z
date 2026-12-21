@@ -54,6 +54,8 @@ import { MAX_BINARY_ATTACHMENT_BYTES } from '../shared/attachment-formats.ts';
 import { archivedObservation, packRollingContext, requestTokens, toolSchemaTokens, type ReadArchive } from '../tool-context.ts';
 import { journeyContext } from '../project-journey.ts';
 import { LARGE_WINDOW_TOKENS } from '../message-limits.ts';
+import { STANDARD_CONTEXT_CHARS } from '../server/http.ts';
+import { localInferenceSource } from '../inference-sources.ts';
 import { ConnectionHealth } from '../connection-health.ts';
 import { resultMetrics } from '../catalog.ts';
 import { AdapterError, runNativeAgent, normalizeNativeQuota } from '../adapters/index.ts';
@@ -1372,7 +1374,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let startedHttp = false, responseStarted = false;
             let protocolUsage: InferenceResult['usage'];
             const continuation = isChat && (!!resume || structuredLimitRepaired || !!task.actions?.length || !!run.webResearch?.evidenceId);
-            const idleMs = continuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs;
+            let idleMs = continuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs;
             let fallbackRouteIds: string[] = [];
             const base = Math.min(route.maxOutputTokens ?? CHAT_OUTPUT_LIMIT, task.context!.reservedOutputTokens, isChat ? CHAT_OUTPUT_LIMIT : Number.MAX_SAFE_INTEGER);
             const window = route.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
@@ -1436,6 +1438,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         this.emit(run,'context.repacked','Fonti facoltative ricalcolate per le ricevute e il protocollo correnti',
                             {round,inputTokens:packed.inputTokens,inputBudgetTokens:packed.inputBudgetTokens,
                                 prefixTokens:packed.context.report.estimatedTokens,omittedSources:packed.context.report.sources.filter(source=>!source.included).map(source=>source.id)},task.id);
+                    }
+                    // Measure the actual text after routing and compaction, before
+                    // adding image bytes. Re-evaluate each round and on fallback.
+                    const engine = this.config.providers.find(p=>p.id===route.providerId);
+                    const activation = engine?.activation;
+                    if (activation?.longPromptTimeoutMs && activation.nodeProtocol && window >= LARGE_WINDOW_TOKENS &&
+                        activation.expectedModel === (route.mayaAbliteration?.baseModel ?? route.model) &&
+                        engine && localInferenceSource(engine) &&
+                        JSON.stringify({messages:packed.messages,tools}).length > STANDARD_CONTEXT_CHARS) {
+                        idleMs = activation.longPromptTimeoutMs;
+                        if (isChat) this.active.get(run.id)?.extendChatDeadline?.(false,idleMs);
                     }
                     task.context={...packed.context.report,requestTokens:packed.inputTokens + imageTokens,requestBudgetTokens:packed.inputBudgetTokens + imageTokens};
                     if (isChat) readArchive=packed.archiveSummary;
@@ -1566,7 +1579,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     (error instanceof DOMException && error.name==='TimeoutError' ||
                         error instanceof AdapterError && error.providerCode==='timeout')) {
                     this.emit(run,'inference.idle_timeout','Attesa interrotta per inattività del modello.',{round,routeId:route.id,idleMs},task.id);
-                    const duration = idleMs===LONG_CHAT_HTTP_MS ? '10 minuti' : '90 secondi';
+                    const timeout = idleMs ?? SHORT_CHAT_HTTP_MS;
+                    const duration = timeout % 60_000 === 0 ? timeout/60_000+' minuti' : Math.ceil(timeout/1000)+' secondi';
                     throw new AppError(504,'MODEL_IDLE_TIMEOUT','Attesa interrotta dopo '+duration+' senza nuovi contenuti dal modello. Le operazioni già registrate restano consultabili nei passaggi.');
                 }
                 const observation = error as { status?: number; quota?: QuotaObservation } | undefined;
