@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-21T21:41:47.383Z",
+  "generatedAt": "2026-12-21T21:57:48+00:00",
   "revision": "a9d20e5f6eb7c5775d0d95854e690c28dd70cc3c",
   "qualificationRevision": "a9d20e5f6eb7c5775d0d95854e690c28dd70cc3c",
   "sourceRevision": "a9d20e5f6eb7c5775d0d95854e690c28dd70cc3c",
@@ -44,9 +44,10 @@
     "detail": "release/evidence/yed1z-turn-recovery-2026-12-21/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "f0e6d22d8e9e4f8c3e9e31eef4e2af0a730241238c42f773fb9ac482898a0d5b",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true,
+    "previousLiveDigest": "f0e6d22d8e9e4f8c3e9e31eef4e2af0a730241238c42f773fb9ac482898a0d5b"
   },
   "sourceHistory": {
     "kind": "git",
@@ -124,10 +125,14 @@
   "artifactPublication": {
     "sourceCommit": "a9d20e5f6eb7c5775d0d95854e690c28dd70cc3c",
     "status": "qualified",
-    "runtimeArtifactDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0"
+    "runtimeArtifactDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "commit": "327e2f35c9dbe5fa926162ca0fc793a2f9343f36"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "327e2f35c9dbe5fa926162ca0fc793a2f9343f36",
+    "observedAt": "2026-12-21T21:57:48+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50906108616"
   },
   "qualificationScope": "turn-recovery",
   "historicalOperationalConfiguration": {

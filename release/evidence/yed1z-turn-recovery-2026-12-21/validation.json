@@ -1923,5 +1923,423 @@
     "noMediaRequests": true,
     "unchangedFixtureText": true,
     "modelCalls": 0
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "fadf9dbacd216ca2a8a5bd773d467655d8c1295d386feef37233dd61adcb57e7",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.150.0",
+      "1.151.0",
+      "1.151.1"
+    ],
+    "checkedAt": "2026-12-21T21:43:58.219745+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/327e2f35c9dbe5fa926162ca0fc793a2f9343f36/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "fadf9dbacd216ca2a8a5bd773d467655d8c1295d386feef37233dd61adcb57e7",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-21T21:43:41+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "publicHealthDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "apiHealthDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "inferenceHealthDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 1,
+    "runnerSha256": "709c2e8c010eb3991fdfddd565a093a254e25f90c0d25f285455d9f4e9f8ac49",
+    "updatedHosts": 4,
+    "refreshedSshTargets": 6,
+    "verifiedHosts": 4,
+    "verifiedSshTargets": 6,
+    "configUnchanged": false,
+    "soloPlacementVerified": true,
+    "configChangeScoped": true,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "coordinatorDownloads": {
+      "durable": true,
+      "allowlistedHosts": 13,
+      "existingHostListMatched": true,
+      "modelRootVerified": true,
+      "sameVolume": true,
+      "exampleDirectoryVerified": true,
+      "validatedWithLoadConfig": true
+    },
+    "lastVerifiedAt": "2026-12-21T21:43:50+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-21T21:43:55.814Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "f0e6d22d8e9e4f8c3e9e31eef4e2af0a730241238c42f773fb9ac482898a0d5b"
+  },
+  "liveCatalog": {
+    "checkedAt": "2026-12-21T21:43:55.554Z",
+    "phase": "after",
+    "ok": true,
+    "artifactDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "modelCalls": 0,
+    "guestIsolated": true,
+    "modelApiRequiresAuth": true,
+    "sharedPermissionsVerified": true,
+    "localChatRoutes": 9,
+    "localVisionRoutes": 2,
+    "legacyEntries": 5,
+    "gufoCompatibility": {
+      "input": 187392,
+      "output": 8192
+    },
+    "encoderAdvertisesChat": false,
+    "profiles": [
+      {
+        "provider": "strix-nixlab1214",
+        "model": "deepseek-v4.1-flash-1214-strixfold",
+        "context": 1048558,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high"
+        ],
+        "groups": [
+          "strix01-memory",
+          "strix02-memory"
+        ],
+        "hosts": [
+          "strix01",
+          "strix02"
+        ],
+        "alias": "nixlab-1214",
+        "searchAliasCount": 1,
+        "searchAligned": true
+      },
+      {
+        "provider": "strix-q2-kirei",
+        "model": "deepseek-v4.1-flash-q2-kirei",
+        "context": 1048576,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high"
+        ],
+        "groups": [
+          "strix01-memory",
+          "strix02-memory"
+        ],
+        "hosts": [
+          "strix01",
+          "strix02"
+        ],
+        "alias": "deepseek-q2-kirei",
+        "searchAliasCount": 1,
+        "searchAligned": true
+      },
+      {
+        "provider": "strix-qwen4-evo",
+        "model": "qwen4-35b-a3b-evo",
+        "context": 1048576,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high"
+        ],
+        "groups": [
+          "strix01-memory",
+          "strix02-memory"
+        ],
+        "hosts": [
+          "strix01"
+        ],
+        "alias": "qwen4-evo",
+        "searchAliasCount": 1,
+        "searchAligned": true
+      },
+      {
+        "provider": "strix-qwen",
+        "model": "qwen38-uncensored-gufo",
+        "context": 262144,
+        "capabilities": [
+          "chat",
+          "tools",
+          "vision"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "groups": [
+          "strix01-memory",
+          "strix02-memory"
+        ],
+        "hosts": [
+          "strix01"
+        ],
+        "alias": "qwen",
+        "searchAliasCount": 5,
+        "searchAligned": true
+      },
+      {
+        "provider": "strix-deepseek",
+        "model": "deepseek-v4.1-flash",
+        "context": 262144,
+        "capabilities": [
+          "chat",
+          "tools",
+          "vision"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "groups": [
+          "strix01-memory",
+          "strix02-memory"
+        ],
+        "hosts": [
+          "strix01",
+          "strix02"
+        ],
+        "alias": "deepseek",
+        "searchAliasCount": 5,
+        "searchAligned": true
+      },
+      {
+        "provider": "cuda-qwen4",
+        "model": "qwen4-35b-a3b-uncensored-gpu",
+        "context": 98304,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high",
+          "xhigh"
+        ],
+        "groups": [
+          "cuda3090-memory"
+        ],
+        "hosts": [
+          "aireward"
+        ],
+        "alias": "qwen4-35b-a3b-uncensored",
+        "searchAliasCount": 1,
+        "searchAligned": true
+      },
+      {
+        "provider": "cuda-deepseek1214",
+        "model": "deepseek-v4.1-flash-1214-maya-xs",
+        "context": 131072,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "groups": [
+          "cuda3090-memory"
+        ],
+        "hosts": [
+          "aireward"
+        ],
+        "alias": null,
+        "searchAliasCount": 0,
+        "searchAligned": true
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash",
+        "context": 131072,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "groups": [
+          "cuda3090-memory"
+        ],
+        "hosts": [
+          "aireward"
+        ],
+        "alias": "glm",
+        "searchAliasCount": 7,
+        "searchAligned": true
+      },
+      {
+        "provider": "cuda-glm",
+        "model": "glm-5.3-flash-abliterated",
+        "context": 131072,
+        "capabilities": [
+          "chat",
+          "tools"
+        ],
+        "reasoning": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "groups": [
+          "cuda3090-memory"
+        ],
+        "hosts": [
+          "aireward"
+        ],
+        "alias": "glm-abliterated",
+        "searchAliasCount": 2,
+        "searchAligned": true
+      }
+    ]
+  },
+  "liveGenerationChecks": {
+    "endpoint": "/v1/chat/completions",
+    "syntheticPrompts": true,
+    "fullWindowRetest": false,
+    "toolProposalsOnly": true,
+    "toolsExecuted": 0,
+    "observations": [
+      {
+        "checkedAt": "2026-12-21T21:44:54.191Z",
+        "provider": "strix-nixlab1214",
+        "mode": "sse",
+        "model": "nixlab-1214",
+        "matched": true,
+        "ok": true,
+        "finish": "stop",
+        "elapsedMs": 46180
+      },
+      {
+        "checkedAt": "2026-12-21T21:44:54.468Z",
+        "provider": "strix-nixlab1214",
+        "mode": "json",
+        "model": "deepseek-v4.1-flash-1214-strixfold",
+        "matched": true,
+        "ok": true,
+        "finish": "stop",
+        "elapsedMs": 269
+      },
+      {
+        "checkedAt": "2026-12-21T21:44:56.196Z",
+        "provider": "strix-nixlab1214",
+        "mode": "function",
+        "model": "deepseek-v4.1-flash-1214-strixfold",
+        "matched": true,
+        "ok": true,
+        "finish": "tool_calls",
+        "elapsedMs": 1728
+      },
+      {
+        "checkedAt": "2026-12-21T21:45:29.116Z",
+        "provider": "strix-qwen",
+        "mode": "sse",
+        "model": "qwen38-uncensored-gufo",
+        "matched": true,
+        "ok": true,
+        "finish": "stop",
+        "elapsedMs": 31263
+      },
+      {
+        "checkedAt": "2026-12-21T21:45:29.209Z",
+        "provider": "strix-qwen",
+        "mode": "json",
+        "model": "qwen38-uncensored-gufo",
+        "matched": true,
+        "ok": true,
+        "finish": "stop",
+        "elapsedMs": 92
+      },
+      {
+        "checkedAt": "2026-12-21T21:45:30.170Z",
+        "provider": "strix-qwen",
+        "mode": "function",
+        "model": "qwen38-uncensored-gufo",
+        "matched": true,
+        "ok": true,
+        "finish": "tool_calls",
+        "elapsedMs": 961
+      }
+    ],
+    "credentialScope": "Personal operator API key. The Copilot alias was tested without using the other user’s credential.",
+    "keyBindingsPreserved": true,
+    "catalogRecheckedAt": "2026-12-21T21:45:30.689Z",
+    "compatibility": "Gufo restituisce il nome storico richiesto. Il controllo verifica la corrispondenza con la rotta pubblicata in /v1/models."
+  },
+  "ci": {
+    "status": "success",
+    "commit": "327e2f35c9dbe5fa926162ca0fc793a2f9343f36",
+    "observedAt": "2026-12-21T21:57:48+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/50906108616"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 157147305757,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 157147308223,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 157147309275,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "publicLoginCheck": {
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "clientErrors": 0,
+    "overflow": false,
+    "assetsMatched": [
+      "app.js",
+      "style.css"
+    ]
   }
 }

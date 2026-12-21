@@ -10,6 +10,8 @@ Il runner SSH gestisce la scadenza della lettura dei file durante il controllo d
 
 Dopo un turno interrotto è possibile inviare una richiesta modificata come nuovo messaggio. Questa scelta conserva la conversazione precedente, le ricevute e le verifiche ancora da fare. Un turno realmente in esecuzione mantiene il blocco della modifica.
 
+Il runtime pubblicato in `327e2f35c9db` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I nuovi runner su quattro host SSH servono le sei destinazioni esistenti. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **21 dicembre 2026 · Catalogo dei motori locali**
