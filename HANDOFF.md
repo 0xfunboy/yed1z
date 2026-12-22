@@ -8,6 +8,10 @@ L’ammissione distingue l’intervallo di rivalutazione dalla scadenza esplicit
 
 Il runner SSH espone alla sandbox copie temporanee in sola lettura delle dipendenze pnpm verificate. Dopo un aggiornamento centralizzato, la ripresa richiede l’attestazione della transizione tra bundle nel record amministrativo del target. Una variazione di macchina, cartella o regole invalida la corrispondenza.
 
+Il runtime pubblicato in `5d98d9d09abd` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I nuovi runner su quattro host SSH servono le sei destinazioni esistenti. Le identità e i registri dei runner sono stati preservati. La verifica in sola lettura ha simulato la ripresa di un turno esistente con il nuovo runner. Il nodo Strix ha conservato il registro. Con un limite di inattività di 9 secondi impostato solo per il collaudo, DeepSeek ha restituito una proposta dopo 13,86 secondi. Il contatore di token ha permesso al client di inferenza di rilevare l’avanzamento. La prova ha usato il client di inferenza qualificato, senza eseguire la proposta. La sandbox sul server SSH ha reso leggibili tutte le 953 dichiarazioni TypeScript sintetiche della prova, preservando la protezione del collegamento esterno.
+
+Le verifiche API hanno coperto 19 combinazioni di profilo e livello, incluso il livello più alto di ogni profilo con limite esplicito di 65.536 token. Le richieste brevi verificano l’accettazione del limite. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere un ricaricamento.
+
 **Consegne precedenti**
 
 **22 dicembre 2026 · Livelli di ragionamento e spazio per la risposta**
