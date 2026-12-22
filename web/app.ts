@@ -1192,9 +1192,11 @@ export class ControlRoom {
       this.accessWatch=undefined;
       if (previous.key===key && !grant) this.toast(previous.expiresAt!==null && Date.parse(previous.expiresAt)<=Date.now()
         ? this.english ? 'Full Access expired.' : 'Full Access scaduto.'
-        : this.english ? 'Full Access is no longer active.' : 'Full Access non è più attivo.');
+        : this.english ? 'Full Access is no longer active.' : 'Full Access non è più attivo.',false,'access-notice');
     }
     if (!grant) { status.querySelector('span')!.textContent=''; return ''; }
+    // A replacement may arrive before the previous revocation notice expires.
+    this.q('#toasts').querySelector('.access-notice')?.remove();
     if (!this.accessWatch) {
       if (this.chatAutomatic) this.saveChatApproval(key);
       const timer=grant.expiresAt===null ? undefined
@@ -11939,10 +11941,14 @@ export class ControlRoom {
     container.append(notice);
   }
 
-  private toast(text: string, error = false): void {
+  private toast(text: string, error = false, notice?:'access-notice'): void {
     const stack = this.q('#toasts'), previous = stack.lastElementChild;
     if (!error && previous?.matches('.toast:not(.error, .delivery-notice)') && previous.textContent === text) previous.remove();
     const toast = this.el('div', error ? 'toast error' : 'toast', text);
+    if(notice) {
+      stack.querySelector('.'+notice)?.remove();
+      toast.classList.add(notice);
+    }
     stack.append(toast);
     setTimeout(() => toast.remove(), 5500);
   }

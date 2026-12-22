@@ -1571,8 +1571,8 @@ fieldset.choice-panel {
 .media-mesh-dialog label { display: grid; grid-template-columns: 7em minmax(0,1fr); align-items: center; gap: var(--room-gap); }
 .media-mesh-dialog input { inline-size: 100%; min-inline-size: 0; accent-color: var(--accent); }
 .media-actions > .button { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
-.model-choice-dialog .team-auto-option {
-  min-height: 76px; padding: 12px 14px;
+#app .model-choice-dialog .model-option.team-auto-option {
+  height: auto; min-height: 76px; padding: 14px;
   border-color: var(--picker-divider); background: var(--panel);
 }
 .model-choice-footer {

@@ -295,6 +295,10 @@ test('Full Access fails closed on activation error, preserves a failed revocatio
     assert.equal(f.mode.value,'manual');
     assert.equal(f.status.hidden,true);
     assert.match(f.root.querySelector('#toasts')!.textContent!,/Full Access non è più attivo/);
+    f.api.enable();
+    await f.app.refresh();
+    assert.equal(f.mode.value,'full');
+    assert.doesNotMatch(f.root.querySelector('#toasts')!.textContent!,/Full Access non è più attivo/);
 });
 
 test('Full Access expires on screen without a refresh and switches to Manual', async t=>{
