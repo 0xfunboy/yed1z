@@ -238,7 +238,10 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         !action.terminal && !!action.proposedCommand);
     const tone = display === 'recovered' ? 'succeeded' : display === 'final' ? 'failed' : display === 'dispatched' ? 'running'
         : display === 'retrying' || display === 'awaiting_approval' ? 'pending' : display === 'pending' ? 'queued' : display;
-    header.append(caption,preview,ui.pill(tone, outcomes.get(display)?.[index] ?? (en ? 'Recorded' : 'Osservato')));
+    const timedOut = (display === 'failed' || display === 'final') && action.terminal?.interruption === 'timeout' &&
+        stopConfirmed(action.terminal);
+    const status = timedOut ? (en ? 'Timed out' : 'Tempo scaduto') : outcomes.get(display)?.[index];
+    header.append(caption,preview,ui.pill(tone, status ?? (en ? 'Recorded' : 'Osservato')));
     card.append(header);
     const mount = (previousMedia?: HTMLElement) => {
         if (card.childElementCount > 1) return;

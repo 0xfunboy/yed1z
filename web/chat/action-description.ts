@@ -198,7 +198,7 @@ export function actionExplanation(action: ChatMessageAction, info: ReturnType<ty
     const state = action.proposedCommand && !action.terminal && info.waiting && info.state !== 'awaiting_approval' ? 'proposed' : info.state;
     switch (state) {
         case 'awaiting_approval': return (en ? 'I need approval to ' + english : 'Attendo conferma per ' + infinitive) + '.';
-        case 'proposed': case 'pending': case 'dispatched': return (en ? 'I plan to ' + english : 'Mi preparo a ' + infinitive) + '.';
+        case 'proposed': case 'pending': case 'dispatched': return (en ? 'I plan to ' + english : (infinitive.startsWith('a') ? 'Mi preparo ad ' : 'Mi preparo a ') + infinitive) + '.';
         case 'denied': return (en ? 'The request to ' + english + ' was denied' : 'La richiesta di ' + infinitive + ' è stata rifiutata') + '.';
         case 'expired': return (en ? 'The approval to ' + english + ' expired' : 'È scaduta la richiesta di conferma per ' + infinitive) + '.';
         case 'failed': case 'cancelled': case 'uncertain': case 'reconciled': case '':

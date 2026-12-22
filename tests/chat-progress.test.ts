@@ -863,11 +863,14 @@ for (const native of [false,true]) test('a terminal timeout describes a confirme
     const {root,setLanguage,flush}=await setup(t,api);
     const steps=()=>root.querySelectorAll('[data-message-id=m2] .progress-item');
     const intro=(index:number)=>steps()[index]!.querySelector('.progress-step')!.textContent!;
+    assert.equal(steps()[0]!.querySelector('.pill')?.textContent,'Tempo scaduto');
+    assert.equal(steps()[1]!.querySelector('.pill')?.textContent,'Esito incerto');
     assert.match(intro(0),/test.*scaduto.*confermato l’arresto del processo/);
     assert.doesNotMatch(intro(1),/confermato|terminato/);
     await openAction(steps()[0]!.querySelector('details.trace-tool')!);
     assert.match(steps()[0]!.textContent!,/Tempo scaduto.*Processo terminato/);
     setLanguage('en'); await flush();
+    assert.equal(steps()[0]!.querySelector('.pill')?.textContent,'Timed out');
     assert.match(intro(0),/tests.*timed out.*process stopped/);
     assert.doesNotMatch(intro(1),/confirmed|process stopped/);
 });
