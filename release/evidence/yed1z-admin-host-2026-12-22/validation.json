@@ -577,5 +577,150 @@
         "completionChecked": true
       }
     ]
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "552a50f31567802f2b0e108525643a59e76888957ffda73d864705b1283faf54",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.150.0",
+      "1.151.0"
+    ],
+    "checkedAt": "2026-12-22T22:34:57.456317+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/f0f6e8abc7962f9a07a2331c181b98941d8ca039/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "552a50f31567802f2b0e108525643a59e76888957ffda73d864705b1283faf54",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-22T22:34:41+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "70641c5a27bf84f3e3b965ca04b339874100da6a01a5626eb25be441cb9663ce",
+    "publicHealthDigest": "70641c5a27bf84f3e3b965ca04b339874100da6a01a5626eb25be441cb9663ce",
+    "apiHealthDigest": "70641c5a27bf84f3e3b965ca04b339874100da6a01a5626eb25be441cb9663ce",
+    "inferenceHealthDigest": "70641c5a27bf84f3e3b965ca04b339874100da6a01a5626eb25be441cb9663ce",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "d7a8928183cc74afca60bd5ed237b7866c8d3110677fd17384227088295aa1d5",
+    "updatedHosts": 4,
+    "refreshedSshTargets": 6,
+    "verifiedHosts": 4,
+    "verifiedSshTargets": 6,
+    "configUnchanged": false,
+    "effortConfiguration": {
+      "provider": "strix-nixlab1214",
+      "previous": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "current": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "soloPlacementVerified": true,
+    "configChangeScoped": true,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "coordinatorDownloads": {
+      "durable": true,
+      "allowlistedHosts": 13,
+      "existingHostListMatched": true,
+      "modelRootVerified": true,
+      "sameVolume": true,
+      "exampleDirectoryVerified": true,
+      "validatedWithLoadConfig": true
+    },
+    "lastVerifiedAt": "2026-12-22T22:34:49+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-22T22:34:55.323Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "88f2cc30dc1d31c993ebd597c899410ed4a0744729475c6bc890495874dd7ec9"
+  },
+  "ci": {
+    "status": "success",
+    "commit": "f0f6e8abc7962f9a07a2331c181b98941d8ca039",
+    "observedAt": "2026-12-22T22:39:50+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51187478325"
+  },
+  "ciJobs": [
+    {
+      "name": "macos-editor",
+      "id": 158097817580,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "verify",
+      "id": 158097818097,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 158097818331,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "sshServerExecution": {
+    "capability": "admin-server-process-v1",
+    "capabilitySource": "bundle-marker",
+    "verifiedHosts": 4,
+    "verifiedTargets": 6,
+    "checkedAt": "2026-12-22T22:34:55.323Z",
+    "runnerSha256": "d7a8928183cc74afca60bd5ed237b7866c8d3110677fd17384227088295aa1d5"
+  },
+  "nativeCommandProbe": {
+    "checkedAt": "2026-12-22T22:35:06+00:00",
+    "verifiedHosts": 5,
+    "checks": 14,
+    "protocol": 2,
+    "runnerSha256": "d7a8928183cc74afca60bd5ed237b7866c8d3110677fd17384227088295aa1d5",
+    "temporaryConfigurationAndJournal": true,
+    "cleanup": true,
+    "coverage": [
+      "server user identity",
+      "user service manager",
+      "one Git working tree",
+      "configuration file types only",
+      "one user service state"
+    ]
+  },
+  "publicLoginCheck": {
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "clientErrors": 0,
+    "overflow": false,
+    "assetsMatched": [
+      "app.js",
+      "style.css"
+    ]
   }
 }

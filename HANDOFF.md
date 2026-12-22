@@ -8,7 +8,7 @@ In una propria chat privata su un server Linux, l’amministratore può attivare
 
 Deseleziona la casella per mantenere l’isolamento. Per revocare l’autorizzazione, passa a **Manuale**. Le autorizzazioni precedenti mantengono i limiti iniziali. Per passare ai comandi diretti serve una nuova conferma. L’accesso diretto vale per l’agente principale nei nuovi turni della chat e della cartella autorizzate. Missioni, attività in background e agenti delegati restano esclusi. Gli operatori e le cartelle gestite dal computer locale conservano le protezioni esistenti.
 
-Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/f0f6e8abc7962f9a07a2331c181b98941d8ca039) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/f0f6e8abc7962f9a07a2331c181b98941d8ca039/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51187478325) della pubblicazione sono superate.
 
 **Consegne precedenti**
 
