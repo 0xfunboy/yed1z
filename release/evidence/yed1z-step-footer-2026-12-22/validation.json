@@ -200,5 +200,143 @@
         "completionChecked": true
       }
     ]
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.150.0",
+      "1.151.0"
+    ],
+    "checkedAt": "2026-12-22T16:19:59.821603+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/d69853924940d8bf878c8607dfbc3f2e88300adb/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-22T16:19:44+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "publicHealthDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "apiHealthDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "inferenceHealthDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "db0fd6d6baaf25fd39f7e98f0547c290c60c5b9c3f683674a6ac23d2d1452f85",
+    "updatedHosts": 0,
+    "refreshedSshTargets": 0,
+    "verifiedHosts": 4,
+    "verifiedSshTargets": 6,
+    "configUnchanged": true,
+    "effortConfiguration": {
+      "provider": "strix-nixlab1214",
+      "previous": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "current": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "soloPlacementVerified": true,
+    "configChangeScoped": true,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "coordinatorDownloads": {
+      "durable": true,
+      "allowlistedHosts": 13,
+      "existingHostListMatched": true,
+      "modelRootVerified": true,
+      "sameVolume": true,
+      "exampleDirectoryVerified": true,
+      "validatedWithLoadConfig": true
+    },
+    "lastVerifiedAt": "2026-12-22T16:19:52+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-22T16:19:57.481Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb"
+  },
+  "ci": {
+    "status": "success",
+    "commit": "d69853924940d8bf878c8607dfbc3f2e88300adb",
+    "observedAt": "2026-12-22T16:33:54+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51107730687"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 157826269958,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 157826273409,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 157826274478,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "ciRetry": {
+    "job": "verify",
+    "unchangedCommit": true,
+    "firstFailure": "generation sampling, tests/node-bridge.test.ts",
+    "diagnostic": "Separate local HTTP fixture using the same sampler and client request start events. Already dispatched requests can reach the test server after cancellation. No new request started after cancellation in these trials.",
+    "localFixture": {
+      "runs": 144,
+      "startedAfterAbort": 0,
+      "laterReceived": 5,
+      "example": {
+        "sent": 11,
+        "atAbort": 10,
+        "final": 11,
+        "startedAfterAbort": 0
+      }
+    }
+  },
+  "publicLoginCheck": {
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "clientErrors": 0,
+    "overflow": false,
+    "assetsMatched": [
+      "app.js",
+      "style.css"
+    ]
   }
 }
