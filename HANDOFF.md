@@ -8,7 +8,7 @@ In webapp e in VS Code, la bozza attende le righe del diff o la selezione richie
 
 I comandi diretti cercano anche gli strumenti nelle cartelle personali `.local/bin` e `bin`. **File interessati** riporta i cambiamenti osservati nella cartella del comando entro i limiti di scansione, anche nelle chat aperte sulla home. La scansione esclude la home intera e i percorsi nascosti o protetti. VS Code scarta le risposte tronche e riparte dall’ultimo evento completo dopo una disconnessione. L’aggiornamento automatico può riprendere se l’host si ferma prima di invocare l’installazione.
 
-Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/b66be1a19a9bd43354bc65c2c8e5d7720c374ea8) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/b66be1a19a9bd43354bc65c2c8e5d7720c374ea8/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51191316138) della pubblicazione sono superate.
 
 **Consegne precedenti**
 
