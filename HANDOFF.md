@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Finestre dei modelli locali di 01-EVO-X3**
+
+Il coordinatore usa la build operativa locale `464f08bb3e30`, basata su `8366d008` con le modifiche a gateway, catalogo e compositore presenti nel checkout. Il fascicolo operativo `2026-12-22-finestre-locali` contiene la patch, il manifest e le verifiche. La release pubblicata e le estensioni installate restano quelle precedenti. Includere queste modifiche nella prossima build. I runner SSH e i bridge restano invariati.
+
+Qwen4 sulla RTX usa 106.496 posizioni F16. Conservare la compatibilità API dei profili da 98.304 e 106.496 e la prenotazione della finestra qualificata. Per Gufo a 262.144 il nome storico dichiara 252.928 in ingresso e 8.192 in uscita, lasciando 1.024 posizioni di margine.
+
+Per scelta dell’operatore, sui due EVO è attivo solo **DeepSeek V4.1 Flash 1214 Nixlab Obliterated** per la famiglia Nixlab. La revisione `ee93818b` conserva la rotta e l’alias `nixlab-1214`, predefinito anche quando si omette il modello sulla porta 18561. Il profilo `wide` offre 1.048.558 posizioni utili complessive. Il confronto storico evidenzia un calo nella generazione su alcuni carichi. I pesi precedenti `31507125` sono stati rimossi da entrambi i nodi. Evitare il ripristino dei vecchi percorsi. Gufo (`qwen`) gestisce le immagini. Il cambio tra i due profili è stato verificato in entrambe le direzioni. Le misure e le verifiche sono in `~/scripts/modelli-5-nodi/solo-obliterated-20261222/` su EVO 01.
+
+GLM 5.3 Flash Abliterated è attivo su richiesta a 262.144 posizioni. Il gateway espone solo la variante con vettore. Conservare la base archiviata e gli alias della variante. Per richieste gestite con destinazione unica oltre 500.000 caratteri, il tempo massimo di GLM è 20 minuti. L’agente RTX e Maya usano blocchi di lettura da 4.096 token e sei thread di calcolo degli esperti sui processori logici 16–25. Sul gateway il recupero dei tre valori a 261.607 token è riuscito senza riuso della cache. Qwen4 è tornato residente. Il rapporto operativo su EVO 01 è in `~/scripts/modelli-5-nodi/glm-live-20261222/REPORT.md`.
+
 **21 dicembre 2026 · Recupero dei turni in chat**
 
 Sorgenti `a9d20e5f6eb7`, runtime `001dac67e465`, VSIX `fadf9dbacd21`. Il [verbale di verifica](release/evidence/yed1z-turn-recovery-2026-12-21/validation.json) distingue le prove isolate dai controlli sui server.

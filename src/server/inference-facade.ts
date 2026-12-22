@@ -12,7 +12,7 @@ import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEn
 import { chatMessages, chatTools, generationOptions } from '../chat-wire.ts';
 import { templateGenerationOptions } from '../model-reasoning.ts';
 import { routingPreferences } from '../request-policy.ts';
-import { LARGE_WINDOW_TOKENS, STANDARD_MESSAGE_CHARS } from '../message-limits.ts';
+import { LARGE_WINDOW_TOKENS, qualifiedQwenWindow, STANDARD_MESSAGE_CHARS } from '../message-limits.ts';
 import { fromResponses, ResponsesOutput } from '../responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from '../routing.ts';
 import { AppError, assert, id, integer, now, safeError, str } from '../util.ts';
@@ -107,10 +107,9 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     }).map(r => r.id) : [...new Set([route.id, ...(preferences.strategy === 'auto' ? preferences.fallbackRouteIds.filter(id => compatibleIds.has(id)) : [])])];
     const managed = remaining.length === 1 && remaining[0] === route.id && configured?.activation?.nodeProtocol === true &&
         localInferenceSource(configured) && configured.activation.expectedModel === (route.mayaAbliteration?.baseModel ?? route.model);
-    // This single-slot profile was qualified with a 92k-token input. Other engines retain the normal large-window floor.
-    const fastQwen = managed && route.providerId === 'cuda-qwen4' && route.model === 'qwen4-35b-a3b-uncensored-gpu' &&
-        route.contextWindow === 98_304;
-    const windowFloor = fastQwen ? 98_304 : LARGE_WINDOW_TOKENS;
+    // Reserve the entire qualified slot even when admission waits for another request.
+    const fastQwen = managed ? qualifiedQwenWindow(route) : undefined;
+    const windowFloor = fastQwen ?? LARGE_WINDOW_TOKENS;
     const largeWindow = (route.contextWindow ?? 0) >= windowFloor;
     // Incoming UTF-8 JSON already fits the byte limit. A decoded string cannot contain
     // more UTF-16 code units than that envelope. Tokenization belongs to the engine.

@@ -95,6 +95,32 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
   return { app, config, owner, route, account, workspace, url, request };
 }
 
+test('Nixlab publishes all native levels and forwards each explicit choice to the engine',async t=>{
+  const messages=[{role:'user',content:'Reply OK.'}];
+  const received:string[]=[];
+  const engine=await httpFixture(t,async(req,res)=>{
+    const parts:Buffer[]=[];
+    for await(const part of req) parts.push(Buffer.from(part));
+    const payload=JSON.parse(Buffer.concat(parts).toString());
+    received.push(payload.reasoning_effort);
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]}));
+  });
+  const model='deepseek-v4.1-flash-1214-strixfold';
+  const f=await fixture(t,{providerId:'strix-nixlab1214',model,tag:'cluster',baseUrl:engine+'/v1'});
+  const levels=['none','minimal','low','medium','high','xhigh','max'];
+  const catalog=await (await f.request('/v1/models')).json();
+  assert.deepEqual(catalog.data.find((r:{underlying_model:string})=>r.underlying_model===model).supported_reasoning_efforts,levels);
+  for(const effort of levels){
+    const reply=await f.request('/v1/chat/completions',{model,messages,reasoning_effort:effort});
+    assert.equal(reply.status,200);
+    await reply.text();
+  }
+  assert.deepEqual(received,levels);
+  assert.equal((await f.request('/v1/chat/completions',{model,messages,reasoning_effort:'beyond'})).status,400);
+  assert.equal(received.length,levels.length);
+});
+
 test('public Qwen leaves reasoning to the engine by default and forwards an explicit budget', async t => {
   const outbound: Record<string, any>[] = [];
   const messages = [{ role: 'user', content: 'Spiega il valore letterale 配置.' }];
@@ -543,18 +569,18 @@ test('large single-route inputs extend both API and adapter deadlines without gr
   await ordinary(prompt);
 });
 
-test('the 98k Qwen4 exception is scoped to the qualified local node, without weakening the reservation floor', async t => {
+for (const window of [98_304,106_496]) test('Qwen4 long input is limited to the qualified local node at '+window, async t => {
   const calls: InferenceRequest[] = [];
   const f = await fixture(t,{providerId:'cuda-qwen4',tag:'local',model:'qwen4-35b-a3b-uncensored-gpu',
     completion:async request=>{ calls.push(request); return result('ok'); }});
   const provider = f.config.providers[0];
   provider.activation = {nodeProtocol:true, modelsUrl:provider.baseUrl + '/models', expectedModel:f.route.model};
   t.mock.method(f.app.catalog,'activate',async()=>{});
-  provider.models![0].contextWindow = 98_304;
+  provider.models![0].contextWindow = window;
   f.app.catalog.seed(f.owner.user);
   const profile = f.app.store.require<ModelRoute>('model',f.route.id);
   const other = f.app.store.put<ModelRoute>('model',{...profile,id:id('mdl'),model:'ordinary-98k'});
-  const input=' x'.repeat(92_000);
+  const input=' x'.repeat(window-5000);
   const messages=[{role:'user',content:input}];
   const post=(model:string,routing?:object)=>f.request('/v1/chat/completions',{model,messages,routing});
   assert.equal((await post(profile.id)).status,200);
@@ -565,6 +591,8 @@ test('the 98k Qwen4 exception is scoped to the qualified local node, without wea
   provider.activation.nodeProtocol=false;
   assert.equal((await post(profile.id)).status,400);
   provider.activation.nodeProtocol=true;
+  f.app.store.put<ModelRoute>('model',{...profile,contextWindow:window-1});
+  assert.equal((await post(profile.id)).status,400);
   f.app.store.put<ModelRoute>('model',{...profile,contextWindow:32_768});
   assert.equal((await post(profile.id)).status,400);
   assert.equal(calls.length,2);

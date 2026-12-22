@@ -24,6 +24,7 @@ import { combineObservation } from './hardware-observations.ts';
 import { InferenceLoadMonitor } from './inference-load.ts';
 import { inferenceSourceAllowed, localInferenceSource } from './inference-sources.ts';
 import { builtInLocalReasoning } from './model-reasoning.ts';
+import { orderedReasoningEfforts } from './shared/reasoning.ts';
 import { lifecycleJournal,lifecycleResources } from './lifecycle-journal.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
 import { QuotaCredits } from './quota-credit.ts';
@@ -413,6 +414,9 @@ export class Catalog {
             : localReasoning;
         const transport = profile?.harnessToolTransport;
         const declared = {...stored,...reasoning,...(transport ? {harnessToolTransport:transport} : {})};
+        if (declared.supportedReasoningEfforts && provider && localInferenceSource(provider)) {
+            declared.supportedReasoningEfforts = orderedReasoningEfforts(declared.supportedReasoningEfforts, declared.reasoningEffortFormat === 'toggle');
+        }
         const observed = new ConnectionHealth(this).effectiveCapabilities(declared);
         const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
         const effective = this.config.includedUsageOnly && provider?.kind === 'codex' ? observed.filter(capability => capability === 'chat')

@@ -65,8 +65,11 @@ export function legacyCatalogEntries(aliases: Map<string, ModelRoute[]>) {
             if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
             const route = routes[0];
             const output = historicalOutputBudget(route)!;
+            // Keep the 1,024-token template allowance of the original 196,608-token Gufo profile.
+            const gufoLimit = route.model === 'qwen38-uncensored-gufo' && route.contextWindow === 262_144
+                ? 262_144 - 8_192 - 1_024 : 187_392;
             entries.push({ id: name, route, max_output_tokens: output,
-                max_input_tokens: route.contextWindow ? Math.min(route.contextWindow - output, providerId === 'strix-qwen' ? 187392 : Infinity) : undefined });
+                max_input_tokens: route.contextWindow ? Math.min(route.contextWindow - output, providerId === 'strix-qwen' ? gufoLimit : Infinity) : undefined });
         }
     }
     return entries;

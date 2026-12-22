@@ -33,7 +33,7 @@ import { binaryAttachmentMime, chatAttachmentVisible, MAX_BINARY_ATTACHMENT_BYTE
 import { clipboardImages, clipboardImageName } from './chat/clipboard.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../src/shared/provider-status.ts';
 import { claudeModelVersion, claudeSubscriptionModels, conversationIntentRouting, projectConversationIntentRouting, type TeamModelProfile } from '../src/shared/team-models.ts';
-import { defaultReasoningEffort } from '../src/shared/reasoning.ts';
+import { defaultReasoningEffort, orderedReasoningEfforts } from '../src/shared/reasoning.ts';
 import { DraftSync } from './drafts.ts';
 import { readinessElement } from './readiness.ts';
 import type { ContextCheckpoint, ContextManifest, ConversationScope, HistoryPage } from '../src/contracts.ts';
@@ -4138,7 +4138,7 @@ export class ControlRoom {
     const form = this.el('form');
     const text = this.el('textarea');
     text.rows = 7; text.required = true; text.value = message.text;
-    text.maxLength = conversationMessageChars(this.automaticModel ? undefined : this.route(this.routeId)?.contextWindow);
+    text.maxLength = conversationMessageChars(this.automaticModel ? undefined : this.route(this.routeId));
     const error = this.el('p', 'form-error'); error.hidden = true;
     const copyLabel = this.english ? 'Send as new message' : 'Invia come nuovo messaggio';
     const save = this.el('button', 'button primary', asCopy ? copyLabel : this.english ? 'Save and resend' : 'Salva e reinvia'); save.type = 'submit';
@@ -4422,8 +4422,7 @@ export class ControlRoom {
   }
 
   private reasoningLevels(route?: ModelRoute): string[] {
-    const levels = [...new Set(route?.supportedReasoningEfforts ?? [])];
-    return route?.reasoningEffortFormat === 'toggle' ? levels.filter(level => level === 'none' || level === 'low') : levels;
+    return orderedReasoningEfforts(route?.supportedReasoningEfforts ?? [], route?.reasoningEffortFormat === 'toggle');
   }
 
   private reasoningLabel(level: string, route?: ModelRoute): string {
@@ -4617,7 +4616,7 @@ export class ControlRoom {
     const guide = mode.value === 'steer' && !service;
     this.renderWorkspaceContext();
     this.updateReasoningSelect(route, guide);
-    input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
+    input.maxLength = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route);
     this.terminalIntent = intent.terminal?.kind;
     this.renderApprovalMode(intent.terminal,guide);
     mode.title = personalChat
@@ -4803,7 +4802,7 @@ export class ControlRoom {
     }
     const route = this.route(this.routeId);
     if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return {text: this.english ? 'This shared mission has a private conversation. Use task discussions or open your own conversation.' : 'La conversazione di questa missione condivisa è privata. Usa le discussioni delle attività o apri una tua conversazione.', label: this.t('Nuova conversazione'), action: () => { void this.newConversation(); }};
-    const maxChars = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route?.contextWindow);
+    const maxChars = guide ? 12000 : conversationMessageChars(this.automaticModel ? undefined : route);
     if (text.length > maxChars)
       return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t('questa istruzione') : this.t('il modello selezionato')}.`, label: '' };
     if (this.shortcutProvider && intent.terminal?.kind !== 'trash') {
@@ -9226,10 +9225,15 @@ export class ControlRoom {
   }
 
   private localReasoningDetail(model: ModelRoute): string | undefined {
-    if (!this.reasoningLevels(model).length || inferenceOrigin(this.provider(model.providerId)) !== 'local') return;
-    return model.reasoningEffortFormat === 'toggle'
-      ? this.english ? 'Reasoning on/off' : 'Ragionamento attivabile'
-      : this.english ? 'Adjustable reasoning' : 'Ragionamento regolabile';
+    if (inferenceOrigin(this.provider(model.providerId)) !== 'local') return;
+    const levels = this.reasoningLevels(model);
+    const active = levels.filter(level => level !== 'none');
+    if (!active.length) return;
+    if (model.reasoningEffortFormat === 'toggle') return this.english ? 'Reasoning on/off' : 'Ragionamento attivabile';
+    const first = this.reasoningLabel(active[0], model);
+    if (active.length === 1) return this.t('Ragionamento') + ' · ' + first;
+    const last = this.reasoningLabel(active[active.length - 1], model);
+    return (this.english ? 'Adjustable reasoning' : 'Ragionamento regolabile') + ' · ' + first + ' – ' + last;
   }
 
   private appendSwitchNotice(group: HTMLDetailsElement): void {

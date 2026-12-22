@@ -4,9 +4,21 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
+import {conversationMessageChars} from '../src/message-limits.ts';
 import {Application} from '../src/server.ts';
 import {defaultConfig, type SeedProvider} from '../src/config.ts';
 import type {ModelRoute} from '../src/contracts.ts';
+
+test('manual Qwen4 messages use the qualified window, without extending unrelated or automatic routes',()=>{
+    const route={providerId:'cuda-qwen4',model:'qwen4-35b-a3b-uncensored-gpu',contextWindow:106_496};
+    assert.equal(conversationMessageChars(route),319_488);
+    assert.equal(conversationMessageChars({...route,contextWindow:98_304}),294_912);
+    assert.equal(conversationMessageChars({...route,contextWindow:106_495}),100_000);
+    assert.equal(conversationMessageChars({...route,providerId:'other'}),100_000);
+    assert.equal(conversationMessageChars({...route,model:'other'}),100_000);
+    assert.equal(conversationMessageChars(),100_000);
+    assert.equal(conversationMessageChars({...route,contextWindow:262_144}),786_432);
+});
 
 test('managed engine windows follow the actual profile across seed, discovery and operator edits',async t=>{
     const model='deepseek-v4.1-flash-1214-strixfold';
@@ -49,6 +61,15 @@ test('managed engine windows follow the actual profile across seed, discovery an
     assert.equal(get().configuredContextWindow,1_048_558);
     assert.deepEqual(get().searchAliases,['nixlab-1214']);
     assert.deepEqual(get().supportedReasoningEfforts,['none','low','high']);
+    const allLevels=['none','minimal','low','medium','high','xhigh','max'];
+    profile.supportedReasoningEfforts=[...allLevels].reverse();
+    app.catalog.seed(user);
+    await discover();
+    assert.deepEqual(get().supportedReasoningEfforts,allLevels);
+    assert.deepEqual((await models()).find((r:ModelRoute)=>r.id===first.id).supported_reasoning_efforts,allLevels);
+    assert.equal((await request('/api/models/'+first.id,{supportedReasoningEfforts:['high','low']})).status,200);
+    app.catalog.seed(user);
+    assert.deepEqual(get().supportedReasoningEfforts,['low','high']);
     const api=(await models()).find((r:ModelRoute)=>r.id===first.id);
     assert.equal(api.context_length,1_048_558);
     assert.deepEqual(api.capabilities,['chat','tools']);

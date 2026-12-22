@@ -44,6 +44,12 @@ test('historical model IDs survive catalog discovery, account delegation and cas
     assert.equal(legacy?.route_id,route.id);
     assert.equal(legacy?.max_output_tokens,8192);
     assert.equal(legacy?.max_input_tokens,187392);
+    app.store.put<ModelRoute>('model',{...route,contextWindow:262_144});
+    const extended = (await models()).find(record=>record.id===legacy!.id);
+    assert.equal(extended?.route_id,route.id);
+    assert.equal(extended?.max_output_tokens,8192);
+    assert.equal(extended?.max_input_tokens,252_928);
+    app.store.put<ModelRoute>('model',route);
     const canonical = rows.find(record=>record.id===route.id);
     assert(canonical?.readiness);
     assert.equal(canonical.readiness.routeId,route.id);

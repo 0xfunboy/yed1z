@@ -2,9 +2,10 @@ import type { GenerationOptions } from './adapters/vendor/core/types.ts';
 import type { ModelRoute, Provider } from './contracts.ts';
 import { localInferenceSource } from './inference-sources.ts';
 import { assert } from './util.ts';
+import { orderedReasoningEfforts, reasoningScale } from './shared/reasoning.ts';
 
 export type ReasoningEffortFormat = 'chat-completions' | 'template' | 'toggle';
-const compatibleEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+const compatibleEfforts = new Set<string>(reasoningScale);
 
 export function validReasoningEffort(value: unknown): value is string {
     return typeof value === 'string' && compatibleEfforts.has(value);
@@ -19,7 +20,7 @@ export function configuredReasoningEfforts(value: unknown, format?: ReasoningEff
         400, 'REASONING', 'Livelli non validi per il protocollo Chat Completions.');
     if (format === 'toggle') assert(value.every(level => level === 'none' || level === 'low'),
         400, 'REASONING', 'Il controllo attivo o disattivo accetta soltanto none e low.');
-    return [...new Set(value)];
+    return orderedReasoningEfforts(value);
 }
 
 export function reasoningEffortFormat(value: unknown): ReasoningEffortFormat {
@@ -31,6 +32,8 @@ export function reasoningEffortFormat(value: unknown): ReasoningEffortFormat {
 export function builtInLocalReasoning(provider: Pick<Provider, 'kind' | 'id' | 'tag' | 'baseUrl'>, model: string):
     Pick<ModelRoute, 'supportedReasoningEfforts' | 'reasoningEffortFormat'> | undefined {
     if (!supportsOperatorReasoning(provider)) return;
+    if (provider.id === 'strix-nixlab1214' && model === 'deepseek-v4.1-flash-1214-strixfold')
+        return { supportedReasoningEfforts: [...reasoningScale], reasoningEffortFormat: 'chat-completions' };
     if (provider.id === 'cuda-qwen4' && model === 'qwen4-35b-a3b-uncensored-gpu')
         return { supportedReasoningEfforts: ['none', 'low', 'high', 'xhigh'], reasoningEffortFormat: 'template' };
     // The RTX 3090 Maya runtimes normalize medium to high and xhigh to max

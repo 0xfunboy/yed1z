@@ -311,7 +311,7 @@ export class Orchestrator {
         const smart=resolvedRouting.intelligent;
         const localOnly=(smart ?? inherited)?.preference==='local-only';
         const allowedModels = localOnly ? models.filter(model=>localInferenceSource(this.store.require<Provider>('provider',model.providerId))) : models;
-        const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute?.contextWindow));
+        const text = str(input.text, 'Messaggio', conversationMessageChars(intentRouting ? undefined : manualRoute));
         const workspaceAvailable = !!project.targetId && (!!project.serverId || !!editor?.proof);
         let workspaceActionRestriction: RunSpec['workspaceActionRestriction'];
         if (workspaceAvailable) {

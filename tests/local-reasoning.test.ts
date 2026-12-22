@@ -11,6 +11,7 @@ test('local reasoning is scoped to the deployed provider and model with no dupli
         ['cuda-glm', 'glm-5.3-flash', ['none','low','high','max'], false],
         ['cuda-glm', 'glm-5.3-flash-abliterated', ['none','low','high','max'], false],
         ['cuda-deepseek', 'deepseek-v4.1-flash', ['none','low','high','max'], false],
+        ['strix-nixlab1214', 'deepseek-v4.1-flash-1214-strixfold', ['none','minimal','low','medium','high','xhigh','max'], false],
         ['strix-deepseek', 'deepseek-v4.1-flash', ['none','low','medium','high','xhigh'], true],
         ['strix-qwen', 'qwen38-uncensored-gufo', ['none','low','medium','xhigh'], false],
     ] as const) {

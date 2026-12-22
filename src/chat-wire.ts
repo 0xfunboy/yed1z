@@ -1,5 +1,6 @@
 import type { ChatContentPart, GenerationOptions, Message, ToolDefinition } from './adapters/vendor/core/types.ts';
 import { assert, object, str } from './util.ts';
+import { validReasoningEffort } from './model-reasoning.ts';
 
 function imagePart(value: unknown): ChatContentPart {
     const image = object(value);
@@ -111,7 +112,7 @@ export function generationOptions(input: Record<string, unknown>, tools: ToolDef
     }
     const effort = template.reasoning_effort ?? input.reasoning_effort;
     if (effort != null) {
-        assert(typeof effort === 'string' && ['none','minimal','low','medium','high','xhigh','max'].includes(effort), 400, 'REASONING', 'reasoning_effort non supportato.');
+        assert(validReasoningEffort(effort), 400, 'REASONING', 'reasoning_effort non supportato.');
         if (template.reasoning_effort != null) options.templateReasoningEffort = effort;
         else options.reasoningEffort = effort;
     }

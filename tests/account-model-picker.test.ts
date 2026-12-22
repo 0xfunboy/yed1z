@@ -203,6 +203,37 @@ for (const native of [false, true]) test(`reasoning choices follow the model and
   assert.equal(sent?.body.reasoningEffort, 'medium');
 });
 
+for (const native of [false, true]) test(`Nixlab exposes the native effort range and sends the selected maximum in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  const route = api.state.models.find(m => m.id === 'qwen')!;
+  route.model = 'deepseek-v4.1-flash-1214-strixfold';
+  route.label = 'Nixlab Obliterated';
+  route.contextWindow = 1_048_558;
+  route.supportedReasoningEfforts = ['none','low','high','max','medium','minimal','xhigh','high'];
+  route.reasoningEffortFormat = 'chat-completions';
+  const ui = await setup(t, api);
+  ui.click('#model-picker');
+  const choice = 'dialog[open] [data-route-id="qwen"]';
+  assert.match(ui.root.querySelector(choice)!.textContent!, /Minimo.+Massimo/);
+  ui.click(choice);
+  await ui.flush();
+  const control = ui.root.querySelector<HTMLSelectElement>('#reasoning-effort')!;
+  assert.deepEqual([...control.options].map(o=>o.textContent),['Nessuno','Minimo','Basso','Medio','Alto','Extra alto','Massimo']);
+  assert.equal(control.value,'low');
+  control.value='max';
+  control.dispatchEvent(new ui.dom.window.Event('change'));
+  await ui.app.refresh();
+  assert.equal(control.value,'max');
+  const input = ui.root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  assert.equal(input.maxLength,1_000_000);
+  input.value = 'Spiega il flusso di esecuzione.';
+  input.dispatchEvent(new ui.dom.window.Event('input'));
+  ui.click('#send');
+  await ui.flush();
+  assert.equal(api.calls.find(c=>c.method==='POST' && c.path.endsWith('/messages'))?.body.reasoningEffort,'max');
+});
+
 for (const native of [false, true]) test(`local reasoning follows the engine's on/off or level contract in ${native ? 'VS Code' : 'Web'}`, async t => {
   const api = new FixtureApi();
   api.native = native;
