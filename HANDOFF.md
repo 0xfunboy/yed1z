@@ -8,7 +8,7 @@ Dopo un timeout, la conferma di arresto permette al modello di usare i risultati
 
 Ogni passaggio numerato ha una spiegazione. L’attività è indicata sulla singola riga e con un punto quando l’elenco è chiuso. La verifica manuale facoltativa è nei dettagli dell’operazione.
 
-Per la distribuzione verificare il recupero del timeout, i runner SSH, la webapp e il VSIX.
+La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/910bd082e77ba3752d948d8f02afd35ba733d118) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/910bd082e77ba3752d948d8f02afd35ba733d118/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il recupero ha confermato l’arresto del comando scaduto, mantenendo la ricevuta e l’output parziale. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51126332361) della pubblicazione sono superate.
 
 **Consegne precedenti**
 
