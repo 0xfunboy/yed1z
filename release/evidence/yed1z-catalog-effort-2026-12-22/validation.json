@@ -1,0 +1,2163 @@
+{
+  "turnRecoveryViews": {
+    "scope": "Isolated loopback coordinator with synthetic cancelled command and local SSE model fixture. Linux VS Code used a temporary profile with the installed VSIX. No external model or SSH command.",
+    "artifactDigest": "ae778172f155661bed532b53f521b6ba2dbcca848489103f31192bf30cf14d71",
+    "vsixSha256": "04f5df6948640091dc31c166a858d40709ca6e765ab6a5adc1d8d6471923298e",
+    "checkedAt": "2026-12-22T11:46:31.731Z",
+    "cases": [
+      {
+        "client": "local-web",
+        "width": 1440,
+        "version": "160.0.8195.19",
+        "closedTurn": true,
+        "verificationDeferred": true,
+        "emptyConfirmation": true,
+        "oldHistoryPreserved": true,
+        "oldReceiptUnchanged": true,
+        "pendingVerificationVisible": true,
+        "oneNewRequest": true,
+        "composerDraftPreserved": true,
+        "rewrites": 0,
+        "toolReplays": 0,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0,
+        "transitions": [
+          "messages:202"
+        ],
+        "layoutWithinViewport": true,
+        "screenshots": {
+          "01-closed-turn.png": "f0efbaecb4b9f1dc9cf9590e354c48233a1034ea566797ce711a6538a7c1c48a",
+          "02-verify.png": "12eee4af1dddb669e76200977ad5c4411d1dcc0da118a2063064f0750704c9c5",
+          "03-edit.png": "33b6ae125c697fb8abe940295ef04cc6584925942fa5622cc62e6f1e2f070193",
+          "04-preserved.png": "310d6346ea08c2ec5420cf6d6aa3e8dfd75260c44ca8706e5c49c61179e93fac"
+        }
+      },
+      {
+        "client": "mobile-web",
+        "width": 390,
+        "version": "160.0.8195.19",
+        "closedTurn": true,
+        "verificationDeferred": true,
+        "emptyConfirmation": true,
+        "oldHistoryPreserved": true,
+        "oldReceiptUnchanged": true,
+        "pendingVerificationVisible": true,
+        "oneNewRequest": true,
+        "composerDraftPreserved": true,
+        "rewrites": 0,
+        "toolReplays": 0,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0,
+        "transitions": [
+          "messages:202"
+        ],
+        "layoutWithinViewport": true,
+        "screenshots": {
+          "01-closed-turn.png": "26d891afb4a2b682cb7ae51e6d16a9ce065267d6bebc126660ed73eb72681263",
+          "02-verify.png": "ead70ed360ab6028f9dc30e4f4ca2e9b4a1cf997fc2f8bd6a62ba57633dcc946",
+          "03-edit.png": "ed11f5c183f1ed670948462fbb877420a8b75afb2e8d1fb5fe2f665341e1d571",
+          "04-preserved.png": "aa93d849bdb2ed0bb1be95e2ceb63376e161c90bb53b5dc3e5446043daceaa12"
+        }
+      },
+      {
+        "client": "vscode-desktop",
+        "width": 298,
+        "version": "1.146.0",
+        "installedVSIX": true,
+        "realExtensionHost": true,
+        "closedTurn": true,
+        "verificationDeferred": true,
+        "emptyConfirmation": true,
+        "oldHistoryPreserved": true,
+        "oldReceiptUnchanged": true,
+        "pendingVerificationVisible": true,
+        "oneNewRequest": true,
+        "composerDraftPreserved": true,
+        "rewrites": 0,
+        "toolReplays": 0,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0,
+        "transitions": [
+          "messages:202"
+        ],
+        "layoutWithinViewport": true,
+        "screenshots": {
+          "01-closed-turn.png": "640b10d16122807e986c0c3788a813b1e27f572a2a9a374dc4b19dde659f496b",
+          "02-verify.png": "279c6ddb2128dead4accc594fd3e74510b2f5105d666b2da15c99f4dc8451ea0",
+          "03-edit.png": "69dd356c3bcf45e771c28638b8a52deacd3b005dec967b9016a4849bc308e6d5",
+          "04-preserved.png": "308317b168cb816d51c795ae9a4e9280f556afc94daba09d48cf68d8f87ba324"
+        }
+      }
+    ]
+  },
+  "turnRecoveryChecks": {
+    "scope": "Isolated HTTP coordinator, loopback inference bridge, temporary projects and simulated clients. The tests verify a manual standby selection, protected fallback, command receipts at snapshot deadlines and resubmission without a replay.",
+    "tests": [
+      "a verification outside the loaded activity page changes the edit choice without sending automatically",
+      "a stopped SSH chat is released only after the gated command is proved unstarted on its target",
+      "SSH process recovery requires a dead launcher, matching gate and no child, including closed children",
+      "SSH link loss before process launch sends one receipt check and never resends the command",
+      "a snapshot deadline between opening and reading a file rejects without an unhandled stream error",
+      "an optional snapshot timeout before execution preserves the command receipt without replay",
+      "an optional snapshot timeout after execution preserves the command receipt without replay",
+      "a chat selection never authorizes a cold engine picked as a fallback or during handover",
+      "smart chat starts the explicitly selected standby engine with default reasoning",
+      "smart chat starts the explicitly selected standby engine with low reasoning",
+      "cancelled chat with uncertain effects can accept an edited copy and later edits without losing the receipt",
+      "interrupted chat with uncertain effects can accept an edited copy and later edits without losing the receipt",
+      "a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in Web",
+      "editing a request with an uncertain receipt offers an explicit new message in Web after closing",
+      "editing a request with an uncertain receipt offers an explicit new message in Web while interrupted",
+      "a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in VS Code",
+      "editing a request with an uncertain receipt offers an explicit new message in VS Code after closing",
+      "editing a request with an uncertain receipt offers an explicit new message in VS Code while interrupted"
+    ]
+  },
+  "engineCatalogChecks": {
+    "scope": "Isolated coordinator and loopback HTTP. Chromium checked all four local profiles in a synthetic catalog at desktop and mobile widths. Linux VS Code and Chromium selected all seven levels of the simulated Nixlab profile, checked the exact windows of two routes, then submitted a local-only automatic turn. The simulated RTX alias is specific to these tests. No real model load is claimed.",
+    "tests": [
+      "Antigravity exposes each ACP model with its own supported effort options",
+      "Antigravity merges incremental tool reports by ACP call ID and exposes only reasoning activity",
+      "CUDA telemetry follows the resident Qwen4 route, keeps Qwen3.8 distinct and clears on loss of readiness",
+      "Chat Completions streams reasoning and distinct tool argument fragments before the final receipt",
+      "Claude API discovers paginated models and preserves native tool IDs, thinking signature and effort",
+      "Claude refresh can introduce a versioned route and dispatch it with a supported low effort",
+      "Claude streams top-level answer text once and reports reasoning activity without its contents",
+      "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+      "Maya activation switches an advertised unloaded ID once, then waits for its loaded observation",
+      "Maya profiles in server configuration require distinct local physical models and cannot chain or target another provider",
+      "Maya profiles retain account grants, physical identity, resource leases and independent archive state across discovery and reseeding",
+      "Maya profiles send the native model and their own explicit mode on each request",
+      "Maya reports residency in status.value; OpenAI can report just the resident ID",
+      "Maya variants retain one CUDA account and physical model across public chat, Responses, and project conversations",
+      "Nixlab exposes the native effort range and sends the selected maximum in VS Code",
+      "Nixlab exposes the native effort range and sends the selected maximum in Web",
+      "Nixlab publishes all native levels and forwards each explicit choice to the engine",
+      "Qwen4 CUDA keeps the 35B catalogue rank and its operator label without merging deployments",
+      "Qwen4 GPU maps effort to its thinking template before dispatch for Chat and Responses",
+      "Qwen4 long input is limited to the qualified local node at 106496",
+      "Qwen4 long input is limited to the qualified local node at 98304",
+      "Studio shows and searches the exact context reported by each deployment",
+      "a configured local effort reaches chat and planning in its own wire dialect while workers use low",
+      "a local chat streams mixed web and file calls, then receives the paired results with the selected effort",
+      "a provider with only a reasoning signal retains measured activity without inventing a summary",
+      "a quota failure after streamed reasoning cannot start an alternate account",
+      "an inline image reaches only a vision route and its actual output budget, reasoning and answer survive the public facade",
+      "cancelling a chat during a Dual Strix launch retains both leases until receipt and never generates",
+      "cold Dual Strix activation takes both memory domains, warm media leaves the text engine free",
+      "consultations recheck the effective reasoning format even when absent from the stored route",
+      "conversation messages reach the HTTP engine intact on explicit and inherited long-context routes",
+      "disconnect during a controller-only launch holds the reservation until the engine is ready and skips the departed client",
+      "discovery keeps switchable Qwen and GLM routes and quotas on their own accounts at the same endpoint",
+      "historical model IDs survive catalog discovery, account delegation and case-insensitive client selection",
+      "intelligent queue gives local work a grace period then admits an approved cloud route without another inference with explicit reasoning",
+      "large single-route inputs extend both API and adapter deadlines without granting the budget to other routes",
+      "legacy chat text parts and generation options reach Qwen and each streamed chunk identifies the requested model",
+      "live reasoning checkpoints survive refresh, replace partial summaries and never publish private fields",
+      "local aliases, node placement and effective windows stay in sync in VS Code",
+      "local aliases, node placement and effective windows stay in sync in Web",
+      "local reasoning follows the engine's on/off or level contract in VS Code",
+      "local reasoning follows the engine's on/off or level contract in Web",
+      "local reasoning is scoped to the deployed provider and model with no duplicated Maya levels",
+      "managed engine windows follow the actual profile across seed, discovery and operator edits",
+      "managed long chat uses the selected engine prefill limit and retains the project deadline",
+      "manual Qwen4 messages use the qualified window, without extending unrelated or automatic routes",
+      "model discovery preserves exact usable windows across compact local families, list_models and chat",
+      "model edits respect engine limits and leave untouched defaults under coordinator control",
+      "model settings describe a binary engine without overriding its reasoning contract",
+      "model-selected chat handles quota refusal at reasoning without changing model or replaying output",
+      "mounted Maya metrics require an authenticated unique resident on both sides of the scrape",
+      "native Codex turn relays approvals, captures usage, captures reasoning and observes quota",
+      "only managed local nodes can configure an extended prefill deadline",
+      "providers without a public summary disclose only measured reasoning activity",
+      "public Qwen leaves reasoning to the engine by default and forwards an explicit budget",
+      "public Qwen streams complete tool calls with stable IDs and withholds an incomplete call",
+      "reasoning choices follow the model and are sent with the turn in VS Code",
+      "reasoning choices follow the model and are sent with the turn in Web",
+      "reasoning_content / stream=false",
+      "reasoning_content / stream=true",
+      "smart chat starts the explicitly selected standby engine with default reasoning",
+      "smart chat starts the explicitly selected standby engine with low reasoning",
+      "the API never retries an inline quota failure after reasoning or tool fragments, in JSON and streaming modes",
+      "the chat shows observed tool state and sources without claiming private reasoning",
+      "the legacy Qwen operator API waits, loads from standby and returns the same model after a node admission race"
+    ],
+    "isolatedPicker": {
+      "appSha256": "2319f6cffcf259d310fb71571ab939d851506311bc62b7ded675d61aedc3160f",
+      "styleSha256": "99b84b9de459df2b836274b72956c5b2500617caf0a7aa37eff744ccf53dc62a",
+      "browser": "160.0.8195.19",
+      "cases": [
+        {
+          "width": 1440,
+          "height": 970,
+          "alias": "nixlab-1214",
+          "contextWindow": 1048558,
+          "maxMessageChars": 1000000,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "height": 970,
+          "alias": "qwen4-35b-a3b-uncensored",
+          "contextWindow": 106496,
+          "maxMessageChars": 319488,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "height": 970,
+          "alias": "qwen",
+          "contextWindow": 262144,
+          "maxMessageChars": 786432,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "height": 970,
+          "alias": "glm-abliterated",
+          "contextWindow": 262144,
+          "maxMessageChars": 786432,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "alias": "nixlab-1214",
+          "contextWindow": 1048558,
+          "maxMessageChars": 1000000,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "alias": "qwen4-35b-a3b-uncensored",
+          "contextWindow": 106496,
+          "maxMessageChars": 319488,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "alias": "qwen",
+          "contextWindow": 262144,
+          "maxMessageChars": 786432,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "overflow": false,
+          "errors": []
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "alias": "glm-abliterated",
+          "contextWindow": 262144,
+          "maxMessageChars": 786432,
+          "selected": true,
+          "selectedLevels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "overflow": false,
+          "errors": []
+        }
+      ],
+      "settings": [
+        {
+          "width": 1440,
+          "height": 970,
+          "alias": "nixlab-1214",
+          "configured": 1048558,
+          "aboveMaximumBlocked": true,
+          "lowerValueValid": true,
+          "overflow": false
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "alias": "nixlab-1214",
+          "configured": 1048558,
+          "aboveMaximumBlocked": true,
+          "lowerValueValid": true,
+          "overflow": false
+        }
+      ],
+      "externalRequests": 0,
+      "generativeRequests": 0
+    },
+    "clients": [
+      {
+        "client": "desktop",
+        "scenario": "pc",
+        "width": 298,
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "client": "desktop",
+        "scenario": "mounted",
+        "width": 298,
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "client": "web",
+        "scenario": "local",
+        "width": 1380,
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "client": "web",
+        "scenario": "mobile",
+        "width": 375,
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "client": "web",
+        "scenario": "ssh",
+        "width": 1380,
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      }
+    ]
+  },
+  "configurationChecks": {
+    "scope": "Read-only comparison against previous coordinator settings in memory. Pointer rollback uses temporary files and SQLite.",
+    "trustedOrigins": 13,
+    "destinationOnSameVolume": true,
+    "existingAllowlistMatched": true,
+    "validatedWithCandidate": true,
+    "sshMappings": 6,
+    "syntheticRollback": {
+      "staleWriteRejected": true,
+      "partialTransactionRolledBack": true,
+      "integrityCheck": "ok"
+    }
+  },
+  "executionChecks": {
+    "scope": "HTTP chat against the actual runner and sandbox with a simulated SSH transport, isolated test projects and simulated models.",
+    "rootTests": [
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — full",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — json",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — deny",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — replace",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — root",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — missing"
+    ],
+    "tests": [
+      "A coordinator checks named remote weights without switching chat or transferring contents via JSON proposals",
+      "A coordinator checks named remote weights without switching chat or transferring contents via native tools",
+      "Antigravity auth-required disables stale routes and offers verified terminal instructions without claiming login success",
+      "Antigravity text namespace hides the project, protects the working directory and isolates host loopback",
+      "Antigravity text sandbox preflight aborts promptly and never starts a CLI without its verified boundary",
+      "CLI account isolation is mandatory and runtime sandbox downgrade is rejected",
+      "Claude ignores replayed and nested terminal results, and rejects conflicting root proposals",
+      "Claude protocol failures retain only allowlisted terminal metadata and never expose internal output",
+      "Claude subscription opens the official terminal or Remote Control on the editor folder after personal confirmation",
+      "Codex extra credits opt-in requires the exact official ChatGPT identity and retains the quota and sandbox gates",
+      "Codex opens a personal terminal using the editor host and rejects API login and injected arguments",
+      "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+      "EOF without a terminal protocol marker and server errors keep the resource quarantined",
+      "HTTP ad-hoc terminal remains explicitly approved despite automatic grants: approve",
+      "HTTP ad-hoc terminal remains explicitly approved despite automatic grants: deny",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — deny",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — full",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — json",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — missing",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — replace",
+      "HTTP chat at an SSH browsing root confines Bash to an explicit project — root",
+      "JavaScript rendering is explicit or an empty app shell fallback; receipts describe observed rendered data",
+      "Nixlab exposes the native effort range and sends the selected maximum in VS Code",
+      "Nixlab exposes the native effort range and sends the selected maximum in Web",
+      "Nixlab publishes all native levels and forwards each explicit choice to the engine",
+      "PC guard rejects destructive shell requests before approval and permits ordinary local commands",
+      "Qwen4 GPU maps effort to its thinking template before dispatch for Chat and Responses",
+      "Qwen4 long input is limited to the qualified local node at 106496",
+      "Qwen4 long input is limited to the qualified local node at 98304",
+      "Responses SSE streams only redacted public snapshots before text and keeps them when terminal output omits summaries",
+      "SSH is strict noninteractive, fixed runner argv is shell-quoted and bad aliases rejected",
+      "SSH link loss before process launch sends one receipt check and never resends the command",
+      "SSH process recovery requires a dead launcher, matching gate and no child, including closed children",
+      "SSH transport negotiates and executes terminal inspection in the node workspace",
+      "Studio shows and searches the exact context reported by each deployment",
+      "TerminalEmulator parses ANSI SGR colors, cursor moves, line erasures, scrollback, and alternate screen",
+      "This PC uses the native terminal for the selected Windows chat folder without preparing an embedded PTY",
+      "VS Code binds terminal input to the selected server and starting folder",
+      "VS Code uses the embedded terminal for another server even with the same folder and hostname",
+      "Web binds terminal input to the selected server and starting folder",
+      "Windows chat keeps confirmed automation after a terminal request until Manual is selected",
+      "Windows editor offers native PowerShell with the current folder to structured and text-only models",
+      "Windows shell retains the profile and Path without forwarding editor or gateway configuration",
+      "a chat selection never authorizes a cold engine picked as a fallback or during handover",
+      "a completed terminal effect survives failed web completion without success or command replay",
+      "a configured local effort reaches chat and planning in its own wire dialect while workers use low",
+      "a dashboard disconnect keeps the admitted bridge switch and its lease until the terminal receipt",
+      "a disconnected client leaves inference running until its confirmed terminal receipt",
+      "a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in VS Code",
+      "a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in Web",
+      "a late VS Code host message avoids preparing a duplicate shell when restoring an SSH conversation",
+      "a matching editor folder retains its configured terminal recipe even without mission verification",
+      "a pending native terminal handoff is canceled on navigation without a fallback shell",
+      "a project shell needs a matching SSH chat root, a role with actions and an explicit safe subdirectory",
+      "a snapshot deadline between opening and reading a file rejects without an unhandled stream error",
+      "a stopped SSH chat is released only after the gated command is proved unstarted on its target",
+      "a stopped native shell reports partial output and writes that happened before the timeout",
+      "a terminal success with invalid structured output is charged but never dispatched",
+      "a verification outside the loaded activity page changes the edit choice without sending automatically",
+      "activity rail follows the selected server and conversation through Explorer, Git, terminal and back",
+      "an explicitly proposed shell and installed npm can run workspace scripts with dependencies in the sandbox",
+      "an open command follows live updates and collapses with the finished turn in VS Code",
+      "an open command follows live updates and collapses with the finished turn in Web",
+      "an optional snapshot timeout after execution preserves the command receipt without replay",
+      "an optional snapshot timeout before execution preserves the command receipt without replay",
+      "anthropic identifies a missing terminal marker and preserves quota errors",
+      "auto greeting is an immediate terminal service reply with no connected model or execution target",
+      "bootstrap programs are fixed shell-safe Node scripts; aliases and key metadata never become executable source",
+      "browser boundary qualifies a realistic 12-process tree including Chromium NamespaceSandbox PID-1 init and rejects forged secondary browser roles",
+      "browser boundary rejects sandbox disabling flag",
+      "browser boundary rejects unsandboxed zygote role",
+      "cancel after progress removes staging and reports a terminal pre-publication failure",
+      "cancelled chat with uncertain effects can accept an edited copy and later edits without losing the receipt",
+      "cancelling a chat during a Dual Strix launch retains both leases until receipt and never generates",
+      "cold Dual Strix activation takes both memory domains, warm media leaves the text engine free",
+      "collapse from the bottom of live steps keeps reading focus in VS Code",
+      "collapse from the bottom of live steps keeps reading focus in Web",
+      "command argv is never evaluated by a shell and provider environment secrets are absent",
+      "conversation messages reach the HTTP engine intact on explicit and inherited long-context routes",
+      "coordinator download recovery after a stop checks the approved path without replaying it",
+      "coordinator download replaces terminal handoff · 429 via native tools",
+      "coordinator download replaces terminal handoff · deny via JSON proposals",
+      "coordinator download replaces terminal handoff · deny via native tools",
+      "coordinator download replaces terminal handoff · timeout via native tools",
+      "coordinator download replaces terminal handoff · verify via JSON proposals",
+      "coordinator download replaces terminal handoff · verify via native tools",
+      "desktop project keeps a private folder per conversation through the editor terminal transport",
+      "direct terminal commands run the exact configured recipe through approval and the selected model sees the receipt",
+      "disconnect during a controller-only launch holds the reservation until the engine is ready and skips the departed client",
+      "each chat section collapses independently while nested rows keep their own state",
+      "editing a request with an uncertain receipt offers an explicit new message in VS Code after closing",
+      "editing a request with an uncertain receipt offers an explicit new message in VS Code while interrupted",
+      "editing a request with an uncertain receipt offers an explicit new message in Web after closing",
+      "editing a request with an uncertain receipt offers an explicit new message in Web while interrupted",
+      "editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain",
+      "editor command protection keeps ordinary PowerShell queries, builds and file receipts available",
+      "editor command protection rejects destructive and ambiguous operations across native shells",
+      "editor jobs expose filename search and use the exact approval digest for sandbox commands",
+      "editor native command binds literal argv, shell, folder and explicit approval to the observation",
+      "editor native command never dispatches when a new poll loses the shell during approval",
+      "editor native confirmation requires a terminal receipt for the approved operation",
+      "editor shell preview and receipt retain script lines and Unicode",
+      "editor terminal never shares a PTY across choices or conversations and drops revoked access",
+      "editor terminal uses host shell, authorized folder and bounded live PTY events",
+      "failed terminal input drops queued Enter and requires successful explicit reconnect without replay",
+      "gemini identifies a missing terminal marker and preserves quota errors",
+      "historical model IDs survive catalog discovery, account delegation and case-insensitive client selection",
+      "host tools stay on the registered server and are excluded from missions, terminal sessions and unattested folders",
+      "interrupted chat with uncertain effects can accept an edited copy and later edits without losing the receipt",
+      "large single-route inputs extend both API and adapter deadlines without granting the budget to other routes",
+      "legacy file and terminal outputs retain original output hash semantics and Unicode boundaries",
+      "live server transfers show evidence and closed chats forward fresh questions · VS Code",
+      "live server transfers show evidence and closed chats forward fresh questions · web",
+      "local aliases, node placement and effective windows stay in sync in VS Code",
+      "local aliases, node placement and effective windows stay in sync in Web",
+      "local reasoning follows the engine's on/off or level contract in VS Code",
+      "local reasoning follows the engine's on/off or level contract in Web",
+      "local terminals follow the displayed chat folder across target and role changes without issuing server shell requests",
+      "managed engine windows follow the actual profile across seed, discovery and operator edits",
+      "managed long chat uses the selected engine prefill limit and retains the project deadline",
+      "manual Qwen4 messages use the qualified window, without extending unrelated or automatic routes",
+      "mission grants use a separate administrative dialog with revision and explicit users (editor shell)",
+      "mission grants use a separate administrative dialog with revision and explicit users (web shell)",
+      "model discovery preserves exact usable windows across compact local families, list_models and chat",
+      "model edits respect engine limits and leave untouched defaults under coordinator control",
+      "native SSH terminal reuses its verified session and rejects stale, canceled and foreign targets",
+      "native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP",
+      "native terminal context checks the same grants and protected paths as the server PTY without opening a shell",
+      "native terminal opens the current SSH folder only on click and returns to the embedded terminal on a different host",
+      "non-operator user cannot access server terminal UI or terminal quick action",
+      "older chat turns retain saved terminal receipts when the run is outside the current history page",
+      "ollama identifies a missing terminal marker and preserves quota errors",
+      "only managed local nodes can configure an extended prefill deadline",
+      "openai-compatible identifies a missing terminal marker and preserves quota errors",
+      "openai-responses identifies a missing terminal marker and preserves quota errors",
+      "openai-responses rejects a terminal call missing its arguments and accepts the next independent request",
+      "openai-responses rejects contradictory incomplete terminal marker and accepts the next independent request",
+      "openai-responses rejects unfinished call before an empty terminal snapshot and accepts the next independent request",
+      "paged chat updates only retire terminals for removed or rebound conversations",
+      "partial snapshots never identify unchanged or missing paths and do not block terminal execution",
+      "project shell verifies access and identity and only rebases file observations for the chat",
+      "proposed commands retain argument boundaries, redact complete values and are never terminal receipts",
+      "public Qwen leaves reasoning to the engine by default and forwards an explicit budget",
+      "public Qwen streams complete tool calls with stable IDs and withholds an incomplete call",
+      "public updates appear once in the numbered steps in VS Code",
+      "public updates appear once in the numbered steps in Web",
+      "reasoning choices follow the model and are sent with the turn in VS Code",
+      "reasoning choices follow the model and are sent with the turn in Web",
+      "runner writes carry the applied diff and terminal receipts come only from an executed recipe",
+      "sandbox disabling markers are detected in flattened titles and NUL argv",
+      "sandbox hides sibling workspaces, credentials, hard links and host descriptors and denies host networking",
+      "sandbox lookup failure is a preflight observation, without approval, terminal or side effects",
+      "saved action updates remain attached to their own steps without a second index",
+      "server Explorer creates entries, pauses conversation creation during previews and opens terminal in the selected folder",
+      "server root terminal still opens when another user owns a legacy private project in a child folder, while direct access to that folder is denied",
+      "smart chat starts the explicitly selected standby engine with default reasoning",
+      "smart chat starts the explicitly selected standby engine with low reasoning",
+      "terminal API enforces operator ACLs, path boundaries, SSE owner isolation, and full local PTY lifecycle",
+      "terminal details request exact evidence only on expansion, show actual command and tolerate missing records",
+      "terminal inspection is bound to the workspace and its receipt survives a model failure",
+      "terminal outcomes use interruption and exit metadata, never claims inside the command or its output",
+      "the legacy Qwen operator API waits, loads from standby and returns the same model after a node admission race",
+      "the terminal executes each conversation on its own registered server directory and rejects a replaced directory",
+      "the terminal sidebar offers one open action before the first session and controls once a session exists",
+      "the verified sandbox runs literal argv at the approved cwd and records bytes, diff and limits",
+      "timeout and cancellation stop the sandbox and its descendant process without claiming success"
+    ],
+    "packageChanged": true,
+    "stagedSshHosts": 0
+  },
+  "reasoningChecks": {
+    "scope": "Temporary Chromium and VS Code profiles with public summaries and repeated action updates. No external model requests. The live timeline is injected after a local fixture reply.",
+    "stepTests": [
+      "public updates appear once in the numbered steps in VS Code",
+      "public updates appear once in the numbered steps in Web",
+      "saved action updates remain attached to their own steps without a second index"
+    ],
+    "liveProgress": {
+      "widths": [
+        1366,
+        360
+      ],
+      "publicSummary": true,
+      "singleTimeline": true,
+      "duplicateIndexAbsent": true,
+      "publicSteps": 2,
+      "stepsWithoutSummary": true,
+      "publicActionUpdate": true,
+      "measurementsSeparate": true,
+      "activityOnly": true,
+      "manualCollapse": true,
+      "finalCollapse": true,
+      "nestedMarkdown": true
+    },
+    "clients": [
+      {
+        "name": "pc-desktop",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "singleTimeline": true,
+        "duplicateIndexAbsent": true,
+        "summaryOverlapDeduplicated": true,
+        "footerCollapse": true,
+        "focusRestored": true,
+        "reopenPreservesNotes": true,
+        "noOverflow": true
+      },
+      {
+        "name": "mounted-desktop",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "singleTimeline": true,
+        "duplicateIndexAbsent": true,
+        "summaryOverlapDeduplicated": true,
+        "footerCollapse": true,
+        "focusRestored": true,
+        "reopenPreservesNotes": true,
+        "noOverflow": true
+      },
+      {
+        "name": "local-web",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "singleTimeline": true,
+        "duplicateIndexAbsent": true,
+        "summaryOverlapDeduplicated": true,
+        "footerCollapse": true,
+        "focusRestored": true,
+        "reopenPreservesNotes": true,
+        "noOverflow": true
+      },
+      {
+        "name": "mobile-web",
+        "modelSelectionSentence": true,
+        "steps": 3,
+        "publicNotes": 2,
+        "singleTimeline": true,
+        "duplicateIndexAbsent": true,
+        "summaryOverlapDeduplicated": true,
+        "footerCollapse": true,
+        "focusRestored": true,
+        "reopenPreservesNotes": true,
+        "noOverflow": true
+      }
+    ]
+  },
+  "approvalLabelChecks": {
+    "scope": "Isolated Chromium and VS Code with a temporary coordinator. Display labels and grant revocation checked for each client in terminalChatChecks.",
+    "labels": [
+      "Manuale",
+      "Automatica",
+      "Full Access"
+    ],
+    "clients": [
+      "pc-desktop",
+      "mounted-desktop",
+      "local-web",
+      "mobile-web"
+    ],
+    "regressionTests": [
+      "ordered approval levels remain accessible across languages and a downgrade false",
+      "ordered approval levels remain accessible across languages and a downgrade true",
+      "a command entered in chat uses the chat approval setting without starting a mission"
+    ]
+  },
+  "terminalChatChecks": {
+    "checkedAt": "2026-12-22T11:46:41.168Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "sidebar": "primary",
+        "distinctMachinesAtSamePath": true,
+        "nativeTerminalOnThisPC": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "singleTimeline": true,
+          "duplicateIndexAbsent": true,
+          "summaryOverlapDeduplicated": true,
+          "footerCollapse": true,
+          "focusRestored": true,
+          "reopenPreservesNotes": true,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 9,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 28,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "sidebar": "secondary",
+        "distinctMachinesAtSamePath": true,
+        "nativeTerminalOnThisPC": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "singleTimeline": true,
+          "duplicateIndexAbsent": true,
+          "summaryOverlapDeduplicated": true,
+          "footerCollapse": true,
+          "focusRestored": true,
+          "reopenPreservesNotes": true,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 10,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 24,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "singleTimeline": true,
+          "duplicateIndexAbsent": true,
+          "summaryOverlapDeduplicated": true,
+          "footerCollapse": true,
+          "focusRestored": true,
+          "reopenPreservesNotes": true,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 83,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 26,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "embeddedTerminalOnServer": true,
+        "draftPreserved": true,
+        "progressFixture": {
+          "modelSelectionSentence": true,
+          "steps": 3,
+          "publicNotes": 2,
+          "singleTimeline": true,
+          "duplicateIndexAbsent": true,
+          "summaryOverlapDeduplicated": true,
+          "footerCollapse": true,
+          "focusRestored": true,
+          "reopenPreservesNotes": true,
+          "noOverflow": true
+        },
+        "permissionLevels": {
+          "levels": [
+            "Manuale",
+            "Automatica",
+            "Full Access"
+          ],
+          "observed": [
+            1,
+            2,
+            3,
+            2,
+            1
+          ],
+          "serverGrantRevoked": true
+        },
+        "permanentFullAccess": true,
+        "amberSelector": true,
+        "redundantBannerAbsent": true,
+        "outgoingOnFirstFrame": true,
+        "composerClearedBeforeAcknowledgement": true,
+        "heldRequestMs": 750,
+        "observedOutgoingMs": 16,
+        "firstChunkBeforeFinish": true,
+        "observedFirstChunkMs": 31,
+        "acknowledged": true,
+        "requestCount": 1,
+        "maximumDisplayedCopies": 1,
+        "canonicalUserMessages": 1,
+        "fixtureReply": true,
+        "localFixtureCalls": 1,
+        "externalModelsInvoked": 0
+      }
+    ],
+    "localCoordinator": {
+      "sameMachine": true,
+      "nativeBeforeChat": true,
+      "nativeAfterChat": true,
+      "confirmedRequests": 2,
+      "integratedRequests": 0,
+      "draftPreserved": true,
+      "externalModelsInvoked": 0
+    },
+    "scope": "Isolated VS Code and Chromium, synthetic administrator, temporary SQLite, one loopback model stream per send. Times are observations during these checks only."
+  },
+  "explorerChecks": {
+    "checkedAt": "2026-12-22T11:46:35.766Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "verifiedServerResponses": 3,
+        "sidebar": "primary",
+        "distinctMachinesAtSamePath": true,
+        "localNativeBeforeAndAfter": true,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "verifiedServerResponses": 3,
+        "sidebar": "secondary",
+        "distinctMachinesAtSamePath": true,
+        "localNativeBeforeAndAfter": true,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "verifiedServerResponses": 3,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "verifiedServerResponses": 3,
+        "embeddedBeforeChat": true,
+        "treeAndGridPreviewVerified": true,
+        "draftPreserved": true,
+        "modelCalls": 0
+      }
+    ],
+    "localCoordinator": {
+      "sameMachine": true,
+      "nativeBeforeAndAfterChat": true,
+      "draftPreserved": true,
+      "modelCalls": 0
+    }
+  },
+  "attachmentChecks": {
+    "checkedAt": "2026-12-22T11:46:37.081Z",
+    "cases": [
+      {
+        "client": "pc-desktop",
+        "width": 298,
+        "verification": "focus-bootstrap",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mounted-desktop",
+        "width": 290,
+        "verification": "focus-bootstrap",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "local-web",
+        "width": 1380,
+        "verification": "page-reload",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      },
+      {
+        "client": "mobile-web",
+        "width": 375,
+        "verification": "page-reload",
+        "originalBytesChecked": true,
+        "draftPreserved": true,
+        "keyboard": true,
+        "textPreview": true,
+        "imagePreview": true,
+        "libraryPreviewWithoutSelection": true,
+        "removalPersisted": true,
+        "modelCalls": 0
+      }
+    ]
+  },
+  "interactionChecks": {
+    "checkedAt": "2026-12-22T11:46:37.326Z",
+    "cases": [
+      {
+        "client": "desktop",
+        "scenario": "pc",
+        "width": 298,
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "stepNotes": {
+          "publicUpdates": 5,
+          "uniqueNotes": 4,
+          "steps": [
+            2,
+            8,
+            17,
+            18
+          ],
+          "noDuplicatePanel": true,
+          "checkedClosed": true,
+          "checkedOpen": true,
+          "liveRefresh": true,
+          "checkedComplete": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "desktop",
+        "scenario": "mounted",
+        "width": 298,
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "stepNotes": {
+          "publicUpdates": 5,
+          "uniqueNotes": 4,
+          "steps": [
+            2,
+            8,
+            17,
+            18
+          ],
+          "noDuplicatePanel": true,
+          "checkedClosed": true,
+          "checkedOpen": true,
+          "liveRefresh": true,
+          "checkedComplete": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "web",
+        "scenario": "local",
+        "width": 1380,
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "stepNotes": {
+          "publicUpdates": 5,
+          "uniqueNotes": 4,
+          "steps": [
+            2,
+            8,
+            17,
+            18
+          ],
+          "noDuplicatePanel": true,
+          "checkedClosed": true,
+          "checkedOpen": true,
+          "liveRefresh": true,
+          "checkedComplete": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "web",
+        "scenario": "mobile",
+        "width": 375,
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "stepNotes": {
+          "publicUpdates": 5,
+          "uniqueNotes": 4,
+          "steps": [
+            2,
+            8,
+            17,
+            18
+          ],
+          "noDuplicatePanel": true,
+          "checkedClosed": true,
+          "checkedOpen": true,
+          "liveRefresh": true,
+          "checkedComplete": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      },
+      {
+        "client": "web",
+        "scenario": "ssh",
+        "width": 1380,
+        "effortLevels": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "modelWindows": [
+          {
+            "alias": "nixlab-1214",
+            "context": 1048558
+          },
+          {
+            "alias": "qwen4-rtx-qa",
+            "context": 106496
+          }
+        ],
+        "stepNotes": {
+          "publicUpdates": 5,
+          "uniqueNotes": 4,
+          "steps": [
+            2,
+            8,
+            17,
+            18
+          ],
+          "noDuplicatePanel": true,
+          "checkedClosed": true,
+          "checkedOpen": true,
+          "liveRefresh": true,
+          "checkedComplete": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "liveSummary": "#8 · Download nel progetto",
+        "quietHeader": true,
+        "selectionInHistory": true,
+        "intelligentDefault": true,
+        "policyAlternatives": true,
+        "localOnly": true,
+        "coordinatorToolReceipt": true,
+        "simulatedTimelineChecked": true,
+        "simulatedTransfer": {
+          "sample": "30.3 KiB / 386.03 GiB · <0.1%",
+          "completed": 0,
+          "total": 1,
+          "noNewMessage": true,
+          "additionalProviderCalls": 0,
+          "noOverflow": true
+        }
+      }
+    ]
+  },
+  "remoteChecks": {
+    "checkedAt": "2026-12-22T11:47:57.297Z",
+    "realHosts": 4,
+    "verifiedSshTargets": 6,
+    "readOnlyLookups": 8,
+    "runnerHashesMatched": true,
+    "configurationHashesUnchanged": true,
+    "journalGenerationsUnchanged": true
+  },
+  "previousDirectDeployment": {
+    "sourceBaseRevision": "8366d008284e812fb8e0bda9e9e4b7477982d3bb",
+    "sourcePatchSha256": "b3c12ed34eb16244899e0b6b6fd7cdbce71c69613639220a4315eec6f082dba7",
+    "priorPublicationCommit": "327e2f35c9dbe5fa926162ca0fc793a2f9343f36",
+    "matchesPublishedRuntime": false,
+    "classicFilesPreserved": 6,
+    "artifactDigest": "464f08bb3e30986c69b2193d086424aa1a6b26eb78691cac57017bb33ab3ba33",
+    "vsixSha256": "040603ca650757a8458629f846a22834175ab466fd191cb6beecd1c854add7fb",
+    "installedVsixBeforeRollout": "fadf9dbacd216ca2a8a5bd773d467655d8c1295d386feef37233dd61adcb57e7"
+  },
+  "scope": "catalog-effort",
+  "qualifiedAt": "2026-12-22T11:48:03.774Z",
+  "sourceRevision": "c02b5770aa0c3867939434d53b6c3ad0dca16317",
+  "sourceTree": "81c34d5630a972e8edd319ed7309edd3286d08a7",
+  "sourceTests": {
+    "tests": 2428,
+    "pass": 2428,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+  "declaredLimits": [
+    "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
+    "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
+    "I controlli su quattro host SSH confrontano le impronte del runner e della configurazione, i sei collegamenti e lo stato dei registri. Controllano anche la presenza e l’assenza di percorsi campione. Le prove dell’Explorer e degli allegati usano file di prova in ambiente isolato.",
+    "Le prove dei comandi usano il runner e la sandbox Linux con un trasporto SSH simulato. Nessun comando di progetto è lanciato nelle chat degli utenti.",
+    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. Il coordinatore di partenza includeva una correzione locale successiva alla pubblicazione. Il verbale distingue il digest operativo da quello del pacchetto precedente."
+  ],
+  "runner": {
+    "sha256": "709c2e8c010eb3991fdfddd565a093a254e25f90c0d25f285455d9f4e9f8ac49",
+    "previousSha256": "709c2e8c010eb3991fdfddd565a093a254e25f90c0d25f285455d9f4e9f8ac49",
+    "changed": false,
+    "scope": "Built SSH runner in the qualified candidate"
+  },
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "ae778172f155661bed532b53f521b6ba2dbcca848489103f31192bf30cf14d71",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2070475,
+  "vsixSha256": "04f5df6948640091dc31c166a858d40709ca6e765ab6a5adc1d8d6471923298e",
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "001dac67e4653f779364d756efbb1ecd1c5dde98678734817d1666ab77ab78b0",
+    "runtimeArtifactDigest": "ae778172f155661bed532b53f521b6ba2dbcca848489103f31192bf30cf14d71",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "selectedPassingTests": [
+    "A coordinator checks named remote weights without switching chat or transferring contents via JSON proposals",
+    "A coordinator checks named remote weights without switching chat or transferring contents via native tools",
+    "Antigravity auth-required disables stale routes and offers verified terminal instructions without claiming login success",
+    "Antigravity discovery uses an actual ACP handshake and only advertised model choices",
+    "Antigravity exposes each ACP model with its own supported effort options",
+    "Antigravity merges incremental tool reports by ACP call ID and exposes only reasoning activity",
+    "Antigravity text namespace hides the project, protects the working directory and isolates host loopback",
+    "Antigravity text sandbox preflight aborts promptly and never starts a CLI without its verified boundary",
+    "CLI account isolation is mandatory and runtime sandbox downgrade is rejected",
+    "CUDA telemetry follows the resident Qwen4 route, keeps Qwen3.8 distinct and clears on loss of readiness",
+    "Chat Completions streams reasoning and distinct tool argument fragments before the final receipt",
+    "Claude API discovers paginated models and preserves native tool IDs, thinking signature and effort",
+    "Claude ignores replayed and nested terminal results, and rejects conflicting root proposals",
+    "Claude in direct chat reads files through the coordinator without obtaining write or command tools",
+    "Claude protocol failures retain only allowlisted terminal metadata and never expose internal output",
+    "Claude refresh can introduce a versioned route and dispatch it with a supported low effort",
+    "Claude streams top-level answer text once and reports reasoning activity without its contents",
+    "Claude subscription opens the official terminal or Remote Control on the editor folder after personal confirmation",
+    "Codex extra credits opt-in requires the exact official ChatGPT identity and retains the quota and sandbox gates",
+    "Codex keeps trusted coordinator instructions separate from user and tool history on the wire",
+    "Codex opens a personal terminal using the editor host and rejects API login and injected arguments",
+    "Dual Strix permits resident Qwen beside media but fences a distributed switch and respects wait order",
+    "EOF without a terminal protocol marker and server errors keep the resource quarantined",
+    "Explorer drops previous root results on changes of server, user grants or restricted access",
+    "Full Access Always is explicit, survives refresh without a deadline and can still be revoked",
+    "Full Access Always persists across coordinator restarts and revocation survives a restart",
+    "Full Access confirms the chat, server, workspace and duration, sends the server grant and revokes while a run is active",
+    "Full Access covers workspace scripts but preserves separate decisions for high impact proposals",
+    "Full Access editor commands require a separate installation decision and never replay a denied install",
+    "Full Access expires on screen without a refresh and switches to Manual",
+    "Full Access fails closed on activation error, preserves a failed revocation and honors remote revocation",
+    "Full Access in a trusted VS Code chat uses the linked folder proof, and a revoked host cannot borrow the grant",
+    "Full Access is owner-only and bound to the current folder, role, clock and confirmation",
+    "Full Access never follows a changed folder and does not become available through a forged operator selection",
+    "Full Access recognizes Windows Git options only inside verified project folders",
+    "Full Access records the authorized process in its turn and still prompts after revocation",
+    "Full Access runs successive workspace scripts with the current PC proof and no extra approval",
+    "Full Access verifies nested Git status and history without additional PC prompts",
+    "HTTP ad-hoc terminal remains explicitly approved despite automatic grants: approve",
+    "HTTP ad-hoc terminal remains explicitly approved despite automatic grants: deny",
+    "HTTP admin chat service_restart with Full Access honors manual service policy",
+    "HTTP admin chat service_restart with Full Access inherits the automatic service grant",
+    "HTTP chat at an SSH browsing root confines Bash to an explicit project — deny",
+    "HTTP chat at an SSH browsing root confines Bash to an explicit project — full",
+    "HTTP chat at an SSH browsing root confines Bash to an explicit project — json",
+    "HTTP chat at an SSH browsing root confines Bash to an explicit project — missing",
+    "HTTP chat at an SSH browsing root confines Bash to an explicit project — replace",
+    "HTTP chat at an SSH browsing root confines Bash to an explicit project — root",
+    "JavaScript rendering is explicit or an empty app shell fallback; receipts describe observed rendered data",
+    "Linux desktop recognizes a coordinator registration only while its machine proof matches",
+    "Maya activation switches an advertised unloaded ID once, then waits for its loaded observation",
+    "Maya profiles in server configuration require distinct local physical models and cannot chain or target another provider",
+    "Maya profiles retain account grants, physical identity, resource leases and independent archive state across discovery and reseeding",
+    "Maya profiles send the native model and their own explicit mode on each request",
+    "Maya reports residency in status.value; OpenAI can report just the resident ID",
+    "Maya variants retain one CUDA account and physical model across public chat, Responses, and project conversations",
+    "Nixlab exposes the native effort range and sends the selected maximum in VS Code",
+    "Nixlab exposes the native effort range and sends the selected maximum in Web",
+    "Nixlab publishes all native levels and forwards each explicit choice to the engine",
+    "PC guard rejects destructive shell requests before approval and permits ordinary local commands",
+    "Qwen4 CUDA keeps the 35B catalogue rank and its operator label without merging deployments",
+    "Qwen4 GPU maps effort to its thinking template before dispatch for Chat and Responses",
+    "Qwen4 long input is limited to the qualified local node at 106496",
+    "Qwen4 long input is limited to the qualified local node at 98304",
+    "Remote SSH on another server browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Remote SSH recognizes a coordinator registration only while its machine proof matches",
+    "Remote SSH routes a chat link to the far server on the matching Explorer surface",
+    "Remote SSH routes a chat link to the near server on the matching Explorer surface",
+    "Remote SSH without identity browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Remote SSH without workspace trust browses a registered server and previews its files inside YED1Z before opening a chat",
+    "Responses SSE streams only redacted public snapshots before text and keeps them when terminal output omits summaries",
+    "SSH download disconnect distinguishes transport loss before and after the approval write",
+    "SSH is strict noninteractive, fixed runner argv is shell-quoted and bad aliases rejected",
+    "SSH link loss before process launch sends one receipt check and never resends the command",
+    "SSH model store checks an existing shard once from an engine chat via JSON proposals",
+    "SSH model store checks an existing shard once from an engine chat via native tools",
+    "SSH negotiates asset export on existing calls, transfers only approved chunks and journals verified paths",
+    "SSH process recovery requires a dead launcher, matching gate and no child, including closed children",
+    "SSH shared model download refusal via JSON proposals",
+    "SSH shared model download refusal via native tools",
+    "SSH transport negotiates and executes terminal inspection in the node workspace",
+    "SSH workspace download refusal via JSON proposals",
+    "SSH workspace download refusal via native tools",
+    "Studio project archive restores all source bytes and rejects a changed object without leaving partial files",
+    "Studio shows and searches the exact context reported by each deployment",
+    "TerminalEmulator parses ANSI SGR colors, cursor moves, line erasures, scrollback, and alternate screen",
+    "This PC uses the native terminal for the selected Windows chat folder without preparing an embedded PTY",
+    "VS Code binds terminal input to the selected server and starting folder",
+    "VS Code blocks incomplete submissions, rechecks missing files and preserves the draft on failure",
+    "VS Code clipboard images are scoped draft attachments",
+    "VS Code keeps uploads when a new chat and its file both beat the catalog refresh",
+    "VS Code loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "VS Code opens library, draft, sent and edit attachments independently of removing or submitting",
+    "VS Code outside the SSH workspace host browses a registered server and previews its files inside YED1Z before opening a chat",
+    "VS Code pages notes and can publish and retract a handoff through the shared gateway transport",
+    "VS Code reconciles early frames, preview withdrawal and the verified answer",
+    "VS Code reviews exactly one turn’s pinned downloads and leaves other decisions intact",
+    "VS Code scopes the picker, draft restoration and submitted attachments to the current chat",
+    "VS Code uses only native Explorer from both activity bars and for Windows chat links",
+    "VS Code uses the embedded terminal for another server even with the same folder and hostname",
+    "Web binds terminal input to the selected server and starting folder",
+    "Web blocks incomplete submissions, rechecks missing files and preserves the draft on failure",
+    "Web clipboard images are scoped draft attachments",
+    "Web keeps uploads when a new chat and its file both beat the catalog refresh",
+    "Web loads an accepted turn and unlocks Stop independently of a slow draft save",
+    "Web opens library, draft, sent and edit attachments independently of removing or submitting",
+    "Web reconciles early frames, preview withdrawal and the verified answer",
+    "Web reviews exactly one turn’s pinned downloads and leaves other decisions intact",
+    "Web scopes the picker, draft restoration and submitted attachments to the current chat",
+    "Windows chat keeps confirmed automation after a terminal request until Manual is selected",
+    "Windows editor offers native PowerShell with the current folder to structured and text-only models",
+    "Windows shell retains the profile and Path without forwarding editor or gateway configuration",
+    "a Remote SSH host change invalidates a native handoff without a new server selection",
+    "a chat selection never authorizes a cold engine picked as a fallback or during handover",
+    "a command entered in chat uses the chat approval setting without starting a mission",
+    "a completed terminal effect survives failed web completion without success or command replay",
+    "a configured local effort reaches chat and planning in its own wire dialect while workers use low",
+    "a dashboard disconnect keeps the admitted bridge switch and its lease until the terminal receipt",
+    "a disconnected client leaves inference running until its confirmed terminal receipt",
+    "a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in VS Code",
+    "a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in Web",
+    "a late VS Code host message avoids preparing a duplicate shell when restoring an SSH conversation",
+    "a late dependency joins a pending transfer without repeating it and new receipts keep their tool IDs",
+    "a local chat streams mixed web and file calls, then receives the paired results with the selected effort",
+    "a long-window draft survives web to editor handoff before a route is selected",
+    "a matching editor folder retains its configured terminal recipe even without mission verification",
+    "a mismatched mesh keeps the download available and retries only on request",
+    "a model requires the complete shard set and a successful post-transfer test if requested",
+    "a pending native terminal handoff is canceled on navigation without a fallback shell",
+    "a project shell needs a matching SSH chat root, a role with actions and an explicit safe subdirectory",
+    "a provider with only a reasoning signal retains measured activity without inventing a summary",
+    "a quota failure after streamed reasoning cannot start an alternate account",
+    "a recorded Full Access approval is only visible inside its own receipt",
+    "a shared model download disconnected before consent does not interrupt sibling files",
+    "a snapshot deadline between opening and reading a file rejects without an unhandled stream error",
+    "a stale Automatic dialog cannot revoke a newly activated Full Access grant",
+    "a stopped SSH chat is released only after the gated command is proved unstarted on its target",
+    "a stopped native shell reports partial output and writes that happened before the timeout",
+    "a stopped transfer needs a new exact grant before its partial can be reused",
+    "a terminal success with invalid structured output is charged but never dispatched",
+    "a timely decision survives a long queue but cannot be used for a different file, stale permission or second handoff",
+    "a verification outside the loaded activity page changes the edit choice without sending automatically",
+    "account-key handoff format cannot elevate roles or restore a revoked migrated key",
+    "activity rail follows the selected server and conversation through Explorer, Git, terminal and back",
+    "admin Explorer browses read-only paths, never offers mutations and clears previews on a role change",
+    "an explicitly proposed shell and installed npm can run workspace scripts with dependencies in the sandbox",
+    "an inline image reaches only a vision route and its actual output budget, reasoning and answer survive the public facade",
+    "an observation for a different target cannot trigger the native SSH handoff",
+    "an open command follows live updates and collapses with the finished turn in VS Code",
+    "an open command follows live updates and collapses with the finished turn in Web",
+    "an optional snapshot timeout after execution preserves the command receipt without replay",
+    "an optional snapshot timeout before execution preserves the command receipt without replay",
+    "anthropic identifies a missing terminal marker and preserves quota errors",
+    "attachment ACL, integrity and shared-byte deletion preserve other owners’ files",
+    "attachment-only edits are persisted without requiring text input, including removal",
+    "authenticated media API persists a private manifest, validates downloads and refreshes the pinned registry",
+    "auto greeting is an immediate terminal service reply with no connected model or execution target",
+    "automatic approval stays with one chat and a pending decision remains actionable",
+    "balanced team renders inherited model choices and keeps untouched defaults dynamic",
+    "bootstrap programs are fixed shell-safe Node scripts; aliases and key metadata never become executable source",
+    "browser boundary qualifies a realistic 12-process tree including Chromium NamespaceSandbox PID-1 init and rejects forged secondary browser roles",
+    "browser boundary rejects sandbox disabling flag",
+    "browser boundary rejects unsandboxed zygote role",
+    "busy preferred model uses an allowed alternative while preserving conversation and actual response route",
+    "cancel after progress removes staging and reports a terminal pre-publication failure",
+    "cancelled chat with uncertain effects can accept an edited copy and later edits without losing the receipt",
+    "cancelling a chat during a Dual Strix launch retains both leases until receipt and never generates",
+    "chat previews only the current message’s image attachments and retains downloads in VS Code",
+    "chat previews only the current message’s image attachments and retains downloads in Web",
+    "close keeps the download verifiable in history after a runner error in VS Code",
+    "close keeps the download verifiable in history after a runner error in Web",
+    "cold Dual Strix activation takes both memory domains, warm media leaves the text engine free",
+    "collapse from the bottom of live steps keeps reading focus in VS Code",
+    "collapse from the bottom of live steps keeps reading focus in Web",
+    "command argv is never evaluated by a shell and provider environment secrets are absent",
+    "consultations recheck the effective reasoning format even when absent from the stored route",
+    "conversation messages reach the HTTP engine intact on explicit and inherited long-context routes",
+    "coordinator download recovery after a stop checks the approved path without replaying it",
+    "coordinator download replaces terminal handoff · 429 via native tools",
+    "coordinator download replaces terminal handoff · deny via JSON proposals",
+    "coordinator download replaces terminal handoff · deny via native tools",
+    "coordinator download replaces terminal handoff · timeout via native tools",
+    "coordinator download replaces terminal handoff · verify via JSON proposals",
+    "coordinator download replaces terminal handoff · verify via native tools",
+    "coordinator survives a disconnected transfer, verifies the saved prefix and reuses the result",
+    "delivery failure protects the sent draft and subsequent input (typing: false)",
+    "delivery failure protects the sent draft and subsequent input (typing: true)",
+    "desktop project keeps a private folder per conversation through the editor terminal transport",
+    "direct download validates the approved URL and destination, streams across a signed redirect and seals the receipt",
+    "direct terminal commands run the exact configured recipe through approval and the selected model sees the receipt",
+    "disconnect during a controller-only launch holds the reservation until the engine is ready and skips the departed client",
+    "discovery keeps switchable Qwen and GLM routes and quotas on their own accounts at the same endpoint",
+    "doc.docx uses authorized extracted text, refuses legacy base64 and downloads the unchanged original",
+    "doc.pdf uses authorized extracted text, refuses legacy base64 and downloads the unchanged original",
+    "download decisions are scoped to one destination and partial counts reflect receipts after compaction",
+    "download is limited to enabled servers, operators and writable child workspaces",
+    "download progress updates in the same expanded action while the task is running",
+    "download refreshes signed redirects and carries the pending tail and checksum over short CDN ranges",
+    "download summary distinguishes verified receipts and expired proposals from unrelated actions in either language",
+    "download worker stopped after fsync · changed",
+    "download worker stopped after fsync · corrupt",
+    "download worker stopped after fsync · ignoreRange",
+    "download worker stopped after fsync · ok",
+    "durable download recovers SSH loss at event without repeating grant or GET",
+    "durable download recovers SSH loss at result without repeating grant or GET",
+    "durable pinned downloads in the shared store preserve explicit approvals and per-file receipts",
+    "each chat section collapses independently while nested rows keep their own state",
+    "editing a request with an uncertain receipt offers an explicit new message in VS Code after closing",
+    "editing a request with an uncertain receipt offers an explicit new message in VS Code while interrupted",
+    "editing a request with an uncertain receipt offers an explicit new message in Web after closing",
+    "editing a request with an uncertain receipt offers an explicit new message in Web while interrupted",
+    "editing only the attachments sends the replacement list over HTTP and keeps an unrelated draft",
+    "editor channel requires a negotiated sandbox, rechecks heartbeat authority and marks a lost approved process uncertain",
+    "editor command protection keeps ordinary PowerShell queries, builds and file receipts available",
+    "editor command protection rejects destructive and ambiguous operations across native shells",
+    "editor exports only on negotiated authenticated channel, binding consent and rechecking the file at download",
+    "editor jobs expose filename search and use the exact approval digest for sandbox commands",
+    "editor native command binds literal argv, shell, folder and explicit approval to the observation",
+    "editor native command never dispatches when a new poll loses the shell during approval",
+    "editor native confirmation requires a terminal receipt for the approved operation",
+    "editor native consent in manual mode prompts for every command in the same folder and after reconnection",
+    "editor shell preview and receipt retain script lines and Unicode",
+    "editor terminal never shares a PTY across choices or conversations and drops revoked access",
+    "editor terminal uses host shell, authorized folder and bounded live PTY events",
+    "existing file is never overwritten or attributed to a new transfer · false",
+    "existing file is never overwritten or attributed to a new transfer · true",
+    "expired proposals never run and a restart fences only a transfer handed off to the runner",
+    "explicit model uses smart management while respecting manual pins and prior rules in VS Code",
+    "explicit model uses smart management while respecting manual pins and prior rules in Web",
+    "failed terminal input drops queued Enter and requires successful explicit reconnect without replay",
+    "five SSH downloads prompt together, run two at a time and overlap a chat read",
+    "gemini identifies a missing terminal marker and preserves quota errors",
+    "historical model IDs survive catalog discovery, account delegation and case-insensitive client selection",
+    "host tools stay on the registered server and are excluded from missions, terminal sessions and unattested folders",
+    "initial model choice explains selection in the existing step in VS Code",
+    "initial model choice explains selection in the existing step in Web",
+    "intelligent queue gives local work a grace period then admits an approved cloud route without another inference with explicit reasoning",
+    "interrupted chat with uncertain effects can accept an edited copy and later edits without losing the receipt",
+    "jobs are attached once to their own turn, PNG preview and downloads use the manifest, switching chats removes the choice",
+    "large download tolerates separated connection losses without repeating already hashed blocks",
+    "large single-route inputs extend both API and adapter deadlines without granting the budget to other routes",
+    "legacy SSH download inspection binds the approval and retires a stopped chat without replay",
+    "legacy chat text parts and generation options reach Qwen and each streamed chunk identifies the requested model",
+    "legacy file and terminal outputs retain original output hash semantics and Unicode boundaries",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Controlla il materiale disponibile per questo turno.",
+    "linked desktop chat preserves the selected mode and authenticated session with explicit automatic approvals: Crea il file approved.txt con il contenuto concordato.",
+    "live reasoning checkpoints survive refresh, replace partial summaries and never publish private fields",
+    "live server transfers show evidence and closed chats forward fresh questions · VS Code",
+    "live server transfers show evidence and closed chats forward fresh questions · web",
+    "local VS Code browses a registered server and previews its files inside YED1Z before opening a chat",
+    "local aliases, node placement and effective windows stay in sync in VS Code",
+    "local aliases, node placement and effective windows stay in sync in Web",
+    "local reasoning follows the engine's on/off or level contract in VS Code",
+    "local reasoning follows the engine's on/off or level contract in Web",
+    "local reasoning is scoped to the deployed provider and model with no duplicated Maya levels",
+    "local terminals follow the displayed chat folder across target and role changes without issuing server shell requests",
+    "managed engine windows follow the actual profile across seed, discovery and operator edits",
+    "managed long chat uses the selected engine prefill limit and retains the project deadline",
+    "manual Qwen4 messages use the qualified window, without extending unrelated or automatic routes",
+    "manual model IDs work with an unsupported model catalog and remain explicitly unverified",
+    "manual models validate account, expose unknown capability and archive with restore",
+    "mission grants use a separate administrative dialog with revision and explicit users (editor shell)",
+    "mission grants use a separate administrative dialog with revision and explicit users (web shell)",
+    "model discovery preserves exact usable windows across compact local families, list_models and chat",
+    "model edits respect engine limits and leave untouched defaults under coordinator control",
+    "model handoff recovers observed failures and follow-up diffs resolve server-owned lines",
+    "model hashes share two slots, fence transfers at the same path and release unrelated workspace work",
+    "model settings describe a binary engine without overriding its reasoning contract",
+    "model-selected chat handles quota refusal at reasoning without changing model or replaying output",
+    "mounted Maya metrics require an authenticated unique resident on both sides of the scrape",
+    "native Codex turn relays approvals, captures usage, captures reasoning and observes quota",
+    "native Explorer handoff keeps the active icon, a retry button and the original draft when the host fails",
+    "native IDE handoffs open only installed fixed views in the current editor with no project paths or command arguments",
+    "native SSH terminal reuses its verified session and rejects stale, canceled and foreign targets",
+    "native chat command needs a fresh editor confirmation and returns the actual terminal receipt over HTTP",
+    "native downloads keep opaque file bytes and credentials in the extension host and reject stale bundles",
+    "native handoff RPC exposes capabilities and errors separately from project and editor binding",
+    "native large draft, message and attachment bodies use scoped transport limits",
+    "native portal handoff preserves project context using only the configured origin without credentials, arbitrary views or URLs",
+    "native terminal context checks the same grants and protected paths as the server PTY without opening a shell",
+    "native terminal opens the current SSH folder only on click and returns to the embedded terminal on a different host",
+    "non-operator user cannot access server terminal UI or terminal quick action",
+    "older chat turns retain saved terminal receipts when the run is outside the current history page",
+    "older coordinators keep the timed Full Access choices only",
+    "ollama identifies a missing terminal marker and preserves quota errors",
+    "one-turn limits pause Full Access without renewing it, and choosing Automatic revokes it",
+    "only managed local nodes can configure an extended prefill deadline",
+    "openai-compatible identifies a missing terminal marker and preserves quota errors",
+    "openai-responses identifies a missing terminal marker and preserves quota errors",
+    "openai-responses rejects a terminal call missing its arguments and accepts the next independent request",
+    "openai-responses rejects contradictory incomplete terminal marker and accepts the next independent request",
+    "openai-responses rejects unfinished call before an empty terminal snapshot and accepts the next independent request",
+    "ordered approval levels remain accessible across languages and a downgrade false",
+    "ordered approval levels remain accessible across languages and a downgrade true",
+    "overlapping effects execute once and reads after a transfer leave the parent free",
+    "paged chat updates only retire terminals for removed or rebound conversations",
+    "partial snapshots never identify unchanged or missing paths and do not block terminal execution",
+    "preview rejects a mismatched reply and can retry a failed image without losing the download",
+    "project shell verifies access and identity and only rebases file observations for the chat",
+    "proposed commands retain argument boundaries, redact complete values and are never terminal receipts",
+    "providers without a public summary disclose only measured reasoning activity",
+    "public Qwen leaves reasoning to the engine by default and forwards an explicit budget",
+    "public Qwen streams complete tool calls with stable IDs and withholds an incomplete call",
+    "public updates appear once in the numbered steps in VS Code",
+    "public updates appear once in the numbered steps in Web",
+    "queued Full Access expires to Manual without blocking or passing a stale editor approval",
+    "queued download approvals keep dependencies and release worker slots, including on cancellation",
+    "read retries require matching coordinator arguments, tool and workspace",
+    "reasoning choices follow the model and are sent with the turn in VS Code",
+    "reasoning choices follow the model and are sent with the turn in Web",
+    "reasoning_content / stream=false",
+    "reasoning_content / stream=true",
+    "recovery requires the exact download, a stopped executor and observed absence, including legacy receipts",
+    "resume model choice handles cancellation, lost availability, stale turns and failures before the first reply",
+    "resuming a turn only keeps its own Full Access grant, original different-expiry editor false",
+    "resuming a turn only keeps its own Full Access grant, original different-expiry editor true",
+    "resuming a turn only keeps its own Full Access grant, original full_hidden editor false",
+    "resuming a turn only keeps its own Full Access grant, original full_hidden editor true",
+    "resuming a turn only keeps its own Full Access grant, original full_old editor false",
+    "resuming a turn only keeps its own Full Access grant, original full_old editor true",
+    "resuming a turn only keeps its own Full Access grant, original undefined editor false",
+    "resuming a turn only keeps its own Full Access grant, original undefined editor true",
+    "review of expired downloads prepares only an editable draft · false",
+    "review of expired downloads prepares only an editable draft · true",
+    "root and external partial files stay protected, even with an allowed host",
+    "runner measurements keep hash work, transfers and stale rates distinct",
+    "runner writes carry the applied diff and terminal receipts come only from an executed recipe",
+    "same file in another folder or without expected digest is not proof of the requested download",
+    "sandbox disabling markers are detected in flattened titles and NUL argv",
+    "sandbox hides sibling workspaces, credentials, hard links and host descriptors and denies host networking",
+    "sandbox lookup failure is a preflight observation, without approval, terminal or side effects",
+    "saved action updates remain attached to their own steps without a second index",
+    "server Explorer creates entries, pauses conversation creation during previews and opens terminal in the selected folder",
+    "server root terminal still opens when another user owns a legacy private project in a child folder, while direct access to that folder is denied",
+    "single-writer plan keeps the original goal and bounded repair feedback; explicitly different teamwork requires a capable planner",
+    "smart chat starts the explicitly selected standby engine with default reasoning",
+    "smart chat starts the explicitly selected standby engine with low reasoning",
+    "source download is bound to the verified run and the originating request even after changing model",
+    "successive image pastes retain all files in order as private chat attachments over HTTP",
+    "team Auto selects a model for each request and preserves the explicit choice plus the original API route",
+    "terminal API enforces operator ACLs, path boundaries, SSE owner isolation, and full local PTY lifecycle",
+    "terminal details request exact evidence only on expansion, show actual command and tolerate missing records",
+    "terminal inspection is bound to the workspace and its receipt survives a model failure",
+    "terminal outcomes use interruption and exit metadata, never claims inside the command or its output",
+    "the API never retries an inline quota failure after reasoning or tool fragments, in JSON and streaming modes",
+    "the chat shows observed tool state and sources without claiming private reasoning",
+    "the legacy Qwen operator API waits, loads from standby and returns the same model after a node admission race",
+    "the terminal executes each conversation on its own registered server directory and rejects a replaced directory",
+    "the terminal sidebar offers one open action before the first session and controls once a session exists",
+    "the verified sandbox runs literal argv at the approved cwd and records bytes, diff and limits",
+    "thread footer delivers files across turns and model changes, preserves duplicate paths, and downloads the displayed revision",
+    "timeout and cancellation stop the sandbox and its descendant process without claiming success",
+    "transfer checklist validates every shard against its own latest version, keeping failures independent",
+    "transfer requests distinguish instructions, pasted commands and status questions",
+    "transfer samples distinguish new bytes, resume, backoff and verification from successful publication",
+    "two local writers use separate worktrees and the combined candidate receives real executable verification, Full Access false",
+    "two local writers use separate worktrees and the combined candidate receives real executable verification, Full Access true",
+    "uncertain transfer drains independent siblings and fences dependent tools transitively"
+  ],
+  "browser": {
+    "version": "160.0.8195.19",
+    "scope": "Headless Chromium, loopback HTTP and temporary SQLite with synthetic users.",
+    "finishedAt": "2026-12-22T11:47:45.004Z",
+    "modelCalls": 0,
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "assets": {
+      "app.js": "2319f6cffcf259d310fb71571ab939d851506311bc62b7ded675d61aedc3160f",
+      "style.css": "99b84b9de459df2b836274b72956c5b2500617caf0a7aa37eff744ccf53dc62a",
+      "index.html": "74ffa2ff8d3f58d563657335adbad47c306e89b5da9cfb4b87064f6ae7c205e3"
+    },
+    "provenance": "Browser and editor checks used the qualified candidate. All modified source file hashes and built assets matched the recorded revision.",
+    "offlineFixtureResponses": 4,
+    "formattedResults": {
+      "widths": [
+        1366,
+        360
+      ],
+      "formattedSummary": true,
+      "formattedExcerpt": true,
+      "privateLinksInert": true
+    },
+    "actionDisclosures": {
+      "widths": [
+        1366,
+        360
+      ],
+      "initialActions": 24,
+      "finalActions": 25,
+      "initiallyClosed": true,
+      "onlySelectedLoaded": true,
+      "reversibleFullOutput": [
+        "it",
+        "en"
+      ],
+      "partialOutputLabelAbsent": true,
+      "outcomeOnlyInOpenAction": [
+        "it",
+        "en"
+      ],
+      "recordedOutputOnlyWhenLonger": true,
+      "explanationsWithoutSummary": {
+        "live": 24,
+        "updated": 25,
+        "reopened": 25
+      },
+      "publicStepsPreserved": true,
+      "updatedReadTotalLines": 89,
+      "naturalLiveHeight": true,
+      "retainedOnUpdate": true,
+      "focusPreserved": true,
+      "collapsedOnCompletion": true,
+      "reopenedAfterCompletion": true,
+      "finalReplyVisible": true,
+      "activityBeforeAnswer": true
+    },
+    "listDetails": {
+      "groupedParagraphs": 2,
+      "terminalExit": 0,
+      "entries": 38,
+      "partialListOnlyInOpenAction": true
+    }
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "desktop": {
+    "editor": "1.146.0",
+    "packageSha": "04f5df6948640091dc31c166a858d40709ca6e765ab6a5adc1d8d6471923298e",
+    "artifactDigest": "ae778172f155661bed532b53f521b6ba2dbcca848489103f31192bf30cf14d71",
+    "realDesktopWebview": true,
+    "assetsMatchInstalledVSIX": true,
+    "phase": "complete",
+    "reloadWindow": true,
+    "observations": [
+      {
+        "provider": "Codex",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "initial",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "initial",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 245,
+          "contents": 245,
+          "width": 298,
+          "chat": 278,
+          "chatContents": 278
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Claude Code",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Antigravity",
+        "phase": "reloaded",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Brave",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Bing",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "GitHub",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Documentation",
+        "phase": "reloaded",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 244,
+          "contents": 244,
+          "width": 297,
+          "chat": 277,
+          "chatContents": 277
+        }
+      },
+      {
+        "provider": "Codex",
+        "phase": "wide",
+        "links": 4,
+        "table": true,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      },
+      {
+        "provider": "DuckDuckGo",
+        "phase": "wide",
+        "links": 3,
+        "table": false,
+        "layout": {
+          "panel": 732,
+          "contents": 732,
+          "width": 847,
+          "chat": 783,
+          "chatContents": 783
+        }
+      }
+    ],
+    "copiedCode": true,
+    "noMediaRequests": true,
+    "unchangedFixtureText": true,
+    "modelCalls": 0
+  }
+}

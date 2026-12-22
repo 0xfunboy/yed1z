@@ -13000,11 +13000,12 @@ function legacyCatalogEntries(aliases) {
       if (routes?.length !== 1 || routes[0].providerId !== providerId) continue;
       const route = routes[0];
       const output2 = historicalOutputBudget(route);
+      const gufoLimit = route.model === "qwen38-uncensored-gufo" && route.contextWindow === 262144 ? 262144 - 8192 - 1024 : 187392;
       entries3.push({
         id: name,
         route,
         max_output_tokens: output2,
-        max_input_tokens: route.contextWindow ? Math.min(route.contextWindow - output2, providerId === "strix-qwen" ? 187392 : Infinity) : void 0
+        max_input_tokens: route.contextWindow ? Math.min(route.contextWindow - output2, providerId === "strix-qwen" ? gufoLimit : Infinity) : void 0
       });
     }
   }
@@ -13959,8 +13960,17 @@ function teamWorkload(text3, mission) {
   return "general";
 }
 
+// src/shared/reasoning.ts
+var reasoningScale = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+function orderedReasoningEfforts(levels, toggle = false) {
+  return reasoningScale.filter((level) => levels.includes(level) && (!toggle || level === "none" || level === "low"));
+}
+function defaultReasoningEffort(route) {
+  return route.supportedReasoningEfforts?.includes("low") ? "low" : void 0;
+}
+
 // src/model-reasoning.ts
-var compatibleEfforts = /* @__PURE__ */ new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+var compatibleEfforts = new Set(reasoningScale);
 function validReasoningEffort(value2) {
   return typeof value2 === "string" && compatibleEfforts.has(value2);
 }
@@ -13980,7 +13990,7 @@ function configuredReasoningEfforts(value2, format) {
     "REASONING",
     "Il controllo attivo o disattivo accetta soltanto none e low."
   );
-  return [...new Set(value2)];
+  return orderedReasoningEfforts(value2);
 }
 function reasoningEffortFormat(value2) {
   assert(value2 === "chat-completions" || value2 === "template" || value2 === "toggle", 400, "REASONING", "Formato del ragionamento non valido.");
@@ -13988,6 +13998,8 @@ function reasoningEffortFormat(value2) {
 }
 function builtInLocalReasoning(provider, model2) {
   if (!supportsOperatorReasoning(provider)) return;
+  if (provider.id === "strix-nixlab1214" && model2 === "deepseek-v4.1-flash-1214-strixfold")
+    return { supportedReasoningEfforts: [...reasoningScale], reasoningEffortFormat: "chat-completions" };
   if (provider.id === "cuda-qwen4" && model2 === "qwen4-35b-a3b-uncensored-gpu")
     return { supportedReasoningEfforts: ["none", "low", "high", "xhigh"], reasoningEffortFormat: "template" };
   if (provider.id === "cuda-glm" && ["glm-5.3-flash", "glm-5.3-flash-abliterated"].includes(model2) || provider.id === "cuda-deepseek" && model2 === "deepseek-v4.1-flash")
@@ -20937,6 +20949,9 @@ var Catalog = class {
     const reasoning = configured && configured.supportedReasoningEfforts !== void 0 ? { supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat } : localReasoning;
     const transport2 = profile3?.harnessToolTransport;
     const declared = { ...stored, ...reasoning, ...transport2 ? { harnessToolTransport: transport2 } : {} };
+    if (declared.supportedReasoningEfforts && provider && localInferenceSource(provider)) {
+      declared.supportedReasoningEfforts = orderedReasoningEfforts(declared.supportedReasoningEfforts, declared.reasoningEffortFormat === "toggle");
+    }
     const observed2 = new ConnectionHealth(this).effectiveCapabilities(declared);
     const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
     const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed2.filter((capability) => capability === "chat") : claudeVision && !observed2.includes("vision") ? [...observed2, "vision"] : observed2;
@@ -43287,8 +43302,15 @@ function journeyStreamEvent(store, user, event) {
 var LARGE_WINDOW_TOKENS = 128e3;
 var MAX_MESSAGE_CHARS = 1e6;
 var STANDARD_MESSAGE_CHARS = 1e5;
-function conversationMessageChars(contextWindow) {
-  if (!contextWindow || contextWindow < LARGE_WINDOW_TOKENS) return STANDARD_MESSAGE_CHARS;
+function qualifiedQwenWindow(route) {
+  if (route.providerId !== "cuda-qwen4" || route.model !== "qwen4-35b-a3b-uncensored-gpu") return void 0;
+  const window2 = route.contextWindow;
+  return window2 === 98304 || window2 === 106496 ? window2 : void 0;
+}
+function conversationMessageChars(route) {
+  if (!route?.contextWindow) return STANDARD_MESSAGE_CHARS;
+  const { contextWindow } = route;
+  if (contextWindow < LARGE_WINDOW_TOKENS && !qualifiedQwenWindow(route)) return STANDARD_MESSAGE_CHARS;
   return Math.min(contextWindow * 3, MAX_MESSAGE_CHARS);
 }
 
@@ -43708,11 +43730,6 @@ function confirmedEditorStop(entries3, targetId, workspace2, operationId) {
   const [receipt4] = processes;
   if (processes.length !== 1 || receipt4?.kind !== "process" || receipt4.nativeStopConfirmed !== true || !(receipt4.timedOut === true || receipt4.cancelled === true) || receipt4.operationId !== operationId || receipt4.targetId !== targetId || receipt4.workspace !== (workspace2 || ".") || !receipt4.terminal?.command || !receipt4.terminal.cwd || receipt4.terminal.exitCode !== receipt4.exitCode || !(Date.parse(receipt4.finishedAt) >= Date.parse(receipt4.startedAt))) return;
   return receipt4;
-}
-
-// src/shared/reasoning.ts
-function defaultReasoningEffort(route) {
-  return route.supportedReasoningEfforts?.includes("low") ? "low" : void 0;
 }
 
 // src/orchestration/workspace-observation.ts
@@ -47506,7 +47523,7 @@ var Orchestrator = class {
     const smart = resolvedRouting.intelligent;
     const localOnly = (smart ?? inherited)?.preference === "local-only";
     const allowedModels = localOnly ? models2.filter((model2) => localInferenceSource(this.store.require("provider", model2.providerId))) : models2;
-    const text3 = str(input.text, "Messaggio", conversationMessageChars(intentRouting ? void 0 : manualRoute?.contextWindow));
+    const text3 = str(input.text, "Messaggio", conversationMessageChars(intentRouting ? void 0 : manualRoute));
     const workspaceAvailable = !!project.targetId && (!!project.serverId || !!editor?.proof);
     let workspaceActionRestriction;
     if (workspaceAvailable) {
@@ -50515,7 +50532,7 @@ function generationOptions(input, tools = []) {
   }
   const effort = template.reasoning_effort ?? input.reasoning_effort;
   if (effort != null) {
-    assert(typeof effort === "string" && ["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(effort), 400, "REASONING", "reasoning_effort non supportato.");
+    assert(validReasoningEffort(effort), 400, "REASONING", "reasoning_effort non supportato.");
     if (template.reasoning_effort != null) options.templateReasoningEffort = effort;
     else options.reasoningEffort = effort;
   }
@@ -50851,8 +50868,8 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
     return kind5 !== "codex" && kind5 !== "antigravity" && kind5 !== "claude-cli";
   }).map((r) => r.id) : [.../* @__PURE__ */ new Set([route.id, ...preferences.strategy === "auto" ? preferences.fallbackRouteIds.filter((id2) => compatibleIds.has(id2)) : []])];
   const managed = remaining.length === 1 && remaining[0] === route.id && configured?.activation?.nodeProtocol === true && localInferenceSource(configured) && configured.activation.expectedModel === (route.mayaAbliteration?.baseModel ?? route.model);
-  const fastQwen = managed && route.providerId === "cuda-qwen4" && route.model === "qwen4-35b-a3b-uncensored-gpu" && route.contextWindow === 98304;
-  const windowFloor = fastQwen ? 98304 : LARGE_WINDOW_TOKENS;
+  const fastQwen = managed ? qualifiedQwenWindow(route) : void 0;
+  const windowFloor = fastQwen ?? LARGE_WINDOW_TOKENS;
   const largeWindow = (route.contextWindow ?? 0) >= windowFloor;
   const maxMessageChars = largeWindow ? MAX_HTTP_BODY_BYTES : STANDARD_MESSAGE_CHARS;
   const b = responses ? fromResponses(input, maxMessageChars) : input;

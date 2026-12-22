@@ -7343,8 +7343,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var LARGE_WINDOW_TOKENS = 128e3;
   var MAX_MESSAGE_CHARS = 1e6;
   var STANDARD_MESSAGE_CHARS = 1e5;
-  function conversationMessageChars(contextWindow) {
-    if (!contextWindow || contextWindow < LARGE_WINDOW_TOKENS) return STANDARD_MESSAGE_CHARS;
+  function qualifiedQwenWindow(route) {
+    if (route.providerId !== "cuda-qwen4" || route.model !== "qwen4-35b-a3b-uncensored-gpu") return void 0;
+    const window2 = route.contextWindow;
+    return window2 === 98304 || window2 === 106496 ? window2 : void 0;
+  }
+  function conversationMessageChars(route) {
+    if (!route?.contextWindow) return STANDARD_MESSAGE_CHARS;
+    const { contextWindow } = route;
+    if (contextWindow < LARGE_WINDOW_TOKENS && !qualifiedQwenWindow(route)) return STANDARD_MESSAGE_CHARS;
     return Math.min(contextWindow * 3, MAX_MESSAGE_CHARS);
   }
 
@@ -7904,6 +7911,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // src/shared/reasoning.ts
+  var reasoningScale = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+  function orderedReasoningEfforts(levels, toggle = false) {
+    return reasoningScale.filter((level) => levels.includes(level) && (!toggle || level === "none" || level === "low"));
+  }
   function defaultReasoningEffort(route) {
     return route.supportedReasoningEfforts?.includes("low") ? "low" : void 0;
   }
@@ -8463,7 +8474,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       summary: c("Il thread conserva richieste, risposte, allegati e lavoro eseguito anche quando cambi modello.", "The thread keeps requests, replies, attachments and completed work when you switch models."),
       steps: [
         c("Dalla Home scegli il server e apri o crea una conversazione. Controlla la cartella della chat e scegli il modello. Il coordinator assegna un account autorizzato al momento dell\u2019invio. Con la graffetta allega i file di riferimento e descrivi il risultato desiderato.", "Choose a server on Home and open or create a conversation. Check the chat folder and choose the model. The coordinator assigns an eligible account when you send. Attach reference files using the paperclip and describe the desired outcome."),
-        c("Per impostare il ragionamento scegli un modello specifico. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
+        c("Per impostare il ragionamento scegli un modello specifico. Per i modelli locali con pi\xF9 livelli il selettore indica il minimo e il massimo disponibili. Quando \xE8 disponibile, \xABBasso\xBB \xE8 la scelta iniziale. Nel menu \xABRagionamento\xBB sotto il messaggio trovi i livelli supportati oppure \xABAttivo\xBB e \xABDisattivato\xBB. Il menu appare solo se il motore offre questa scelta. In \xABPassaggi\xBB ogni azione ha un numero, una spiegazione e uno stato. Apri la riga per vedere le righe lette, il numero di voci o il codice di uscita. Per le azioni proposte insieme, ogni riga mostra la spiegazione pubblica associata. Se manca, YED1Z descrive la chiamata. Il ragionamento privato resta escluso.", "Choose a specific model to set reasoning. For local models with several levels, the picker shows the lowest and highest available settings. Low is selected by default when supported. The Reasoning menu below the message offers the supported levels or On and Off. It appears only when the engine offers a choice. Each numbered action in Steps shows an explanation and a status. Expand the row to see the lines read, entry count or exit code. For actions proposed together, each row shows the corresponding public update. If unavailable, YED1Z describes the call. Private reasoning stays hidden."),
         c("In Passaggi, la prima frase spiega la scelta del modello. Ogni aggiornamento pubblico appare una sola volta nella scaletta. Apri una singola azione per consultarne i dettagli. In Misure trovi il tempo di ragionamento se il modello lo comunica.", "In Steps, the first sentence explains the model choice. Each public update appears once in the list. Open an action for details. Measurements shows reasoning time when the model reports it."),
         c("Seleziona un percorso nella chat. Sulla stessa macchina il file si apre in VS Code. Sul sito o per un\u2019altra macchina si apre in YED1Z con il file selezionato nell\u2019albero. Il link src/main.ts:12:3 porta alla riga 12, colonna 3. Se YED1Z non pu\xF2 verificare la macchina del server, usa l\u2019albero integrato.", "Select a path in chat. Files on the same machine open in VS Code. On the web or for another machine, YED1Z opens the file and selects it in the tree. The link src/main.ts:12:3 opens line 12, column 3. If YED1Z cannot verify the server\u2019s identity, it uses the built-in tree."),
         c("Se compare solo il nome, YED1Z usa la cartella indicata nella risposta. Un unico risultato si apre subito. Con pi\xF9 risultati puoi scegliere il percorso accanto al link. Nel workspace di VS Code gli eseguibili vengono selezionati in Explorer senza avviarli. In YED1Z puoi copiare il percorso anche quando la cartella di compilazione \xE8 protetta.", "For a filename on its own, YED1Z uses the folder mentioned in the reply. A single match opens directly. For multiple matches, choose a path next to the link. In a VS Code workspace, Explorer selects executables without running them. In YED1Z you can copy the path even when the build folder is protected."),
@@ -25974,7 +25985,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       text.rows = 7;
       text.required = true;
       text.value = message.text;
-      text.maxLength = conversationMessageChars(this.automaticModel ? void 0 : this.route(this.routeId)?.contextWindow);
+      text.maxLength = conversationMessageChars(this.automaticModel ? void 0 : this.route(this.routeId));
       const error = this.el("p", "form-error");
       error.hidden = true;
       const copyLabel = this.english ? "Send as new message" : "Invia come nuovo messaggio";
@@ -26281,8 +26292,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return this.operator && !!this.project && !this.sending && !this.readingSharedChat;
     }
     reasoningLevels(route) {
-      const levels = [...new Set(route?.supportedReasoningEfforts ?? [])];
-      return route?.reasoningEffortFormat === "toggle" ? levels.filter((level) => level === "none" || level === "low") : levels;
+      return orderedReasoningEfforts(route?.supportedReasoningEfforts ?? [], route?.reasoningEffortFormat === "toggle");
     }
     reasoningLabel(level, route) {
       if (route?.reasoningEffortFormat === "toggle") {
@@ -26490,7 +26500,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const guide = mode.value === "steer" && !service;
       this.renderWorkspaceContext();
       this.updateReasoningSelect(route, guide);
-      input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
+      input.maxLength = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route);
       this.terminalIntent = intent.terminal?.kind;
       this.renderApprovalMode(intent.terminal, guide);
       mode.title = personalChat ? account?.teamSubscription ? this.english ? "Team subscription" : "Abbonamento del team" : this.english ? "Personal profile \xB7 direct chat" : "Profilo personale \xB7 chat diretta" : this.t("Auto distingue domande e lavoro operativo. Chat risponde direttamente; Squadra pianifica ed esegue.");
@@ -26668,7 +26678,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.currentRun && this.currentRun.ownerId !== this.data?.user.id && !this.conversation) return { text: this.english ? "This shared mission has a private conversation. Use task discussions or open your own conversation." : "La conversazione di questa missione condivisa \xE8 privata. Usa le discussioni delle attivit\xE0 o apri una tua conversazione.", label: this.t("Nuova conversazione"), action: () => {
         void this.newConversation();
       } };
-      const maxChars = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route?.contextWindow);
+      const maxChars = guide ? 12e3 : conversationMessageChars(this.automaticModel ? void 0 : route);
       if (text.length > maxChars)
         return { text: this.t`Il testo supera il limite di ${maxChars.toLocaleString(this.document.documentElement.lang)} caratteri per ${guide ? this.t("questa istruzione") : this.t("il modello selezionato")}.`, label: "" };
       if (this.shortcutProvider && intent.terminal?.kind !== "trash") {
@@ -32001,8 +32011,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       else this.connectionDialog(void 0, void 0, origin);
     }
     localReasoningDetail(model) {
-      if (!this.reasoningLevels(model).length || inferenceOrigin(this.provider(model.providerId)) !== "local") return;
-      return model.reasoningEffortFormat === "toggle" ? this.english ? "Reasoning on/off" : "Ragionamento attivabile" : this.english ? "Adjustable reasoning" : "Ragionamento regolabile";
+      if (inferenceOrigin(this.provider(model.providerId)) !== "local") return;
+      const levels = this.reasoningLevels(model);
+      const active = levels.filter((level) => level !== "none");
+      if (!active.length) return;
+      if (model.reasoningEffortFormat === "toggle") return this.english ? "Reasoning on/off" : "Ragionamento attivabile";
+      const first = this.reasoningLabel(active[0], model);
+      if (active.length === 1) return this.t("Ragionamento") + " \xB7 " + first;
+      const last = this.reasoningLabel(active[active.length - 1], model);
+      return (this.english ? "Adjustable reasoning" : "Ragionamento regolabile") + " \xB7 " + first + " \u2013 " + last;
     }
     appendSwitchNotice(group) {
       if (!group.querySelector(".model-option.switch-blocked")) return;

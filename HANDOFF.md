@@ -1,5 +1,22 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Catalogo locale, contesto e ragionamento**
+
+Sorgenti `c02b5770aa0c`, runtime `ae778172f155`, VSIX `04f5df694864`. Il [verbale di verifica](release/evidence/yed1z-catalog-effort-2026-12-22/validation.json) distingue le prove isolate dai controlli sui server.
+
+Questa consegna include la correzione locale `464f08bb3e30` descritta nella voce precedente. Il coordinatore e i due client usano il catalogo autorizzato per mostrare la finestra effettiva e i livelli di ragionamento di ciascun profilo. La tabella riporta i valori del catalogo previsto per il rilascio, compresi i livelli espliciti del protocollo API.
+
+| Profilo locale | Finestra complessiva in token | Livelli |
+|---|---:|---|
+| DeepSeek V4.1 Flash 1214 Nixlab Obliterated | 1.048.558 | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| Qwen3.8 Gufo | 262.144 | `none`, `low`, `medium`, `xhigh` |
+| Qwen4 sulla RTX 3090 | 106.496 | `none`, `low`, `high`, `xhigh` |
+| GLM 5.3 Flash Abliterated | 262.144 | `none`, `low`, `high`, `max` |
+
+L’alias storico `qwen38-uncensored-gufo` riserva 8.192 token per l’uscita e 1.024 per il margine, con 252.928 token disponibili per l’ingresso. La prova di ripristino in ambiente isolato usa il precedente pacchetto pubblicato. Il verbale distingue questo pacchetto dalla build operativa presente prima della consegna. Per un eventuale ripristino in esercizio conservare anche la configurazione dei profili associata alla build operativa.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Finestre dei modelli locali di 01-EVO-X3**
 
 Il coordinatore usa la build operativa locale `464f08bb3e30`, basata su `8366d008` con le modifiche a gateway, catalogo e compositore presenti nel checkout. Il fascicolo operativo `2026-12-22-finestre-locali` contiene la patch, il manifest e le verifiche. La release pubblicata e le estensioni installate restano quelle precedenti. Includere queste modifiche nella prossima build. I runner SSH e i bridge restano invariati.
@@ -21,8 +38,6 @@ Il runner SSH gestisce la scadenza della lettura dei file durante il controllo d
 Dopo un turno interrotto è possibile inviare una richiesta modificata come nuovo messaggio. Questa scelta conserva la conversazione precedente, le ricevute e le verifiche ancora da fare. Un turno realmente in esecuzione mantiene il blocco della modifica.
 
 Il runtime pubblicato in `327e2f35c9db` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I nuovi runner su quattro host SSH servono le sei destinazioni esistenti. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **21 dicembre 2026 · Catalogo dei motori locali**
 

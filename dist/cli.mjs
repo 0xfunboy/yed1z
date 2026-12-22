@@ -1609,8 +1609,14 @@ function textList(value2, max = 50) {
   return [...new Set(value2)];
 }
 
+// src/shared/reasoning.ts
+var reasoningScale = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+function orderedReasoningEfforts(levels, toggle = false) {
+  return reasoningScale.filter((level) => levels.includes(level) && (!toggle || level === "none" || level === "low"));
+}
+
 // src/model-reasoning.ts
-var compatibleEfforts = /* @__PURE__ */ new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+var compatibleEfforts = new Set(reasoningScale);
 function validReasoningEffort(value2) {
   return typeof value2 === "string" && compatibleEfforts.has(value2);
 }
@@ -1630,7 +1636,7 @@ function configuredReasoningEfforts(value2, format) {
     "REASONING",
     "Il controllo attivo o disattivo accetta soltanto none e low."
   );
-  return [...new Set(value2)];
+  return orderedReasoningEfforts(value2);
 }
 function reasoningEffortFormat(value2) {
   assert(value2 === "chat-completions" || value2 === "template" || value2 === "toggle", 400, "REASONING", "Formato del ragionamento non valido.");
@@ -1638,6 +1644,8 @@ function reasoningEffortFormat(value2) {
 }
 function builtInLocalReasoning(provider, model) {
   if (!supportsOperatorReasoning(provider)) return;
+  if (provider.id === "strix-nixlab1214" && model === "deepseek-v4.1-flash-1214-strixfold")
+    return { supportedReasoningEfforts: [...reasoningScale], reasoningEffortFormat: "chat-completions" };
   if (provider.id === "cuda-qwen4" && model === "qwen4-35b-a3b-uncensored-gpu")
     return { supportedReasoningEfforts: ["none", "low", "high", "xhigh"], reasoningEffortFormat: "template" };
   if (provider.id === "cuda-glm" && ["glm-5.3-flash", "glm-5.3-flash-abliterated"].includes(model) || provider.id === "cuda-deepseek" && model === "deepseek-v4.1-flash")
@@ -15026,6 +15034,9 @@ var Catalog = class {
     const reasoning = configured && configured.supportedReasoningEfforts !== void 0 ? { supportedReasoningEfforts: configured.supportedReasoningEfforts, reasoningEffortFormat: configured.reasoningEffortFormat } : localReasoning;
     const transport = profile2?.harnessToolTransport;
     const declared = { ...stored, ...reasoning, ...transport ? { harnessToolTransport: transport } : {} };
+    if (declared.supportedReasoningEfforts && provider && localInferenceSource(provider)) {
+      declared.supportedReasoningEfforts = orderedReasoningEfforts(declared.supportedReasoningEfforts, declared.reasoningEffortFormat === "toggle");
+    }
     const observed2 = new ConnectionHealth(this).effectiveCapabilities(declared);
     const claudeVision = !!claude || provider?.claudeSubscription && /^claude-/u.test(stored.model);
     const effective = this.config.includedUsageOnly && provider?.kind === "codex" ? observed2.filter((capability) => capability === "chat") : claudeVision && !observed2.includes("vision") ? [...observed2, "vision"] : observed2;
