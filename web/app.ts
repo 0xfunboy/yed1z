@@ -760,6 +760,10 @@ export class ControlRoom {
       }
     });
     this.q('#revoke-full-access').onclick=()=>void this.changeFullAccess().catch(error=>this.showBanner(this.errorMessage(error),true));
+    const review = this.button('', () => this.confirmFullAccess(true), {className:'button small subtle'});
+    review.id='review-server-execution';
+    review.hidden=true;
+    this.q('#full-access-status').append(review);
     const approvalChanged = (event: StorageEvent) => {
       if (this.data && (!event.key || event.key === this.approvalStorageKey())) this.updateComposer();
     };
@@ -1051,24 +1055,47 @@ export class ControlRoom {
     return workspace ? this.data?.fullAccessGrants?.find(grant => !!grant.id && grant.conversationId === this.conversationId &&
       grant.expectedWorkspace === workspace && fullAccessCurrent(grant.expiresAt)) : undefined;
   }
-  private confirmFullAccess(): void {
-    const workspace = this.fullAccessWorkspace;
-    if (!workspace) return;
-    if (this.fullAccessGrant) {
+  private get canChooseServerExecution(): boolean {
+    const project=this.project, chat=this.conversation;
+    return this.data?.workbenchFeatures?.adminServerExecution===true && !!this.fullAccessWorkspace &&
+      !!project?.serverId && !project.editorFolder && !this.usesEditorWorkspace && !!chat &&
+      !chat.editorChatFolder && chat.ownerId===this.data.user.id && (chat.visibility ?? 'private')==='private';
+  }
+  private confirmFullAccess(review = false): void {
+    const workspace = this.fullAccessWorkspace, previous = this.fullAccessGrant;
+    const server = this.canChooseServerExecution;
+    if (!workspace || review && (!server || !previous || previous.serverExecution!==undefined)) return;
+    if (previous && !review) {
       // Selecting the existing grant cancels a custom override without extending its lifetime.
       this.nextApproval=undefined;
       this.updateComposer();
       return;
     }
     const key = this.approvalStorageKey(), destination = this.approvalDestination, epoch = this.identityEpoch;
-    const {dialog,body} = this.modal(this.english ? 'Enable Full Access?' : 'Attivare Full Access?',
-      this.english ? 'Maximum permissions for this chat and folder. You can revoke access at any time.'
+    const {dialog,body} = this.modal(review ? this.english ? 'Update Full Access?' : 'Aggiornare Full Access?'
+      : this.english ? 'Enable Full Access?' : 'Attivare Full Access?',
+      review ? this.english ? 'This replaces the current permission for new turns. Existing turns keep their original limits.'
+        : 'La nuova autorizzazione vale per i prossimi turni. Quelli già avviati mantengono i limiti iniziali.'
+      : server ? this.english ? 'Maximum permissions for this private chat. You can revoke access at any time.'
+        : 'Permessi massimi per questa chat privata. Puoi revocarli in qualsiasi momento.'
+      : this.english ? 'Maximum permissions for this chat and folder. You can revoke access at any time.'
         : 'Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.',
       'automatic-approval-dialog full-access-dialog');
     this.approvalDetails(dialog,body,this.english
       ? 'YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts.'
       : 'YED1Z può modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.');
-    body.append(this.el('p','fine-print',this.english
+    const direct = server ? this.input('checkbox') : undefined;
+    if (direct) {
+      direct.name='serverExecution';
+      direct.checked=true;
+      const field=this.field(this.english ? 'Run commands directly on the server' : 'Esegui i comandi direttamente sul server',direct,
+        this.english ? 'Commands run with the server user’s permissions. They can access the network, services and sensitive files, even outside the folder. Output may be shared with the selected model.'
+          : 'I comandi usano i permessi dell’utente del server. Possono accedere alla rete, ai servizi e a file riservati, anche fuori dalla cartella. L’output può essere condiviso con il modello selezionato.');
+      field.classList.add('server-execution-choice');
+      body.append(field,this.el('p','fine-print',this.english
+        ? 'Uncheck to keep commands isolated. System installs, elevated privileges and releases still have separate checks.'
+        : 'Deseleziona per mantenere i comandi isolati. Installazioni di sistema, privilegi elevati e rilasci restano soggetti a controlli separati.'));
+    } else body.append(this.el('p','fine-print',this.english
       ? 'System installations, elevated privileges and releases still require separate approval. Protected files stay protected.'
       : 'Installazioni di sistema, privilegi elevati e rilasci richiedono ancora una conferma separata. I file riservati restano protetti.'));
     if (this.usesEditorWorkspace) body.append(this.el('p','fine-print',this.english
@@ -1093,38 +1120,45 @@ export class ControlRoom {
     duration.addEventListener('change',()=>{note.hidden=duration.value!=='always';});
     const actions = this.el('div','dialog-actions');
     actions.append(this.button(this.t('Annulla'),()=>dialog.close(),{className:'button subtle'}),
-      this.button(this.english ? 'Enable Full Access' : 'Attiva Full Access',async()=>{
+      this.button(review ? this.english ? 'Update Full Access' : 'Aggiorna Full Access'
+        : this.english ? 'Enable Full Access' : 'Attiva Full Access',async()=>{
         if (!dialog.open || this.disposed || epoch !== this.identityEpoch) return;
         if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination ||
-            this.sending || this.fullAccessGrant || this.changingTurns.has(this.conversationId)) throw new Error(this.english
+            server !== this.canChooseServerExecution || previous?.id !== this.fullAccessGrant?.id ||
+            this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId)) throw new Error(this.english
           ? 'The chat or its permissions changed. Review the current workspace.'
           : 'La chat o i permessi sono cambiati. Verifica la cartella attuale.');
         const selected=duration.value==='always' ? 'always' : Number(duration.value);
         if (!isFullAccessDuration(selected)) return;
         duration.disabled=true;
-        try { await this.changeFullAccess(selected); dialog.close(); }
-        finally { duration.disabled=false; }
+        if (direct) direct.disabled=true;
+        try {
+          await this.changeFullAccess(selected,false,direct ? direct.checked ? 'native-v1' : 'isolated-v1' : undefined,previous?.id);
+          dialog.close();
+        } finally { duration.disabled=false; if (direct) direct.disabled=false; }
       },{className:'button primary'}));
     body.append(this.field(this.english ? 'Duration' : 'Durata',duration),note,actions);
   }
-  private async changeFullAccess(durationMinutes?: FullAccessDuration, automatic = false): Promise<void> {
+  private async changeFullAccess(durationMinutes?: FullAccessDuration, automatic = false,
+    serverExecution?: FullAccessGrant['serverExecution'], previousGrantId?: string): Promise<void> {
     const id = this.conversationId, grant = this.fullAccessGrant;
     const scope = grant ? this.fullAccessScope : this.fullAccessWorkspace;
     const key = this.approvalStorageKey(), epoch = this.identityEpoch, destination = this.approvalDestination;
-    if (!scope || this.changingAccess.has(id) || (grant ? durationMinutes !== undefined : durationMinutes === undefined)) return;
+    if (!scope || this.changingAccess.has(id) || (durationMinutes===undefined ? !grant : grant?.id!==previousGrantId)) return;
     const url = '/api/conversations/' + encodeURIComponent(id) + '/full-access';
     const valid = () => !this.disposed && epoch === this.identityEpoch;
     this.changingAccess.add(id);
     this.updateComposer();
     try {
       let confirmed:FullAccessGrant | undefined;
-      if (grant) {
+      if (durationMinutes===undefined && grant) {
         const result=await this.api.request<{ok:boolean}>('DELETE',url,{grantId:grant.id});
         if (!result.ok) throw new Error(this.english ? 'Revocation was not confirmed.' : 'Revoca non confermata.');
       } else {
         const result=await this.api.request<{grant:FullAccessGrant}>('POST',url,
-          {expectedWorkspace:scope,durationMinutes,confirm:true});
+          {expectedWorkspace:scope,durationMinutes,confirm:true,...(serverExecution && {serverExecution}),...(previousGrantId && {previousGrantId})});
         if (!result.grant?.id || result.grant.conversationId!==id || result.grant.expectedWorkspace!==scope ||
+            result.grant.id===previousGrantId || result.grant.serverExecution!==serverExecution ||
             !fullAccessCurrent(result.grant.expiresAt) || (result.grant.expiresAt===null)!==(durationMinutes==='always'))
           throw new Error(this.english ? 'Activation was not confirmed.' : 'Attivazione non confermata.');
         confirmed=result.grant;
@@ -1147,7 +1181,12 @@ export class ControlRoom {
   private renderFullAccess(paused: boolean): string {
     const previous=this.accessWatch, grant=this.fullAccessGrant, key=this.approvalStorageKey();
     const status=this.q('#full-access-status');
-    status.hidden=!grant || !paused;
+    const review=this.q<HTMLButtonElement>('#review-server-execution');
+    const offerReview=!!grant && !paused && grant.serverExecution===undefined && this.canChooseServerExecution;
+    review.hidden=!offerReview;
+    review.disabled=this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId);
+    review.textContent=offerReview ? this.english ? 'Review access' : 'Rivedi accesso' : '';
+    status.hidden=!grant || !paused && !offerReview;
     if (previous && (previous.key!==key || previous.id!==grant?.id || previous.expiresAt!==grant?.expiresAt)) {
       clearTimeout(previous.timer);
       this.accessWatch=undefined;
@@ -1165,15 +1204,21 @@ export class ControlRoom {
     const duration=grant.expiresAt===null
       ? this.english ? 'Full Access until revoked' : 'Full Access fino a revoca'
       : (this.english ? 'Full Access until ' : 'Full Access fino al ') + this.dateTime(grant.expiresAt);
-    const text=!paused ? '' : !this.fullAccessWorkspace
+    const text=offerReview ? this.english ? 'Server commands are isolated.' : 'I comandi sul server sono isolati.'
+      : !paused ? '' : !this.fullAccessWorkspace
       ? this.english ? 'Full Access paused. Reconnect the original folder.' : 'Full Access sospeso. Ricollega la cartella originale.'
       : this.english ? 'Full Access · Paused for the next turn' : 'Full Access · Sospeso per il prossimo turno';
     const label=status.querySelector('span')!;
     if (label.textContent!==text) label.textContent=text;
     const revoke=this.q<HTMLButtonElement>('#revoke-full-access');
+    revoke.hidden=!paused;
     revoke.disabled=this.changingAccess.has(this.conversationId);
     revoke.textContent=paused ? (this.english ? 'Revoke' : 'Revoca') : '';
-    return duration + (this.english ? '. Choose Manual or Automatic to revoke.' : '. Scegli Manuale o Automatica per revocare.');
+    const execution=grant.serverExecution==='native-v1'
+      ? this.english ? 'Commands run directly on the server. ' : 'I comandi vengono eseguiti direttamente sul server. '
+      : grant.serverExecution==='isolated-v1' || offerReview
+        ? this.english ? 'Server commands are isolated. ' : 'I comandi sul server sono isolati. ' : '';
+    return execution + duration + (this.english ? '. Choose Manual or Automatic to revoke.' : '. Scegli Manuale o Automatica per revocare.');
   }
   private get currentApproval(): {key:string; destination:string; automatic:boolean; permissions:Run['permissions']; fullAccessGrantId?:string} | undefined {
     if (!this.canChooseAutomatic) return;
@@ -4348,7 +4393,8 @@ export class ControlRoom {
     const choice = this.currentApproval;
     // A resumed turn may keep its own grant, never borrow a later one.
     const changed = current.fullAccess?.grantId !== choice?.fullAccessGrantId ||
-      !!current.fullAccess && current.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt;
+      !!current.fullAccess && (current.fullAccess.serverExecution !== this.fullAccessGrant?.serverExecution ||
+        current.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt);
     const fullAccessGrantId = changed ? undefined : choice?.fullAccessGrantId;
     const permissions = {write: !changed && current.permissions.write && !!choice?.permissions.write,
       commands: !changed && current.permissions.commands && !!choice?.permissions.commands};

@@ -101,7 +101,7 @@ export type Operation =
   | { kind: 'create-directory'; path: string; boundedPath?: true }
   | { kind: 'write'; boundedPath?: true; path: string; content: string; expectedSha256?: string }
   | { kind: 'command'; recipeId: string; captureOutputs?: boolean; observeChanges?: boolean }
-  | { kind: 'process'; executable: string; args: string[]; cwd?: string; timeoutMs?: number; observeChanges?: boolean }
+  | { kind: 'process'; serverExecution?: {mode:'native-v1'; path:string; machineIdentity:string; directoryIdentity:string}; executable: string; args: string[]; cwd?: string; timeoutMs?: number; observeChanges?: boolean }
   | { kind: 'verify'; recipeId: string; expectedRecipeDigest?: string }
   | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string; expectedArtifactDigest?: string }
   | { kind: 'inspect_download'; operationId: string; actorId: string; download: import('./download.ts').DownloadOperation }
@@ -109,8 +109,9 @@ export type Operation =
   | { kind: 'inspect_process'; includeStopped?: boolean; operationId: string; resource: import('../resource-quarantine.ts').WorkspaceResource }
   | { kind: 'reconcile_receipt'; operationId: string; outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: boolean; actorId: string }
   | { kind: 'telemetry' }
-  | { kind: 'command-capability' };
+  | { kind: 'command-capability'; direct?:true };
 export interface ExecutionApproval {
+  serverCommandDigest?:string;
   /** A broad run grant does not authorize a newly proposed process. */
   requiresExplicitApproval?: true;
   /** Native editor has bound each Git -C operand to the scoped directory proof. */
@@ -141,6 +142,7 @@ export interface ExecutionEvidence {
   /** Editor observed process termination after an interruption. This is not a rollback. */
   nativeStopConfirmed?: boolean;
   sandboxStopConfirmed?: boolean;
+  serverStopConfirmed?:boolean;
   truncated?: boolean;
   outputSha256?: string;
   healthStatus?: number;

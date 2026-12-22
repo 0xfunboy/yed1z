@@ -555,7 +555,12 @@ body:has(.control-room-interface) { padding: 0; }
 }
 #full-access-status > span { flex: 1 1 12em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #full-access-status > button { margin-inline-start: auto; }
-.full-access-dialog .form-field { margin-block-start: var(--room-group-gap); }
+.dialog.full-access-dialog .form-field { margin-block-start: var(--room-group-gap); }
+.full-access-dialog .server-execution-choice > label { font-weight: 600; }
+.dialog.full-access-dialog .server-execution-choice:has(> input:checked) {
+  border-inline-start: 2px solid var(--amber);
+}
+.full-access-dialog .server-execution-choice:has(> input:checked) .fine-print { color: var(--text); }
 :root[data-theme] .control-room-shell .composer-tools #draft-conflict {
   color: var(--amber); border: 1px solid var(--room-divider);
 }

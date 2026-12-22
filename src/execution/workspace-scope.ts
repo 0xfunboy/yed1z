@@ -23,6 +23,8 @@ export async function assertNarrowWorkspace(target:ExecutionTarget,workspace:str
     const leaf = boundedWritePath(operation);
     const resource=await canonicalWorkspaceResource(target,leaf ? path.posix.join(workspace ?? '.',leaf) : workspace);
     const root=target.kind==='local'?await realpath(target.workspaceRoot):path.posix.normalize(target.workspaceRoot);
+    if(operation?.kind==='process' && operation.serverExecution?.mode==='native-v1' && operation.serverExecution.path===root &&
+        resource.path===root && (workspace??'.')==='.' && target.kind==='local' && root!=='/')return;
     assert(resource.path!==root && resource.path.startsWith(root === '/' ? '/' : root+'/'),409,'WORKSPACE_SCOPE','Seleziona una sottocartella del server: la root di navigazione non è un workspace modificabile.');
     if(target.runnerStateDirectory) {
         const protectedPath=target.kind==='local'?await realpath(target.runnerStateDirectory).catch(()=>path.resolve(target.runnerStateDirectory!)):path.posix.normalize(target.runnerStateDirectory);

@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import type {Approval, Conversation, Evidence, FullAccessGrant, Project, Run} from '../src/contracts.ts';
+import {defaultConfig} from '../src/config.ts';
+import {commandSandboxAvailable} from '../src/execution/controlled-command.ts';
+import {quoteRemote} from '../src/execution/index.ts';
+import type {ExecutionTarget} from '../src/execution/types.ts';
+import {fullAccessActive, nativeServerTurn} from '../src/full-access.ts';
+import {Application} from '../src/server.ts';
+import {conversationDestination} from '../src/shared/conversation-destination.ts';
+import {now} from '../src/util.ts';
+
+const cwd='projects/example';
+type Command={executable:string; args:string[]; before?:()=>Promise<void>; serverExecution?:unknown};
+
+async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:Command[]=[]) {
+    const dir=await mkdtemp(path.join(tmpdir(),'yed1z-admin-server-'));
+    const root=path.join(dir,'home'), child=path.join(root,cwd), oldPath=process.env.PATH, oldHome=process.env.HOME;
+    let active: Application|undefined;
+    t.after(async()=>{
+        try { await active?.close(); }
+        finally {
+            if(oldPath===undefined)delete process.env.PATH; else process.env.PATH=oldPath;
+            if(oldHome===undefined)delete process.env.HOME; else process.env.HOME=oldHome;
+            await rm(dir,{recursive:true,force:true});
+        }
+    });
+    await mkdir(child,{recursive:true});
+    process.env.HOME=root;
+    await writeFile(path.join(root,'projects','marker.txt'),'API_TOKEN=sensitive-test-value\nfixture-only');
+    await writeFile(path.join(child,'proof.txt'),'fixture');
+    await writeFile(path.join(child,'.npmrc'),'');
+    await writeFile(path.join(child,'.env'),'');
+    execFileSync('git',['init','-q',child],{env:{PATH:oldPath,HOME:root,GIT_CONFIG_NOSYSTEM:'1'}});
+    const target:ExecutionTarget={
+        kind,id:'fixture',nodeId:'strix01',commands:[],workspaceRoot:root,workspaceSubdirectoriesOnly:true,
+        ...(kind==='ssh' && {sshHost:'fixture',runnerStateDirectory:path.join(dir,'journal')})
+    };
+    if(kind==='ssh') {
+        // Exercise the real protocol and runner exclusively in the temporary tree.
+        const config=path.join(dir,'runner.json');
+        const runner=path.resolve(import.meta.dirname,'../src/execution/runner-entry.ts');
+        await writeFile(config,JSON.stringify({targets:[target]}));
+        await writeFile(path.join(dir,'ssh'),'#!/bin/sh\nexec '+[process.execPath,runner,'--config',config,'--target',target.id].map(quoteRemote).join(' ')+'\n',{mode:0o700});
+        process.env.PATH=dir+path.delimiter+oldPath;
+    }
+    let index=0;
+    const app=new Application({directory:path.join(dir,'state'),config:{
+        ...defaultConfig(),port:0,telemetryIntervalMs:300000,targets:[],
+        providers:[{id:'http-model',label:'Fixture',kind:'openai-compatible',enabled:true,nodeIds:[],resourceGroupIds:[],
+            baseUrl:'http://127.0.0.1:1/v1',models:[{model:'chat',label:'Chat',contextWindow:32000,capabilities:['chat','tools']}]}]
+    },complete:async request=>{
+        const command=commands[index++];
+        if (command) {
+            const tool=request.tools?.find(tool=>tool.name==='run_command');
+            assert.ok(tool,'Missing server command tool');
+            assert.ok(!Object.hasOwn(tool.parameters.properties as object,'serverExecution'));
+            await command.before?.();
+        }
+        return {
+            text:command?'':'Verifica conclusa.',
+            toolCalls:command?[{id:'command'+index,name:'run_command',arguments:JSON.stringify({...command,cwd})}]:[],
+            usage:{inputTokens:10,outputTokens:10},quota:{state:'unknown',source:'unknown',observedAt:now()},
+            metrics:{totalMs:1,sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}
+        };
+    }});
+    active=app;
+    const owner=app.store.createUser('Owner','admin');
+    app.catalog.seed(owner.user);
+    const routeId=app.catalog.models(owner.user)[0]!.id;
+    const port=await app.listen();
+    app.config.targets.push(target);
+    async function api<T>(endpoint:string,body:unknown,status=200,method='POST',token=owner.token):Promise<T> {
+        const response=await fetch('http://127.0.0.1:'+port+'/api/'+endpoint,{method,
+            headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const data=await response.json();
+        assert.equal(response.status,status,JSON.stringify(data));
+        return data as T;
+    }
+    const {conversation,project}=await api<{conversation:Conversation;project:Project}>(
+        'workbench/servers/configured%3Afixture/conversations',{routeId,serverPath:root},201);
+    const base='conversations/'+conversation.id, access=base+'/full-access';
+    const expectedWorkspace=conversationDestination(project,conversation);
+    const input={expectedWorkspace,confirm:true,durationMinutes:60};
+    const grant=async (mode?:FullAccessGrant['serverExecution'],previousGrantId?:string)=>{
+        const {grant}=await api<{grant:FullAccessGrant}>(access,{...input,serverExecution:mode,previousGrantId});
+        assert.equal(grant.serverExecution,mode);
+        return grant;
+    };
+    const send=(fullAccessGrantId:string,status=202)=>api<Run>(base+'/messages',{
+        text:'Controlla Git e la configurazione nella cartella projects/example.',mode:'chat',routeId,
+        expectedWorkspace,permissions:{write:true,commands:true,deploy:false},fullAccessGrantId,webSearch:false,
+        routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
+    },status);
+    return {api,app,owner,base,access,input,grant,send,child};
+}
+
+test('HTTP server access requires the owner, current administrator role and private chat revision',async t=>{
+    const {api,app,owner,base,access,input,grant,send}=await fixture(t,'local');
+    const native={...input,serverExecution:'native-v1'};
+    await api(access,native,404,'POST',app.store.createUser('Other','admin').token);
+    await api(access,{...input,serverExecution:'unknown'},400);
+    await api(access,{...native,expectedWorkspace:'changed'},409);
+    const old=await grant();
+    const isolated=await grant('isolated-v1',old.id);
+    await api(access,{...native,previousGrantId:old.id},409);
+    const direct=await grant('native-v1',isolated.id);
+    assert.notEqual(direct.id,isolated.id);
+    await send(isolated.id,403);
+    app.store.put('user',{...owner.user,role:'operator'});
+    await api(access,native,403);
+    await send(direct.id,403);
+    app.store.put('user',owner.user);
+    await api(base+'/visibility',{visibility:'project',expectedRevision:0},200,'PATCH');
+    await api(access,native,403);
+    await send(direct.id,403);
+    await api(base+'/visibility',{visibility:'private',expectedRevision:1},200,'PATCH');
+    await send(direct.id,403);
+    const fresh=await grant('native-v1');
+    await api(access,{grantId:fresh.id},200,'DELETE');
+    await send(fresh.id,403);
+});
+
+test('revoking Full Access while the model is preparing a command prevents a native launch and a fallback approval',
+    {timeout:20_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const commands:Command[]=[{executable:'git',args:['status','--short']}];
+    const {app,api,grant,send,child,access}=await fixture(t,'local',commands);
+    const issued=await grant('native-v1');
+    let revoked=false;
+    commands.push({executable:'bash',args:['-c','echo changed > proof.txt'],before:async()=>{
+        await api(access,{grantId:issued.id},200,'DELETE');
+        revoked=true;
+    }});
+    const accepted=await send(issued.id);
+    await app.orchestrator.idle(accepted.id);
+    assert.ok(revoked);
+    assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===accepted.id),[]);
+    assert.equal(await readFile(path.join(child,'proof.txt'),'utf8'),'fixture');
+});
+
+for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt an isolated grant into server execution '+String(mode),
+    {timeout:30_000},async t=>{
+    if(!await commandSandboxAvailable(AbortSignal.timeout(8000)))return t.skip('Requires the Linux runner sandbox');
+    const commands:Command[]=[];
+    const {app,grant,send,child}=await fixture(t,'ssh',commands);
+    const issued=await grant(mode);
+    commands.push({executable:'bash',args:['-c','test ! -e ../marker.txt || echo changed > proof.txt'],
+        serverExecution:{mode:'native-v1',path:child}});
+    const accepted=await send(issued.id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(run.fullAccess?.serverExecution,mode);
+    assert.ok(run.tasks[0]!.actions?.length,run.error);
+    assert.equal(nativeServerTurn(app.store,run,run.tasks[0]!,'fixture'),false);
+    assert.equal(await readFile(path.join(child,'proof.txt'),'utf8'),'fixture');
+});
+
+for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs Git and sees the actual project and its sibling on '+kind,
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const commands=[
+        {executable:'git',args:['status','--short']},
+        {executable:'bash',args:['-c','test -f .env && test -f .npmrc && cat ../marker.txt && pwd']}
+    ];
+    const {app,api,grant,send,child,access}=await fixture(t,kind,commands);
+    const issued=await grant('native-v1');
+    const accepted=await send(issued.id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(run.fullAccess?.serverExecution,'native-v1');
+    assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
+    assert.equal(run.status,'succeeded',run.error);
+    const receipts=app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='run_command');
+    assert.equal(receipts.length,2,JSON.stringify(run.tasks[0]!.actions));
+    for (const receipt of receipts) assert.equal(receipt.ok,true,receipt.output);
+    const output=receipts.map(r=>r.output).join('\n');
+    assert.match(output,/\?\? proof\.txt/);
+    assert.ok(output.includes('fixture-only'+child),output);
+    assert.doesNotMatch(JSON.stringify({receipts,run}),/sensitive-test-value/);
+    assert.ok(run.operations?.every(op=>op.fullAccessApproved));
+    const task=run.tasks[0]!;
+    assert.equal(nativeServerTurn(app.store,run,task,'fixture'),true);
+    assert.equal(nativeServerTurn(app.store,run,task,'different'),false);
+    assert.equal(nativeServerTurn(app.store,run,{...task,role:'coder'},'fixture'),false);
+    assert.equal(nativeServerTurn(app.store,{...run,mode:'mission'},task,'fixture'),false);
+    assert.equal(fullAccessActive(app.store,{...run,fullAccess:{grantId:issued.id,expiresAt:issued.expiresAt}}),false);
+    await api(access,{grantId:issued.id},200,'DELETE');
+    assert.equal(nativeServerTurn(app.store,run,task,'fixture'),false);
+});
+
+test('HTTP server chat can query the real user bus without extra approval',{timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const args=['--user','show','--property=Version'];
+    const version=spawnSync('systemctl',args,{encoding:'utf8',timeout:3000,
+        env:{PATH:process.env.PATH,XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+    if(version.status!==0) return t.skip('Requires an active user systemd session');
+    const {app,grant,send}=await fixture(t,'ssh',[{executable:'systemctl',args}]);
+    const accepted=await send((await grant('native-v1')).id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
+    assert.equal(run.status,'succeeded',run.error);
+    const receipt=app.store.all<Evidence>('evidence').find(item=>item.runId===run.id && item.title==='run_command');
+    assert.ok(receipt?.ok,receipt?.output);
+    assert.match(version.stdout,/^Version=.+/);
+    assert.ok(receipt.output.includes(version.stdout.trim()),receipt.output);
+});
+
+test('server user service queries stay distinct from actions, external hosts and privileged operations',async()=>{
+    const {projectCommand}=await import('../src/full-access.ts');
+    const query=(args:string[],direct=true)=>projectCommand({executable:'systemctl',args},false,direct);
+    assert.ok(query(['--user','status','example.service','--no-pager']));
+    assert.equal(query(['--user','status','example.service'],false),false);
+    assert.equal(query(['--user','--host=other','status','example.service']),false);
+    assert.equal(query(['--user','mask','status']),false);
+    assert.equal(query(['--user','restart','example.service']),false);
+    assert.equal(projectCommand({executable:'sudo',args:['id']},false,true),false);
+});
+
+test('native timeout keeps partial output, confirms only its own scope and continues with another check',
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const bus=spawnSync('systemctl',['--user','show','--property=Version'],{timeout:3000,
+        env:{PATH:process.env.PATH,XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+    if(bus.status!==0)return t.skip('Requires an active user systemd session');
+    const commands=[{executable:'bash',args:['-c','echo partial-receipt; sleep 6'],timeoutMs:1000},
+        {executable:'git',args:['rev-parse','--is-inside-work-tree']}];
+    const {app,grant,send}=await fixture(t,'ssh',commands);
+    const accepted=await send((await grant('native-v1')).id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(run.status,'succeeded',run.error);
+    const results=app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='run_command');
+    const first=results.find(item=>item.output.includes('partial-receipt'));
+    assert.equal(first?.ok,false);
+    const [receipt]=first!.details?.execution as import('../src/execution/types.ts').ExecutionEvidence[];
+    assert.equal(receipt.serverStopConfirmed,true);
+    assert.equal(receipt.sandboxStopConfirmed,undefined);
+    assert.ok(results.some(r=>r.ok && r.output.includes('true')));
+});

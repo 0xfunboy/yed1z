@@ -1,4 +1,4 @@
-import { approvalLevel, approvalWorkspace, bindFullAccess, projectCommand, turnLevel } from './full-access.ts';
+import { approvalLevel, approvalWorkspace, bindFullAccess, nativeServerTurn, projectCommand, turnLevel } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { resumeChat, recordedTerminal, type ResumeOptions } from './orchestration/chat-resume.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
@@ -1843,7 +1843,7 @@ export class Orchestrator {
         assert(this.editorWorkspaces,409,'EDITOR_AUTOMATIC','Sessione locale non disponibile.');
         return this.editorWorkspaces.automaticTurn(run);
     }
-    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow, sandbox?: ExecutionTarget['commandSandbox'], verifiedChild?: string): Promise<boolean> { if (a.kind === 'deployment')
+    async approveExecution(run: Run, task: AgentTask, a: ExecutionApproval, signal: AbortSignal, operation?: RunOperation, call?: ToolCall, installation = false, wait?: ApprovalWindow, sandbox?: ExecutionTarget['commandSandbox'], verifiedChild?: string, directServer=false): Promise<boolean> { if (a.kind === 'deployment')
         return false;
         const level = turnLevel(this.store,run,a.kind);
         const scope = approvalWorkspace(run,task);
@@ -1851,6 +1851,10 @@ export class Orchestrator {
             sandbox==='linux-bwrap-v1' && a.kind==='command' && operation?.kind==='command' && call?.name==='run_command' &&
             a.workspace===verifiedChild && operation.executionWorkspace===verifiedChild;
         const inScope = (a.workspace===scope || scopedChild) && a.targetId===run.spec?.targetId;
+        if(Boolean(a.serverCommandDigest)!==directServer)return false;
+        if(directServer && (!inScope || level!==approvalLevel.full || !nativeServerTurn(this.store,run,task,a.targetId) ||
+            !a.serverCommandDigest || call?.name!=='run_command' || a.kind!=='command' ||
+            operation?.kind!=='command' || a.requiresExplicitApproval!==true))return false;
         const eligible = level>=approvalLevel.automatic && inScope && !installation;
         let explicitCommand = false, scopedCommand = false;
         if (call?.name === 'run_command') {
@@ -1858,7 +1862,7 @@ export class Orchestrator {
                 const args=JSON.parse(call.arguments);
                 explicitCommand=typeof args.executable==='string';
                 // Both levels require the same proof of scope for native Git -C.
-                scopedCommand=explicitCommand && projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true);
+                scopedCommand=explicitCommand && projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true,directServer);
             } catch { return false; }
         }
         // Full Access inherits every automatic path. Verified server isolation
@@ -1867,7 +1871,7 @@ export class Orchestrator {
             operation?.kind==='command';
         const editorGrant = process && a.targetId===editorTargetId(run.projectId) && this.editorCommandTurn(run);
         const sandboxGrant = process && level===approvalLevel.full && !run.spec?.editorWorkspace && sandbox==='linux-bwrap-v1';
-        const granted = editorGrant || sandboxGrant || (eligible && !a.requiresExplicitApproval && !explicitCommand);
+        const granted = editorGrant || sandboxGrant || (process && directServer) || (eligible && !a.requiresExplicitApproval && !explicitCommand);
         if (granted) {
             if (operation && run.fullAccess) operation.fullAccessApproved=true;
             this.emit(run, 'approval.granted', a.title, {

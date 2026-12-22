@@ -1,4 +1,4 @@
-import { confirmedSandboxStop } from './process-outcome.ts';
+import { confirmedProcessStop } from './process-outcome.ts';
 import { noLiveCommandScopes } from './process-resources.ts';
 import { checkDownload } from './download.ts';
 import { boundedWritePath } from './workspace-scope.ts';
@@ -20,7 +20,7 @@ export interface RunnerReceipt {
   /** Locks the same service across different aliases and workspaces on this node. */
   serviceDigest?: string;
   /** Only controlled processes with a durable recordProcess gate can prove a negative. */
-  processGate?: {targetId:string; workspace:string};
+  processGate?: {targetId:string; workspace:string; nativeServer?:true};
   /** The process stopped. Files may still have changed. */
   stopVerifiedAt?: string;
   /** Captured before staging to protect recovery from a replaced directory. */
@@ -141,6 +141,9 @@ export class RunnerJournal {
     const leaf = target.workspaceSubdirectoriesOnly && boundedWritePath(operation);
     const resource = leaf ? {...workspaceResource,path:path.resolve(workspaceResource.path,leaf)} : workspaceResource;
     const root=realpathSync(target.workspaceRoot);
+    if (operation?.kind==='process' && operation.serverExecution?.mode==='native-v1' &&
+        operation.serverExecution.path===root && resource.path===root && target.workspaceSubdirectoriesOnly===true &&
+        root!=='/' && root!==this.directory && !root.startsWith(this.directory+path.sep))return;
     if (operation?.kind === 'restart-service') {
       requireInfrastructureOperation(operation, target.infrastructure);
       // systemctl never runs from the workspace. Its journal still records
@@ -208,7 +211,7 @@ export class RunnerJournal {
       }
       const time = new Date().toISOString();
       const receipt: RunnerReceipt = { protocol: 2, operationId, requestDigest, resource, generation, state: 'running', runnerPid: process.pid, processIdentity: processIdentity(process.pid), startedAt: time, updatedAt: time, steps: [], processes: [] };
-      if (operation.kind==='process') receipt.processGate={targetId:target.id,workspace};
+      if (operation.kind==='process') receipt.processGate={targetId:target.id,workspace,...(operation.serverExecution && {nativeServer:true})};
       if (attachment) receipt.downloadScope=attachment.scope;
       if (serviceDigest) receipt.serviceDigest = serviceDigest;
       this.put(receipt); return { receipt, replay: false };
@@ -264,7 +267,7 @@ export class RunnerJournal {
       const receipt = this.get(operationId); if (!receipt || receipt.state !== 'running') throw error('RUNNER_RECEIPT_STATE', 'No running operation to finish.');
       const gate=receipt.processGate;
       const stopped=gate && result?.ok===false && !result.denied && !failure &&
-        confirmedSandboxStop(result.evidence,gate.targetId,gate.workspace,operationId);
+        confirmedProcessStop(result.evidence,gate.targetId,gate.workspace,operationId,gate.nativeServer);
       const live=receipt.processes.some(item => processGroupStillRunning(item.pid));
       const settled=stopped && !live && receipt.processes.length===1 && !!receipt.processes[0].closedAt &&
         !processStillRunning(receipt.processes[0].pid,receipt.processes[0].identity) && !receipt.steps.length;
@@ -300,14 +303,15 @@ export class RunnerJournal {
       if (!child.identity || !child.closedAt || !Number.isSafeInteger(child.pid) || child.pid<=0 ||
           processStillRunning(child.pid,child.identity) || processGroupStillRunning(child.pid) ||
           !result || result.ok!==false || result.denied || result.evidence.length!==1 ||
-          (result.data as {sandbox?:string}|undefined)?.sandbox!=='linux-bwrap-v1') return;
+          (r.processGate.nativeServer ? !r.stopVerifiedAt || (result.data as {serverExecution?:string}|undefined)?.serverExecution!=='native-v1'
+              : (result.data as {sandbox?:string}|undefined)?.sandbox!=='linux-bwrap-v1')) return;
       const e=result.evidence[0];
       if (e.operationId!==undefined && e.operationId!==operationId ||
           !(Date.parse(r.startedAt)<=Date.parse(e.startedAt) && Date.parse(e.startedAt)<=Date.parse(child.startedAt) &&
           Date.parse(child.startedAt)<=Date.parse(child.closedAt) && Date.parse(child.closedAt)<=Date.parse(e.finishedAt) &&
           Date.parse(e.finishedAt)<=Date.parse(r.finishedAt))) return;
-      const evidence=[{...e,operationId,sandboxStopConfirmed:true}];
-      if (!confirmedSandboxStop(evidence,targetId,workspace,operationId)) return;
+      const evidence=r.processGate.nativeServer ? [e] : [{...e,operationId,sandboxStopConfirmed:true}];
+      if (!confirmedProcessStop(evidence,targetId,workspace,operationId,r.processGate.nativeServer)) return;
       if (r.state==='uncertain') {
         r.state='failed';
         r.updatedAt=r.stopVerifiedAt=new Date().toISOString();

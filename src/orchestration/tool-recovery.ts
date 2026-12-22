@@ -59,12 +59,12 @@ export function missingProgramMessage(executable:unknown, native:boolean):string
         :'nell’ambiente di esecuzione della chat. Puoi indicarmi un percorso autorizzato o un ambiente che lo includa?');
 }
 
-export function recoveryFeedback(name:string,result:ExecutionResult,native:boolean) {
+export function recoveryFeedback(name:string,result:ExecutionResult,native:boolean,directServer=false) {
     if (result.denied) return {instruction:'Respect the denial. Do not retry or use another tool to bypass it. Continue independent work only.'};
     if (name==='run_command' && executableUnavailable(result)) return {
         notStarted:true, reason:'executable_unavailable',
         instruction:'No process started. Check for an existing equivalent or a verified executable path before asking for setup. '+
-            (native ? 'Only if indispensable, ask for approval to install on this PC.' :
+            (directServer ? 'Only if indispensable, propose a system installation for separate approval.' : native ? 'Only if indispensable, ask for approval to install on this PC.' :
                 'This isolated runner cannot install on the host. Ask for a configured runtime only if indispensable.')
     };
     if (name==='container_status' && (result.data as {available?:unknown}|undefined)?.available===false)
@@ -83,6 +83,9 @@ export function recoveryFeedback(name:string,result:ExecutionResult,native:boole
     // The verified process receipt preserves literal stdout. Even exit 0 does
     // not turn a masked folder or a separate PID namespace into a host check.
     const data=result.data as {sandbox?:unknown;visibility?:{hostProcessesVisible?:unknown;homeDirectories?:unknown;maskedReferences?:unknown}} | undefined;
+    if (name==='run_command' && directServer && data?.visibility?.hostProcessesVisible===true)
+        return {serverExecution:'native-v1',hostProcessesVisible:true,...(!result.ok &&
+            {instruction:'This process ran as the server user. Inspect the error and possible side effects before further work.'})};
     if (name==='run_command' && !native && data?.sandbox==='linux-bwrap-v1' && data.visibility?.hostProcessesVisible===false) {
         const {homeDirectories,maskedReferences}=data.visibility;
         const paths=(values:unknown)=>Array.isArray(values) ? values.filter(name=>typeof name==='string' && name.length<=256).slice(0,16) : undefined;

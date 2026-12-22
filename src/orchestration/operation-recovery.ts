@@ -89,7 +89,8 @@ export async function inspectStoppedCommand(host:Orchestrator,run:Run,op:RunOper
         }
         const chat=host.store.require<Conversation>('conversation',run.conversationId);
         const terminal=workspaceActionResult('run_command',stopped).terminal!;
-        terminal.sandboxStopConfirmed=true;
+        if(observed.serverStopConfirmed)terminal.nativeStopConfirmed=true;
+        else terminal.sandboxStopConfirmed=true;
         const note=observed.timedOut
             ? 'Tempo scaduto. Il server ha confermato l’arresto del comando. I risultati sono parziali.'
             : 'Il server ha confermato l’arresto del comando interrotto. I risultati sono parziali.';

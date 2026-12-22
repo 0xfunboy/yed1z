@@ -1,3 +1,4 @@
+import { executeServerCommand, supportsServerCommand } from './server-command.ts';
 import { executeDownload } from './download.ts';
 import { compareFileSnapshots, previousTextSnapshot, observedPatches } from './file-changes.ts';
 import { inspectFile } from './file-inspection.ts';
@@ -104,6 +105,11 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
   request.signal.throwIfAborted(); const startedAt = new Date().toISOString(), op = request.operation;
   if(op.kind==='command-capability') {
     await request.assertReadable?.();
+    if(op.direct) {
+      const supported=request.target.kind==='local' && supportsServerCommand();
+      return result(request,startedAt,supported?'Server user session available.':'Native server execution unavailable.',
+          {nativeServer:supported});
+    }
     const available=await commandSandboxAvailable(request.signal);
     const data=available?{commandSandbox:COMMAND_SANDBOX}:{reason:'Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili.'};
     return result(request,startedAt,available?'Terminal sandbox verified.':data.reason!,data);
@@ -149,7 +155,7 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     return {...result(request,startedAt,JSON.stringify(data),data),ok:data.matches!==false};
   }
   if (op.kind === 'download') return executeDownload(request,workspace,op);
-  if (op.kind === 'process') return executeControlledCommand(request,workspace,op);
+  if (op.kind === 'process') return op.serverExecution ? executeServerCommand(request,workspace,op) : executeControlledCommand(request,workspace,op);
   if (op.kind === 'inspect-terminal') {
     await request.assertReadable?.();
     request.signal.throwIfAborted();

@@ -1,4 +1,6 @@
-import { confirmedSandboxStop } from './process-outcome.ts';
+import { serverCapability,serverCommandDigest } from './server-command.ts';
+import { sha256 } from './workspace.ts';
+import { confirmedProcessStop } from './process-outcome.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import { INSPECTION_DURATION_MS, validateFileInspection } from './file-inspection.ts';
 import { workbenchProtectedPath } from './workbench-protection.ts';
@@ -54,7 +56,7 @@ export async function inspectRemoteProcess(target:ExecutionTarget, workspace:str
   if (!isDeepStrictEqual(binding,{operationId,generation:target.runnerGeneration??1,targetId:target.id,workspace,resource})) return;
   if (notStarted===true && !stopped) return {notStarted:true} as const;
   if (notStarted===false && stopped?.ok===false && !stopped.denied && typeof stopped.output==='string' &&
-      confirmedSandboxStop(stopped.evidence,target.id,workspace,operationId)) return {notStarted:false,stopped} as const;
+      confirmedProcessStop(stopped.evidence,target.id,workspace,operationId,(stopped.data as {serverExecution?:string})?.serverExecution==='native-v1')) return {notStarted:false,stopped} as const;
 }
 
 /** One-shot SSH runner. The optional asset stream is a correlated reply to an
@@ -135,6 +137,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
     requiredCapabilities.push('inspect-download-v1');
   }
   if (asset) requiredCapabilities.push(ASSET_TRANSFER);
+  if (request.operation.kind==='process' && request.operation.serverExecution || request.operation.kind==='command-capability' && request.operation.direct)requiredCapabilities.push(serverCapability);
   if (request.operation.kind === 'process') requiredCapabilities.push('controlled-process-v1');
   if (request.operation.kind === 'command-capability') requiredCapabilities.push('command-capability-v1');
   if (request.operation.kind === 'scan-workbench' && 'destination' in request.operation && request.operation.destination) requiredCapabilities.push('chat-destination-v1');
@@ -162,7 +165,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
     const pending=new Set<string>();
     let downloadApproved:boolean|undefined;
     let downloadGrantSent=false;
-    let restartApproved:boolean|undefined;
+    let restartApproved:boolean|undefined, serverApproved:boolean|undefined;
     const safeCodes=new Set(['RUNNER_REQUEST','RUNNER_GENERATION','RUNNER_FENCED','RUNNER_ID_CONFLICT','RESOURCE_QUARANTINED','RUNNER_PROTOCOL_REQUIRED','RUNNER_RECONCILIATION','RUNNER_STILL_RUNNING','RUNNER_RECEIPT_STATE','RUNNER_NOT_FOUND','WORKSPACE_SCOPE','RUNNER_STATE_PROTECTED']);
     if (infrastructure) safeCodes.add('INFRA_POLICY');
     const uncertain=(error:unknown)=>{
@@ -265,6 +268,9 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
         if(typeof value.id!=='string'||value.id.length>200||pending.has(value.id)||pending.size>8)throw new Error('Invalid remote approval correlation.');
         const approval=value.approval as ExecutionApproval;
         if(!approval||!['write','command','deployment'].includes(approval.kind)||typeof approval.detail!=='string'||approval.detail.length>1_200_000||approval.targetId!==request.target.id||approval.workspace!==(request.workspace??'.'))throw new Error('Invalid remote approval request.');
+        if(request.operation.kind==='process' && request.operation.serverExecution &&
+            (pending.size || serverApproved!==undefined || approval.serverCommandDigest!==serverCommandDigest(request,request.operation) || approval.digest!==sha256(approval.detail) ||
+             !approval.detail.endsWith('\n'+approval.serverCommandDigest)))throw new Error('Invalid server command binding.');
         if(request.operation.kind==='process' && (approval.kind!=='command' || approval.requiresExplicitApproval!==true))throw new Error('Proposed process requires an explicit command approval.');
         if (infrastructure && (infrastructure.kind !== 'restart-service' || pending.size || restartApproved !== undefined ||
             infrastructureAgreement(request.target) !== infrastructureBinding || !isDeepStrictEqual(approval,restartApproval(request,infrastructure))))
@@ -279,6 +285,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
           // Approval can wait while another run quarantines the workspace or
           // a source/permission is withdrawn. Revalidate at the effect boundary.
           if(allowed)await request.assertWritable?.();
+          if(request.operation.kind==='process' && request.operation.serverExecution)serverApproved=allowed;
           if (infrastructure) {
             if (infrastructureAgreement(request.target) !== infrastructureBinding) throw new Error('Infrastructure policy changed during approval.');
             restartApproved = allowed;
@@ -322,6 +329,13 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
       }else if(value.type==='result'){
         if(!negotiated||!dispatched||done)throw new Error('Unexpected or duplicate execution result.');
         const result=value.result as ExecutionResult;if(!result||typeof result.ok!=='boolean'||typeof result.output!=='string'||!Array.isArray(result.evidence))throw new Error('Invalid remote execution result.');
+        if(request.operation.kind==='process' && request.operation.serverExecution && (result.ok || result.evidence.length)) {
+          const proof=result.evidence[0], data=result.data as {serverExecution?:string};
+          if(!serverApproved || pending.size || data?.serverExecution!=='native-v1' || result.evidence.length!==1 ||
+             proof?.kind!=='process' || !proof.terminal || proof.operationId!==operationId || proof.targetId!==request.target.id ||
+             proof.workspace!==(request.workspace??'.') || proof.exitCode!==result.exitCode)
+            throw new Error('Unconfirmed server command result.');
+        }
         if (inspection) validateFileInspection(request,inspection,result);
         if (download && result.ok) {
           const saved=result.data as {sha256?:string;bytes?:number;beforeSha256?:unknown;present?:boolean};

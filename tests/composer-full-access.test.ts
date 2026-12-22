@@ -29,7 +29,10 @@ class ApprovalApi extends FixtureApi {
         }
         assert.equal(method,'POST');
         assert.equal(body.expectedWorkspace,this.workspace);
-        return {grant:this.enable(body.durationMinutes==='always' ? null : body.durationMinutes*60000)} as T;
+        const grant=this.enable(body.durationMinutes==='always' ? null : body.durationMinutes*60000);
+        if (body.previousGrantId) grant.id='full_updated';
+        if (body.serverExecution) Object.assign(grant,{serverExecution:body.serverExecution});
+        return {grant} as T;
     }
 }
 
@@ -93,6 +96,108 @@ for(const native of [false,true]) test('ordered approval levels remain accessibl
     const msg=await f.send();
     assert.equal(msg.fullAccessGrantId,undefined);
     assert.deepEqual(msg.permissions,{write:false,commands:false,deploy:false});
+});
+
+function serverApi() {
+    const api=new ApprovalApi();
+    api.state.workbenchFeatures!.adminServerExecution=true;
+    api.state.projects[0]!.serverId='configured:coordinator';
+    return api;
+}
+
+for (const native of [false,true]) for (const direct of [false,true])
+test('server Full Access confirms the OS context and sends only the grant to the turn, extension '+native+', direct '+direct,async t=>{
+    const api=serverApi();
+    api.native=native;
+    const f=await composer(t,api);
+    if (native) f.setLanguage('en');
+    const dialog=f.open();
+    const checkbox=dialog.querySelector<HTMLInputElement>('[name=serverExecution]')!;
+    assert.equal(checkbox.checked,true);
+    assert.match(checkbox.labels![0]!.textContent!,native ? /directly on the server/ : /direttamente sul server/);
+    const warning=f.root.querySelector('#'+checkbox.getAttribute('aria-describedby'))!.textContent!;
+    assert.match(warning,native ? /permissions.*network.*services.*sensitive files.*outside the folder.*selected model/ :
+        /permessi.*rete.*servizi.*file riservati.*fuori dalla cartella.*modello selezionato/);
+    assert.doesNotMatch(dialog.textContent!,/restano protetti|stay protected/);
+    if (!direct) checkbox.click();
+    f.buttonText(native?'Enable Full Access':'Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.deepEqual(api.calls.find(c=>c.path===api.grantUrl)?.body,{
+        expectedWorkspace:api.workspace,durationMinutes:60,confirm:true,serverExecution:direct?'native-v1':'isolated-v1'
+    });
+    assert.equal(f.mode.value,'full');
+    assert.match(f.mode.title,direct ? /directly|direttamente/ : /isolated|isolati/);
+    assert.equal(f.status.hidden,true);
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,'full_hidden');
+    assert.equal(msg.serverExecution,undefined);
+    assert.doesNotMatch(JSON.stringify(f.dom.window.localStorage),/native-v1|isolated-v1/);
+});
+
+for (const direct of [false,true]) test('legacy server grants require an explicit atomic update, direct '+direct,async t=>{
+    const api=serverApi(), previous=api.enable(null);
+    const f=await composer(t,api);
+    const review=f.root.querySelector<HTMLButtonElement>('#review-server-execution')!;
+    assert.equal(review.hidden,false);
+    assert.match(f.status.textContent!,/isolati/);
+    review.click();
+    f.buttonText('Annulla').click();
+    await f.flush();
+    assert.equal(api.calls.some(c=>c.path===api.grantUrl),false);
+    review.click();
+    const dialog=f.root.querySelector<HTMLDialogElement>('.full-access-dialog[open]')!;
+    if (!direct) dialog.querySelector<HTMLInputElement>('[name=serverExecution]')!.click();
+    f.buttonText('Aggiorna Full Access',dialog).click();
+    await f.flush();
+    const requests=api.calls.filter(c=>c.path===api.grantUrl);
+    assert.equal(requests.length,1);
+    assert.equal(requests[0]!.method,'POST');
+    assert.deepEqual(requests[0]!.body,{expectedWorkspace:api.workspace,confirm:true,durationMinutes:60,
+        serverExecution:direct?'native-v1':'isolated-v1',previousGrantId:previous.id});
+    assert.equal(f.status.hidden,true);
+    assert.equal(review.hidden,true);
+    assert.equal((await f.send()).fullAccessGrantId,'full_updated');
+});
+
+test('a change to visibility invalidates a server execution dialog open in another window',async t=>{
+    const api=serverApi();
+    const f=await composer(t,api), dialog=f.open();
+    api.state.conversations[0]!.visibility='project';
+    await f.app.refresh();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/cambiati/);
+    assert.equal(api.calls.some(c=>c.path===api.grantUrl),false);
+    dialog.close();
+    assert.equal(f.open().querySelector('[name=serverExecution]'),null);
+});
+
+test('a stale review cannot replace the grant confirmed in another window',async t=>{
+    const api=serverApi();
+    api.enable();
+    const f=await composer(t,api);
+    f.click('#review-server-execution');
+    const dialog=f.root.querySelector<HTMLDialogElement>('.full-access-dialog[open]')!;
+    Object.assign(api.enable(),{id:'full_different',serverExecution:'isolated-v1'});
+    await f.app.refresh();
+    f.buttonText('Aggiorna Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/cambiati/);
+    assert.equal(api.calls.some(c=>c.path===api.grantUrl),false);
+    assert.equal(f.status.hidden,true);
+});
+
+test('a coordinator that omits the requested server mode cannot confirm native access',async t=>{
+    const api=serverApi();
+    api.fault=(method,path,body)=>{
+        if(method==='POST' && path===api.grantUrl)delete body.serverExecution;
+        return undefined;
+    };
+    const f=await composer(t,api),dialog=f.open();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/Attivazione non confermata/);
+    assert.doesNotMatch(f.mode.title,/direttamente/);
 });
 
 test('a stale Automatic dialog cannot revoke a newly activated Full Access grant',async t=>{
@@ -242,7 +347,7 @@ test('one-turn limits pause Full Access without renewing it, and choosing Automa
     assert.equal(api.calls.filter(c=>c.path===api.grantUrl && c.method==='DELETE').length,1);
 });
 
-for(const native of [true,false]) for(const original of ['full_hidden','full_old','different-expiry',undefined])
+for(const native of [true,false]) for(const original of ['full_hidden','full_old','different-expiry','different-execution',undefined])
 test('resuming a turn only keeps its own Full Access grant, original '+original+' editor '+native,async t=>{
     const api=new ApprovalApi();
     if (native) {
@@ -261,6 +366,7 @@ test('resuming a turn only keeps its own Full Access grant, original '+original+
     run.permissions={write:true,commands:true,deploy:false};
     run.errorCode='INFERENCE_INTERRUPTED';
     if(original)run.fullAccess=original==='different-expiry' ? {grantId:grant.id,expiresAt:null}
+        : original==='different-execution' ? {grantId:grant.id,expiresAt:grant.expiresAt,serverExecution:'native-v1'}
         : {grantId:original,expiresAt:grant.expiresAt};
     run.spec={capturedAt:run.createdAt,targetId:'coordinator',resource:{machineId:'machine',path:'/workspace'},
         routes:{primary:'qwen',reviewer:'remote'},verifyRecipeIds:[]};

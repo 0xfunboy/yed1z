@@ -2,7 +2,7 @@ import { executeLocal } from './local.ts';
 import { executeRemote } from './remote.ts';
 import type { ExecutionTarget } from './types.ts';
 
-export interface CommandCapability { commandSandbox?:'linux-bwrap-v1'; reason?:string }
+export interface CommandCapability { nativeServer?:true; commandSandbox?:'linux-bwrap-v1'; reason?:string }
 
 /** Match only the system interpreters the host probes. Treat this as a display
  * and routing hint. The host resolves the executable again for every approval. */
@@ -18,16 +18,18 @@ export function editorNativeAvailable(target:ExecutionTarget): boolean {
     return target.kind==='editor' && !target.commandSandbox && validEditorShell(target.editorPlatform,target.editorShell);
 }
 /** Probe the actual execution host before advertising a tool. Never persist this observation as a grant. */
-export async function getCommandCapability(target:ExecutionTarget,signal:AbortSignal):Promise<CommandCapability> {
+export async function getCommandCapability(target:ExecutionTarget,signal:AbortSignal, direct=false):Promise<CommandCapability> {
     signal.throwIfAborted();
     if(target.kind==='editor')return target.commandSandbox==='linux-bwrap-v1'?{commandSandbox:target.commandSandbox}:
         editorNativeAvailable(target)?{}:
         {reason:'La sessione di VS Code non offre comandi per questa cartella. Verifica di avere l’estensione aggiornata, una finestra attendibile e una cartella di lavoro selezionata, poi ricollega Questo PC.'};
     try {
-        const request={target,operation:{kind:'command-capability' as const},signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),approve:async()=>false};
+        const request={target,operation:{kind:'command-capability' as const,...(direct && {direct:true as const})},signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),approve:async()=>false};
         const result=await (target.kind==='ssh'?executeRemote(request):executeLocal(request));
         const data=result.data as CommandCapability|undefined;
+        if(direct)return result.ok && data?.nativeServer===true ? {nativeServer:true} :
+            {reason:'Il terminale diretto richiede un runner Linux aggiornato e un account non root. Nessun comando avviato.'};
         if(result.ok && data?.commandSandbox==='linux-bwrap-v1')return {commandSandbox:data.commandSandbox};
         return {reason:'Il runner richiede bwrap senza setuid e uno scope systemd utente con limiti memoria/processi/CPU verificabili.'};
-    }catch{signal.throwIfAborted();return {reason:'Impossibile verificare il terminale confinato. Controlla la connessione e aggiorna il runner al protocollo command-capability-v1.'};}
+    }catch{signal.throwIfAborted();return {reason:direct?'Impossibile verificare il terminale diretto del server. Controlla la connessione e la versione del runner.':'Impossibile verificare il terminale confinato. Controlla la connessione e aggiorna il runner al protocollo command-capability-v1.'};}
 }

@@ -1,3 +1,4 @@
+import { serverCommandBinding } from './server-command.ts';
 import { MAX_PROCESS_MS, processTimingHint } from './process-limit.ts';
 import { downloadTool, downloadPolicy, checkDownload, coordinatorDownloads } from './download.ts';
 import path from 'node:path';
@@ -72,14 +73,17 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
       tools.push({...downloadTool,description:downloadTool.description+' Allowed hosts: '+target.workspaceDownloadHosts.join(', ')+'.'});
     }
     const commands=editorRoot && !allowRegisteredRecipes ? [] : agentCommandRecipes(target);
+    const direct=serverCommandBinding(target);
     const native=editorNativeAvailable(target);
-    if(allowCommandProposals && (target.commandSandbox==='linux-bwrap-v1' || native)) {
+    if(allowCommandProposals && (target.commandSandbox==='linux-bwrap-v1' || native || direct)) {
       const properties={...(commands.length ? {recipeId:{type:'string',enum:commands.map(item=>item.id)}} : {}),
         executable:{type:'string',minLength:1,maxLength:4096,description:'Executable name or path; a shell is used only when explicitly selected here.'},
         args:{type:'array',maxItems:99,items:{type:'string',maxLength:16384}},
         cwd:{type:'string',description:'Relative working directory inside the authorized workspace; defaults to .'},
         timeoutMs:{type:'integer',minimum:50,maximum:MAX_PROCESS_MS,description:processTimingHint}};
-      const description=native
+      const description=direct
+        ? 'Run an approved process directly on the selected Linux server as its registered user. Use executable and separate args, optional cwd relative to the chat folder. Git metadata, host processes, network, user services and files are real and subject to OS permissions. Never print secrets. Only perform requested actions, never elevate or retry uncertain effects.'
+        : native
         ? 'Propose one native process on the connected VS Code host. The coordinator and editor verify approval for each process under the current turn policy. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use '+JSON.stringify({
             executable:target.editorShell,
             args:target.editorPlatform==='win32' ? ['-NoProfile','-NonInteractive','-Command','Get-Location'] : ['-c','pwd'],
@@ -208,7 +212,7 @@ export async function executeTool(call:ToolCall,request:Omit<ExecutionRequest,'o
       break;
     }
     case 'run_command':{
-      if(args.executable!==undefined) operation={kind:'process',executable:str('executable')!,args:args.args as string[],cwd:str('cwd',true),timeoutMs:args.timeoutMs as number|undefined,observeChanges:true};
+      if(args.executable!==undefined) operation={kind:'process',...(serverCommandBinding(request.target) && {serverExecution:serverCommandBinding(request.target)}),executable:str('executable')!,args:args.args as string[],cwd:str('cwd',true),timeoutMs:args.timeoutMs as number|undefined,observeChanges:true};
       else {const recipeId=str('recipeId')!;if(!agentCommandRecipes(request.target).some(command=>command.id===recipeId))throw new Error('Command is reserved for an infrastructure or release controller, or is not configured.');operation={kind:'command',recipeId,...(request.captureOutputs ? {captureOutputs:true} : {}),...(request.observeChanges ? {observeChanges:true} : {})};}
       break;
     }

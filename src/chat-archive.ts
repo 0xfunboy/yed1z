@@ -83,6 +83,12 @@ export function readableConversation(store: Store, user: User, id: string): Conv
     return projectConversation(JSON.parse(String(row.data)),user,row);
 }
 
+// Re-sharing and then making a chat private again cannot resurrect a host grant.
+export function privateRevision(store:Store,conversationId:string):number|undefined {
+    const entry=store.get<{visibility:ConversationVisibility;revision:number}>('conversation-visibility',grantPrefix+conversationId);
+    return !entry ? 0 : entry.visibility==='private' ? entry.revision : undefined;
+}
+
 export function isPrivateConversation(store: Store, conversationId: string): boolean {
     return store.get<{ visibility: ConversationVisibility }>('conversation-visibility', grantPrefix + conversationId)?.visibility !== 'project';
 }
