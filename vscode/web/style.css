@@ -7992,10 +7992,6 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 .progress-item[data-attempt="retrying"]::before { color: var(--amber); border-color: currentColor; }
 .progress-item[data-attempt="recovered"]::before { color: var(--lime); }
 .trace-summary > .progress-item { scroll-margin-block: .75rem; }
-.model-progress > .progress-live-footer {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  margin: 0; gap: 5px 10px; padding: 6px var(--message-section-gutter, .75rem); border-block-start: 1px solid var(--line);
-}
 :root[data-theme] .activity-jump { color: var(--accent); max-width: 100%; white-space: normal; font-size: 12px; }
 @container trace-action (max-width: 18rem) {
   .trace-event-detail { grid-template-columns: minmax(0, 1fr); gap: 2px; }

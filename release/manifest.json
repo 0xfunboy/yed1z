@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-22T15:37:56+00:00",
-  "revision": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
-  "qualificationRevision": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
-  "sourceRevision": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
-  "sourceTree": "d7037c0bd31e505a0d0847181e43d4a6fbc947b4",
+  "generatedAt": "2026-12-22T16:18:42.780Z",
+  "revision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+  "qualificationRevision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+  "sourceRevision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+  "sourceTree": "ed0c8cd2a9e7c9781077181a83496ab393d51691",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+  "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "1b6a932fb954daa01e33b30324330c82ecd6087e53ac6e2b0b47c640c9e980bb",
-  "vsixBytes": 2073981,
+  "vsixSha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30",
+  "vsixBytes": 2073764,
   "validation": {
     "tests": {
       "tests": 2452,
@@ -41,44 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-recovery-2026-12-22/validation.json"
+    "detail": "release/evidence/yed1z-step-footer-2026-12-22/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "15367dd2909550a312b8abed43c4f167fd5eaa7ae5f2d067c61e53c01a3a86f0",
-    "previousLiveDigest": "15367dd2909550a312b8abed43c4f167fd5eaa7ae5f2d067c61e53c01a3a86f0",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+    "previousLiveDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
+    "head": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-recovery-2026-12-22/validation.json"
+    "release/evidence/yed1z-step-footer-2026-12-22/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-recovery-2026-12-22",
-  "operationalIncrement": "Ripresa delle chat, avanzamento della generazione locale e dipendenze pnpm nella sandbox",
+  "evidenceDirectory": "release/evidence/yed1z-step-footer-2026-12-22",
+  "operationalIncrement": "Chiusura della scaletta subito dopo l’ultimo passaggio in webapp e VS Code",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-recovery-2026-12-22/validation.json",
+  "verification": "release/evidence/yed1z-step-footer-2026-12-22/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "7fb80f6254c6320296d6dd5f8fcecd98b4e16d66",
-    "runtimeArtifactDigest": "15367dd2909550a312b8abed43c4f167fd5eaa7ae5f2d067c61e53c01a3a86f0",
-    "vsixSha256": "4147262350179a10ae43b9bd90ce1d406a6647f0b636e331684b4abb568bf087",
-    "evidence": "release/evidence/yed1z-thinking-2026-12-22/validation.json"
+    "sourceRevision": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
+    "runtimeArtifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+    "vsixSha256": "1b6a932fb954daa01e33b30324330c82ecd6087e53ac6e2b0b47c640c9e980bb",
+    "evidence": "release/evidence/yed1z-recovery-2026-12-22/validation.json"
   },
   "limits": [
-    "I comandi Windows sono verificati nei test di regressione. Le prove interattive locali non utilizzano il PC Windows dell’utente.",
-    "Le prove interattive usano profili isolati in Chromium e VS Code per Linux, risposte HTTP e stati di attività simulati e cartelle di prova. Le quote reali non vengono consumate.",
-    "I controlli su quattro host SSH confrontano le impronte del runner e della configurazione, i sei collegamenti e lo stato dei registri. Controllano anche la presenza e l’assenza di percorsi campione. Le prove dell’Explorer e degli allegati usano file di prova in ambiente isolato.",
-    "Le prove dei comandi usano il runner e la sandbox Linux con un trasporto SSH simulato. Nessun comando di progetto è lanciato nelle chat degli utenti.",
-    "La prova di ripristino SQLite usa uno stato temporaneo e il pacchetto pubblicato in precedenza. Il digest operativo di partenza coincide con quello della pubblicazione precedente.",
-    "Le verifiche distinguono i livelli accettati dal motore, i limiti impostati dal coordinatore e il consumo effettivo. Il livello massimo non impone un numero minimo di token e non garantisce la qualità di ogni singola risposta."
+    "Prove interattive con Chromium e VS Code per Linux in profili isolati. Stati delle azioni e destinazioni SSH simulati, senza consumare quote di inferenza.",
+    "Il controllo automatico di accessibilità copre le regole axe-core eseguite sui layout di prova.",
+    "Il ripristino SQLite usa uno stato di prova e il pacchetto della precedente pubblicazione."
   ],
   "priorArchive": {
     "historical": true,
@@ -124,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
+    "sourceCommit": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
     "status": "qualified",
-    "runtimeArtifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
-    "commit": "5d98d9d09abd8be9e3d1ddd130756835747d78a8"
+    "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe"
   },
   "ci": {
-    "status": "success",
-    "commit": "5d98d9d09abd8be9e3d1ddd130756835747d78a8",
-    "observedAt": "2026-12-22T15:37:56+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51096798646"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "recovery",
+  "qualificationScope": "step-footer",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

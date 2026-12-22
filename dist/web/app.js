@@ -4281,23 +4281,6 @@
       }
     }, { className: "message-footer-action activity-jump", icon: "down", title });
   }
-  function liveNavigator(ui, heading, panel) {
-    const jump = panel.querySelector("[data-phase]") ? activeStepButton(ui, panel) : void 0;
-    if (jump) heading.append(jump);
-    const status = panel.querySelector(".model-progress-state");
-    if (!status || !panel.querySelector(":scope > ol > .progress-item:nth-child(9)")) return;
-    const footer = ui.el("div", "progress-live-footer");
-    const hint = status.cloneNode(true);
-    hint.removeAttribute("role");
-    hint.setAttribute("aria-hidden", "true");
-    footer.append(hint);
-    panel.append(footer);
-    if (jump) {
-      const place = () => (panel.open ? footer : heading).append(jump);
-      panel.addEventListener("toggle", place);
-      place();
-    }
-  }
   function stepReference(ui, target, recovered, retrying) {
     const en = ui.document.documentElement.lang === "en";
     const label3 = recovered ? en ? "Recovered in step " : "Recuperato al passaggio " : retrying ? en ? "Retry in step " : "Nuovo tentativo al passaggio " : en ? "File updated in step " : "File aggiornato al passaggio ";
@@ -17556,7 +17539,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (currentRun?.delivery?.status === "partial" || currentRun?.delivery?.status === "blocked") heading.dataset.tone = "warning";
       }
       heading.append(description);
-      if (live && progress?.matches("details")) liveNavigator(ui, heading, progress);
+      if (live && progress?.matches("details") && progress.querySelector("[data-phase]")) {
+        heading.append(activeStepButton(ui, progress));
+      }
       if ((live || delivery) && currentRun && !revoked && ui.workStatus)
         heading.append(ui.button(
           english ? "Status" : "Stato",

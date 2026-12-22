@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Chiusura della scaletta dei passaggi**
+
+Sorgenti `f8cffc76d6e8`, runtime `279adc88e5f6`, VSIX `6502faedb24a`. Il [verbale di verifica](release/evidence/yed1z-step-footer-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
+
+In webapp e in VS Code, **Comprimi** segue direttamente la lista anche oltre otto passaggi. Lo stato resta sulla destra di ciascuna azione e il riepilogo della scaletta indica il passaggio attivo. **Vai al passaggio attivo** resta accanto ad **Attività**. Con più azioni in corso si può premere più volte per scorrerle.
+
+Per la distribuzione verificare il digest della webapp e il contenuto del VSIX. Il runner SSH è invariato.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Avanzamento e ripresa delle chat locali**
 
 Sorgenti `3128a2ae4bb5`, runtime `d7bf57d867c2`, VSIX `1b6a932fb954`. Il [verbale di verifica](release/evidence/yed1z-recovery-2026-12-22/validation.json) distingue le prove isolate dai controlli sui server.
@@ -11,8 +21,6 @@ Il runner SSH espone alla sandbox copie temporanee in sola lettura delle dipende
 Il runtime pubblicato in `5d98d9d09abd` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. I nuovi runner su quattro host SSH servono le sei destinazioni esistenti. Le identità e i registri dei runner sono stati preservati. La verifica in sola lettura ha simulato la ripresa di un turno esistente con il nuovo runner. Il nodo Strix ha conservato il registro. Con un limite di inattività di 9 secondi impostato solo per il collaudo, DeepSeek ha restituito una proposta dopo 13,86 secondi. Il contatore di token ha permesso al client di inferenza di rilevare l’avanzamento. La prova ha usato il client di inferenza qualificato, senza eseguire la proposta. La sandbox sul server SSH ha reso leggibili tutte le 953 dichiarazioni TypeScript sintetiche della prova, preservando la protezione del collegamento esterno.
 
 Le verifiche API hanno coperto 19 combinazioni di profilo e livello, incluso il livello più alto di ogni profilo con limite esplicito di 65.536 token. Le richieste brevi verificano l’accettazione del limite. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere un ricaricamento.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Livelli di ragionamento e spazio per la risposta**
 

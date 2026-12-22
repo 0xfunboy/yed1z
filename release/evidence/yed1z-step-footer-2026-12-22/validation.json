@@ -1,0 +1,204 @@
+{
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2073764,
+  "vsixSha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30",
+  "scope": "step-footer",
+  "sourceRevision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+  "sourceTree": "ed0c8cd2a9e7c9781077181a83496ab393d51691",
+  "qualifiedAt": "2026-12-22T16:18:42.780Z",
+  "declaredLimits": [
+    "Prove interattive con Chromium e VS Code per Linux in profili isolati. Stati delle azioni e destinazioni SSH simulati, senza consumare quote di inferenza.",
+    "Il controllo automatico di accessibilità copre le regole axe-core eseguite sui layout di prova.",
+    "Il ripristino SQLite usa uno stato di prova e il pacchetto della precedente pubblicazione."
+  ],
+  "sourceTests": {
+    "tests": 2452,
+    "pass": 2452,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+    "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "previousArtifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+  "runner": {
+    "sha256": "db0fd6d6baaf25fd39f7e98f0547c290c60c5b9c3f683674a6ac23d2d1452f85",
+    "previousSha256": "db0fd6d6baaf25fd39f7e98f0547c290c60c5b9c3f683674a6ac23d2d1452f85",
+    "changed": false
+  },
+  "previousDirectDeployment": {
+    "matchesPublishedRuntime": true,
+    "artifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
+    "observedAt": "2026-12-22T16:15:21+00:00",
+    "vsixSha256": "1b6a932fb954daa01e33b30324330c82ecd6087e53ac6e2b0b47c640c9e980bb"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "88b4336af829e411f2190b6e9bd60cc2ecd4e98623be1fe97887ed4aa48add68",
+      "style.css": "7811b1259e3d8c384abb8ba2e0194b315cb84c3fb9084d056f88fb7f601240a5",
+      "index.html": "844c999a5b5f168f72d14d359986b15ac68b3e5ba4a5fa63b19c9578299662f1"
+    },
+    "widths": [
+      1366,
+      360
+    ],
+    "finishedAt": "2026-12-22T16:18:41.377Z"
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "interactionChecks": {
+    "checkedAt": "2026-12-22T16:17:34.323Z",
+    "cases": [
+      {
+        "name": "pc",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": true,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "1 in corso",
+          "step": 8
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "mounted",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": true,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "1 in corso",
+          "step": 8
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "local",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 1380,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": true,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "1 in corso",
+          "step": 8
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "mobile",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 375,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": true,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "1 in corso",
+          "step": 8
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "ssh",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 1380,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": true,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "1 in corso",
+          "step": 8
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      }
+    ]
+  }
+}
