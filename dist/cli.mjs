@@ -4692,7 +4692,7 @@ async function call(connection, auth2, args, signal, input, maxTokens, onLine) {
         cwd,
         signal,
         encoding: "utf8",
-        maxBuffer: (onLine ? 8 : 2) * 1024 * 1024,
+        maxBuffer: (!onLine ? 2 : (maxTokens ?? 0) > 16384 ? 32 : 8) * 1024 * 1024,
         killSignal: "SIGKILL",
         env: {
           PATH: "secret" in auth2 ? connection.env?.PATH ?? process.env.PATH : process.env.PATH,
@@ -5615,9 +5615,9 @@ function claudeBody(request2, history2) {
   if (system.length) body.system = system.join("\n\n");
   if (request2.tools.length) body.tools = request2.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
   if (profile2.toolChoice && request2.tools.length) body.tool_choice = typeof profile2.toolChoice === "string" ? { type: profile2.toolChoice === "required" ? "any" : profile2.toolChoice } : { type: "tool", name: profile2.toolChoice.function.name };
-  if (profile2.reasoningEffort && ["low", "medium", "high"].includes(profile2.reasoningEffort)) {
+  if (profile2.reasoningEffort) {
     body.output_config = { effort: profile2.reasoningEffort };
-    if (/^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile2.model))
+    if (profile2.reasoningEffort !== "none" && /^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile2.model))
       body.thinking = { type: "adaptive" };
   }
   if (profile2.stop) body.stop_sequences = profile2.stop;
@@ -6626,7 +6626,7 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
         efforts2 = Object.keys(effort).filter((level) => validReasoningEffort(level) && record(effort[level]).supported === true);
       }
       const contextWindow = integer(row.contextWindow ?? row.context_window ?? row.maxContextTokens ?? row.contextLength ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
-      const maxOutputTokens = connection.kind === "anthropic" ? integer(row.max_tokens) : void 0;
+      const maxOutputTokens = connection.kind === "anthropic" ? integer(row.max_tokens) : standardEffort ? integer(row.max_output_tokens ?? row.maxOutputTokens) : void 0;
       models.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, ...maxOutputTokens ? { maxOutputTokens } : {}, ...efforts2.length && { supportedReasoningEfforts: efforts2 }, capabilities, capabilitySource: advertised.length || methods.length || connection.kind === "anthropic" ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
@@ -15014,6 +15014,7 @@ var Catalog = class {
     delete stored.harnessToolTransport;
     delete stored.searchAliases;
     delete stored.configuredContextWindow;
+    if (stored.observedMaxOutputTokens) stored.maxOutputTokens = Math.min(stored.maxOutputTokens ?? Infinity, stored.observedMaxOutputTokens);
     const provider = this.store.get("provider", route.providerId);
     const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
     if (claude && (stored.label === claude.familyLabel || stored.label === claude.id || stored.label.startsWith(claude.familyLabel + " ") && /^\d+(?:\.\d+)+$/u.test(stored.label.slice(claude.familyLabel.length + 1))))
@@ -15482,6 +15483,7 @@ var Catalog = class {
             ...m.acpContextWindow && !old?.archived && { acpContextWindow: m.acpContextWindow },
             contextWindow: profileWindow(seed, configured ?? { model: m.id }, old, m.contextWindow),
             maxOutputTokens: old?.maxOutputTokens,
+            observedMaxOutputTokens: m.maxOutputTokens ?? old?.observedMaxOutputTokens,
             capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities,
             capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource,
             discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified",

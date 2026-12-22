@@ -14038,6 +14038,12 @@ function templateGenerationOptions(route, options) {
   );
   return { ...rest, ...reasoningDispatch(route, validateReasoningSelection(route, effort)) };
 }
+function reasoningOutputTarget(route, effort) {
+  const levels = route.supportedReasoningEfforts;
+  if (!effort || !levels?.includes(effort) || !route.contextWindow) return 0;
+  const target2 = effort === "max" || effort === "xhigh" && !levels.includes("max") ? 65536 : effort === "xhigh" ? 32768 : effort === "high" ? 16384 : effort === "medium" ? 8192 : 0;
+  return Math.min(target2, route.maxOutputTokens ?? target2, route.contextWindow);
+}
 
 // src/read-lookup.ts
 var directoryTools = /* @__PURE__ */ new Set(["list_files", "find_files", "search_files"]);
@@ -14099,7 +14105,7 @@ async function call2(connection, auth2, args2, signal, input, maxTokens, onLine)
         cwd,
         signal,
         encoding: "utf8",
-        maxBuffer: (onLine ? 8 : 2) * 1024 * 1024,
+        maxBuffer: (!onLine ? 2 : (maxTokens ?? 0) > 16384 ? 32 : 8) * 1024 * 1024,
         killSignal: "SIGKILL",
         env: {
           PATH: "secret" in auth2 ? connection.env?.PATH ?? process.env.PATH : process.env.PATH,
@@ -15007,9 +15013,9 @@ function claudeBody(request2, history2) {
   if (system.length) body2.system = system.join("\n\n");
   if (request2.tools.length) body2.tools = request2.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
   if (profile3.toolChoice && request2.tools.length) body2.tool_choice = typeof profile3.toolChoice === "string" ? { type: profile3.toolChoice === "required" ? "any" : profile3.toolChoice } : { type: "tool", name: profile3.toolChoice.function.name };
-  if (profile3.reasoningEffort && ["low", "medium", "high"].includes(profile3.reasoningEffort)) {
+  if (profile3.reasoningEffort) {
     body2.output_config = { effort: profile3.reasoningEffort };
-    if (/^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile3.model))
+    if (profile3.reasoningEffort !== "none" && /^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile3.model))
       body2.thinking = { type: "adaptive" };
   }
   if (profile3.stop) body2.stop_sequences = profile3.stop;
@@ -16018,7 +16024,7 @@ async function discoverModels(connection, secret, providedSignal, options = {}) 
         efforts2 = Object.keys(effort).filter((level) => validReasoningEffort(level) && record(effort[level]).supported === true);
       }
       const contextWindow = integer2(row.contextWindow ?? row.context_window ?? row.maxContextTokens ?? row.contextLength ?? row.context_length ?? row.inputTokenLimit ?? row.max_context_length ?? row.max_input_tokens);
-      const maxOutputTokens = connection.kind === "anthropic" ? integer2(row.max_tokens) : void 0;
+      const maxOutputTokens = connection.kind === "anthropic" ? integer2(row.max_tokens) : standardEffort ? integer2(row.max_output_tokens ?? row.maxOutputTokens) : void 0;
       models2.set(id2, { id: id2, label: cleanLabel(row.displayName ?? row.display_name ?? row.name ?? row.id, id2), ...contextWindow ? { contextWindow } : {}, ...maxOutputTokens ? { maxOutputTokens } : {}, ...efforts2.length && { supportedReasoningEfforts: efforts2 }, capabilities, capabilitySource: advertised.length || methods.length || connection.kind === "anthropic" ? "provider" : "unknown" });
     }
     pageToken = connection.kind === "gemini" && typeof data.nextPageToken === "string" ? data.nextPageToken : void 0;
@@ -20929,6 +20935,7 @@ var Catalog = class {
     delete stored.harnessToolTransport;
     delete stored.searchAliases;
     delete stored.configuredContextWindow;
+    if (stored.observedMaxOutputTokens) stored.maxOutputTokens = Math.min(stored.maxOutputTokens ?? Infinity, stored.observedMaxOutputTokens);
     const provider = this.store.get("provider", route.providerId);
     const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
     if (claude && (stored.label === claude.familyLabel || stored.label === claude.id || stored.label.startsWith(claude.familyLabel + " ") && /^\d+(?:\.\d+)+$/u.test(stored.label.slice(claude.familyLabel.length + 1))))
@@ -21397,6 +21404,7 @@ var Catalog = class {
             ...m.acpContextWindow && !old?.archived && { acpContextWindow: m.acpContextWindow },
             contextWindow: profileWindow(seed, configured ?? { model: m.id }, old, m.contextWindow),
             maxOutputTokens: old?.maxOutputTokens,
+            observedMaxOutputTokens: m.maxOutputTokens ?? old?.observedMaxOutputTokens,
             capabilities: result2.declaredOnly ? ["chat"] : declared ?? m.capabilities,
             capabilitySource: result2.declaredOnly || declared ? "operator" : m.capabilitySource,
             discoveryStatus: isAuthenticated && !result2.declaredOnly ? "present" : "unverified",
@@ -22234,7 +22242,12 @@ var settings = {
   },
   responseFormat: { type: "string", enum: ["text", "json"] },
   jsonSchema: { type: "object", description: "JSON only. Simple types, properties, required, items, enum and bounds." },
-  maxOutputTokens: { type: "integer", minimum: 1, maximum: 8192 },
+  maxOutputTokens: {
+    type: "integer",
+    minimum: 1,
+    maximum: 65536,
+    description: "Optional combined thinking and answer limit. Omit for automatic allocation. Above 8192 requires a compatible model."
+  },
   timeoutMs
 };
 var definitions = [
@@ -23023,15 +23036,18 @@ function selectModel(ctx, target2, embedding, args2) {
     "Il profilo o la capacit\xE0 richiesta non \xE8 disponibile. Controlla quota, accessi e compatibilit\xE0.",
     "unavailable"
   );
-  const limit = route.maxOutputTokens ?? 8192;
+  const external = !localInferenceSource(provider);
+  const targetOutput = external || embedding ? 0 : reasoningOutputTarget(route, target2.reasoning);
+  const limit = route.maxOutputTokens ?? Math.max(8192, targetOutput);
   const maximum = embedding ? 0 : args2.maxOutputTokens ?? Math.min(4096, reservedResponseTokens(route.contextWindow ?? DEFAULT_CONTEXT_WINDOW, limit));
   requireConsult(maximum <= limit, "Limite di generazione superiore al massimo del modello.");
   return {
     route,
     model: { source: source4, modelId: route.model, ...target2.reasoning && { reasoning: target2.reasoning } },
-    external: !localInferenceSource(provider),
+    external,
     binding: binding4(route, provider),
     maximum,
+    targetOutput,
     req,
     embedding
   };
@@ -23210,7 +23226,8 @@ function checkBudget(ctx, policy, models2, inputTokens = 0) {
     prior.calls + models2.length <= policy.maxCalls && prior.tokens + tokens2 <= policy.maxTokens && models2.length <= available3.calls && output2 <= available3.outputTokens,
     "Budget di consultazione del turno esaurito. Riduci il numero di modelli o il limite di risposta."
   );
-  return { prior, key: key3, digest: digest6, output: output2, tokens: tokens2 };
+  const spare = Math.min(available3.outputTokens - output2, policy.maxTokens - prior.tokens - tokens2);
+  return { prior, key: key3, digest: digest6, output: output2, tokens: tokens2, spare };
 }
 function reserve(ctx, policy, models2, input) {
   const { store } = ctx.orchestrator;
@@ -23341,7 +23358,14 @@ async function prepareConsult(ctx, name, raw) {
     if (active8().length) {
       checkBudget(ctx, policy, active8());
       const payload = input = await consultInput(ctx, args2, embedding);
-      checkBudget(ctx, policy, active8(), payload.inputTokens);
+      const { spare } = checkBudget(ctx, policy, active8(), payload.inputTokens);
+      if (args2.maxOutputTokens === void 0) {
+        const extended = active8().filter((m) => m.targetOutput > m.maximum);
+        for (const m of extended) {
+          const room = promptTokenBudget(m.route.contextWindow ?? 0, payload.inputTokens);
+          m.maximum += Math.max(0, Math.min(m.targetOutput - m.maximum, room - m.maximum, Math.floor(spare / extended.length)));
+        }
+      }
       samePolicy();
       payload.recheck();
       const external = active8().filter((model2) => model2.external);
@@ -23354,7 +23378,7 @@ async function prepareConsult(ctx, name, raw) {
       samePolicy();
       if (active8().length) reserve(ctx, policy, active8(), payload);
       dispatch = async (model2, signal) => {
-        const timeout2 = args2.timeoutMs ?? (ctx.background ? 36e5 : 3e5);
+        const timeout2 = args2.timeoutMs ?? (ctx.background || model2.targetOutput > 0 && model2.maximum > 8192 ? 36e5 : 3e5);
         const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(timeout2)]);
         try {
           const result2 = await consultModel(ctx, model2, payload, bounded2, timeout2, samePolicy);
@@ -28205,8 +28229,10 @@ function identity(q) {
   const extra = q.files || q.images ? [{ files: q.files, images: q.images }] : [];
   return hash(JSON.stringify(["consult_agents", q.category, q.difficulty, q.question, ...extra]));
 }
-async function execute3(ctx, q, index, route) {
+async function execute3(ctx, q, index, { route, local }) {
   const { host: host2, user, task, run: run2, signal, checkAuthority } = ctx;
+  const effort = run2.reasoningEffort;
+  const deep = local && q.difficulty === "hard" && effort && ["high", "xhigh", "max"].includes(effort) && route.supportedReasoningEfforts?.includes(effort);
   const result2 = await consult({
     orchestrator: host2,
     user,
@@ -28229,8 +28255,7 @@ async function execute3(ctx, q, index, route) {
     system: roles2[q.category].instruction,
     ...q.files && { files: q.files },
     ...q.images && { images: q.images },
-    maxOutputTokens: Math.min(route.maxOutputTokens ?? 2048, tokens[q.difficulty]),
-    timeoutMs: 9e4
+    ...deep ? { reasoning: effort } : { maxOutputTokens: Math.min(route.maxOutputTokens ?? 2048, tokens[q.difficulty]), timeoutMs: 9e4 }
   });
   return {
     index,
@@ -28289,7 +28314,7 @@ async function consultAgents(ctx) {
           continue;
         }
         seen.add(key3);
-        active8.set(index, { ...choice, done: execute3(ctx, q, index, choice.route) });
+        active8.set(index, { ...choice, done: execute3(ctx, q, index, choice) });
       }
       if (active8.size) {
         const result2 = await Promise.race(jobs());
@@ -45103,7 +45128,9 @@ ${m.content}`).join("\n\n");
       const window2 = route.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
       const allowance = continuation2 && workspaceTextTools && provider.kind === "claude-cli" ? Math.min(route.maxOutputTokens ?? 16384, 16384, Math.floor(window2 / 3)) : base;
       const toolChat = isChat && tools.length > 0 && (canInspect || workspaceActions || continuation2 || !!run2.webQuery || checkMedia || consultationRequested);
-      const requested = toolChat ? toolResponseAllowance(allowance, window2, route.maxOutputTokens, localToolProtocol(provider), continuation2 || !!lengthRepairs, lastLimitRound === round - 1) : allowance;
+      const ordinary = toolChat ? toolResponseAllowance(allowance, window2, route.maxOutputTokens, localToolProtocol(provider), continuation2 || !!lengthRepairs, lastLimitRound === round - 1) : allowance;
+      const extended = localInferenceSource(provider) || provider.kind === "claude-cli" || provider.kind === "anthropic" || route.maxOutputTokens && (provider.kind === "openai-compatible" || provider.kind === "openai-responses");
+      const requested = extended ? Math.max(ordinary, reasoningOutputTarget(route, explicitEffort)) : ordinary;
       const reserved = initialCalls.length ? 0 : this.reserveOutput(run2, requested, task);
       let dispatchedMaximum = reserved;
       const recoverLimit = () => {
@@ -45197,7 +45224,7 @@ ${m.content}`).join("\n\n");
           checkAssignment(route.id);
           this.reserveCall(run2, task);
           if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
-          this.emit(run2, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
+          this.emit(run2, "inference.started", provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort, maxOutputTokens: maximum }, task.id);
           startedHttp = true;
           const bufferWebCompletion = needsWebPage();
           const toolStream = isChat && tools.length > 0 && !workspaceTextTools;
@@ -50894,17 +50921,6 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const controller = new AbortController();
   res.once("close", () => controller.abort());
   const longPromptTimeout = managed && largeWindow && textSize > STANDARD_CONTEXT_CHARS ? configured.activation?.longPromptTimeoutMs : void 0;
-  const signal = AbortSignal.any([controller.signal, context.shutdown, AbortSignal.timeout(longPromptTimeout ?? 6e5)]);
-  const assertRequest = () => {
-    signal.throwIfAborted();
-    try {
-      const current = context.authenticate();
-      assert(current.id === user.id && current.role !== "viewer", 403, "FORBIDDEN", "La richiesta non \xE8 pi\xF9 autorizzata.");
-    } catch (error) {
-      controller.abort(error);
-      throw error;
-    }
-  };
   const options = generationOptions(b, tools);
   const qwenReasoningBudget = !responses && isQwenGufo(route) ? b.reasoning_budget_tokens ?? void 0 : void 0;
   assert(
@@ -50915,11 +50931,30 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   );
   const preferredId = route.id;
   const local = configured?.tag === "local" || configured?.tag === "cluster";
-  const limit = local ? Math.max(32e3, route.maxOutputTokens ?? route.contextWindow ?? 32e3) : 32e3;
+  const limit = Math.min(route.maxOutputTokens ?? Infinity, local ? Math.max(32e3, route.contextWindow ?? 32e3) : 32e3);
   const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
   const maxOutputTokens = requestedLimit == null ? void 0 : integer(requestedLimit, 4096, 1, limit);
   const creditInput = Math.ceil((Buffer.byteLength(JSON.stringify([messages, tools])) + formatBytes) / 3);
-  const creditTokens = creditInput + (maxOutputTokens ?? (outputSchema ? historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096 : 1));
+  const effort = options.templateReasoningEffort ?? options.reasoningEffort;
+  const target2 = configured && localInferenceSource(configured) && remaining.length === 1 && !family && !isLegacyModelName(route.providerId, selected) && options.enableThinking !== false ? reasoningOutputTarget(route, effort) : 0;
+  const availableOutput = promptTokenBudget(route.contextWindow ?? 0, creditInput);
+  const extraBudget = maxOutputTokens === void 0 ? Math.min(target2, availableOutput) : 0;
+  const extendOnProgress = target2 > 0 && (maxOutputTokens ?? extraBudget) > 4096;
+  const parent = AbortSignal.any([controller.signal, context.shutdown]);
+  const idle = extendOnProgress ? activityDeadline(parent, longPromptTimeout ?? 6e5, () => parent.throwIfAborted(), "Local inference") : void 0;
+  const signal = idle?.signal ?? AbortSignal.any([parent, AbortSignal.timeout(longPromptTimeout ?? 6e5)]);
+  const assertRequest = () => {
+    signal.throwIfAborted();
+    try {
+      const current = context.authenticate();
+      assert(current.id === user.id && current.role !== "viewer", 403, "FORBIDDEN", "La richiesta non \xE8 pi\xF9 autorizzata.");
+    } catch (error) {
+      controller.abort(error);
+      throw error;
+    }
+  };
+  const apiDefault = (model2) => historicalOutputBudget(model2) ?? (model2.observedMaxOutputTokens ? Math.min(4096, model2.maxOutputTokens ?? 4096) : model2.maxOutputTokens ?? 4096);
+  const creditTokens = creditInput + (maxOutputTokens ?? Math.max(extraBudget, outputSchema ? apiDefault(route) : 1));
   const largeOutput = maxOutputTokens !== void 0 && maxOutputTokens > 32e3 ? maxOutputTokens : 0;
   const minimumContextTokens = Math.max(needsLargeWindow ? windowFloor : 0, largeOutput, outputSchema ? creditTokens : 0) || void 0;
   const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
@@ -51065,14 +51100,15 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       assertRequest();
       inferenceStarted = true;
       const legacyProvider = isLegacyModelName(route2.providerId, selected) ? route2.providerId : void 0;
-      const defaultBudget = historicalOutputBudget(route2) ?? route2.maxOutputTokens ?? 4096;
-      const outputBudget = maxOutputTokens ?? defaultBudget;
+      const defaultBudget = apiDefault(route2);
+      const outputBudget = maxOutputTokens ?? Math.max(defaultBudget, extraBudget);
       const qwenChat = !responses && isQwenGufo(route2);
       const defaultDeepSeek = legacyProvider === "strix-deepseek" && options.reasoningEffort === void 0 && options.templateReasoningEffort === void 0 && options.enableThinking !== false;
       const inferenceRequest = {
         connection: resolved.connection,
         ...outputSchema && { outputSchema },
         ...longPromptTimeout && { timeoutMs: longPromptTimeout },
+        ...idle && { onProgress: idle.progress },
         model: {
           ...engineOptions,
           ...defaultDeepSeek ? { enableThinking: true, templateReasoningEffort: "xhigh" } : {},

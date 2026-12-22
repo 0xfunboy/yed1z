@@ -26327,9 +26327,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const signature = JSON.stringify([levels, defaultEffort, route.reasoningEffortFormat, this.english]);
       if (select.dataset.options !== signature) {
         wrapper.querySelector("label").textContent = this.english ? "Reasoning" : "Ragionamento";
+        const highest = route.reasoningEffortFormat !== "toggle" && levels.at(-1) !== "none" ? levels.at(-1) : void 0;
+        select.title = highest ? (this.english ? "Highest level for this model is " : "Livello massimo per questo modello \xB7 ") + this.reasoningLabel(highest, route) : "";
         const option = (level, label2) => {
           const element = this.el("option", "", label2);
           element.value = level;
+          if (highest && level === highest && level !== "max") {
+            element.dataset.peak = this.english ? "Maximum" : "Massimo";
+            element.setAttribute("aria-label", label2 + " \xB7 " + element.dataset.peak);
+          }
           return element;
         };
         select.replaceChildren(

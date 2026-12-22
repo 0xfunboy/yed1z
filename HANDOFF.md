@@ -1,5 +1,19 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Livelli di ragionamento e spazio per la risposta**
+
+Sorgenti `7fb80f6254c6`, runtime `15367dd29095`, VSIX `414726235017`. Il [verbale di verifica](release/evidence/yed1z-thinking-2026-12-22/validation.json) distingue le prove isolate dai controlli sui server.
+
+Il selettore della chat nella webapp e in VS Code indica il massimo offerto dal profilo attivo. Nixlab e GLM arrivano a **Massimo** (`max`). Gufo e Qwen4 arrivano a **Extra alto** (`xhigh`). Il valore iniziale resta **Basso** quando supportato.
+
+Ai livelli più alti la chat locale può assegnare alla generazione fino a 65.536 token per chiamata. Il coordinatore calcola lo spazio disponibile dopo aver composto la richiesta e rispetta la finestra del modello, i limiti impostati e il budget residuo. I token effettivamente usati dipendono anche dal motore. Con gli identificativi dinamici dell’API, il chiamante può indicare il proprio limite di uscita. Le richieste ai livelli più alti prive di limite esplicito possono usare il margine aggiuntivo.
+
+Nelle installazioni che autorizzano l’adattatore HTTP di Anthropic, il coordinatore trasmette anche `xhigh` e `max` quando presenti nel catalogo del profilo. Le prove dell’adattatore e della CLI Claude Code usano rispettivamente un server HTTP locale e un processo di prova. Restano valide le autorizzazioni e le quote di ciascun account.
+
+L’alias storico `qwen38-uncensored-gufo` conserva 252.928 token in ingresso, 8.192 in uscita e 1.024 di margine. Per il ripristino, il pacchetto precedente coincide con quello in esercizio prima del rilascio.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Catalogo locale, contesto e ragionamento**
 
 Sorgenti `c02b5770aa0c`, runtime `ae778172f155`, VSIX `04f5df694864`. Il [verbale di verifica](release/evidence/yed1z-catalog-effort-2026-12-22/validation.json) distingue le prove isolate dai controlli sui server.
@@ -16,8 +30,6 @@ Questa consegna include la correzione locale `464f08bb3e30` descritta nella voce
 L’alias storico `qwen38-uncensored-gufo` riserva 8.192 token per l’uscita e 1.024 per il margine, con 252.928 token disponibili per l’ingresso. La prova di ripristino in ambiente isolato usa il precedente pacchetto pubblicato. Il verbale distingue questo pacchetto dalla build operativa presente prima della consegna. Per un eventuale ripristino in esercizio conservare anche la configurazione dei profili associata alla build operativa.
 
 Il runtime pubblicato in `58221a5b47c6` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Finestre dei modelli locali di 01-EVO-X3**
 
