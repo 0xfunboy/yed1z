@@ -161,11 +161,12 @@ export function createBrowserApi(win: Window): ClientApi {
     native: false, windowedHistory: true,
     async request<T>(method: string, path: string, body?: unknown): Promise<T> {
       assertApiPath(path);
-      // Bound the entire index read (including the body). Never replay mutations.
-      const controller = method==='GET' && /^\/api\/bootstrap(?:\?|$)/u.test(path) ? new AbortController() : undefined;
-      const timer = controller && setTimeout(()=>controller.abort(),gatewayTimeoutMs(method,path));
+      // Match the VS Code request budget, including the response body. A
+      // lost attachment or submission response must not block the composer.
+      const controller = new AbortController();
+      const timer = setTimeout(()=>controller.abort(),gatewayTimeoutMs(method,path));
       try {
-        const response = await win.fetch(path, { ...(controller && {signal:controller.signal}), method, credentials: 'same-origin', redirect: 'error',
+        const response = await win.fetch(path, { signal:controller.signal, method, credentials: 'same-origin', redirect: 'error',
           ...(method === 'PATCH' && path === '/api/me/position' ? { keepalive: true } : {}),
           headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -175,7 +176,7 @@ export function createBrowserApi(win: Window): ClientApi {
         if (data===undefined) throw new ApiError(t`Richiesta non riuscita (${response.status}).`,response.status,'invalid_response');
         return data as T;
       } catch(error) {
-        if(controller?.signal.aborted) throw new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'),504,'timeout');
+        if(controller.signal.aborted) throw new ApiError(t('Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un’operazione.'),504,'timeout');
         throw error;
       } finally { clearTimeout(timer); }
     },
@@ -198,9 +199,10 @@ export function createBrowserApi(win: Window): ClientApi {
       let lastEventId = 0;
       let closed = false;
       const source = new (win as Window & { EventSource: typeof EventSource }).EventSource('/api/events');
-      source.onopen = () => onState?.(true);
+      source.onopen = () => { if (!closed) onState?.(true); };
       source.onerror = () => { if (!closed) onState?.(false); };
       source.onmessage = event => {
+        if (closed) return;
         try {
           const parsed = JSON.parse(event.data) as RunEvent;
           if (!parsed || typeof parsed.type !== 'string' || !Number.isSafeInteger(parsed.id)) return;

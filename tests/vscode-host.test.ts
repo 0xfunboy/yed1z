@@ -164,11 +164,11 @@ test('local desktop advertises its host root, registers an attested device proje
       res.end(JSON.stringify(project())); return;
     }
     if (req.url==='/api/bootstrap') { res.end(JSON.stringify({user:{id:'owner'},projects:[project()]})); return; }
-    if (req.url==='/api/editor-workspaces/mine/disconnect') { res.end('{}'); return; }
+    if (req.url==='/api/editor-workspaces/mine/disconnect') { res.end('{"ok":true}'); return; }
     if (req.url==='/api/editor-workspaces/mine/poll') {
       if (body.wait===false) handshakes.push({key:body.key,session:body.session});
       else res.statusCode=403; // Close the idle poll. A new host must perform its own handshake.
-      res.end('{}'); return;
+      res.end('{"job":null}'); return;
     }
     res.statusCode=404; res.end('{}');
   });
@@ -269,9 +269,11 @@ test('desktop selection is native, scoped to the current profile and verified ag
     }
     if (req.url==='/api/editor-workspaces/mine/poll') {
       if (body.wait!==false) res.statusCode=403;
+      res.end('{"job":null}');return;
     } else if (req.url==='/api/conversations/editor' || req.url==='/api/conversations/first/editor-folder') {
       deliveries.push(body);
-    } else if (req.url!=='/api/editor-workspaces/mine/disconnect') res.statusCode=404;
+    } else if (req.url==='/api/editor-workspaces/mine/disconnect') {res.end('{"ok":true}');return;}
+    else res.statusCode=404;
     res.end('{}');
   });
   h.connect(endpoint);
@@ -1036,6 +1038,21 @@ test('editor context refreshes after folder changes and disposes its listener',a
   assert.deepEqual(h.posts.at(-1)?.folders,[]);assert.equal(h.posts.at(-1)?.scope,'editor');
   h.instance.dispose();assert.equal(h.folderListeners.size,0);
 });
+test('slow workspace probes cannot replace the latest VS Code workspace selection', async t=>{
+  const h=await host(t);
+  const instance=h.instance as unknown as {postHost():Promise<void>;editorSessions:{desktop():Promise<void>}};
+  let release!:()=>void;
+  const first=new Promise<void>(resolve=>{release=resolve;});
+  let calls=0;
+  instance.editorSessions.desktop=async()=>{if(++calls===1)await first;};
+  h.vscode.workspace.workspaceFolders=[{name:'Previous',uri:h.uri('/work/previous')}];
+  const pending=instance.postHost();
+  await h.wait(()=>calls===1);
+  h.vscode.workspace.workspaceFolders=[{name:'Current',uri:h.uri('/work/current')}];
+  await instance.postHost();
+  release();await pending;
+  assert.deepEqual(h.posts.filter(p=>p.type==='host-context').map(p=>p.activeFolder),['/work/current']);
+});
 test('editor folder proposal observes the real host and ignores forged webview paths',async t=>{
   const h=await host(t);
   const directory=await mkdtemp(path.join(os.tmpdir(),'yed1z-editor-binding-'));t.after(()=>rm(directory,{recursive:true,force:true}));
@@ -1396,6 +1413,77 @@ test('SSH import reads only the chosen config and rejects private keys before re
   assert.doesNotMatch(JSON.stringify(h.posts),/BEGIN OPENSSH|secret/);
   h.vscode.workspace.isTrusted=false;
   assert.equal((await h.send({type:'importSshConfig',id:'untrusted-config'})).ok,false);assert.equal(choices,3);
+});
+test('a late response after logout cannot answer or drop a reused request ID in the next session',async t=>{
+  const h=await host(t);
+  const replies:((value:Response)=>void)[]=[];
+  t.mock.method(globalThis,'fetch',()=>new Promise<Response>(resolve=>replies.push(resolve)));
+  const request={type:'api',method:'GET',path:'/api/bootstrap',id:'ui-1'};
+  h.connect('https://fixture.example','first');
+  h.receive(request);await h.wait(()=>replies.length===1);
+  await h.send({type:'api',method:'POST',path:'/api/logout',id:'logout'});
+  h.connect('https://fixture.example','second');
+  h.receive(request);await h.wait(()=>replies.length===2);
+  replies[0](Response.json({projects:[],label:'old'}));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  replies[1](Response.json({projects:[],label:'current'}));
+  await h.wait(()=>h.posts.some(post=>post.id===request.id));
+  assert.deepEqual(h.posts.filter(post=>post.id===request.id).map(post=>post.data),[{projects:[],label:'current'}]);
+});
+test('host proxy never confirms or replays a mutation after truncated JSON or a missing body',async t=>{
+  const h=await host(t);
+  let calls=0;
+  h.connect(await server(t,(_req,res)=>{
+    if(++calls===2)res.statusCode=204;
+    res.end('{"id":"run_');
+  }));
+  for(const id of ['truncated','empty']){
+    const result=await h.send({type:'api',method:'POST',path:'/api/conversations/chat/messages',id,body:{text:'hello'}});
+    assert.equal(result.ok,false);
+    assert.equal((result.data as {code:string}).code,'invalid_response');
+  }
+  assert.equal(calls,2);
+});
+test('host stream ignores replayed events, keeps live deltas and drops an unterminated frame on disconnect',async t=>{
+  const h=await host(t);
+  h.connect(await server(t,(req,res)=>{
+    assert.equal(req.url,'/api/events?after=7');
+    res.setHeader('content-type','text/event-stream');
+    for (const id of [7,8,8,0,0])res.write('data: '+JSON.stringify({id,type:'message.delta'})+'\n\n');
+    res.end('data: {"id":9,"type":"run.updated"}\n');
+  }));
+  h.receive({type:'subscribe',after:7});
+  await h.wait(()=>h.posts.some(post=>post.type==='connection' && post.connected===false));
+  h.receive({type:'unsubscribe'});
+  assert.deepEqual(h.posts.filter(p=>p.type==='event').map(p=>(p.event as {id:number}).id),[8,0,0]);
+});
+test('host stream reconnects after lost heartbeats with the last complete cursor',async t=>{
+  const h=await host(t);h.connect('https://fixture.example');
+  const urls:string[]=[];
+  let stream!:ReadableStreamDefaultController<Uint8Array>;
+  t.mock.method(globalThis,'fetch',async(url:string)=>{
+    urls.push(url);
+    return new Response(new ReadableStream({start(controller){stream=controller;}}),
+      {headers:{'Content-Type':'text/event-stream'}});
+  });
+  t.mock.timers.enable({apis:['setTimeout']});
+  const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
+  try{
+    h.receive({type:'subscribe'});
+    await flush();
+    t.mock.timers.tick(15_000);
+    stream.enqueue(new TextEncoder().encode('data: {"id":5,"type":"run.updated"}\n\ndata: {"id":6'));
+    await flush();
+    t.mock.timers.tick(20_000);
+    await flush();
+    assert.equal(h.posts.some(post=>post.type==='connection' && post.connected===false),false);
+    t.mock.timers.tick(35_000);
+    await flush();
+    assert.equal(h.posts.some(post=>post.type==='connection' && post.connected===false),true);
+    t.mock.timers.tick(3_000);
+    await flush();
+    assert.deepEqual(urls,['https://fixture.example/api/events?after=0','https://fixture.example/api/events?after=5']);
+  }finally{h.receive({type:'unsubscribe'});t.mock.timers.reset();}
 });
 test('host proxy authenticates in SecretStorage and returns API shape without the token',async t=>{
   const h=await host(t);let auth='';const endpoint=await server(t,(req,res)=>{auth=req.headers.authorization??'';res.setHeader('Content-Type','application/json');res.end('{"projects":[]}');});h.connect(endpoint);

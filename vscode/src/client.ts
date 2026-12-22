@@ -96,13 +96,33 @@ export async function boundedJson(response:Response):Promise<unknown>{
   try{while(true){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>16_000_000)throw new Error('Risposta del gateway troppo grande.');text+=decoder.decode(part.value,{stream:true});}text+=decoder.decode();return JSON.parse(text);}
   finally{await reader.cancel().catch(()=>{});}
 }
-export async function consumeEvents(response:Response,onEvent:(event:StreamEvent)=>void,signal:AbortSignal):Promise<void>{
-  if(!response.body||!response.headers.get('content-type')?.includes('text/event-stream'))throw new Error('Streaming del gateway non disponibile.');
+export async function consumeEvents(response:Response,onEvent:(event:StreamEvent)=>void,signal:AbortSignal,onChunk?:()=>void):Promise<void>{
+  if(!response.body||!response.headers.get('content-type')?.includes('text/event-stream')){
+    await response.body?.cancel().catch(()=>{});
+    throw new Error('Streaming del gateway non disponibile.');
+  }
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',data:string[]=[],size=0;
   const dispatch=()=>{if(data.length){const parsed:unknown=JSON.parse(data.join('\n'));if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('Evento non valido.');onEvent(parsed as StreamEvent);}data=[];size=0;};
   const line=(value:string)=>{if(!value)dispatch();else if(value.startsWith('data:')){const text=value.slice(5).replace(/^ /,'');size+=text.length;if(size>2_000_000)throw new Error('Evento troppo grande.');data.push(text);}};
-  const abort=()=>{void reader.cancel();};signal.addEventListener('abort',abort,{once:true});
-  try{while(true){signal.throwIfAborted();const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});if(buffer.length>2_000_000)throw new Error('Evento troppo grande.');let boundary:number;while((boundary=buffer.indexOf('\n'))>=0){line(buffer.slice(0,boundary).replace(/\r$/,''));buffer=buffer.slice(boundary+1);}}buffer+=decoder.decode();if(buffer)line(buffer);if(data.length)dispatch();signal.throwIfAborted();}
+  const abort=()=>{void reader.cancel().catch(()=>{});};signal.addEventListener('abort',abort,{once:true});
+  try{
+    signal.throwIfAborted();
+    for(;;){
+      const part=await reader.read();
+      signal.throwIfAborted();
+      // Only a blank line commits a frame. Leave a truncated tail for replay.
+      if(part.done)break;
+      onChunk?.();
+      buffer+=decoder.decode(part.value,{stream:true});
+      if(buffer.length>2_000_000)throw new Error('Evento troppo grande.');
+      let boundary:number;
+      while((boundary=buffer.indexOf('\n'))>=0){
+        line(buffer.slice(0,boundary).replace(/\r$/,''));
+        signal.throwIfAborted();
+        buffer=buffer.slice(boundary+1);
+      }
+    }
+  }
   finally{signal.removeEventListener('abort',abort);await reader.cancel().catch(()=>{});}
 }
 export class EditorConnectionDenied extends Error {}
@@ -158,9 +178,15 @@ export class GatewayClient{
       headers:{ Authorization:'Bearer '+this.token,'Content-Type':'application/json' },
       body:JSON.stringify(body),
     });
-    const data = await boundedJson(response) as {error?:string} | null;
+    const data = await boundedJson(response).catch(error=>{
+      if(response.ok)throw error;
+      return null;
+    }) as {error?:string;ok?:unknown;job?:unknown} | null;
     if ([401,403,404].includes(response.status)) throw new EditorConnectionDenied(data?.error ?? 'Accesso alla cartella di VS Code revocato.');
     if (!response.ok) throw new Error(data?.error ?? 'Connessione alla cartella di VS Code non riuscita.');
+    // Transport success alone is never confirmation to execute a workspace job.
+    if (action === 'poll' ? !(data?.job === null || typeof data?.job === 'object' && !Array.isArray(data.job)) : data?.ok !== true)
+      throw new Error('Il gateway non ha confermato la richiesta della cartella di VS Code.');
     return data as T;
   }
   async request(method:string,path:string,body:unknown,signal:AbortSignal):Promise<Response>{

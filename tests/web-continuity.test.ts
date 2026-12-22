@@ -251,6 +251,58 @@ test('pasting images into a rewrite preserves the composer draft and rejects uns
   assert.equal(root.querySelector('#attachments-preview .attachment-chip')?.textContent,'Metodo.md');
 });
 
+test('VS Code waits for the editor selection before sending and unlocks after an empty reply', async t => {
+  const api = new DraftApi();
+  api.native=true;
+  let requestId='';
+  Object.assign(api,{attachSelection(id:string) {requestId=id;}});
+  const {root,click,buttonText,dom,flush}=await setup(t,api);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Controlla il codice'; input.dispatchEvent(new dom.window.Event('input'));
+  const send=root.querySelector<HTMLButtonElement>('#send')!;
+  const request=()=>{
+    assert.equal(send.disabled,false);
+    click('#attach-file'); buttonText('Allega la selezione di VS Code').click();
+    assert.ok(requestId); assert.equal(send.disabled,true);
+    root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+    assert.equal(api.calls.some(call=>call.path.endsWith('/messages')),false);
+  };
+  request();
+  api.selection!({requestId,name:'',content:''});
+  request();
+  api.selection!({requestId,name:'app.ts',content:'export const version=1;'});
+  assert.equal(send.disabled,true);
+  await flush(); assert.equal(send.disabled,false);
+  click('#send'); await flush();
+  assert.deepEqual(api.calls.find(call=>call.path.endsWith('/messages'))?.body.attachmentIds,['doc2']);
+});
+
+test('a silent editor releases the draft on timeout and a late reply cannot mutate it', async t => {
+  const api = new DraftApi();
+  api.native=true;
+  let requestId='';
+  Object.assign(api,{attachSelection(id:string) {requestId=id;}});
+  const {root,click,buttonText,dom,flush}=await setup(t,api);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Prima bozza'; input.dispatchEvent(new dom.window.Event('input'));
+  const send=root.querySelector<HTMLButtonElement>('#send')!;
+  const timeout=dom.window.setTimeout.bind(dom.window);
+  let expire:(()=>void) | undefined;
+  dom.window.setTimeout=(handler,ms,...args)=>{
+    if (ms===15000 && typeof handler==='function') { expire=()=>handler(); return -1; }
+    return timeout(handler,ms,...args);
+  };
+  click('#attach-file'); buttonText('Allega la selezione di VS Code').click();
+  assert.ok(send.disabled && requestId && expire);
+  expire();
+  assert.equal(send.disabled,false);
+  assert.match(root.textContent!,/VS Code non ha restituito una selezione/);
+  api.selection!({requestId,name:'old.ts',content:'const stale=1;'});
+  await flush();
+  assert.equal(input.value,'Prima bozza');
+  assert.equal(api.calls.some(call=>call.path==='/api/artifacts'),false);
+});
+
 test('a late selection from VS Code cannot attach to another chat in the same project', async t => {
   const api = new DraftApi();
   api.native = true;
@@ -862,6 +914,26 @@ test('bootstrap preserves HTTP errors on HTML responses and cancels a stalled re
   const result=api.request('GET','/api/bootstrap?threads=index');
   t.mock.timers.tick(20_000);
   await assert.rejects(result,error=>error instanceof ApiError && error.code==='timeout');
+});
+
+test('web attachments and message submissions time out without replaying a write',async t=>{
+  const {dom}=await setup(t);
+  const api=createBrowserApi(dom.window);
+  t.mock.timers.enable({apis:['setTimeout']});
+  let sent=0,stopped=0;
+  dom.window.fetch=(_:unknown,options:RequestInit)=>new Promise((_,reject)=>{
+    sent++;
+    options.signal!.addEventListener('abort',()=>{stopped++;reject(new Error());});
+  });
+  const attachment=api.request('POST','/api/artifacts',{name:'sample.txt'});
+  const message=api.request('POST','/api/conversations/c1/messages',{text:'hello'});
+  t.mock.timers.tick(120_000);
+  await assert.rejects(attachment,error=>error instanceof ApiError && error.code==='timeout');
+  assert.equal(stopped,1);
+  t.mock.timers.tick(180_000);
+  await assert.rejects(message,error=>error instanceof ApiError && error.code==='timeout');
+  assert.equal(sent,2);
+  assert.equal(stopped,2);
 });
 
 for(const same of [true,false]) test('session expiry keeps the local draft only for its owner · '+same,async t=>{

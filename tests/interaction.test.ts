@@ -2476,6 +2476,32 @@ for (const partial of [false,true]) test('chat resume checks the new model atomi
     }
 });
 
+for(const supported of ['max','xhigh']) test('explicit local chat resume retains the closest available effort '+supported,async t=>{
+    const f=await fixture(t,{complete:async request=>{
+        if(request.model.id==='primary-model') throw new AdapterError('Timeout',504,undefined,'timeout');
+        return answer('Risposta finale.');
+    }});
+    const old=f.routes['primary-provider'],next=f.routes['alternate-provider'];
+    f.config.providers[1].tag='local';
+    f.app.store.put('provider',{...f.app.store.require<Provider>('provider',next.providerId),tag:'local'});
+    f.app.store.put('model',{...old,supportedReasoningEfforts:['low','max']});
+    f.app.store.put('model',{...next,supportedReasoningEfforts:['low',supported],reasoningEffortFormat:'template'});
+    const chat=await f.conversation();
+    const accepted=await f.send(chat,{mode:'chat',routeId:old.id,reasoningEffort:'max',
+        text:'Spiega la compilazione incrementale.',routing:{strategy:'pinned',fallbackRouteIds:[]}});
+    const run=await f.done(accepted.data);
+    assert.equal(run.errorCode,'MODEL_IDLE_TIMEOUT',run.error);
+    const reply=await f.api('/api/runs/'+run.id+'/resume',{expectedUpdatedAt:run.updatedAt,routeId:next.id});
+    assert.equal(reply.status,200,reply.data.error);
+    const done=await f.done(run);
+    assert.equal(done.status,'succeeded',done.error);
+    assert.equal(f.calls.at(-1)?.model.templateReasoningEffort,supported);
+    assert.equal(done.reasoningEffort,supported);
+    const after=f.app.store.require<Conversation>('conversation',chat.id);
+    assert.equal(after.messages.at(-1)?.reasoningEffort,supported);
+    if(supported==='xhigh') assert.match(done.tasks[0].timeline?.find(step=>step.kind==='resume')?.reason ?? '',/Massimo a Extra alto/);
+});
+
 test('chat resume with a replacement model reattests the same VS Code workspace after a timeout',async t=>{
     const {createHash}=await import('node:crypto');
     const {selectedDirectory}=await import('../src/execution/editor-files.ts');

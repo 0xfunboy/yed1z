@@ -1,4 +1,4 @@
-import { fullAccessGrants } from './full-access.ts';
+import { fullAccessGrants, nativeServerTurn } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { checkTurnDestination } from './destination-precondition.ts';
 import { isPrivateConversation } from './chat-archive.ts';
@@ -41,6 +41,12 @@ function requestDigest(body: Body): string {
     // A client retry may reconnect its editor window to the same directory.
     // Dispatch still validates the original live session bound to the queued turn.
     return hash(JSON.stringify({...body, editorScope:destination, ...(automaticTurn ? {automaticTurn:true} : {})}));
+}
+
+function requireManual(body: Body): void {
+    if (body.editorScope) delete object(body.editorScope).automaticTurn;
+    delete body.fullAccessGrantId;
+    body.permissions = {write:false,commands:false,deploy:false};
 }
 
 function view(queue?: Queue): FollowupQueueView {
@@ -146,8 +152,9 @@ export class FollowupQueues {
         turnAttachments(this.store, user, chat, attachments);
         checkTurnDestination(this.store, user, chatId, input.expectedWorkspace, fromBrowser);
         let queue = this.store.get<Queue>(kind, queueId(chatId));
+        let predecessor:Run|undefined;
         if (!queue) {
-            const predecessor = this.store.own<Run>(user, 'run', str(options.afterRunId, 'Turno precedente', 150));
+            predecessor = this.store.own<Run>(user, 'run', str(options.afterRunId, 'Turno precedente', 150));
             const lastTurn = chat.messages.findLast(message => message.role === 'user' && message.runId);
             assert(predecessor.conversationId === chatId && predecessor.mode === 'chat' &&
                 (lastTurn?.runId === predecessor.id || !['succeeded','failed','cancelled'].includes(predecessor.status)),
@@ -156,7 +163,8 @@ export class FollowupQueues {
         }
         assert(queue.entries.length < 16, 409, 'QUEUE_FULL', 'La coda contiene già 16 messaggi.');
         const canGuide=!!input.queue && options.offerGuidance===true && !attachments.length && !body.editorScope &&
-            !body.mediaModelId && !body.background && ['chat','auto'].includes(String(body.mode)) && String(body.text).length<=4000;
+            !body.mediaModelId && !body.background && ['chat','auto'].includes(String(body.mode)) && String(body.text).length<=4000 &&
+            this.compatibleGuidance(predecessor ?? (queue.afterRunId ? this.store.get<Run>('run',queue.afterRunId) : undefined),body);
         queue.entries.push({id, revision:1, body, scope,...(canGuide && {canGuide:true as const})});
         this.store.transaction(() => {
             this.store.put(receiptKind, {id:receiptId, conversationId:chatId, ownerId:user.id, projectId:chat.projectId, digest});
@@ -186,12 +194,10 @@ export class FollowupQueues {
             const text = str(input.text, 'Messaggio', MAX_MESSAGE_CHARS);
             if (text !== entry.body.text && (entry.body.fullAccessGrantId || entry.body.editorScope && object(entry.body.editorScope).automaticTurn)) {
                 // Editing the queued request must not transfer its original local grant.
-                if(entry.body.editorScope)delete object(entry.body.editorScope).automaticTurn;
-                delete entry.body.fullAccessGrantId;
-                entry.body.permissions = {write:false,commands:false,deploy:false};
+                requireManual(entry.body);
             }
             delete entry.guideRun;
-            if(text.length>4000) delete entry.canGuide;
+            if(text.length>4000 || queue.afterRunId && !this.compatibleGuidance(this.store.get<Run>('run',queue.afterRunId),entry.body)) delete entry.canGuide;
             entry.body.text = text;
             entry.revision++;
         }
@@ -200,7 +206,19 @@ export class FollowupQueues {
         this.wake(chatId);
     }
 
+    // The active execution target cannot change isolation during the turn.
+    // Without the exact same explicit grant, keep the message as a follow-up.
+    private compatibleGuidance(run:Run|undefined,body:Body) {
+        if(run?.fullAccess?.serverExecution!=='native-v1') return true;
+        const permissions=body.permissions as Partial<Run['permissions']>|undefined;
+        return body.fullAccessGrantId===run.fullAccess.grantId && permissions?.commands===true &&
+            (!run.permissions.write || permissions.write===true) && !permissions.deploy;
+    }
+
     private eligible(run:Run,entry:Entry) {
+        const task=run.tasks.at(-1);
+        if(run.fullAccess?.serverExecution==='native-v1' && (!this.compatibleGuidance(run,entry.body) ||
+            !task || !run.spec?.targetId || !nativeServerTurn(this.store,run,task,run.spec.targetId))) return false;
         return run.mode==='chat' && run.status==='executing' && !run.spec?.editorWorkspace && !run.spec?.editorChatFolder &&
             !run.spec?.terminal && !run.spec?.mediaRequest && !run.background &&
             (!entry.body.routeId || run.routeId===entry.body.routeId) &&
@@ -220,8 +238,10 @@ export class FollowupQueues {
         if(first.scope!==this.scope(actor,chat))return;
         const note={id:first.id,text:String(first.body.text),createdAt:new Date().toISOString()};
         const guidance=[...(run.guidance??[]),note];
-        // Never expand an existing automatic grant to a different request.
-        const permissions={write:false,commands:false,deploy:false};
+        // Only matching, separately authorized direct requests retain their
+        // existing permissions. Never inherit an ordinary automatic approval.
+        const permissions=run.fullAccess?.serverExecution==='native-v1' ? {...run.permissions,deploy:false} :
+            {write:false,commands:false,deploy:false};
         this.store.transaction(()=>{
             queue.entries.shift();
             this.save(queue);
@@ -278,9 +298,8 @@ export class FollowupQueues {
             // Expiration during a long wait only removes autonomy. Never substitute a newer grant.
             if (head.body.fullAccessGrantId && !fullAccessGrants(this.store,user).some(grant =>
                 grant.id===head.body.fullAccessGrantId && grant.conversationId===chatId)) {
-                if (head.body.editorScope) delete object(head.body.editorScope).automaticTurn;
-                delete head.body.fullAccessGrantId;
-                head.body.permissions={write:false,commands:false,deploy:false};
+                requireManual(head.body);
+                this.save(queue);
             }
             const run = await this.admit(user, chatId, head.body, started => {
                 const live = this.store.require<Queue>(kind, queueId(chatId));
@@ -297,6 +316,15 @@ export class FollowupQueues {
             const live = this.store.get<Queue>(kind, queueId(chatId));
             if (this.closing || !live || live.entries[0]?.id !== head.id || live.entries[0]?.revision !== head.revision ||
                 error instanceof AppError && error.code === 'QUEUE_CHANGED') return;
+            // Routing may have awaited a classifier after the first check.
+            // Only a pre-commit grant rejection can re-enter admission. The
+            // atomic commit removes the head, and we discard its grant once.
+            if (error instanceof AppError && error.code === 'FULL_ACCESS_INVALID' && head.body.fullAccessGrantId) {
+                requireManual(live.entries[0].body);
+                this.save(live);
+                this.dirty.add(chatId);
+                return;
+            }
             live.paused = safeError(error);
             this.save(live);
             this.notify(live);

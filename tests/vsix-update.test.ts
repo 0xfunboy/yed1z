@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -161,6 +162,20 @@ test('VSIX checks trust again before installing and avoids repeated failed insta
   host.install=install;
   assert.equal(await checkForUpdate(host,true),'installed');
   assert.equal(installs.length,2);
+});
+
+test('VSIX can resume after the host stops before handoff, but never repeats an unconfirmed install',async t=>{
+  const {host,installs} = await fixture(t);
+  host.permitted=()=>!existsSync(join(host.storage,'release.json'));
+  assert.equal(await checkForUpdate(host,false),'disabled');
+  assert.equal(installs.length,0);
+  assert.deepEqual(await readdir(host.storage),[]);
+  host.permitted=()=>true;
+  const install=host.install;
+  host.install=async file=>{await install(file);return false;};
+  assert.equal(await checkForUpdate(host,false),'failed');
+  assert.equal(await checkForUpdate(host,false),'pending');
+  assert.equal(installs.length,1);
 });
 
 test('VSIX uses the active Remote SSH extension host and reloads only when explicitly selected',async t=>{

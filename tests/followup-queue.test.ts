@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Conversation, Project, Run, User } from '../src/contracts.ts';
 import { FollowupQueues } from '../src/followup-queue.ts';
+import { bindFullAccess } from '../src/full-access.ts';
+import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import { Store } from '../src/store.ts';
 
 async function fixture(t: test.TestContext) {
@@ -30,6 +32,7 @@ async function fixture(t: test.TestContext) {
     const make = () => new FollowupQueues(store, async (_actor: User, _chatId: string, input, commit) => {
         entered?.();
         await hold;
+        bindFullAccess(store,_actor,chat,project,input.fullAccessGrantId);
         const outcome = store.transaction(() => {
             const admitted = run('run_' + String(input.text),'succeeded');
             commit(admitted);
@@ -139,4 +142,30 @@ test('queued Full Access expires to Manual without blocking or passing a stale e
     assert.equal(input.fullAccessGrantId,undefined);
     assert.deepEqual(input.editorScope,{});
     assert.deepEqual(input.permissions,{write:false,commands:false,deploy:false});
+});
+
+test('revoking Full Access during asynchronous admission sends the queued message once in Manual',async t=>{
+    const f=await fixture(t);
+    const {owner,chat,project}=f;
+    const old={id:'full_before',ownerId:owner.id,conversationId:chat.id,projectId:project.id,
+        expectedWorkspace:conversationDestination(project,chat),createdAt:new Date().toISOString(),expiresAt:null};
+    f.store.put('full-access-grant',old);
+    const gate=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();
+    f.hold(gate.promise,entered.resolve);
+    const request={...f.input('queued'),permissions:{write:true,commands:true},
+        fullAccessGrantId:old.id,editorScope:{automaticTurn:'old-consent'}};
+    f.queues.enqueue(owner,chat.id,request);
+    f.finish('succeeded');
+    await entered.promise;
+    f.store.remove('full-access-grant',old.id);
+    f.store.put('full-access-grant',{...old,id:'full_replacement'});
+    gate.resolve();
+    await f.tick();
+    f.queues.enqueue(owner,chat.id,request);
+    await f.tick();
+    assert.deepEqual(f.started,['queued']);
+    assert.equal(f.received[0].fullAccessGrantId,undefined);
+    assert.deepEqual(f.received[0].permissions,{write:false,commands:false,deploy:false});
+    assert.deepEqual(f.received[0].editorScope,{});
+    assert.deepEqual(f.queues.read(owner,chat.id).items,[]);
 });

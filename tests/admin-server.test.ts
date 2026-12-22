@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type {Approval, Conversation, Evidence, FullAccessGrant, Project, Run} from '../src/contracts.ts';
 import {defaultConfig} from '../src/config.ts';
+import {executeServerCommand,cleanServerOutput} from '../src/execution/server-command.ts';
+import {directoryIdentity,machineFingerprint} from '../src/execution/workbench-fs.ts';
+import {Workspace} from '../src/execution/workspace.ts';
 import {commandSandboxAvailable} from '../src/execution/controlled-command.ts';
 import {quoteRemote} from '../src/execution/index.ts';
 import type {ExecutionTarget} from '../src/execution/types.ts';
@@ -191,6 +194,32 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs Gi
     assert.equal(nativeServerTurn(app.store,run,task,'fixture'),false);
 });
 
+test('direct server guidance requires matching consent and leaves subsequent commands usable',
+    {timeout:20_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const commands:Command[]=[];
+    const {app,api,grant,send,base}=await fixture(t,'local',commands);
+    const issued=await grant('native-v1');
+    commands.push({executable:'git',args:['status','--short'],before:async()=>{
+        const run=app.store.all<Run>('run')[0]!;
+        const followup={mode:'chat',text:'Controlla anche il percorso.',permissions:{write:true,commands:true,deploy:false}};
+        const select={revision:1,guideRun:run.id};
+        const queue={id:'manual',afterRunId:run.id,offerGuidance:true};
+        await api(base+'/messages',{...followup,queue},202);
+        await api(base+'/queue/manual',select,409,'PATCH');
+        await api(base+'/queue/manual',{revision:1},200,'DELETE');
+        await api(base+'/messages',{...followup,fullAccessGrantId:issued.id,queue:{...queue,id:'direct'}},202);
+        await api(base+'/queue/direct',select,200,'PATCH');
+    }},{executable:'pwd',args:[]});
+    const accepted=await send(issued.id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(run.guidance?.map(note=>note.id),['direct']);
+    assert.equal(run.operations?.length,2);
+    assert.ok(run.operations?.every(op=>op.fullAccessApproved && op.state==='succeeded'));
+    assert.equal(run.permissions.deploy,false);
+});
+
 test('HTTP server chat can query the real user bus without extra approval',{timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
     const args=['--user','show','--property=Version'];
     const version=spawnSync('systemctl',args,{encoding:'utf8',timeout:3000,
@@ -238,4 +267,54 @@ test('native timeout keeps partial output, confirms only its own scope and conti
     assert.equal(receipt.serverStopConfirmed,true);
     assert.equal(receipt.sandboxStopConfirmed,undefined);
     assert.ok(results.some(r=>r.ok && r.output.includes('true')));
+});
+
+for(const kind of ['local','ssh'] as const) test('Direct commands track project changes from a home chat and find user tools on '+kind,
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const tool='yed1z-test-cli';
+    const {app,grant,send,child}=await fixture(t,kind,[
+        {executable:tool,args:[]},
+        {executable:'bash',args:['-c','command -v '+tool+' && rm proof.txt && echo changed > .env']}
+    ]);
+    const bin=path.resolve(child,'../../.local/bin');
+    await mkdir(bin,{recursive:true});
+    await writeFile(path.join(bin,tool),'#!/bin/sh\necho updated > proof.txt\necho created > created.txt\ncat ../marker.txt\n',{mode:0o700});
+    await writeFile(path.join(child,'../marker.txt'),'normal output\n{"authToken":"sensitive-test-value"}\nAuthorization: Basic sensitive-test-value\n');
+    const accepted=await send((await grant('native-v1')).id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    const receipts=app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='run_command');
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(receipts.length,2);
+    for(const receipt of receipts)assert.ok(receipt.ok,receipt.output);
+    assert.ok(run.operations?.every(op=>op.fileChangesTruncated && !op.fileChangesUnavailable));
+    const first=receipts.find(r=>r.output.includes('normal output'))!;
+    assert.deepEqual(first.details?.changedFiles,[cwd+'/created.txt',cwd+'/proof.txt']);
+    const last=receipts.find(r=>r.output.includes(tool))!;
+    assert.deepEqual(last.details?.changedFiles,[cwd+'/proof.txt']);
+    assert.equal((last.details?.fileChanges as {sha256:string|null}[])[0].sha256,null);
+    assert.doesNotMatch(JSON.stringify({receipts,run}),/sensitive-test-value/);
+});
+
+test('Direct command preparation reports a disappeared directory without starting or quarantining',
+    {skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const root=await mkdtemp(path.join(tmpdir(),'yed1z-server-cwd-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    await mkdir(path.join(root,cwd),{recursive:true});
+    const operation={kind:'process' as const,executable:'pwd',args:[],cwd,observeChanges:true,serverExecution:{
+        mode:'native-v1' as const,path:root,machineIdentity:await machineFingerprint(),directoryIdentity:directoryIdentity(await lstat(root))}};
+    const signal=new AbortController().signal;
+    const result=await executeServerCommand({target:{kind:'local',id:'fixture',workspaceRoot:root,commands:[]},operation,
+        signal,operationId:'fixture',assertWritable:async()=>{},recordProcess:()=>assert.fail('unexpected launch'),
+        approve:async()=>{await rm(path.join(root,cwd),{recursive:true});return true;}},new Workspace(root,signal),operation);
+    assert.deepEqual(result.data,{notStarted:true,reason:'preparation_failed'});
+    assert.deepEqual(result.evidence,[]);
+});
+
+test('Direct output masks partial keys, colored credentials and structured tokens before persistence',()=>{
+    const result=cleanServerOutput('partial-fixture\n-----END OPENSSH PRIVATE KEY-----\n'
+        +'\x1b[32mDB_PASSWORD\x1b[0m=sensitive-fixture\n'
+        +'{"authorization":"Basic sensitive-fixture","service_token":"sensitive-fixture"}\nsuite completed');
+    assert.doesNotMatch(result,/fixture/);
+    assert.match(result,/suite completed/);
 });

@@ -8,6 +8,7 @@ import type { EditorWorkspaces } from '../editor-workspaces.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import { chatCanResume, chatResumeNeedsBudget } from '../shared/chat-resume.ts';
 import { resumedChatBudget } from './chat-budget.ts';
+import { localHandoverEffort } from './chat-handover.ts';
 import { assert, now } from '../util.ts';
 import { turnAttachments } from '../attachment-scope.ts';
 import { validateDiffAttachment } from '../turn-evidence.ts';
@@ -40,6 +41,7 @@ function assertResumeRoute(app:Orchestrator, actor:User, run:Run, routeId:string
     },[route]);
     assert(['available','busy','unknown'].includes(report.status),report.quotaLimited ? 429 : 409,
         report.quotaLimited ? 'QUOTA' : 'ROUTING',report.reason);
+    return route;
 }
 
 export function recordedTerminal(app:Orchestrator, run:Run) {
@@ -125,8 +127,10 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
     if (task?.context) app.assertCurrentInputs(actor,thread,task.context,run);
     const replacement=options?.routeId;
     const previousRouteId=task?.routeId ?? run.routeId;
+    let adjustment:string|undefined;
     if(replacement!==undefined) {
-        assertResumeRoute(app,actor,run,replacement,files);
+        const route=assertResumeRoute(app,actor,run,replacement,files);
+        const next=localHandoverEffort(app,store.get<ModelRoute>('model',previousRouteId),route,run.reasoningEffort);
         // A stop while waiting for the initial workspace lease has no task yet.
         if(!task) {
             assert(!run.operations?.length,409,'CHAT_RESUME','Manca il punto di ripresa delle operazioni registrate.');
@@ -140,7 +144,8 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
         task.accountSelection='pinned';
         delete task.routing;
         delete task.quotaFallbackFrom;
-        delete run.reasoningEffort;
+        run.reasoningEffort=next.effort;
+        adjustment=next.adjustment;
     }
     if(options) {
         const keepGrant=!run.fullAccess || run.fullAccess.grantId===requested;
@@ -173,7 +178,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
             previous.actions=task.actions;
             if(replacement!==undefined) {
                 previous.routeId=replacement;
-                delete previous.reasoningEffort;
+                previous.reasoningEffort=run.reasoningEffort;
             }
             delete previous.inference;
             delete previous.routingNotice;
@@ -183,7 +188,7 @@ export function resumeChat(app:Orchestrator, editor:EditorWorkspaces|undefined, 
         }
         taskStep(task,'resume',{title:replacement?'Ripresa con un altro modello':'Ripresa del turno',
             ...(replacement && {previous:store.get<ModelRoute>('model',previousRouteId)?.label,model:store.get<ModelRoute>('model',replacement)?.label}),
-            reason:'Riparto dalle ricevute registrate rispettando i permessi del turno.'});
+            reason:'Riparto dalle ricevute registrate rispettando i permessi del turno.'+(adjustment ?? '')});
         task.status='queued';
         delete task.output;
         delete task.inference;

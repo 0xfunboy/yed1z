@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { apiPath, gatewayUrl, GatewayClient, consumeEvents, boundedJson } from '../vscode/src/client.ts';
+import { apiPath, gatewayUrl, GatewayClient, EditorConnectionDenied, consumeEvents, boundedJson } from '../vscode/src/client.ts';
 import { MAX_BINARY_ATTACHMENT_BYTES } from '../src/shared/attachment-formats.ts';
 
 test('VS Code accepts a preview digest only on scoped single-file queries',()=>{
@@ -89,6 +89,30 @@ test('SSE handles partial UTF-8 and CRLF with bounded replay event IDs',async()=
 test('SSE cancellation releases the reader',async()=>{
   let cancelled=false;const controller=new AbortController(),response=new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:{'Content-Type':'text/event-stream'}});
   const consuming=consumeEvents(response,()=>{},controller.signal);controller.abort();await assert.rejects(consuming);assert.equal(cancelled,true);
+});
+test('SSE cancellation skips queued frames from the previous connection',async()=>{
+  const stop=new AbortController();
+  const response=new Response('data: {"id":1}\n\ndata: {"id":2}\n\n',{headers:{'Content-Type':'text/event-stream'}});
+  const ids:(number|undefined)[]=[];
+  await assert.rejects(consumeEvents(response,event=>{ids.push(event.id);stop.abort();},stop.signal),{name:'AbortError'});
+  assert.deepEqual(ids,[1]);
+});
+test('workspace job execution requires a positive confirmation and stops on a non-JSON denial',async t=>{
+  let status=200,body='{}';
+  const server=createServer((_req,res)=>{res.statusCode=status;res.end(body);});
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
+  const address=server.address();assert.ok(address&&typeof address!=='string');
+  const client=new GatewayClient('http://127.0.0.1:'+address.port,'test');
+  const confirm=()=>client.editorRequest('project','confirm',{jobId:'test'},AbortSignal.timeout(2000));
+  for(const payload of ['{}','{"ok":false}','null','{"ok":"true"}']){
+    body=payload;
+    await assert.rejects(confirm(),/confermato/);
+  }
+  body='{"ok":true}';
+  assert.deepEqual(await confirm(),{ok:true});
+  status=403;body='Forbidden';
+  await assert.rejects(confirm(),EditorConnectionDenied);
 });
 
 test('native transport preserves scoped history and historical source queries', () => {

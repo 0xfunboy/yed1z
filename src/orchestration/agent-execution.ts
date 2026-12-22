@@ -1329,7 +1329,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     staleRounds=0;
                     updateDelivery();
                     this.save(run);
-                    this.emit(run,'task.guidance','Indicazione acquisita. Nuovi effetti in modalità manuale.',{id:note.id},task.id);
+                    this.emit(run,'task.guidance',run.permissions.commands ? 'Indicazione acquisita con la stessa autorizzazione sul server.' :
+                        'Indicazione acquisita. Nuovi effetti in modalità manuale.',{id:note.id},task.id);
                 }
                 // Rebuild from the complete ordered list after resume or context compaction.
                 if (run.guidance?.length) frozenContextInput!.goal=task.instruction+run.guidance.map(item=>'\n\nUSER CLARIFICATION ('+item.createdAt+'):\n'+item.text).join('');
@@ -2504,6 +2505,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     }
                     const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch' || call.name === 'download_file') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
                     const commandChanges = ['run_command','export_asset'].includes(call.name) ? (resultTool.data as { fileChanges?: unknown } | undefined)?.fileChanges : undefined;
+                    const observationFlags = call.name==='run_command' ? resultTool.data as
+                        {fileChangesTruncated?:boolean;fileChangesUnavailable?:boolean}|undefined : undefined;
                     const changes = fileChange(fileReceipt) ? [fileReceipt] : Array.isArray(commandChanges) ? commandChanges.filter(change => fileChange(change) || isFileObservation(change)) : [];
                     const observation = serverReadTools && resultTool.ok && (call.name === 'list_files' || call.name === 'find_files')
                         ? resultTool.data as WorkspaceFileObservation : undefined;
@@ -2526,6 +2529,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const outputSha256 = sha256(resultTool.output);
                     if (isChat) observations.add(preparedAction.digest + outputSha256);
                     const evidence = this.evidence(run, task, 'tool', call.name, resultTool.ok, resultTool.output, { action:preparedAction.provenance, ...(isChat && deliveryFacts(call.name,args,resultTool)), ...(call.name==='export_asset' && {mediaJobId:args.jobId,outputIndex:args.outputIndex ?? 0}), ...(readScope && {readScope}), ...(effect === 'write' && typeof args?.path === 'string' && {requestedPath:args.path}), ...(observation && {workspaceObservation:observation}), ...((lookup || host) && {requestedBy:coordinatorLookup ? 'coordinator' : 'model'}), ...(changes.length ? { fileChanges: changes } : {}), ...observedRead(call.name,args,resultTool), ...(call.name === 'create_directory' && resultTool.ok && resultTool.data ? { directory: resultTool.data } : {}), execution: resultTool.evidence, changedFiles: resultTool.changedFiles, operationId: operation?.id, confirmedOperationId: completed ? completed.id : undefined, denied: resultTool.denied,
+                        ...(observationFlags?.fileChangesUnavailable===true && {fileChangesUnavailable:true}),
+                        ...(observationFlags?.fileChangesTruncated===true && {fileChangesTruncated:true}),
                         ...(inventoryRead && !!resultTool.data && {inventoryBinding:resultTool.data,requestedBy:coordinatorLookup ? 'coordinator' : 'model'}),
                         ...(approvalExpired && {approvalExpired:true}),
                         outputSha256, originalOutputCharacters: resultTool.output.length, storedOutputTruncated: resultTool.output.length > 64000 });

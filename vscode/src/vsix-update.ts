@@ -162,8 +162,14 @@ async function check(host: UpdateHost, manual: boolean) {
     // After an ambiguous install only an explicit user request may retry it.
     if (!host.permitted() || signal.aborted) return 'disabled';
     await record(file, { ...entry, attempted: true });
-    if (!host.permitted() || signal.aborted) return 'disabled';
-    try { await host.install(vsix); }
+    if (!host.permitted() || signal.aborted) {
+      // We still hold the host lock and have not invoked VS Code yet. Restore
+      // the last receipt so re-enabling updates is enough to resume this build.
+      if (previous) await record(file, previous);
+      else await rm(file);
+      return 'disabled';
+    }
+    try { if (await host.install(vsix) === false) return 'failed'; }
     catch { return 'failed'; }
     return 'installed';
   } finally { await rm(directory, { recursive: true, force: true }); }

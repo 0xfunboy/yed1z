@@ -14,9 +14,14 @@ const incomplete=new Set(['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE','OUTPUT
 
 const effortLabels={none:'Nessuno',minimal:'Minimo',low:'Basso',medium:'Medio',high:'Alto',xhigh:'Extra alto',max:'Massimo'};
 
-function localEffort(app:Orchestrator,original:ModelRoute,next:ModelRoute,requested?:string) {
+/** Automatic and explicit changes between local engines use the same scale.
+ * A removed source route must not prevent an explicit recovery. */
+export function localHandoverEffort(app:Orchestrator,original:ModelRoute|undefined,next:ModelRoute,requested?:string) {
     const level=reasoningScale.find(item=>item===requested);
-    if (!level || ![original,next].every(route=>localInferenceSource(app.store.require<Provider>('provider',route.providerId)))) return {};
+    if (!level || !original || ![original,next].every(route=>{
+        const provider=app.store.get<Provider>('provider',route.providerId);
+        return provider && localInferenceSource(provider);
+    })) return {};
     const supported=reasoningScale.filter(item=>next.supportedReasoningEfforts?.includes(item) && (item==='none')===(level==='none'));
     const effort=supported.findLast(item=>reasoningScale.indexOf(item)<=reasoningScale.indexOf(level)) ?? supported[0];
     const adjustment=effort===level ? '' : effort ? ' Ragionamento adattato da '+effortLabels[level]+' a '+effortLabels[effort]+'.' :
@@ -77,7 +82,7 @@ export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMes
     const choice=replacement(app,run,task,code,message);
     if (!choice) return false;
     const {original,next,thread,progressed}=choice;
-    const {effort,adjustment}=localEffort(app,original,next,run.reasoningEffort);
+    const {effort,adjustment}=localHandoverEffort(app,original,next,run.reasoningEffort);
     const reason=quota.has(code)?'Riserva o quota raggiunta.':capacity.has(code)?'Modello occupato.':
         code==='OUTPUT_LIMIT'?'Limite di generazione raggiunto.':'Flusso interrotto prima della risposta.';
     if(progressed) {

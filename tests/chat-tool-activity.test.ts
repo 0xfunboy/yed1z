@@ -682,8 +682,10 @@ test('operational summary counts prefetched research once and excludes a stale s
   assert.doesNotMatch(summary().textContent!,/Azione in corso|Attività senza ricevuta/);
 });
 
-test('selecting a diff range attaches the coordinator snapshot to the active chat draft', async t => {
+for (const native of [false,true]) test(`${native?'VS Code':'Web'} waits for the selected diff range before sending the draft`, async t => {
   const api=new FixtureApi(), run=runFixture('succeeded'), chat=api.state.conversations[0]!;
+  api.native=native;
+  const gate=Promise.withResolvers<void>();
   run.mode='chat';
   for (const msg of chat.messages) msg.runId=run.id;
   const task=run.tasks[0]!;
@@ -698,7 +700,8 @@ test('selecting a diff range attaches the coordinator snapshot to the active cha
     ]}} as T;
     if (method==='POST' && path===`/api/conversations/${chat.id}/diff-selection`) {
       request=body;
-      return {id:'quote',name:'part.ts · 1–2.diff',projectId:chat.projectId,ownerId:chat.ownerId,kind:'attachment'} as T;
+      await gate.promise;
+      return {id:'quote',name:'part.ts · 1–2.diff',projectId:chat.projectId,ownerId:chat.ownerId,kind:'attachment',attachmentScope:'chat',conversationId:chat.id} as T;
     }
     return original<T>(method,path,body);
   };
@@ -714,10 +717,21 @@ test('selecting a diff range attaches the coordinator snapshot to the active cha
   assert.equal(file.querySelectorAll('.diff-selected').length,2);
   assert.equal(ask.hidden,false);
   assert.equal(ask.disabled,false);
+  const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
+  input.value='Spiegami la selezione'; input.dispatchEvent(new dom.window.Event('input'));
+  const send=root.querySelector<HTMLButtonElement>('#send')!;
+  assert.equal(send.disabled,false);
   ask.click(); await flush();
   assert.deepEqual(request,{evidenceId:'proof-quote',path:'part.ts',first:4,last:5});
+  assert.equal(send.disabled,true);
+  const submit=()=>root.querySelector('#composer')!.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  const sent=()=>api.calls.find(call=>call.path===`/api/conversations/${chat.id}/messages`);
+  submit(); await flush(); assert.equal(sent(),undefined);
+  gate.resolve(); await flush();
   assert.match(root.querySelector('#attachments-preview')!.textContent!,/part\.ts · 1–2.diff/u);
   assert.equal(root.ownerDocument.activeElement,root.querySelector('#message-input'));
+  assert.equal(send.disabled,false);
+  submit(); await flush(); assert.deepEqual(sent()?.body.attachmentIds,['quote']);
 });
 
 test('completed turns filter failed attempts without renumbering or losing receipts', async t => {

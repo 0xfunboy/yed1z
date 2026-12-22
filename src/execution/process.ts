@@ -19,7 +19,7 @@ export function cleanEnvironment(): NodeJS.ProcessEnv {
   return env;
 }
 /** No shell; bounded output; kills the complete local process group on timeout/cancel. */
-export async function runProcess(argv: string[], options: { cwd?: string; signal: AbortSignal; timeoutMs?: number; input?: string; onData?: (data: string) => void; artifactEnvironment?: Record<string, string>; passFiles?: number[]; userSystemd?:boolean; onProcess?: (process: {pid:number;state:'started'|'closed'}) => void }): Promise<ProcessResult> {
+export async function runProcess(argv: string[], options: { cwd?: string; signal: AbortSignal; timeoutMs?: number; input?: string; onData?: (data: string) => void; artifactEnvironment?: Record<string, string>; passFiles?: number[]; userSystemd?:boolean; directServerPath?:string; onProcess?: (process: {pid:number;state:'started'|'closed'}) => void }): Promise<ProcessResult> {
   if (!argv.length || argv.length > (options.passFiles ? 24000 : 100) || argv.some(v => typeof v !== 'string' || v.length > 16_384 || v.includes('\0')) || !argv[0]) throw new Error('Invalid configured command argv.');
   if (options.passFiles && (options.passFiles.length > 8 || options.passFiles.some(fd=>!Number.isSafeInteger(fd) || fd < 0))) throw new Error('Invalid inherited execution descriptors.');
   options.signal.throwIfAborted();
@@ -29,6 +29,10 @@ export async function runProcess(argv: string[], options: { cwd?: string; signal
     const startedAt = new Date().toISOString();
     const environment = cleanEnvironment();
     if(options.userSystemd && process.platform==='linux' && process.getuid)environment.XDG_RUNTIME_DIR='/run/user/'+process.getuid();
+    if (options.directServerPath) {
+      environment.PATH = options.directServerPath;
+      delete environment.GIT_CONFIG_NOSYSTEM;
+    }
     for (const [key, value] of Object.entries(options.artifactEnvironment ?? {})) {
       if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value !== 'string' || value.includes('\0') || value.length > 16384) throw new Error('Invalid artifact environment.');
       environment[key] = value;

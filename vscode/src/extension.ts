@@ -40,6 +40,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private configurePromise?:Promise<void>;
   private readonly context:vscode.ExtensionContext;
   private readonly hostSubscription:vscode.Disposable;
+  private hostRequest=0;
   private readonly editorSessions:EditorSessions;
   private readonly chatFiles = new ChatFiles();
   private chatFileRequest = 0;
@@ -69,6 +70,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private endpoint(){return this.context.globalState.get<string>('yed1z.endpoint',portal);}
   private post(message:unknown){return this.view?.webview.postMessage(message);}
   private async postHost(){
+    const request=++this.hostRequest;
+    const view=this.view;
+    if(!view)return;
     const folders = (vscode.workspace.workspaceFolders ?? []).map(folder => ({
       name: folder.name,
       path: ['file', 'vscode-remote'].includes(folder.uri.scheme) ? folder.uri.fsPath : folder.uri.path,
@@ -89,7 +93,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       ...await this.editorSessions.desktop().catch(()=>undefined),
       ...(activeFolder ? { activeFolder } : {}),
       ...(machine ? { machine } : {}), ...(vscode.env.remoteName ? { remoteName:vscode.env.remoteName } : {}) };
-    return this.post({type:'host-context',...context});
+    // Machine and desktop probes can complete out of order on Remote SSH.
+    if(request===this.hostRequest && this.view===view)return this.post({type:'host-context',...context});
   }
   async resolveWebviewView(view:vscode.WebviewView){
     this.view=view;const assets=vscode.Uri.joinPath(this.context.extensionUri,'web');
@@ -103,7 +108,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       .replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g,(_all,attribute:string,file:string,version?:string)=>`${attribute}="${view.webview.asWebviewUri(vscode.Uri.joinPath(assets,file))}${version ?? ''}"`)
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
   }
-  private abortAll(){++this.terminalRequest;this.nativeTerminals.clear();this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
+  private abortAll(){++this.hostRequest;++this.chatFileRequest;++this.terminalRequest;this.nativeTerminals.clear();this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Accedi a YED1Z con la tua chiave personale.');return new GatewayClient(endpoint,token);}
   private async openDesktopRoot(path: unknown) {
     const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path));
@@ -325,6 +330,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       const endpointPath = apiPath(message.path);
       if (message.type === 'saveMedia') {
         const data = await saveMedia(await this.client(), endpointPath, controller.signal);
+        controller.signal.throwIfAborted();
         await this.post({type:'api.result',id,ok:true,status:200,data});
         return;
       }
@@ -334,6 +340,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         const response = await (await this.client()).request('GET', endpointPath, undefined, controller.signal);
         if (!response.ok) {
           const error = await boundedJson(response).catch(() => ({})) as {error?: string};
+          controller.signal.throwIfAborted();
           await this.post({type:'api.result',id,ok:false,status:response.status,data:{error:error?.error ?? 'Download non riuscito.'}});
           return;
         }
@@ -341,6 +348,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         const destination = await vscode.window.showSaveDialog({title:'Salva consegna YED1Z', defaultUri:vscode.Uri.joinPath(currentEditorFolder()?.uri ?? vscode.Uri.file(homedir()),name)});
         controller.signal.throwIfAborted();
         if (destination) await vscode.workspace.fs.writeFile(destination, bytes);
+        controller.signal.throwIfAborted();
         await this.post({type:'api.result',id,ok:true,status:200});
         return;
       }
@@ -474,7 +482,19 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (controller.signal.aborted || endpointPath.split('?')[0] !== '/api/bootstrap') throw error;
         throw new Error(connectionProblem(client.endpoint));
       });
-      let data:unknown;try{data=await boundedJson(response);}catch{data={error:`Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'};}
+      let data:unknown;
+      try {
+        data=await boundedJson(response);
+        if(!response.body)throw new Error('Risposta senza contenuto.');
+      } catch {
+        controller.signal.throwIfAborted();
+        if(response.status===401)this.terminals.dispose();
+        await this.post({type:'api.result',id,ok:false,status:response.status,data:{
+          error:response.ok ? 'Risposta del gateway incompleta. Controlla lo stato prima di ripetere l’operazione.'
+            : `Il gateway ha risposto HTTP ${response.status}.`,code:'invalid_response'}});
+        return;
+      }
+      controller.signal.throwIfAborted();
       finishAutomatic?.(response.ok ? data : undefined);
       finishAutomatic=undefined;
       if (method === 'GET' && endpointPath.split('?')[0] === '/api/bootstrap' && response.ok && !controller.signal.aborted) {
@@ -488,28 +508,43 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (response.ok) await this.editorSessions.remember(client,data as Project,editorSelection,response.status === 201,response.headers.get('X-Yed1z-Editor-Key-Digest'));
         else if (response.status < 500) await this.editorSessions.discardDesktop(client,editorSelection.mount);
       }
+      controller.signal.throwIfAborted();
       await this.post({type:'api.result',id,ok:response.ok,status:response.status,data});
     }catch(error){
+      // The next webview starts its request sequence at ui-1 again.
+      if(this.requests.get(id)!==controller)return;
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;
       await this.post({type:'api.result',id,ok:false,status,data:{error:controller.signal.aborted?'Richiesta interrotta.':error instanceof Error?error.message:'Gateway non raggiungibile.',code:'host_error'}});
     }
-    finally{finishAutomatic?.();clearTimeout(timer);this.requests.delete(id);}
+    finally{finishAutomatic?.();clearTimeout(timer);if(this.requests.get(id)===controller)this.requests.delete(id);}
   }
   private async subscribe(after:number):Promise<void>{
     this.stream?.abort();const controller=new AbortController();this.stream=controller;
     let cursor=Number.isSafeInteger(after)&&after>=0?after:0;
     while(!controller.signal.aborted&&this.view){
+      // The coordinator sends a heartbeat every 15 s. Bound both the initial
+      // handshake and a silent TCP connection, then resume at the last full frame.
+      const idle=new AbortController();
+      const signal=AbortSignal.any([controller.signal,idle.signal]);
+      const watchdog=setTimeout(()=>idle.abort(),50_000);
       try{
-        const response=await(await this.client()).request('GET',`/api/events?after=${cursor}`,undefined,controller.signal);
-        if(!response.ok)throw new Error(`Streaming HTTP ${response.status}.`);
+        const response=await(await this.client()).request('GET',`/api/events?after=${cursor}`,undefined,signal);
+        if(!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')){
+          await response.body?.cancel().catch(()=>{});
+          throw new Error(`Streaming HTTP ${response.status}.`);
+        }
+        signal.throwIfAborted();
         await this.post({type:'connection',connected:true});
         await consumeEvents(response,event=>{
-          if(Number.isSafeInteger(event.id)&&Number(event.id)>cursor)cursor=Number(event.id);
+          if(typeof event.type!=='string' || typeof event.id!=='number' || !Number.isSafeInteger(event.id) ||
+              event.id!==0 && event.id<=cursor)return;
+          if(event.id>0)cursor=event.id;
           if(event.type==='run.updated')this.editorSessions.observeRun(event.projectId,event.runId,(event.data as {status?:unknown}|undefined)?.status);
           void this.post({type:'event',event});
-        },controller.signal);
+        },signal,()=>watchdog.refresh());
         if(!controller.signal.aborted)await this.post({type:'connection',connected:false});
       }catch(error){if(!controller.signal.aborted)await this.post({type:'connection',connected:false,message:error instanceof Error?error.message:'Connessione interrotta.'});}
+      finally{clearTimeout(watchdog);}
       if(controller.signal.aborted)break;
       await new Promise<void>(resolve=>{const timer=setTimeout(done,2500);function done(){controller.signal.removeEventListener('abort',abort);resolve();}function abort(){clearTimeout(timer);done();}controller.signal.addEventListener('abort',abort,{once:true});});
     }

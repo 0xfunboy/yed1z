@@ -188,7 +188,7 @@ export class ControlRoom {
   // Only successful writes concurrent with the current bootstrap may fill gaps
   // in its older snapshot. Never carry cached metadata across later reads.
   private readonly concurrentUploads = new Map<string,Artifact>();
-  private requestedSelection?: { id: string; key: string; epoch: number; edit?: MessageAttachmentEdit };
+  private requestedSelection?: { id: string; key: string; epoch: number; edit?: MessageAttachmentEdit; timer: number };
   private attachmentEdit?: MessageAttachmentEdit;
   private readonly attachmentUploads = new Map<string | MessageAttachmentEdit, Promise<void>>();
   private events: RunEvent[] = [];
@@ -450,6 +450,7 @@ export class ControlRoom {
     this.syncNavigation();
     this.appearance = createAppearance(this.win, enabled => this.applyMotion(enabled), api.native);
     this.disposers.push(() => this.appearance.dispose());
+    this.disposers.push(()=>this.clearSelectionRequest());
     if (api.onSelection) this.disposers.push(api.onSelection(selection => {
       // The VS Code command can also be started in the editor itself. Only
       // replies to the paperclip have a request and an originating draft.
@@ -457,10 +458,11 @@ export class ControlRoom {
       if (selection.requestId !== undefined) {
         const request = this.requestedSelection;
         if (!request || request.id !== selection.requestId) return;
-        this.requestedSelection = undefined;
+        this.clearSelectionRequest();
         if (request.epoch !== this.identityEpoch || request.key !== this.routingKey) return;
         edit = request.edit;
         if (edit) { edit.busy = false; edit.render(); }
+        else if (!selection.name || !selection.content || this.readingSharedChat || this.choosingHome) this.updateComposer();
       }
       if (this.choosingHome) { this.toast(this.t('Scegli un server e una conversazione.'), true); return; }
       if (this.readingSharedChat) return;
@@ -3292,7 +3294,7 @@ export class ControlRoom {
     this.saveChatApproval(this.approvalStorageKey(conversation.projectId, conversation.id));
     if (this.conversationId === conversation.id) {
       this.restoreAttachments([]);
-      this.requestedSelection = undefined;
+      this.clearSelectionRequest();
       this.q<HTMLTextAreaElement>('#message-input').value = '';
       this.renderAttachments();
     }
@@ -4234,7 +4236,7 @@ export class ControlRoom {
     this.attachmentEdit = edit;
     dialog.addEventListener('close',()=>{
       if (this.attachmentEdit === edit) this.attachmentEdit = undefined;
-      if (this.requestedSelection?.edit === edit) this.requestedSelection = undefined;
+      if (this.requestedSelection?.edit === edit) this.clearSelectionRequest();
       fileInput.onchange = null;
     },{once:true});
     const syncSubmit = () => {
@@ -4609,7 +4611,7 @@ export class ControlRoom {
 
   private updateSendControls(input: HTMLTextAreaElement, intent: RequestIntent, guide: boolean): void {
     const status=this.statusRequest(input.value);
-    const blocker = status ? undefined : this.composerBlocker(intent, guide);
+    const blocker = status && !this.uploadingDraft ? undefined : this.composerBlocker(intent, guide);
     const service = intent.kind === 'service';
     const sendButton = this.q<HTMLButtonElement>('#send');
     const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
@@ -8699,6 +8701,7 @@ export class ControlRoom {
     if (this.draftTimer) { clearTimeout(this.draftTimer); this.draftTimer = undefined; }
     this.subscription?.(); this.subscription = undefined;
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
+    this.clearSelectionRequest();
     this.outgoing = undefined;
     this.loading = undefined; this.data = undefined; this.serverNameCache = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
@@ -11127,7 +11130,7 @@ export class ControlRoom {
     const picker = this.root.querySelector<HTMLDialogElement>('.attachment-dialog[open][data-draft-key]');
     if (picker && picker.dataset.draftKey !== key) picker.close();
     if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
-    if (this.requestedSelection?.key !== key) this.requestedSelection = undefined;
+    if (this.requestedSelection?.key !== key) this.clearSelectionRequest();
     const pending=this.currentOutgoing();
     const inFlight=pending && !pending.delivered && !pending.failed && !pending.nextDraftStarted && draft?.text===pending.text &&
       draft.attachmentIds.join('/')===pending.files.map(file=>file.id).join('/');
@@ -11189,19 +11192,19 @@ export class ControlRoom {
       dialog.close();
       if (!valid()) return;
       const id = this.win.crypto.randomUUID();
-      this.requestedSelection = { id, key, epoch: scope.epoch, edit };
-      if (edit) {
-        edit.problem(''); edit.busy = true; edit.render();
-        const timer = this.win.setTimeout(()=>{
-          if (this.requestedSelection?.id !== id) return;
-          this.requestedSelection = undefined;
-          edit.busy = false; edit.render();
-          edit.problem(this.english ? 'VS Code did not return a selection.' : 'VS Code non ha restituito una selezione.');
-        },15000);
-        edit.dialog.addEventListener('close',()=>this.win.clearTimeout(timer),{once:true});
-      }
-      this.api.attachSelection?.(id);
-    }, { className: 'button full', icon: 'code', disabled: full }));
+      if (this.requestedSelection) return;
+      const missing = () => {
+        if (this.requestedSelection?.id !== id) return;
+        this.clearSelectionRequest();
+        if (edit) { edit.busy = false; edit.render(); }
+        else this.updateComposer();
+        this.uploadProblem(scope,new Error(this.english ? 'VS Code did not return a selection.' : 'VS Code non ha restituito una selezione.'));
+      };
+      this.requestedSelection = { id, key, epoch: scope.epoch, edit, timer:this.win.setTimeout(missing,15000) };
+      if (edit) { edit.problem(''); edit.busy = true; edit.render(); }
+      else this.updateComposer();
+      try { this.api.attachSelection?.(id); } catch { missing(); }
+    }, { className: 'button full', icon: 'code', disabled: full || !!this.requestedSelection }));
     const formats = this.el('dl','attachment-formats');
     for (const [label,limit] of [
       [this.t('Testo e Markdown'),'1 MiB'],
@@ -11258,8 +11261,14 @@ export class ControlRoom {
     void this.withAttachmentUpload(scope,()=>this.uploadFiles(images,scope,true));
   }
 
+  private clearSelectionRequest(): void {
+    if (this.requestedSelection) this.win.clearTimeout(this.requestedSelection.timer);
+    this.requestedSelection = undefined;
+  }
   private get uploadingDraft(): boolean {
-    return this.attachmentUploads.has(`${this.identityEpoch}:${this.routingKey}`);
+    const request=this.requestedSelection;
+    return !!request && !request.edit && request.epoch===this.identityEpoch && request.key===this.routingKey ||
+      this.attachmentUploads.has(`${this.identityEpoch}:${this.routingKey}`);
   }
 
   // Serialize quick consecutive pastes and file picks per draft. Keep typing
@@ -11336,6 +11345,16 @@ export class ControlRoom {
   }
 
   private async uploadAttachment(name: string, content: string, scope: ReturnType<ControlRoom['uploadScope']>, encoding?: 'base64', uploaded?:Artifact[]): Promise<void> {
+    const destination = scope.attach ? {conversationId: scope.conversationId || 'new'} : {attachmentScope: 'project'};
+    await this.addAttachment(scope,()=>this.api.request<Artifact>('POST', '/api/artifacts', {
+      projectId: scope.projectId, name, content, kind: 'attachment', ...destination, ...(encoding && { encoding }),
+    }),{uploaded});
+  }
+
+  // Keep the draft and its checks identical whether the client supplies bytes
+  // or the coordinator builds a snapshot of the selected lines.
+  private async addAttachment(scope: ReturnType<ControlRoom['uploadScope']>, create:()=>Promise<Artifact>,
+    result:{uploaded?:Artifact[]} | {diffAttached:()=>void}): Promise<void> {
     if (!scope.projectId) { this.toast(this.t('Scegli prima un progetto.'), true); return; }
     if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
     if (scope.edit && !scope.edit.current()) return;
@@ -11345,15 +11364,13 @@ export class ControlRoom {
     if (scope.attach && !scope.edit && selected()) this.saveDraft();
     try {
       if (scope.attach && count() >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
-      const destination = scope.attach ? {conversationId: scope.conversationId || 'new'} : {attachmentScope: 'project'};
-      const artifact = await this.api.request<Artifact>('POST', '/api/artifacts', {
-        projectId: scope.projectId, name, content, kind: 'attachment', ...destination, ...(encoding && { encoding }),
-      });
-      if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
+      const artifact = await create();
+      if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some(project => project.id === scope.projectId)) return;
       if (scope.edit && !scope.edit.current()) return;
       if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.kind !== 'attachment' ||
-          scope.edit && (!artifact.attachmentScope || !scope.conversationId) ||
-          (artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== 'chat' || artifact.conversationId !== destination.conversationId
+          (scope.edit || 'diffAttached' in result) && (!artifact.attachmentScope || !scope.conversationId) ||
+          artifact.diffSelection && artifact.diffSelection.conversationId !== scope.conversationId ||
+          (artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== 'chat' || artifact.conversationId !== (scope.conversationId || 'new')
             : artifact.attachmentScope !== 'project'))) throw new Error(this.t('Conversazione non disponibile.'));
       // A just-created chat is already authorized by POST, while its paged
       // index can still be one refresh behind. Also accept off-page chats.
@@ -11373,6 +11390,7 @@ export class ControlRoom {
         if (selected()) {
           if (!this.selectedAttachments.some(item => item.id === artifact.id)) this.selectedAttachments.push(artifact);
           this.saveDraft(); this.renderAttachments();
+          if ('diffAttached' in result) result.diffAttached();
         } else {
           const previous = this.drafts.get(key) ?? {text:'',attachmentIds:[],routeId:''};
           if (!previous.attachmentIds.includes(artifact.id)) {
@@ -11381,7 +11399,8 @@ export class ControlRoom {
           }
         }
       }
-      if(uploaded) {uploaded.push(artifact); return;}
+      if ('diffAttached' in result) return;
+      if (result.uploaded) {result.uploaded.push(artifact); return;}
       if (!scope.attach) await this.refreshThreads();
       if (scope.epoch === this.identityEpoch && !this.disposed && (!scope.attach || (exists && selected()))) {
         const added = this.t`File aggiunto: ${artifact.name}`;
@@ -11432,22 +11451,12 @@ export class ControlRoom {
     });
   }
   private async attachDiffSelection(selection: import('../src/shared/diff-lines.ts').DiffSelection, attached?:()=>void): Promise<void> {
-    const chat = this.conversation, epoch = this.identityEpoch;
+    const chat = this.conversation;
     if (!chat || this.readingSharedChat || !this.canWrite) return;
-    try {
-      if (this.composerAttachmentCount >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
-      const artifact = await this.api.request<Artifact>('POST',`/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`,selection);
-      if (this.disposed || epoch !== this.identityEpoch || chat.id !== this.conversationId || !this.data) return;
-      this.registerUpload(artifact);
-      if (!this.selectedAttachments.some(item=>item.id===artifact.id)) {
-        if (this.composerAttachmentCount >= 12) throw new Error(this.t('Puoi allegare fino a 12 file a un messaggio.'));
-        this.selectedAttachments.push(artifact);
-      }
-      this.saveDraft(); this.renderAttachments(); this.updateComposer();
-      attached?.(); this.q('#message-input').focus();
-    } catch (error) {
-      if (epoch===this.identityEpoch && chat.id===this.conversationId) this.showBanner(this.errorMessage(error),true);
-    }
+    const scope = this.uploadScope('chat');
+    await this.withAttachmentUpload(scope,()=>this.addAttachment(scope,
+      ()=>this.api.request<Artifact>('POST',`/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`,selection),
+      {diffAttached:()=>{ attached?.(); this.q('#message-input').focus(); }}));
   }
 
   private async openArtifact(id: string, diff = false): Promise<void> {
