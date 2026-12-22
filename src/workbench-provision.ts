@@ -17,7 +17,11 @@ import { AppError, assert, hash, id, now } from './util.ts';
 
 interface Probe {home:string;rootPath:string;nodePath:string;nodeVersion:string;hostname:string;machineIdentity:string;journals:string[];journalIdentities:Record<string,string>;}
 interface ProvisionRecord extends ServerProvisionPreview {ownerId:string;serverVersion:number;home:string;target:ExecutionTarget;node:NodeConfig;configDigest:string;configSnapshot:string;existingJournal:boolean;journalIdentity?:string;status:'preview'|'installing'|'installed'|'failed';refresh?:boolean;}
-interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConfig;nodeCreated:boolean;runnerDigest:string;createdAt:string;machineIdentity?:string;}
+interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConfig;nodeCreated:boolean;runnerDigest:string;createdAt:string;machineIdentity?:string;
+    /** A fleet rollout records this alongside the new pointer only after
+     * verifying both runner digests, SSH destination and unchanged journal. */
+    runnerRefresh?:{serverId:string;machineIdentity:string;from:string;to:string;previousTargetHash:string};
+}
 export type ProvisionTransport=(alias:string,nodePath:string,program:string,input:unknown,signal:AbortSignal,sshPort?:number)=>Promise<unknown>;
 const recordKind='workbench-provision',targetKind='workbench-target';
 
@@ -31,6 +35,12 @@ export function priorRunnerInstalls(store:Store, serverId:string, target:Executi
     if (!saved?.machineIdentity || JSON.stringify(saved.target)!==JSON.stringify(target)) return [];
     const pathFor=(digest:string)=>path.replace(suffix, '/installs/'+digest+'/runner.mjs');
     if (path!==pathFor(saved.runnerDigest)) return [];
+    const upgrade=saved.runnerRefresh;
+    if (upgrade && upgrade.serverId===serverId && upgrade.machineIdentity===saved.machineIdentity &&
+        upgrade.to===saved.runnerDigest && upgrade.from!==upgrade.to && /^[a-f0-9]{64}$/.test(upgrade.from)) {
+        const previous={...target,remoteRunner:pathFor(upgrade.from)};
+        if (hash(JSON.stringify(previous))===upgrade.previousTargetHash) return [previous];
+    }
     const records=store.all<ProvisionRecord>(recordKind).filter(record=>
         record.status==='installed' && record.serverId===serverId && record.machineIdentity===saved.machineIdentity &&
         record.target.id===target.id && /^[a-f0-9]{64}$/.test(record.runnerDigest) &&

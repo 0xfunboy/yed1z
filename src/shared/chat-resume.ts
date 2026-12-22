@@ -1,5 +1,11 @@
 import type { Run } from '../contracts.ts';
 
+/** Expired scheduler waits and busy replies from an engine describe the
+ * same contention. Never treat missing telemetry or quarantine as progress. */
+export function isAdmissionContention(code?:string):boolean {
+    return code==='QUEUE_TIMEOUT' || code==='EXTERNAL_BUSY' || code==='LIFECYCLE_BUSY' || code==='RESIDENCY_WAIT';
+}
+
 /** Availability only. The coordinator verifies the actor, transcript and execution scope again. */
 export function chatCanResume(run:Run):boolean {
     if (run.mode !== 'chat' || run.spec?.terminal?.kind === 'trash') return false;
@@ -12,8 +18,9 @@ export function chatCanResume(run:Run):boolean {
     // Older adapters saved only their fixed, public HTTP/CLI message. Never
     // infer a quota from assistant text, command output or an arbitrary error.
     if (!run.errorCode) return /^(?:(?:Codex|Claude Code) ha raggiunto un limite del provider\.|(?:Provider|Ollama) returned HTTP 429[.:])/u.test(run.error ?? '');
-    return ['TOOL_LIMIT','BUDGET','MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT','OUTPUT_LIMIT','INFERENCE_INTERRUPTED',
-        'QUOTA','QUOTA_RESERVE','429','INCLUDED_USAGE_ONLY','MODEL_CAPACITY','QUEUE_TIMEOUT'].includes(run.errorCode);
+    return isAdmissionContention(run.errorCode) ||
+        ['TOOL_LIMIT','BUDGET','MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT','OUTPUT_LIMIT','INFERENCE_INTERRUPTED',
+            'QUOTA','QUOTA_RESERVE','429','INCLUDED_USAGE_ONLY','MODEL_CAPACITY','LOAD_UNAVAILABLE'].includes(run.errorCode);
 }
 
 export function chatResumeNeedsBudget(run:Run):boolean {

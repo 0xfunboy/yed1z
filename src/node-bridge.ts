@@ -142,6 +142,22 @@ function inferenceOutput(response: ServerResponse): Writable {
     });
 }
 
+// The upstream counters are aggregate. Attribute them only on an exclusive
+// mount with a single live request. Never forward upstream labels or text.
+async function generatedTokens(selected:URL,secret:string|undefined,parent:AbortSignal) {
+    const signal=AbortSignal.any([parent,AbortSignal.timeout(900)]);
+    try {
+        const url=new URL(selected);
+        url.pathname=url.pathname.replace(/\/(?:v1|api)\/?$/, '').replace(/\/$/, '')+'/metrics';
+        const response=await pinnedFetch(url,{signal,headers:secret?{authorization:'Bearer '+secret}:{}});
+        if (!response.ok) { await response.body?.cancel(); return; }
+        const text=await readBoundedText(response,signal,128*1024);
+        const running=/^tensorfold:requests_running[ \t]+1(?:\.0+)?\r?$/m;
+        const generated=/^tensorfold:generation_tokens_running[ \t]+(\d{1,9})\r?$/m.exec(text);
+        if (running.test(text) && generated) return Number(generated[1]);
+    } catch { /* Metrics are optional. Admission and cancellation take priority. */ }
+}
+
 export function createNodeBridge(options: NodeBridgeOptions) {
     if (!['openai', 'ollama'].includes(options.kind)) throw new Error('Protocollo nodo non valido.');
     const upstream = endpoint(options.upstream);
@@ -158,6 +174,7 @@ export function createNodeBridge(options: NodeBridgeOptions) {
     const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
     const native=options.nativeAdmission && nativeAdmissionServer(admission,options.nativeAdmission);
     const active = new Map<string, AbortController>();
+    const monitors = new Map<string, {job:NodeJob; sample:()=>Promise<number|undefined>}>();
     const server = createServer(async (req, res) => {
         const fail = (status: number, code: string, message: string, extra?: Record<string, unknown>) => { if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(code === 'NODE_BUSY' ? { 'Retry-After': '1' } : {}) }); res.end(JSON.stringify({ error: { code, message }, ...extra })); };
         const supplied = digest(req.headers.authorization ?? '');
@@ -173,7 +190,16 @@ export function createNodeBridge(options: NodeBridgeOptions) {
         let job: NodeJob | undefined;
         let lifecycleAttempt: string | undefined;
         try {
-            if (req.method === 'GET' && (req.url === '/health' || req.url === '/load')) { json({ ok: true, kind: options.kind, scope: 'registered-ingress', ...admission.snapshot() }); return; }
+            if (req.method === 'GET' && (req.url === '/health' || req.url === '/load')) {
+                const id = req.headers['x-yed1z-observe-job'];
+                const monitor = req.url==='/load' && typeof id==='string' && monitors.get(id);
+                const generated = monitor ? await monitor.sample() : undefined;
+                const current = admission.snapshot();
+                const inference = monitor && monitors.get(monitor.job.id)===monitor && admission.get(monitor.job.id)?.status==='running'
+                    ? {id:monitor.job.id,generation:monitor.job.generation,running:true,generated} : undefined;
+                json({ ok:true,kind:options.kind,scope:'registered-ingress',...current,inference });
+                return;
+            }
             if (req.method === 'GET' && req.url === '/telemetry') { json(await collectLocalTelemetry(signal)); return; }
             if (req.method === 'GET' && req.url === '/node/v1/jobs') { json({ jobs: admission.jobs().slice(0, 200), generation: admission.generation, truncated: admission.jobs().length > 200 }); return; }
             const jobRoute = /^\/node\/v1\/jobs\/([A-Za-z0-9._:-]{1,128})(?:\/(cancel|reconcile))?$/.exec(req.url ?? '');
@@ -251,6 +277,18 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                     requestDigest: hash(selected.href + '\n' + route + '\n' + payload.toString('utf8')), kind: /\/embed(?:dings)?$/.test(route) ? 'embedding' : 'inference', resources, expectedGeneration: generation(req, options.admission?.requireGeneration === true) });
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
+                if (job.kind==='inference' && mount && typeof req.headers['x-yed1z-job-id']==='string') {
+                    const engine=selected, credential=secret;
+                    const exclusive=admission.snapshot().resources.some(r=>job!.resources.includes(r.id) && r.capacity===1);
+                    let reading:Promise<number|undefined>|undefined, sampledAt=0;
+                    monitors.set(job.id,{job,sample:()=>{
+                        if (exclusive && (!reading || Date.now()-sampledAt>=1000)) {
+                            sampledAt=Date.now();
+                            reading=generatedTokens(engine,credential,signal);
+                        }
+                        return reading ?? Promise.resolve(undefined);
+                    }});
+                }
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
             }
             drainInference = !!job;
@@ -299,7 +337,7 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 else if (error instanceof SyntaxError) fail(400, 'NODE_BODY', 'JSON non valido.');
                 else fail(502, 'NODE_UPSTREAM', 'Motore del nodo irraggiungibile o risposta interrotta.');
             } else if (!res.destroyed) res.destroy();
-        } finally { if (job) {active.delete(job.id);native?.revoke(job);} }
+        } finally { if (job) {monitors.delete(job.id);active.delete(job.id);native?.revoke(job);} }
     });
     server.on('close', () => { for (const controller of active.values()) controller.abort(); admission.close(); });
     if (native) {

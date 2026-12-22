@@ -86,6 +86,7 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
           })+'. Never retry denied or uncertain effects.'
         : 'Run a configured recipe or propose executable/args/cwd under the turn approval policy. Proposed commands run in the verified Linux sandbox: workspace only, private files hidden, temporary home, no network, no host PIDs. '+
           'At a home root select a narrow cwd. Pass each needed folder as a separate path argument, e.g. python3 -c CODE models scripts (sys.argv[1:]); paths inside code alone are masked. Check missing files with file tools and transfers with download status when offered. Avoid whole-home scans. '+
+          'Run builds and tests directly. If piping Bash output, use set -o pipefail to preserve failures. Check sandboxView for protected dependencies before diagnosing missing types. '+
           'Do not retry denied or uncertain effects. Git uses the dedicated Git workflow; metadata is protected.';
       tools.push({name:'run_command',description,
         parameters:{...schema(properties),...(commands.length ? {oneOf:[

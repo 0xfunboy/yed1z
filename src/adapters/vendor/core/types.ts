@@ -67,6 +67,7 @@ export interface CompletionRequest {
   apiKey?: string;
   messages: Message[];
   tools: ToolDefinition[];
+  generationWatch?: import('../../generation-watch.ts').GenerationWatch;
   /** Opt into a sliding inactivity timer for chat. Only report new model output. */
   onProgress?: () => void;
   signal: AbortSignal;

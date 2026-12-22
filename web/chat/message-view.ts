@@ -11,7 +11,7 @@ import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } 
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Approval, Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
-import { chatResumeNeedsBudget } from '../../src/shared/chat-resume.ts';
+import { chatResumeNeedsBudget, isAdmissionContention } from '../../src/shared/chat-resume.ts';
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
 import { publicWebUrl } from '../../src/shared/web-source.ts';
 import type { ViewControls } from '../ui/controls.ts';
@@ -319,7 +319,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   }
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
-    const queueTimeout = ui.run?.errorCode === 'QUEUE_TIMEOUT';
+    const modelWaitEnded = isAdmissionContention(ui.run?.errorCode);
     const searchFailed = ui.run?.errorCode?.startsWith('WEB_SEARCH_') || ui.run?.errorCode === 'WEB_SOURCE_NOT_OBSERVED';
     const terminalFailed = ui.run?.errorCode?.startsWith('TERMINAL_');
     const formatFailed = ui.run?.errorCode === 'TOOL_FORMAT' || ui.run?.errorCode === 'ACTION_ARGUMENTS_INVALID';
@@ -331,19 +331,21 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       : limit ? (english ? 'Turn limit reached' : 'Limite del turno raggiunto')
       : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
       : ui.run?.errorCode === 'MODEL_STREAM_INCOMPLETE' ? (english ? 'Incomplete model response' : 'Risposta incompleta del modello')
-      : ui.run?.errorCode === 'MODEL_IDLE_TIMEOUT' ? (english ? 'Model stopped responding' : 'Il modello ha smesso di rispondere')
+      : ui.run?.errorCode === 'MODEL_IDLE_TIMEOUT' ? (english ? 'No recent model updates' : 'Nessun aggiornamento recente dal modello')
       : ui.run?.errorCode === 'OUTPUT_LIMIT' ? (english ? 'Output limit reached' : 'Limite di generazione raggiunto')
       : searchFailed ? (english ? 'Web search failed' : 'Ricerca web non riuscita')
       : ui.run?.errorCode === 'WORKSPACE_NOT_INSPECTED' ? (english ? 'Workspace inspection incomplete' : 'Consultazione della cartella incompleta')
       : terminalFailed ? (english ? 'Terminal command failed' : 'Comando da terminale non riuscito')
       : formatFailed ? (english ? 'Invalid response format' : 'Formato della risposta non valido')
-      : queueTimeout ? ui.t('Il modello è ancora occupato') : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
+      : modelWaitEnded ? (english ? 'Model wait ended' : 'Attesa del modello interrotta')
+      : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
     const description = ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === 'editor')
       : partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
       : antigravityVerification
       ? ui.verifyAccount
         ? (english ? 'Check what Google requires for the account used in this turn.' : 'Controlla quale verifica Google richiede per l’account usato in questo turno.')
         : (english ? 'Open the official Antigravity client with this account and complete the verification Google shows.' : 'Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google.')
+      : ui.run?.errorCode === 'EXTERNAL_BUSY' ? (english ? 'The engine was busy when the wait ended.' : 'Il motore era occupato al termine dell’attesa.')
       : capacity ? ui.t('Puoi attendere qualche minuto o scegliere un altro modello.')
       : ui.run?.status === 'interrupted' && !ui.run.error ? (english ? 'Review the recorded activity before continuing.' : 'Controlla le attività registrate prima di continuare.')
       : ui.t(ui.run?.error || 'Puoi recuperare la domanda e riprovare.');

@@ -33,12 +33,22 @@ export function appendProviderSummary(previous: ProviderSummary | undefined, nex
 
 export interface TerminalReceipt {
     command: string;
+    dependencyLinks?: {readOnly:number;masked:number};
     interruption?: 'timeout' | 'cancelled';
     nativeStopConfirmed?: boolean;
     cwd?: string;
     output?: string;
     outputTruncated: boolean;
     exitCode?: number | null;
+}
+
+/** Trust only bounded counts from a runner. Never expose a list of aliases
+ * or paths outside the authorized workspace through this diagnostic. */
+export function dependencyLinkCounts(receipt?:TerminalReceipt) {
+    const links=receipt?.dependencyLinks;
+    if (!links || !Number.isSafeInteger(links.readOnly) || !Number.isSafeInteger(links.masked) ||
+        links.readOnly<0 || links.masked<0 || links.readOnly+links.masked>100000) return;
+    return {readOnly:links.readOnly,masked:links.masked};
 }
 
 export function redactSensitiveText(value: string): string {

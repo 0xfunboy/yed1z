@@ -4,6 +4,7 @@ import type {
   ChatToolDelta, CompletionRequest, CompletionResult, HttpCompleter, Message,
   Profile, ProviderMetadata, ToolCall, Usage,
 } from '../core/types.ts';
+import { repetitionGuard, watchGeneration } from '../../generation-watch.ts';
 import { activityDeadline } from '../../activity-deadline.ts';
 import { IncompleteStreamError, parseSse } from './sse.ts';
 import { pinnedFetch } from './transport.ts';
@@ -49,7 +50,8 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
       input.signal.throwIfAborted();
       const deadline = activityDeadline(input.signal, timeoutMs, input.onProgress, 'Provider request');
       const { signal } = deadline;
-      // Only parsed generation deltas count. Keep-alives and usage frames
+      let stopWatch:(()=>void)|undefined;
+      // Only parsed deltas or an advancing job counter count. Keep-alives and usage frames
       // must not keep an otherwise stalled request alive.
       // A single frame can contain reasoning, text and tools. A callback can
       // cancel the turn synchronously, including between parts of that frame.
@@ -73,6 +75,11 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         const serialized = JSON.stringify(body);
         if (Buffer.byteLength(serialized) > MAX_BODY_BYTES) throw new HttpProviderError('The model request exceeds the 16 MiB limit. Reduce the conversation or attached context.');
         const headers = requestHeaders(request);
+        if (input.generationWatch && input.onProgress && request.profile.kind==='openai-compatible' &&
+            url.origin===new URL(input.generationWatch.probe.url).origin) {
+          headers.set('x-yed1z-job-id',input.generationWatch.id);
+          stopWatch=watchGeneration(input.generationWatch,signal,deadline.progress);
+        }
         const response = await pinnedFetch(url, { method: 'POST', headers, body: serialized, signal, redirect: 'error' });
         details = observedLimits(response.headers);
         details.status = response.status;
@@ -120,7 +127,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
           ...details,
           ...(known ? { ...known.limits, status: known.status ?? details.status, retryAfterMs: known.retryAfterMs ?? details.retryAfterMs, remainingRequests: known.remainingRequests ?? details.remainingRequests, code: known.code ? safeError(known.code, request).slice(0, 256) : undefined } : {}),
         });
-      } finally { deadline.dispose(); }
+      } finally { stopWatch?.(); deadline.dispose(); }
     },
   };
 }
@@ -469,6 +476,7 @@ function engineTiming(value: JsonObject): NonNullable<CompletionResult['engineTi
 async function chatStream(events: AsyncIterable<{ data: string }>, request: CompletionRequest): Promise<CompletionResult> {
   let text = '', finishReason: string | undefined, usage: Usage | undefined, done = false;
   let reasoningContent = '';
+  const loops = request.generationWatch && request.tools.length ? repetitionGuard() : undefined;
   let timing: CompletionResult['engineTiming'] = {};
   const calls = new Map<number, ToolCall>();
   for await (const event of events) {
@@ -484,6 +492,7 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
     const delta = object(choice.delta);
     const reasoning = string(delta.reasoning_content);
     const thinking = reasoning || string(delta.reasoning) || string(delta.thinking);
+    if (thinking && loops?.(thinking)) throw new HttpProviderError('Repeated generation discarded.', {code:'repeated_generation'});
     if (thinking) request.onReasoningActivity?.();
     if (reasoning) { reasoningContent = append(reasoningContent, reasoning); request.onReasoning?.(reasoning); }
     const added = contentText(delta.content) || string(delta.refusal);

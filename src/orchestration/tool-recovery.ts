@@ -1,5 +1,6 @@
 import type { ToolDefinition } from '../adapters/types.ts';
 import type { ExecutionResult } from '../execution/types.ts';
+import { dependencyLinkCounts } from '../shared/turn-trace.ts';
 
 /** Common to every route, including text-only turns. No model or error message
  * can authorize a different execution target, a dependency or a new effect. */
@@ -87,10 +88,17 @@ export function recoveryFeedback(name:string,result:ExecutionResult,native:boole
         const paths=(values:unknown)=>Array.isArray(values) ? values.filter(name=>typeof name==='string' && name.length<=256).slice(0,16) : undefined;
         const masked=paths(maskedReferences);
         const home=paths(homeDirectories);
+        const terminal=result.evidence.find(entry=>entry.terminal)?.terminal;
+        const dependencyLinks=dependencyLinkCounts(terminal);
+        const pipeline=terminal?.command && /(?:^|\/)(?:ba|da|z)?sh\s/u.test(terminal.command) &&
+            /(?:^|[^|])\|[^|]/u.test(terminal.command) && !/\bpipefail\b/u.test(terminal.command);
         return {
-            sandboxView:{hostProcessesVisible:false,network:false,homeDirectories:home,maskedReferences:masked},
+            sandboxView:{hostProcessesVisible:false,network:false,homeDirectories:home,maskedReferences:masked,...(dependencyLinks && {dependencyLinks})},
             instruction:[
                 !result.ok && 'This command failed. Check possible side effects before further work.',
+                pipeline && 'A pipeline can report only the last stage. Check the actual build or test result before claiming success. For future checks prefer direct argv or Bash with pipefail.',
+                dependencyLinks?.readOnly && 'Verified internal dependency links are isolated read-only copies during this command.',
+                dependencyLinks?.masked && 'Some dependency links are protected. Device files, missing types or access errors here may reflect the sandbox. Never change host permissions or edit code to work around this. If blocked, request a trusted install with copied dependencies.',
                 masked?.length && 'The command referred to masked directories. Disregard negative results about their contents even on exit 0.',
                 home && 'Only selected home subtrees are visible. Verify apparent absences with file tools. For another independent check use a narrow cwd or pass each path in a separate argv item.',
                 'Host processes are invisible. Do not infer a stopped download from ps or /proc. Check transfer status or file growth.'

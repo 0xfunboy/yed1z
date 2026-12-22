@@ -667,6 +667,8 @@ export interface TaskStep {
     recoveredBy?: string;
 }
 export interface AgentTask {
+    /** Random admission id for a potentially draining local inference. No provider payload. */
+    engineJob?: {id:string;providerId:string};
     timeline?: TaskStep[];
     /** Internal boundary between attempts of one chat turn. Never an executable proposal. */
     chatResume?: {at:string;actionCount:number;evidenceCount:number;partialText?:string;reason?:string;modelChanged?:true};

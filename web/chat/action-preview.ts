@@ -1,7 +1,7 @@
 import type { StepMedia } from './media.ts';
 import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
-import { historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
+import { dependencyLinkCounts, historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { describeAction } from './action-description.ts';
 import { actionOutcome } from './action-outcome.ts';
@@ -93,6 +93,16 @@ export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: stri
         receipt.nativeStopConfirmed && (en ? 'Process stopped' : 'Processo terminato'),
         typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
     if (metadata) row.append(outcomeBox(ui,metadata,true));
+    const links=dependencyLinkCounts(receipt);
+    if (links) {
+        const details=[
+            links.readOnly && (en ? 'Read-only dependency links' : 'Collegamenti alle dipendenze in sola lettura')+' · '+links.readOnly,
+            links.masked && (en ? 'Protected links' : 'Collegamenti protetti')+' · '+links.masked,
+        ].filter(Boolean).join(' · ');
+        row.append(ui.el('small','fine-print',details+(links.masked ? (en ?
+            '. For a complete check use dependencies installed as copies.' :
+            '. Per una verifica completa servono dipendenze installate come copie.') : '')));
+    }
     field(ui, row, en ? 'Command' : 'Comando', receipt.command, false);
     result(ui, row, receipt.output, waiting);
     return row;

@@ -2,6 +2,7 @@ import type { AgentTask,ChatMessage,Conversation,ModelRoute,Provider,Run } from 
 import { localInferenceSource } from '../inference-sources.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import { compatibleModelProfile,RouteRouter } from '../routing.ts';
+import { reasoningScale } from '../shared/reasoning.ts';
 import { AppError,now } from '../util.ts';
 import { assertRunAuthority } from './authority.ts';
 import { MAX_QUOTA_RESELECTIONS } from './policy.ts';
@@ -9,17 +10,29 @@ import { taskStep } from './task-timeline.ts';
 
 const quota=new Set(['QUOTA','QUOTA_RESERVE']);
 const capacity=new Set(['MODEL_CAPACITY','QUEUE_TIMEOUT','EXTERNAL_BUSY','LOAD_UNAVAILABLE','RESIDENCY_WAIT','LIFECYCLE_BUSY']);
-const transport=new Set(['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE']);
+const incomplete=new Set(['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE','OUTPUT_LIMIT']);
+
+const effortLabels={none:'Nessuno',minimal:'Minimo',low:'Basso',medium:'Medio',high:'Alto',xhigh:'Extra alto',max:'Massimo'};
+
+function localEffort(app:Orchestrator,original:ModelRoute,next:ModelRoute,requested?:string) {
+    const level=reasoningScale.find(item=>item===requested);
+    if (!level || ![original,next].every(route=>localInferenceSource(app.store.require<Provider>('provider',route.providerId)))) return {};
+    const supported=reasoningScale.filter(item=>next.supportedReasoningEfforts?.includes(item) && (item==='none')===(level==='none'));
+    const effort=supported.findLast(item=>reasoningScale.indexOf(item)<=reasoningScale.indexOf(level)) ?? supported[0];
+    const adjustment=effort===level ? '' : effort ? ' Ragionamento adattato da '+effortLabels[level]+' a '+effortLabels[effort]+'.' :
+        ' Il nuovo modello non offre questo livello di ragionamento. Uso la sua impostazione predefinita.';
+    return {effort,adjustment};
+}
 
 function replacement(app:Orchestrator,run:Run,task:AgentTask,code:string,message?:ChatMessage) {
     const policy=run.routing?.intelligent;
     if (!policy?.switchModel || run.routing?.strategy!=='auto' || run.routing.accountSelection ||
-        task.accountSelection || task.control || message?.text || task.output || run.infrastructurePrivate ||
-        (!quota.has(code) && !capacity.has(code) && !transport.has(code)) ||
-        (task.attempts?.length ?? 0)>MAX_QUOTA_RESELECTIONS || run.budget.callsUsed>=run.budget.maxModelCalls ||
+        task.accountSelection || task.control || message?.text || task.output ||
+        (!quota.has(code) && !capacity.has(code) && !incomplete.has(code)) ||
+        run.budget.callsUsed>=run.budget.maxModelCalls ||
         run.budget.maxOutputTokens-run.budget.outputTokensUsed<256) return false;
     const progressed=!!(task.actions?.length || task.evidenceIds.length || run.operations?.length);
-    if ((progressed || transport.has(code)) && !policy.resume) return false;
+    if ((progressed || incomplete.has(code)) && !policy.resume) return false;
     if (task.actions?.some(a=>!a.evidenceId || !['succeeded','failed','expired','denied'].includes(a.status ?? '')) ||
         run.operations?.some(op=>!op.finishedAt || !op.evidenceId || !task.evidenceIds.includes(op.evidenceId) ||
             !['succeeded','failed','denied'].includes(op.state))) return false;
@@ -32,12 +45,16 @@ function replacement(app:Orchestrator,run:Run,task:AgentTask,code:string,message
     const routes=new Map(app.catalog.models(actor).map(route=>[route.id,route]));
     const original=routes.get(task.routeId);
     if(!original) return false;
+    // Resuming on the same model doesn't use a model change. Still cap the
+    // distinct routes tried, and never automatically return to a failed one.
     const failed=new Set(task.attempts?.map(a=>a.routeId ?? a.requestedRouteId));
+    if (failed.size>MAX_QUOTA_RESELECTIONS) return false;
     const candidates=run.routing.fallbackRouteIds.map(id=>routes.get(id)).filter((route):route is ModelRoute=>
         !!route && route.id!==original.id && !failed.has(route.id) && compatibleModelProfile(original,route) &&
         (!quota.has(code) || route.accountId!==original.accountId));
     const reports=new RouteRouter(app.catalog).availability(actor,{
         purpose:'chat',accessUse:'interactive',isolatedChat:true,nativeAllowed:false,ownCodexOnly:true,accessAccountRotation:true,
+        privateSourceRouteId:run.infrastructurePrivate ? original.id : undefined,
         minimumQualityTier:run.routing.minimumQualityTier,minimumContextTokens:Math.ceil(task.instruction.length/3)+1500,
         localOnly:policy.preference==='local-only',reservePercent:policy.saveQuota ? policy.reservePercent : undefined
     },candidates);
@@ -60,21 +77,22 @@ export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMes
     const choice=replacement(app,run,task,code,message);
     if (!choice) return false;
     const {original,next,thread,progressed}=choice;
-    const reason=quota.has(code)?'Riserva o quota raggiunta.':capacity.has(code)?'Modello occupato.':'Flusso interrotto prima della risposta.';
+    const {effort,adjustment}=localEffort(app,original,next,run.reasoningEffort);
+    const reason=quota.has(code)?'Riserva o quota raggiunta.':capacity.has(code)?'Modello occupato.':
+        code==='OUTPUT_LIMIT'?'Limite di generazione raggiunto.':'Flusso interrotto prima della risposta.';
     if(progressed) {
         task.chatResume={at:now(),actionCount:task.actions?.length ?? 0,evidenceCount:task.evidenceIds.length,
             modelChanged:true,reason:code,partialText:task.chatResume?.partialText};
         taskStep(task,'checkpoint',{reason:'Risultati conservati. Il nuovo modello riceve le evidenze del turno.'});
     }
-    taskStep(task,'switch',{previous:original.label,model:next.label,reason:reason+' Proseguo con un’alternativa autorizzata.',
+    taskStep(task,'switch',{previous:original.label,model:next.label,reason:reason+' Proseguo con un’alternativa autorizzata.'+(adjustment ?? ''),
         title:original.model===next.model && original.providerId===next.providerId?'Cambio account':'Cambio modello'});
     task.routeId=message.routeId=next.id;
     delete task.inference;
     delete task.error;
     delete task.endedAt;
     delete message.inference;
-    delete message.reasoningEffort;
-    delete run.reasoningEffort;
+    message.reasoningEffort=run.reasoningEffort=effort;
     if(quota.has(code)) message.routingNotice=localInferenceSource(app.store.require<Provider>('provider',next.providerId)) ?
         'cloud-quota-local':'cloud-quota-alternative';
     task.status='queued';
@@ -86,6 +104,6 @@ export function handover(app:Orchestrator,run:Run,task:AgentTask,message:ChatMes
         app.store.put('run',run);
     });
     app.emit(run,quota.has(code)?'route.quota_fallback':'route.handover',run.phase,
-        {requestedRouteId:original.id,chosenRouteId:next.id,code,receipts:task.evidenceIds.length},task.id);
+        {requestedRouteId:original.id,chosenRouteId:next.id,code,reasoningEffort:effort,receipts:task.evidenceIds.length},task.id);
     return true;
 }

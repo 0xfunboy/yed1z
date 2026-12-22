@@ -1,6 +1,6 @@
 import type { ChatMessageAction } from '../contracts.ts';
 import type { CommandRecipe, ExecutionResult } from '../execution/types.ts';
-import { terminalReceipt, toolExcerpt, visibleToolText, workspaceToolExcerpt } from '../shared/turn-trace.ts';
+import { dependencyLinkCounts, terminalReceipt, toolExcerpt, visibleToolText, workspaceToolExcerpt } from '../shared/turn-trace.ts';
 
 /** A proposal has no output, status or exit code. Keep argument boundaries and
  * redact complete option values before quoting, including values with spaces. */
@@ -64,6 +64,8 @@ export function workspaceActionResult(name: string, result: ExecutionResult): Pa
         const receipt = terminalReceipt(visibleToolText(terminal.command),
             terminal.cwd && visibleToolText(terminal.cwd), visibleToolText(terminal.output ?? result.output),
             terminal.outputTruncated, terminal.exitCode === undefined ? result.exitCode : terminal.exitCode);
+        const links=dependencyLinkCounts(terminal);
+        if (links) receipt.dependencyLinks=links;
         if (observed.timedOut || observed.cancelled) {
             receipt.outputTruncated = true;
             receipt.interruption = observed.timedOut ? 'timeout' : 'cancelled';

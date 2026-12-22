@@ -10,6 +10,8 @@ import { executeEditorJob, selectedDirectory } from '../src/execution/editor-fil
 import { editorNativeShell } from '../src/execution/editor-native-command.ts';
 import { commandSandboxAvailable, COMMAND_SANDBOX, unavailableExecutable } from '../src/execution/controlled-command.ts';
 import { processResourceScope, stopProcessScope } from '../src/execution/process-resources.ts';
+import { recoveryFeedback } from '../src/orchestration/tool-recovery.ts';
+import { workspaceActionResult } from '../src/orchestration/workspace-tool-trace.ts';
 import { runProcess } from '../src/execution/process.ts';
 import type { ExecutionApproval, ExecutionTarget } from '../src/execution/types.ts';
 import { EDITOR_NATIVE_CONSENT_MS, type EditorMount } from '../src/editor-workspace-protocol.ts';
@@ -129,6 +131,73 @@ test('sandbox hides sibling workspaces, credentials, hard links and host descrip
     assert.match(result.output,/network-disabled/);assert.equal(requests,0);
     assert.equal(await readFile(path.join(f.root,'.env'),'utf8'),'inside-private');
     assert.equal(await readFile(path.join(sibling,'outside.txt'),'utf8'),'outside-private');
+});
+
+test('a pnpm tree exposes verified internal links read-only, with separate terminal metadata',linux,async t=>{
+    const f=await fixture(t);
+    const project=path.join(f.root,'repo');
+    const vendor=path.join(project,'vendor/local');
+    const pkg=path.join(project,'node_modules/.pnpm/local@file/node_modules/local');
+    await mkdir(pkg,{recursive:true});
+    await mkdir(vendor,{recursive:true});
+    await symlink(path.relative(path.join(project,'node_modules'),pkg),path.join(project,'node_modules/local'));
+    await writeFile(path.join(vendor,'index.js'),'module.exports = 42;');
+    await link(path.join(vendor,'index.js'),path.join(pkg,'index.js'));
+    await writeFile(path.join(pkg,'index.d.ts'),'export declare const answer: number;');
+    await link(path.join(pkg,'index.d.ts'),path.join(pkg,'index.esm.d.ts'));
+    const program=`const fs=require('node:fs'),assert=require('node:assert/strict');
+      assert.equal(require('local'),42);
+      for (const p of ['vendor/local/index.js','node_modules/local/index.js','node_modules/local/index.d.ts','node_modules/local/index.esm.d.ts']) {
+        assert.ok(fs.statSync(p).isFile()); assert.throws(()=>fs.writeFileSync(p,'oops'));}
+      console.log(fs.readFileSync('node_modules/local/index.d.ts','utf8'));`;
+    const result=await f.run({executable:'node',args:['-e',program],cwd:'repo'});
+    assert.equal(result.ok,true,result.output);
+    assert.equal(result.output,'export declare const answer: number;\n');
+    assert.equal(await readFile(path.join(vendor,'index.js'),'utf8'),'module.exports = 42;');
+    assert.match(f.approvals[0]!.detail,/4 da verificare/);
+    assert.deepEqual(workspaceActionResult('run_command',result).terminal?.dependencyLinks,{readOnly:4,masked:0});
+    assert.deepEqual(recoveryFeedback('run_command',result,false).sandboxView?.dependencyLinks,{readOnly:4,masked:0});
+});
+
+test('dependency links cannot alias a credential, another project or an unaccounted path added after approval',linux,async t=>{
+    const f=await fixture(t),sibling=f.root+'-private';
+    await mkdir(sibling);t.after(()=>rm(sibling,{recursive:true,force:true}));
+    const pkg=path.join(f.root,'repo/node_modules');
+    const other=path.join(f.root,'other/node_modules');
+    await mkdir(pkg,{recursive:true});await mkdir(other,{recursive:true});
+    for (const [name,alias] of [['secret',path.join(f.root,'repo/.env')],['other',path.join(other,'a')],['external',path.join(sibling,'file')]]) {
+        await writeFile(alias,'private');
+        await link(alias,path.join(pkg,name));
+    }
+    await writeFile(path.join(pkg,'a'),'private');
+    await link(path.join(pkg,'a'),path.join(pkg,'b'));
+    const result=await f.run({executable:'node',cwd:'repo',args:['-e',`
+        const f=require('fs');for (const name of ['secret','other','external','a','b']) {
+            try { console.log(f.readFileSync('node_modules/'+name,'utf8')); } catch {} }
+        console.log('done');`]},async approval=>{
+            assert.match(approval.detail,/2 da verificare/);
+            await link(path.join(pkg,'a'),path.join(sibling,'new'));
+            return true;
+        });
+    assert.equal(result.ok,true,result.output);
+    assert.equal(result.output.trim(),'done');
+    const feedback=recoveryFeedback('run_command',result,false);
+    assert.deepEqual(feedback.sandboxView?.dependencyLinks,{readOnly:0,masked:6});
+    assert.match(feedback.instruction!,/copied dependencies/);
+    assert.doesNotMatch(JSON.stringify(feedback),/\.env|private/);
+});
+
+test('a pipeline receipt keeps literal output and warns the agent when the last stage can mask a failed check',linux,async t=>{
+    const f=await fixture(t);
+    const pipeline='(echo "build failed"; exit 2) | tail -1';
+    const observed=await f.run({executable:'bash',args:['-c',pipeline]});
+    assert.equal(observed.exitCode,0);
+    assert.equal(observed.output,'build failed\n');
+    assert.match(recoveryFeedback('run_command',observed,false).instruction!,/pipefail/);
+    const checked=await f.run({executable:'bash',args:['-c','set -o pipefail; '+pipeline]});
+    assert.equal(checked.exitCode,2);
+    assert.equal(checked.output,observed.output);
+    assert.doesNotMatch(recoveryFeedback('run_command',checked,false).instruction!,/pipefail/);
 });
 
 test('a denied proposed command performs no write and grants never substitute for explicit approval',linux,async t=>{

@@ -722,6 +722,8 @@ for (const native of [true,false]) test('model handover, queue and retries keep 
     assert.deepEqual(pills(),['Completato','Tentativo fallito','In attesa']);
     assert.equal(panel().querySelector('[data-executing]'),null);
     assert.ok(panel().querySelector('.model-progress-state[data-waiting]'));
+    api.emit({type:'route.queued',runId:run.id,taskId:task.id,data:{positionKnown:false,waitingForPrevious:true,waitedMs:30125}});
+    assert.match(panel().querySelector('summary .model-progress-state')!.textContent!,/Attendo la fine della richiesta precedente 30 s.*#3/);
     step(3).querySelector('summary')!.click();
     task.timeline[1]!.state='completed';
     task.timeline[1]!.durationMs=1200;
@@ -731,6 +733,8 @@ for (const native of [true,false]) test('model handover, queue and retries keep 
     );
     task.actions.push({id:'second',kind:'tool',title:'read_file',status:'running'});
     await app.refresh();
+    api.emit({type:'inference.progress',runId:run.id,taskId:task.id,data:{phase:'generating',elapsedMs:5234}});
+    assert.equal(panel().querySelector('[data-sample]'),null);
     assert.match(step(3).querySelector('.trace-event[open]')!.textContent!,/1,2 s.*Modello occupato/);
     assert.match(step(4).textContent!,/On-device → Backup/);
     assert.deepEqual(pills(),['Completato','Fallito, ma ritento','Completato','Completato','Nuovo tentativo','In corso']);
@@ -769,4 +773,73 @@ test('runner measurements keep hash work, transfers and stale rates distinct',as
     assert.equal(transferSample({...a,title:'read_file'}),undefined);
     assert.equal(transferSample({...a,title:'inspect_file · /models/part',output:'SHA-256 · 1048576 / 2097152 byte'},true,now),
         'SHA-256 · 1.0 MiB / 2.0 MiB');
+});
+
+for (const native of [false,true]) test('measured model activity stays in one disclosure across silent rounds in '+(native?'VS Code':'Web'), async t=>{
+    const api=new FixtureApi();
+    api.native=native;
+    const run=runFixture('executing'), task=run.tasks[0]!;
+    run.mode='chat'; run.tasks=[task]; task.status='running';
+    task.actions=Array.from({length:10},(_,i)=>({id:'step'+i,kind:'tool',title:'read_file',status:'succeeded'}));
+    api.state.runs.push(run);
+    const reply=api.state.conversations[0]!.messages[1]!;
+    Object.assign(reply,{status:'streaming',text:'',runId:run.id});
+    const {root,app,setLanguage}=await setup(t,api);
+    const group=()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
+    const event={type:'inference.progress',runId:run.id,taskId:task.id,
+        data:{phase:'generating',elapsedMs:615000,outputTokens:32000,maxOutputTokens:65536,reasoning:'INTERNAL'}};
+    const original=group();
+    original.open=false;
+    const heading=original.querySelector('summary')!;
+    heading.focus();
+    api.emit({...event,runId:'other'});
+    api.emit({...event,taskId:'other'});
+    api.emit({...event,id:21});
+    api.emit({...event,data:{phase:'INTERNAL',elapsedMs:123}});
+    assert.equal(group().querySelector('[data-sample]'),null);
+    api.emit(event);
+    assert.equal(group(),original);
+    assert.equal(group().open,false);
+    assert.equal(root.ownerDocument.activeElement,heading);
+    assert.equal(group().querySelectorAll('li.progress-item').length,10);
+    for(const host of ['summary','.progress-live-footer']) {
+        const sample=group().querySelector(host+' [data-sample]')!;
+        assert.equal(sample.querySelector('.model-progress-label')?.textContent,'Generazione in corso');
+        assert.equal(sample.querySelector('.model-progress-reading')?.textContent,'10 min 15 s · 32.000 / 65.536 token');
+    }
+    assert.doesNotMatch(root.textContent!,/INTERNAL/);
+    setLanguage('en');
+    await app.refresh();
+    assert.match(group().querySelector('[data-sample]')!.textContent!,/Generating.*32,000 \/ 65,536 tokens/);
+    api.emit({...event,data:{phase:'waiting',elapsedMs:5010,outputTokens:'INTERNAL',maxOutputTokens:65000}});
+    assert.match(group().querySelector('[data-sample]')!.textContent!,/Waiting for model output.*5 s/);
+    assert.doesNotMatch(group().textContent!,/INTERNAL|65,000|32,000/);
+    api.emit({...event,type:'inference.completed'});
+    assert.equal(group().querySelector('[data-sample]'),null);
+    api.emit({...event,type:'route.queued',data:{positionKnown:false,position:0,waitingForPrevious:true,waitedMs:30125}});
+    assert.match(group().querySelector('[data-sample]')!.textContent!,/Waiting for the previous request to finish.*30 s/);
+    api.emit({...event,type:'route.queued',data:{position:2,waitedMs:40125}});
+    assert.match(group().querySelector('[data-sample]')!.textContent!,/Queue position 2.*40 s/);
+    api.emit({type:'state.changed',data:{replayTruncated:true}});
+    assert.equal(group().querySelector('[data-sample]'),null);
+    api.emit({...event,type:'route.queued',data:{position:1,waitedMs:42125}});
+    api.emit({...event,type:'route.selected'});
+    assert.equal(group().querySelector('[data-sample]'),null);
+    t.mock.timers.enable({apis:['setTimeout']});
+    api.emit(event);
+    t.mock.timers.tick(10000);
+    api.emit(event);
+    t.mock.timers.tick(5000);
+    assert.ok(group().querySelector('[data-sample]'));
+    t.mock.timers.tick(10000);
+    assert.equal(group().querySelector('[data-sample]'),null);
+    t.mock.timers.reset();
+    api.emit(event);
+    api.connectionListener?.(false);
+    assert.equal(group().querySelector('[data-sample]'),null);
+    run.status=task.status='succeeded';
+    Object.assign(reply,{status:'complete',text:'Done',actions:task.actions});
+    await app.refresh();
+    api.emit(event);
+    assert.equal(group().querySelector('[data-sample]'),null);
 });

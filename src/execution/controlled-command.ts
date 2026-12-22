@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, lstat, mkdtemp, open, opendir, realpath, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { runProcess } from './process.ts';
+import { DependencyLinks } from './dependency-links.ts';
 import { processResourceScope, stopProcessScope, PROCESS_RESOURCES } from './process-resources.ts';
 import { Workspace, sha256, workspaceDigest } from './workspace.ts';
 import { workbenchProtectedPath, directoryIdentity } from './workbench-fs.ts';
@@ -151,8 +152,14 @@ async function homeCommandDirectories(root:string,cwd:string,executable:string,a
 }
 
 const largeWorkspace = 'Comando non avviato. La cartella è troppo ampia. Restringi cwd e gli argomenti a una sottocartella. Per cercare file usa find_files o list_files nelle singole cartelle.';
-async function masks(root:string,fd:number,signal:AbortSignal,homeDirectories?:ReadonlySet<string>) {
+async function masks(root:string,fd:number,signal:AbortSignal,homeDirectories?:ReadonlySet<string>,approvedLinks?:DependencyLinks) {
     const result:string[]=[],queue=['.'];let entries=0,bytes=0;
+    const links=approvedLinks ?? new DependencyLinks();
+    const mount=(...flags:string[])=>{
+        result.push(...flags);
+        for (const arg of flags) bytes+=Buffer.byteLength(arg)+1;
+        assert(bytes<=maximumMountBytes,409,'COMMAND_WORKSPACE_LIMIT','Troppi percorsi protetti: seleziona una sottocartella.');
+    };
     const selected=homeDirectories && [...homeDirectories];
     const hidden=new Set<string>();
     for (const directory of queue) {
@@ -166,19 +173,20 @@ async function masks(root:string,fd:number,signal:AbortSignal,homeDirectories?:R
             const info=await lstat(path.join('/proc/self/fd/'+fd,relative));
             // External symlinks resolve inside the namespace, which has no host home or other workspace.
             const unselectedDirectory=info.isDirectory() && selected && !selected.some(dir=>within(dir,relative)||within(relative,dir));
-            if (unselectedDirectory && !commandPrivatePath(relative)) hidden.add(relative);
-            const privateEntry=unselectedDirectory || commandPrivatePath(relative) || info.isFile() && info.nlink!==1 ||
+            const protectedPath=commandPrivatePath(relative);
+            if (unselectedDirectory && !protectedPath) hidden.add(relative);
+            if (!protectedPath && info.isFile() && info.nlink>1 && links.collect(relative,info)) continue;
+            const privateEntry=unselectedDirectory || protectedPath || info.isFile() && info.nlink!==1 ||
                 (!info.isFile() && !info.isDirectory() && !info.isSymbolicLink());
             if (privateEntry) {
                 assert(!info.isSymbolicLink(),409,'COMMAND_PRIVATE_LINK','La cartella contiene un collegamento privato. Seleziona una sottocartella disgiunta.');
                 const flags=info.isDirectory() ? ['--tmpfs',full,'--remount-ro',full] : ['--ro-bind','/dev/null',full];
-                result.push(...flags);
-                for (const arg of flags) bytes += Buffer.byteLength(arg) + 1;
-                assert(bytes <= maximumMountBytes,409,'COMMAND_WORKSPACE_LIMIT','Troppi percorsi protetti: seleziona una sottocartella.');
+                mount(...flags);
             } else if (info.isDirectory()) queue.push(relative);
         }
     }
-    return {mounts:result,hidden};
+    const dependencyLinks=await links.mount(root,signal,!!approvedLinks,(source,relative)=>mount('--ro-bind',source,path.join(root,relative)));
+    return {mounts:result,hidden,dependencyLinks};
 }
 
 /** Never expand the sandbox based on text in a script. Report only literal
@@ -211,6 +219,7 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
     const root=workspace.root,executable=await executablePath(op.executable,root),handles:FileHandle[]=[];
     request.signal.throwIfAborted();
     if (!executable) return unavailableExecutable();
+    const links=new DependencyLinks();
     try {
         for (const file of [root,cwd,executable]) handles.push(await open(file,constants.O_RDONLY|constants.O_NOFOLLOW|(file===executable?0:constants.O_DIRECTORY)));
         const [rootHandle,cwdHandle,exeHandle]=handles;
@@ -227,13 +236,15 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
         };
         await check();
         let homeDirectories=await homeCommandDirectories(root,cwd,executable,op.args);
+        let preview;
         try {
-            await masks(root,rootHandle.fd,request.signal,homeDirectories).catch(async error=>{
+            preview=await masks(root,rootHandle.fd,request.signal,homeDirectories).catch(async error=>{
                 if (!(error instanceof AppError && error.code==='COMMAND_WORKSPACE_LIMIT' && homeDirectories)) throw error;
                 const narrow=await homeCommandDirectories(root,cwd,executable,op.args,true);
                 if (!narrow || [...homeDirectories].every(directory=>narrow.has(directory))) throw error;
-                await masks(root,rootHandle.fd,request.signal,narrow);
+                const restricted=await masks(root,rootHandle.fd,request.signal,narrow);
                 homeDirectories=narrow;
+                return restricted;
             });
         } catch (error) {
             // Return a terminal preparation result to the SSH journal. A
@@ -244,12 +255,14 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
         }
         const timeoutMs=op.timeoutMs??90000;
         const detail=`Target: ${request.target.id}\nWorkspace: ${root}\nDirectory: ${cwd}\nExecutable: ${executable}\nArgv: ${JSON.stringify(op.args)}\nTimeout: ${timeoutMs} ms\nSandbox: ${COMMAND_SANDBOX}; filesystem del workspace, runtime in sola lettura, rete disabilitata, credenziali protette.\nProcess tree: 2 GiB memory, no swap, 128 tasks, 1 CPU.\nRoot identity: ${rootIdentity}\nDirectory identity: ${cwdIdentity}\nExecutable identity: ${exeIdentity}`;
-        const approvalDetail=homeDirectories ? detail+'\nSottocartelle della home incluse: '+JSON.stringify([...homeDirectories].sort()) : detail;
+        const info=preview.dependencyLinks;
+        const approvalDetail=detail+(homeDirectories ? '\nSottocartelle della home incluse: '+JSON.stringify([...homeDirectories].sort()) : '')+
+            (info ? '\nDipendenze con hard link · '+info.readOnly+' da verificare in sola lettura · '+info.masked+' protette' : '');
         const approved=await request.approve({kind:'command',requiresExplicitApproval:true,title:`Esegui ${op.executable}`,detail:approvalDetail,
             targetId:request.target.id,workspace:request.workspace??'.',digest:sha256(approvalDetail)});
         if (!approved) return {ok:false,denied:true,output:'Comando rifiutato. Comando proposto non eseguito; non riproporre l’effetto con un altro strumento.',evidence:[]};
         await check();
-        const {mounts,hidden}=await masks(root,rootHandle.fd,request.signal,homeDirectories);
+        const {mounts,hidden,dependencyLinks}=await masks(root,rootHandle.fd,request.signal,homeDirectories,links);
         const runtime=await nodeRuntime();
         // Use a dedicated namespace for installed runtimes so the Node
         // installation still works when ~/.local is masked. Never expose the
@@ -291,6 +304,7 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
         try { observed=await runProcess(scoped.argv,{signal:request.signal,timeoutMs,userSystemd:true,passFiles:handles.map(handle=>handle.fd),onProcess:request.recordProcess}); }
         finally { await stopProcessScope(scoped.unit); }
         const terminal=terminalReceipt([op.executable,...op.args],cwd,observed.output,observed.truncated,observed.exitCode);
+        if (dependencyLinks) terminal.dependencyLinks=dependencyLinks;
         const visibility=commandView(root,cwd,op.args,homeDirectories,hidden);
         const evidence={...observed,output:undefined,kind:'process',targetId:request.target.id,workspace:request.workspace??'.',terminal,visibility};
         const sandbox={sandbox:COMMAND_SANDBOX,resources:PROCESS_RESOURCES,network:false,visibility};
@@ -306,5 +320,5 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
                 workspace:evidence.workspace,startedAt:evidence.startedAt,finishedAt:evidence.finishedAt}));
         }
         return result;
-    } finally { await Promise.all(handles.map(handle=>handle.close())); }
+    } finally { await Promise.all([...handles.map(handle=>handle.close()),links.dispose()]); }
 }

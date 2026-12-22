@@ -3,7 +3,7 @@ import type { ExecutionEvidence } from './execution/types.ts';
 import type { ToolDefinition } from './adapters/types.ts';
 import { sha256 } from './execution/workspace.ts';
 import { diffLines, type DiffSelection } from './shared/diff-lines.ts';
-import { terminalReceipt } from './shared/turn-trace.ts';
+import { dependencyLinkCounts, terminalReceipt } from './shared/turn-trace.ts';
 import type { Store } from './store.ts';
 import type { Knowledge } from './knowledge.ts';
 import { assert, integer, str } from './util.ts';
@@ -62,7 +62,7 @@ function receiptDetails(proof:Evidence, limit:number) {
     const excerpt = output && output.length > limit ? output.slice(0,Math.floor(limit/3)) + '\n[…]\n' + output.slice(-Math.floor(limit*2/3)) : output;
     return {id:proof.id,runId:proof.runId,title:proof.title.slice(0,200),ok:proof.ok,
         ...(recipe && {recipe:recipe.recipeId,exitCode:recipe.exitCode}),
-        ...(command && {command:command.command,cwd:command.cwd,exitCode:command.exitCode}),
+        ...(command && {command:command.command,cwd:command.cwd,exitCode:command.exitCode,dependencyLinks:dependencyLinkCounts(raw)}),
         ...(excerpt && {output:excerpt,partial:command?.outputTruncated || !!output && output.length>limit}),
         ...(patches.length && {patches:patches.slice(0,3)})};
 }

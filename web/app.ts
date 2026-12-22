@@ -76,6 +76,7 @@ import { messageImages, preserveMessageImages, sameAttachment } from './chat/ima
 import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, resumeButton, resumeHint, resumeWithModelButton, updateStreamingAnswer } from './chat/message-view.ts';
 import { OutgoingTurn } from './chat/outgoing-turn.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
+import { LiveInference } from './chat/inference-progress.ts';
 import { MessageHistory } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderSettingsTools } from './settings-tools.ts';
@@ -307,6 +308,7 @@ export class ControlRoom {
   private readonly composerShortcuts: ComposerShortcuts;
   private readonly conversationHistory: ConversationHistory;
   private readonly liveAnswers = new LiveAnswers();
+  private readonly liveInference = new LiveInference();
   private readonly messageHistory: MessageHistory;
   private readonly workbench: Workbench;
   private readonly gitIdentity: GitIdentityControl;
@@ -330,6 +332,7 @@ export class ControlRoom {
     this.t = translator(this.document);
     this.media = new MediaThread(this.win,api,() => { if (!this.disposed) this.renderMessages(); });
     this.disposers.push(() => this.media.dispose());
+    this.disposers.push(() => this.liveInference.bind());
     this.gitIdentity = new GitIdentityControl(root,api);
     this.disposers.push(() => this.gitIdentity.update(undefined));
     this.disposers.push(() => this.root.querySelector<HTMLDialogElement>('.chat-status-dialog[open]')?.close());
@@ -1960,6 +1963,7 @@ export class ControlRoom {
         }
         this.loadJournalIfVisible();
         if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; const reconnected=connected&&!this.connected;this.connected = connected; this.renderConnection();
+          if (!connected) this.liveInference.clear();
           if (reconnected) this.clearBanner(true);
           if(!connected || reconnected) this.scheduleRefresh(); if(reconnected && this.view==='journey') this.teamJourney?.panel.refresh(); });
         if (previousUser !== data.user.id) this.applyShortcut();
@@ -2348,6 +2352,8 @@ export class ControlRoom {
     }, immediate ? 0 : 250);
   }
   private onEvent(event: RunEvent): void {
+    this.liveInference.receive(event);
+    if (event.type === 'inference.progress') return;
     if (event.type === 'run.grants_changed' && event.runId) {
       this.runAccess.delete(event.runId); this.taskMailboxes.clear();
       for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-run-access][open]')) if (dialog.dataset.runAccess === event.runId) dialog.close();
@@ -3861,6 +3867,11 @@ export class ControlRoom {
       cursor = child.nextElementSibling;
     }
     for (const [id, item] of this.renderedMessages) if (!retained.has(item.element)) this.renderedMessages.delete(id);
+    const active = !reader && this.openChat;
+    const latest = active && conversation?.messages.findLast(message => message.runId===active.id && message.role==='assistant');
+    if (active && latest && latest.status==='streaming' && activeRunStatuses.has(active.status))
+      this.liveInference.bind(active, this.renderedMessages.get(latest.id)?.element);
+    else this.liveInference.bind();
     if (this.media.jobs.some(activeMedia)) {
       const current = new Map(this.media.jobs.map(job => [job.job_id,job]));
       for (const card of messages.querySelectorAll<HTMLElement>('.media-job[data-job-id]')) {
@@ -8608,6 +8619,7 @@ export class ControlRoom {
   }
 
   private clearPrivateView(): void {
+    this.liveInference.bind();
     this.media.watch();
     this.mediaChoice = undefined;
     if (this.choosingHome && this.projectId) this.win.history.replaceState(this.win.history.state, '', '#view=home');

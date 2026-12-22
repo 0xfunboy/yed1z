@@ -295,6 +295,22 @@ test('older chat turns retain saved terminal receipts when the run is outside th
   assert.equal(message.querySelector('[data-trace-key="execution"]'),null);
 });
 
+test('dependency diagnostics live in the expanded terminal detail without changing command output', async t => {
+  const api = new FixtureApi();
+  const reply=api.state.conversations[0]!.messages[1]!;
+  Object.assign(reply,{runId:'older',actions:[{title:'build',kind:'command',status:'failed',
+    terminal:{command:'pnpm run build',cwd:'/workspace',output:'tsc failed',outputTruncated:false,exitCode:2,
+      dependencyLinks:{readOnly:123,masked:2}}}]});
+  const {root,flush}=await setup(t,api);
+  const saved=actionSteps(root.querySelector('[data-message-id="m2"]')!);
+  saved.querySelector('summary')!.click();
+  assert.doesNotMatch(saved.textContent!,/Collegamenti protetti/);
+  openAction(saved);await flush();
+  assert.match(saved.textContent!,/sola lettura · 123/);
+  assert.match(saved.textContent!,/Collegamenti protetti · 2/);
+  assert.equal(saved.querySelector('.trace-output')?.textContent,'tsc failed');
+});
+
 test('twenty archived actions expand independently and only the selected receipts are fetched', async t => {
   const api = new FixtureApi();
   const reply = api.state.conversations[0]!.messages[1]!;

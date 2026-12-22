@@ -2681,6 +2681,112 @@ test('intelligent queue can resume after releasing a leased model for a committe
     } finally { (await unlock)?.(); }
 });
 
+test('intelligent queue keeps waiting beyond an external busy reevaluation without replay or polling noise',async t=>{
+    let activeRequests=1;
+    const url=await http(t,(_,res)=>res.end(JSON.stringify({activeRequests,capacity:1})));
+    const f=await fixture(t);
+    const release=await f.app.scheduler.acquire(['alternate'],AbortSignal.timeout(3000));
+    t.after(release);
+    const local=f.routes['primary-provider'],cloud=f.routes['alternate-provider'];
+    f.config.providers[0].loadProbe={kind:'json',url:url+'/load',maxAgeMs:10000};
+    await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(3000));
+    f.app.store.put('model',{...local,supportedReasoningEfforts:['max']});
+    let queued=0;
+    f.app.store.events.on('event',event=>{
+        if (event.type==='route.queued' && ++queued===1) setTimeout(()=>{activeRequests=0;},1300);
+    });
+    const accepted=await f.send(await f.conversation(),{mode:'chat',routeId:local.id,reasoningEffort:'max',
+        text:'Spiegami il progetto.',routing:{strategy:'auto',fallbackRouteIds:[cloud.id],
+            intelligent:{...defaultIntelligence(),reevaluateSeconds:1}}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data),task=run.tasks[0];
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(f.calls.map(c=>c.model.id),[local.model]);
+    assert.ok(queued>0 && queued<=2);
+    assert.deepEqual(task.timeline?.filter(s=>s.kind==='queue').map(s=>s.state),['completed']);
+});
+
+test('external busy respects an explicit wait limit and the saved chat can resume when free',async t=>{
+    let activeRequests=1;
+    const url=await http(t,(_,res)=>res.end(JSON.stringify({activeRequests,capacity:1})));
+    const f=await fixture(t);
+    const local=f.routes['primary-provider'];
+    f.config.providers[0].loadProbe={kind:'json',url:url+'/load',maxAgeMs:10000};
+    await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(3000));
+    const accepted=await f.send(await f.conversation(),{mode:'chat',routeId:local.id,text:'Spiegami il progetto.',
+        routing:{strategy:'auto',fallbackRouteIds:[],maxWaitMs:75,intelligent:{...defaultIntelligence(),switchModel:false}}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data);
+    assert.equal(run.errorCode,'EXTERNAL_BUSY',run.error);
+    assert.equal(f.calls.length,0);
+    activeRequests=0;
+    await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(3000));
+    const reply=await f.api('/api/runs/'+run.id+'/resume',{expectedUpdatedAt:run.updatedAt});
+    assert.equal(reply.status,200,reply.data.error);
+    const recovered=await f.done(run);
+    assert.equal(recovered.status,'succeeded',recovered.error);
+    assert.deepEqual(f.calls.map(c=>c.model.id),[local.model]);
+});
+
+for (const target of ['managed','cloud','relabeled','resume','output-limit'] as const) test('intelligent handover protects private diagnostics and effort on '+target,async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        if (target==='output-limit') {
+            if(request.model.id==='primary-model') throw new AdapterError('truncated',200,undefined,'tool_output_limit');
+            return answer('Spazio verificato.');
+        }
+        if (++n===1) throw new AdapterError('Timeout',504,undefined,'timeout');
+        return answer('Spazio verificato.');
+    }});
+    const local=f.routes['primary-provider'],next=f.routes['alternate-provider'];
+    f.config.targets[0].infrastructure={};
+    if(target!=='cloud' && target!=='resume') {
+        f.app.store.put('provider',{...f.app.store.require<Provider>('provider',next.providerId),tag:'local'});
+        if(target!=='relabeled') f.config.providers[1].tag='local';
+    }
+    f.app.store.put('model',{...local,maxOutputTokens:1024,supportedReasoningEfforts:['max']});
+    f.app.store.put('model',target==='output-limit' ? {...next,supportedReasoningEfforts:['low','max']} :
+        {...next,supportedReasoningEfforts:['low','xhigh'],reasoningEffortFormat:'template'});
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId:local.id})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId:local.id,reasoningEffort:'max',
+        text:'Come è la situazione RPC e lo spazio libero?',routing:{strategy:'auto',fallbackRouteIds:[next.id],
+            intelligent:{...defaultIntelligence(),reevaluateSeconds:1}}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    let run=await f.done(accepted.data);
+    assert.equal(run.infrastructurePrivate,true);
+    if(target==='resume') {
+        assert.equal(run.errorCode,'MODEL_IDLE_TIMEOUT',run.error);
+        const url=await http(t,(_,res)=>res.end(JSON.stringify({activeRequests:1,capacity:1})));
+        f.config.providers[0].loadProbe={kind:'json',url:url+'/load',maxAgeMs:10000};
+        await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(3000));
+        f.app.store.put('provider',{...f.app.store.require<Provider>('provider',next.providerId),tag:'local'});
+        f.config.providers[1].tag='local';
+        const reply=await f.api('/api/runs/'+run.id+'/resume',{expectedUpdatedAt:run.updatedAt});
+        assert.equal(reply.status,200,reply.data.error);
+        run=await f.done(run);
+        assert.equal(run.tasks[0].chatResume?.reason,'EXTERNAL_BUSY');
+        assert.deepEqual(run.tasks[0].timeline?.filter(s=>s.kind==='queue').map(s=>s.state),['completed']);
+    }
+    const task=run.tasks[0];
+    assert.equal(task.actions?.filter(a=>a.title==='disk_usage').length,1);
+    if(target==='cloud' || target==='relabeled'){
+        assert.deepEqual(f.calls.map(c=>c.model.id),[local.model]);
+        assert.equal(run.errorCode,'MODEL_IDLE_TIMEOUT',run.error);
+        return;
+    }
+    assert.equal(run.status,'succeeded',run.error);
+    assert.match(JSON.stringify(f.calls.at(-1)?.messages),/disk_usage/);
+    if(target==='output-limit'){
+        assert.deepEqual(f.calls.map(c=>c.model.id),[local.model,local.model,local.model,next.model]);
+        assert.equal(f.calls[3].model.reasoningEffort,'max');
+        assert.equal(task.chatResume?.reason,'OUTPUT_LIMIT');
+        return;
+    }
+    assert.deepEqual(f.calls.map(c=>c.model.id),[local.model,next.model]);
+    assert.equal(f.calls[1].model.templateReasoningEffort,'xhigh');
+    assert.match(task.timeline?.find(step=>step.kind==='switch')?.reason ?? '',/Massimo a Extra alto/);
+});
+
 test('high local reasoning borrows only spare context and retains explicit project and route ceilings',async t=>{
     const f=await fixture(t,{workspace:false});
     const profile=f.config.providers[0].models![0];
@@ -2732,4 +2838,29 @@ test('the first local tool proposal and the continuation have the same maximum e
     const run=await f.done(sent.data);
     assert.equal(run.status,'succeeded',run.error);
     assert.deepEqual(f.calls.map(c=>[c.model.reasoningEffort,c.model.maxOutputTokens]),[['max',65536],['max',65536]]);
+});
+
+test('peak local tool generation keeps the selected effort, shrinks a runaway repair and restores the original limit after progress',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async request=>{
+        n++;
+        if(n===1) return answer('',[{id:'read',name:'read_file',arguments:'{"path":"sample.gd"}'}]);
+        if(n===2) throw new AdapterError('Repeated generation discarded.',200,undefined,'repeated_generation');
+        if(n===3) {
+            assert.match(JSON.stringify(request.messages),/repeated the same fragment/);
+            return answer('',[{id:'list',name:'list_files',arguments:'{}'}]);
+        }
+        return answer('Ho verificato i risultati.');
+    }});
+    Object.assign(f.config.providers[0].models![0],{contextWindow:262144,supportedReasoningEfforts:['none','low','xhigh','max'],reasoningEffortFormat:'chat-completions'});
+    const primary=f.routes['primary-provider'];
+    f.app.store.put('model',{...primary,contextWindow:262144});
+    await writeFile(path.join(f.workspace,'sample.gd'),'func demo(): pass');
+    const routeId=primary.id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,reasoningEffort:'max',text:'Leggi il file sample.gd e verifica le cartelle.'});
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(f.calls.map(c=>[c.model.reasoningEffort,c.model.maxOutputTokens]),[['max',65536],['max',65536],['max',32768],['max',65536]]);
+    assert.equal(run.tasks[0].actions?.length,2);
 });

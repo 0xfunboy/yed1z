@@ -24,6 +24,8 @@ import { accessPolicyDenial, isAccessQuarantined, type ProviderAccessUse } from 
 
 export interface RouteRequirements {
     localOnly?: boolean;
+    /** A coordinator-only constraint for automatic rotation after private host diagnostics. */
+    privateSourceRouteId?: string;
     reservePercent?: number;
     /** Set by the trusted caller; missing intent cannot admit a personal runtime. */
     accessUse?: ProviderAccessUse;
@@ -98,6 +100,15 @@ export class RouteRouter {
     readonly catalog: Catalog;
     constructor(catalog: Catalog) { this.catalog = catalog; }
 
+    // Both endpoints must be explicitly installed on this coordinator. A
+    // catalogue label or an operator-created loopback URL is not sufficient.
+    private managedLocal(route?:ModelRoute):boolean {
+        const provider=route && this.catalog.store.get<Provider>('provider',route.providerId);
+        return !!provider && provider.enabled && !provider.archivedAt && localInferenceSource(provider) &&
+            this.catalog.config.providers.some(item=>item.id===provider.id && item.enabled && item.kind===provider.kind &&
+                item.baseUrl===provider.baseUrl && localInferenceSource(item));
+    }
+
     private currentActor(id: string): User {
         const user = this.catalog.store.require<User>('user', id);
         if (user.role === 'viewer') throw new AppError(403, 'FORBIDDEN', 'Il profilo lettore non può prenotare o avviare inferenza.');
@@ -130,6 +141,9 @@ export class RouteRouter {
         const candidate: Candidate = { route, provider, account, groups: this.catalog.scheduler.routeGroups([...hardware,accountGroup],provider.id) };
         const deny = (code: string, reason: string, status: RouteAvailability['status'] = 'unavailable') => { candidate.unavailable = { code, reason, status }; return candidate; };
         if (!this.catalog.canUseAccount(user,account)) return deny('NOT_FOUND', 'Modello non disponibile.');
+        if (options.privateSourceRouteId && route.id!==options.privateSourceRouteId &&
+            (!this.managedLocal(this.catalog.store.get<ModelRoute>('model',options.privateSourceRouteId)) || !this.managedLocal(route)))
+            return deny('INFRA_PRIVATE','Per le verifiche private il cambio automatico richiede due motori locali gestiti.');
         if (options.localOnly && !localInferenceSource(provider))
             return deny('LOCAL_ONLY','Questa conversazione utilizza esclusivamente modelli locali.');
         if (options.reasoningSelection && (provider.id !== options.reasoningSelection.providerId || route.model !== options.reasoningSelection.model

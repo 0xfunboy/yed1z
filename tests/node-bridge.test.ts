@@ -131,3 +131,58 @@ test('a registered local recipe admits exactly the configured work and waits for
     const result=await (await post('{}')).json();assert.equal(result.job.status,'completed');assert.equal(result.terminationConfirmed,true);
     assert.equal(await readFile(path.join(dir,'resident'),'utf8'),'m');assert.equal((await post('{}')).status,409);
 });
+
+test('exclusive node keeps a silent tool generation alive only for its own advancing token counter', async t=>{
+    const token='exclusive-node-fixture-token-12345', id='infer_f260ef98e7ab4d40';
+    process.env.YED1Z_TEST_COUNTER_SECRET=token;
+    t.after(()=>{delete process.env.YED1Z_TEST_COUNTER_SECRET;});
+    const upstream=await listen(t,createServer((req,res)=>{
+        if(req.url==='/metrics'){
+            res.end('tensorfold:requests_running 1\ntensorfold:generation_tokens_running 357\n');
+            return;
+        }
+        assert.equal(req.url,'/v1/chat/completions');
+        res.writeHead(200,{'content-type':'text/event-stream'});
+        res.write(': heartbeat\n\n');
+        const timer=setTimeout(()=>res.end('data: '+JSON.stringify({choices:[{delta:{content:'OK'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n'),7400);
+        res.once('close',()=>clearTimeout(timer));
+    }));
+    const node=createNodeBridge({upstream,kind:'openai',token,engineMounts:{slot:{upstream:upstream+'/v1',resources:['gpu']}},
+        admission:{resources:[{id:'gpu',capacity:1}]}});
+    const base=await listen(t,node);
+    const probe={kind:'json' as const,url:base+'/load',secretEnv:'YED1Z_TEST_COUNTER_SECRET'};
+    const counts:number[]=[];
+    const result=await complete({connection:{id:'local',label:'test',kind:'openai-compatible',baseUrl:base+'/engines/slot/v1'},
+        secret:token,signal:AbortSignal.timeout(13000),timeoutMs:6500,model:{id:'test'},messages:[{role:'user',content:'hello'}],
+        onText:()=>{},onProgress:()=>{},generationWatch:{id,maximum:1024,probe,observed:n=>counts.push(n)}});
+    assert.equal(result.text,'OK');
+    assert.deepEqual(counts,[357]);
+    assert.equal(node.admission.get(id)?.status,'completed');
+    const {inspectGeneration}=await import('../src/adapters/generation-watch.ts');
+    assert.equal(await inspectGeneration(probe,id,AbortSignal.timeout(2000)),undefined);
+});
+
+test('generation sampling ignores stalls, stale generations, other jobs, overflows and cancellation',async t=>{
+    const {watchGeneration,repetitionGuard}=await import('../src/adapters/generation-watch.ts');
+    let polls=0, advances=0;
+    const id='infer_f260ef98e7ab4d40',values=[1,1,1,2,100,3,4,0,4], seen:number[]=[];
+    const base=await listen(t,createServer((req,res)=>{
+        assert.equal(req.headers['x-yed1z-observe-job'],id);
+        const i=polls++,generation=i===5?2:1;
+        res.end(JSON.stringify({protocol:'yed1z-node/1',activeRequests:1,generation,
+            inference:{id:i===3?'other':id,running:i!==6,generation,generated:values[i]}}));
+    }));
+    const abort=new AbortController();
+    const stop=watchGeneration({id,maximum:10,probe:{kind:'json',url:base+'/load'},observed:n=>seen.push(n)},abort.signal,()=>advances++,25);
+    t.after(stop);
+    const deadline=Date.now()+5000;
+    while(polls<10 && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,25));
+    abort.abort();
+    const atAbort=polls;
+    await new Promise(resolve=>setTimeout(resolve,120));
+    assert.deepEqual(seen,[1,4]);assert.equal(advances,2);assert.equal(polls,atAbort);
+    const guard=repetitionGuard();
+    assert.equal(guard('normal sequence'),false);
+    assert.equal(guard('exact repeated pattern '.repeat(210)),true);
+    assert.equal(guard(Array.from({length:2000},(_,i)=>'unique:'+i).join('/')),false);
+});

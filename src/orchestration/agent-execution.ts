@@ -6,6 +6,7 @@ import { ChatObjective, asksForTransferRecovery, manualHandoff } from './chat-ob
 import { refusedTransfer, transferOutcomes } from './download-outcomes.ts';
 import { taskStep } from './task-timeline.ts';
 import { replacementReady } from './chat-handover.ts';
+import { chatGeneration, previousGeneration } from './chat-generation.ts';
 import { smartAdmission } from './smart-admission.ts';
 import { ToolPipeline } from './tool-pipeline.ts';
 import { coordinatorDownloads, downloadApproval } from '../execution/download.ts';
@@ -233,7 +234,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const interactive = run.mode === 'chat' || interactiveWorkspace;
         let family = (task.accountSelection ?? run.routing?.accountSelection) === 'same-model';
         const explicitEffort = (task.role === 'primary' || selectedWriter && task.role === 'coder') && !task.quotaFallbackFrom ? run.reasoningEffort : undefined;
-        const requestedModel = explicitEffort ? this.store.require<ModelRoute>('model', run.routeId) : undefined;
+        // A chat handover adapts the level to the replacement. Its validation
+        // belongs to the new route, even though run.routeId records the original.
+        const requestedModel = explicitEffort ? this.store.require<ModelRoute>('model', isChat ? initialRouteId : run.routeId) : undefined;
         const reasoningSelection = requestedModel && explicitEffort
             ? { providerId: requestedModel.providerId, model: requestedModel.model, effort: explicitEffort } : undefined;
         const generationEffort = (chosen: ModelRoute) => {
@@ -277,6 +280,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (allowFallback && !task.timeline?.length && (smart || run.routing?.intentRouting))
                 taskStep(task,task.role==='primary'?'selection':'delegate',{model:preferred?.label,
                     reason:task.role==='primary' ? run.selectionReason ?? 'Modello scelto per la richiesta.' : 'Modello assegnato al ruolo della squadra.'});
+            const previousActive=previousGeneration(task.engineJob,
+                this.config.providers.find(p=>p.id===task.engineJob?.providerId && p.enabled!==false && localInferenceSource(p))?.loadProbe,admissionSignal);
             const result = await smartAdmission(this.catalog,router,run,task,{
                 ...(assigned ? plannedTaskRequirements(run) : {}),
                 activity: {kind:'chat', conversationId:run.conversationId},
@@ -305,11 +310,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 maxWaitMs: run.routing?.maxWaitMs ?? (smart || localQueue || continuingChat ? LOCAL_QUEUE_MS : isChat ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
-                    run.phase = wait.positionKnown === false
+                    const waitingForPrevious = wait.source==='engine' && previousActive();
+                    if (waitingForPrevious && task.timeline?.at(-1)?.kind==='queue') task.timeline.at(-1)!.reason='La richiesta precedente è ancora in esecuzione.';
+                    run.phase = waitingForPrevious ? 'Attendo la fine della richiesta precedente sul motore.' : wait.positionKnown === false
                         ? `Attesa modello · ${wait.source === 'engine' ? 'motore occupato da altre richieste' : 'commutazione in corso'}. Posizione non disponibile; puoi interrompere o scegliere un’alternativa.`
                         : `Attesa modello · posizione ${wait.position}. Puoi interrompere o scegliere un’alternativa.`;
                     this.store.put('run', run);
-                    this.emit(run, 'route.queued', run.phase, { ...wait }, task.id);
+                    this.emit(run, 'route.queued', run.phase, { ...wait, ...(waitingForPrevious && {waitingForPrevious}) }, task.id);
                 }
             },()=>!partialOutput && !pipeline.size && replacementReady(this,run,task));
             try {
@@ -1373,6 +1380,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             let result: (Omit<InferenceResult,'quota'|'metrics'> & {metrics?:InferenceResult['metrics'];toolFormatIssue?:ToolFormatIssue}) | undefined = initialCalls.length
                 ? {text:'',toolCalls:initialCalls} : undefined;
             let startedHttp = false, responseStarted = false;
+            let progress:ReturnType<typeof chatGeneration>|undefined;
             let protocolUsage: InferenceResult['usage'];
             const continuation = isChat && (!!resume || structuredLimitRepaired || !!task.actions?.length || !!run.webResearch?.evidenceId);
             let idleMs = continuation ? LONG_CHAT_HTTP_MS : chatTimeoutMs;
@@ -1389,10 +1397,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             // may consume only unused space, including on the first tool call.
             const extended = localInferenceSource(provider) || provider.kind === 'claude-cli' || provider.kind === 'anthropic' ||
                 (route.maxOutputTokens && (provider.kind === 'openai-compatible' || provider.kind === 'openai-responses'));
-            const requested = extended ? Math.max(ordinary, reasoningOutputTarget(route, explicitEffort)) : ordinary;
+            const generationTarget = extended ? Math.max(ordinary, reasoningOutputTarget(route, explicitEffort)) : ordinary;
+            // Keep the full selected effort for ordinary work. Bound repairs of
+            // a saturated peak generation, restoring the budget after progress.
+            const requested = lengthRepairs && localInferenceSource(provider) && generationTarget>32_768
+                ? Math.min(generationTarget, lengthRepairs===1 ? 32_768 : 16_384) : generationTarget;
             const reserved = initialCalls.length ? 0 : this.reserveOutput(run, requested, task);
             let dispatchedMaximum = reserved;
-            const recoverLimit = () => {
+            const recoverLimit = (repeated=false) => {
                 preview?.stop(true);
                 if (!toolChat || signal.aborted || lengthRepairs >= 2 || !anotherRound(round) || partialOutput.trim() || output.trim() ||
                     run.budget.maxOutputTokens-run.budget.outputTokensUsed < 256 ||
@@ -1401,8 +1413,11 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 recoveringEffects = true;
                 repairRound = round + 1;
                 lengthRepairs++;
-                messages.push({role:'system',content:smallerProposal});
-                this.emit(run,'inference.output_limit_repair','Generazione interrotta al limite di token. Proseguo con un passo più piccolo dalle ricevute salvate.',
+                const reason = repeated ? 'Generazione ripetitiva scartata. Riprovo con una sola azione più breve.' :
+                    'Limite di generazione raggiunto. Riparto dalle ricevute con un passaggio più breve.';
+                taskStep(task,'recover',{reason});
+                messages.push({role:'system',content:repeated ? smallerProposal.replace('reached its output limit','repeated the same fragment many times') : smallerProposal});
+                this.emit(run,'inference.output_limit_repair',reason,
                     {round,routeId:route.id,maximum:dispatchedMaximum,repair:lengthRepairs},task.id);
                 return true;
             };
@@ -1498,9 +1513,16 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const deliver = (delta: string) => { if (closing || toolStream || objective.recovery || canInspect || workspaceChangeRequired || bufferWebCompletion || checkMedia || requestedCommand && round===0) return; checkpointText(delta); onText?.(delta); this.ephemeral(run, 'task.delta', { delta }, task.id); };
                     const wire = localToolProtocol(provider) ? localToolAnswerStream(deliver) : undefined;
                     const display = visibleAnswerStream(previewMessage ? preview!.write : wire?.write ?? deliver, reasoningActivity);
+                    if (isChat && onProgress) {
+                        const probe = activation?.nodeProtocol && engine?.kind==='openai-compatible' && engine.loadProbe?.kind==='json' &&
+                            engine.baseUrl===provider.baseUrl && localInferenceSource(engine) && !workspaceTextTools ? engine.loadProbe : undefined;
+                        progress=chatGeneration(signal,maximum,onProgress,
+                            data=>this.ephemeral(run,'inference.progress',data,task.id),probe);
+                        if (progress.generationWatch) task.engineJob={id:progress.generationWatch.id,providerId:provider.id};
+                    }
                     const request: InferenceRequest = { connection, model: { id: route.model, contextWindow: route.contextWindow, maxOutputTokens: maximum, ...generationEffort(route),
                         ...(nativeReader && (pageChoices.length>0 || repairEmptyWebCall) && provider.kind==='openai-compatible' && {parallelToolCalls:false}) },
-                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, onProgress, timeoutMs: idleMs,
+                        secret, messages: images.size ? wireMessages(packed.messages) : packed.messages, tools, signal, onProgress:progress?.onProgress ?? onProgress, generationWatch:progress?.generationWatch, timeoutMs: idleMs,
                         onProtocolObservation:observation=>{
                             protocolUsage=observation.usage;
                             this.emit(run,'inference.provider_protocol','Esito del protocollo del provider osservato',
@@ -1527,6 +1549,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         return workspaceTextTools ? completeWorkspaceText(request, this.completion, Math.max(personalReserve,observedQuotaReservePercent(route, provider)), onQuota, responsePurpose(),isChat,route.harnessToolTransport==='json-proposals')
                             : this.completion(request);
                     });
+                    delete task.engineJob;
+                    progress?.close();
                     display.finish();
                     preview?.stop(result.toolCalls.length > 0 || generationLimit(result.finishReason));
                     wire?.finish();
@@ -1536,6 +1560,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
             }
             catch (error) {
+                progress?.close();
                 if (protocolUsage) {
                     run.budget.outputTokensUsed += protocolUsage.outputTokens;
                     totals.inputTokens += protocolUsage.inputTokens;
@@ -1549,7 +1574,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 if (startedHttp && isChat && pipeline.size && !signal.aborted &&
                     (status===429 || status!==undefined && status>=500 || providerAtCapacity(error) ||
                         error instanceof DOMException && error.name==='TimeoutError' ||
-                        error instanceof AdapterError && ['timeout','incomplete_stream'].includes(error.providerCode??''))) {
+                        error instanceof AdapterError && ['timeout','incomplete_stream','repeated_generation','tool_output_limit'].includes(error.providerCode??''))) {
                     releaseReservation();
                     assertRoundAuthorized(round);
                     this.emit(run,'tool.status','Il modello non è disponibile. Attendo gli strumenti già avviati.',{},task.id);
@@ -1557,10 +1582,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     signal.throwIfAborted();
                     assertRoundAuthorized(round);
                 }
-                if (startedHttp && error instanceof AdapterError && error.providerCode==='tool_output_limit') {
+                if (startedHttp && error instanceof AdapterError && ['tool_output_limit','repeated_generation'].includes(error.providerCode ?? '')) {
                     // The transport rejected a partial tool call before returning a result.
                     if (!protocolUsage) { run.budget.outputTokensUsed += dispatchedMaximum; completeUsage=false; }
-                    if (recoverLimit()) continue;
+                    if (recoverLimit(error.providerCode==='repeated_generation')) continue;
                     throw outputLimit();
                 }
                 const interrupted = !canInspect && !signal.aborted && preview?.interrupted();
@@ -2586,7 +2611,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied','reconciled'].includes(op.state));
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const canHandOver = smart?.switchModel && smart.resume && run.mode==='chat' && !partialOutput && !pipeline.size &&
-            (quotaWait.has(code) || capacityWait.has(code) || ['MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT'].includes(code)) &&
+            (quotaWait.has(code) || capacityWait.has(code) || ['MODEL_STREAM_INCOMPLETE','MODEL_IDLE_TIMEOUT','OUTPUT_LIMIT'].includes(code)) &&
             (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied'].includes(op.state));
         const parked = ['APPROVAL_PARKED','MISSION_MODEL_WAIT'].includes(code);
         if (!signal.aborted && !parked && !canHandOver && !reportedToolError && !failedBeforeDispatch && !settledLimit && (partialOutput.length > 0 || sawNonTextOutput || mutatingToolCompleted) && !uncertainCodes.has(code) && !['TASK_PAUSED', 'TASK_CANCELLED'].includes(code)) {

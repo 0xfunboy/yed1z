@@ -507,3 +507,20 @@ test('resume model choice handles cancellation, lost availability, stale turns a
     assert.ok(picker().querySelector<HTMLButtonElement>('.confirm-turn-switch')!.disabled);
     assert.equal(api.calls.some(c=>c.path.endsWith('/resume')),false);
 });
+
+for(const native of [false,true]) test('a previously failed engine wait offers explicit same-turn recovery in '+(native?'VS Code':'Web'),async t=>{
+    const {api,run,answer}=stoppedFixture(native,'failed');
+    run.errorCode='EXTERNAL_BUSY';
+    run.error='Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione.';
+    answer.text='';
+    const {root,flush}=await setup(t,api);
+    const card=root.querySelector('.chat-failure')!;
+    assert.match(card.textContent!,/Attesa del modello interrotta.*Il motore era occupato/);
+    assert.doesNotMatch(card.textContent!,/attendo prima|recupera domanda/i);
+    assert.ok(card.querySelector('.chat-turn-switch'));
+    assert.equal(api.calls.some(c=>c.path.endsWith('/resume')),false);
+    card.querySelector<HTMLButtonElement>('.chat-turn-resume')!.click();
+    await flush();
+    assert.equal(api.calls.filter(c=>c.method==='POST' && c.path==='/api/runs/r1/resume').length,1);
+    assert.equal(api.calls.some(c=>c.method==='POST' && c.path.endsWith('/messages')),false);
+});

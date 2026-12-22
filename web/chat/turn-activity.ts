@@ -197,7 +197,9 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     }
     row.append(label);
     if (liveStatus) {
-        const status = ui.el('span','model-progress-state',liveStatus);
+        const status = ui.el('span','model-progress-state');
+        const caption = ui.el('span','model-progress-label',liveStatus);
+        status.append(caption);
         // The latest recorded step may already be finished while an earlier
         // one is still running. Use the same order as the jump control.
         const running = list.querySelectorAll<HTMLLIElement>(':scope > [data-executing]');
@@ -207,11 +209,11 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
             const counts = [];
             if (running.length) counts.push(running.length + (en ? ' running' : ' in corso'));
             if (waiting.length) counts.push(waiting.length + (en ? ' waiting' : ' in attesa'));
-            status.textContent = counts.join(' · ');
+            caption.textContent = counts.join(' · ');
             if (!running.length) {
                 status.dataset.waiting = '';
-                if (current.dataset.phase === 'awaiting_approval') status.textContent = en ? 'Awaiting approval' : 'Da approvare';
-                else if (current.dataset.phase === 'retrying') status.textContent = en ? 'Retrying' : 'Nuovo tentativo';
+                if (current.dataset.phase === 'awaiting_approval') caption.textContent = en ? 'Awaiting approval' : 'Da approvare';
+                else if (current.dataset.phase === 'retrying') caption.textContent = en ? 'Retrying' : 'Nuovo tentativo';
             }
             const name = current.querySelector('.trace-tool-title')?.textContent;
             status.append(' ',ui.el('strong','model-progress-current','#' + current.value + (name ? ' · ' + name : '')));
@@ -224,6 +226,14 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
             const outcome = header?.querySelector('.pill')?.textContent;
             if (last && name && outcome) status.append(' ',ui.el('span','model-progress-last',
                 (en ? 'Last step #' : 'Ultimo passaggio #') + last.getAttribute('data-step') + ' · ' + name + ' · ' + outcome));
+        }
+        // Never replace an active tool or an approval prompt with model telemetry.
+        if (!current || (waiting.length===1 && current.dataset.phase==='waiting' && current.querySelector('.trace-event'))) {
+            status.dataset.inference=caption.textContent!;
+            const reading=ui.el('span','model-progress-reading');
+            reading.hidden=true;
+            reading.setAttribute('aria-live','off');
+            caption.after(' ',reading);
         }
         status.setAttribute('role','status');
         row.append(status);

@@ -5,6 +5,7 @@ import { compileContext } from '../src/context.ts';
 import { toolDefinitions } from '../src/execution/index.ts';
 import type { ExecutionTarget } from '../src/execution/index.ts';
 import type { Store } from '../src/store.ts';
+import { hash } from '../src/util.ts';
 import { priorRunnerInstalls } from '../src/workbench-provision.ts';
 import { prepareActionBatch, type ActionScope } from '../src/orchestration/action-kernel.ts';
 import { chatContinuation, recordedRead, resumeEvidenceTool } from '../src/orchestration/chat-continuation.ts';
@@ -34,6 +35,23 @@ test('resume accepts only an attested bundle refresh on the exact same SSH desti
     assert.deepEqual(prior(before,{...after,refresh:false}),[]);
     assert.deepEqual(prior(before,after,{...after.target,sshPort:2222}),[]);
 });
+test('a fleet rollout restores a chat checkpoint only for the attested prior target and exact runner transition',()=>{
+    const from='1'.repeat(64),to='2'.repeat(64);
+    const previous:ExecutionTarget={kind:'ssh',id:'t',resourceMachineId:'ssh-1',sshHost:'host',workspaceRoot:'/team',
+        remoteConfig:'/runner/config.json',remoteRunner:'/runner/installs/'+from+'/runner.mjs',nodeId:'node',commands:[]};
+    const current={...previous,remoteRunner:previous.remoteRunner!.replace(from,to)};
+    const proof={serverId:'s',machineIdentity:'machine',from,to,previousTargetHash:hash(JSON.stringify(previous))};
+    const prior=(change:Partial<typeof proof>,target:ExecutionTarget=current)=>{
+        const store={get:()=>({target,runnerDigest:to,machineIdentity:'machine',runnerRefresh:{...proof,...change}}),all:()=>[]} as unknown as Store;
+        return priorRunnerInstalls(store,'s',target);
+    };
+    assert.deepEqual(prior({}),[previous]);
+    for (const change of [{serverId:'wrong'},{machineIdentity:'wrong'},{from:'3'.repeat(64)},{to:from},{previousTargetHash:''}])
+        assert.deepEqual(prior(change),[]);
+    for (const change of [{sshHost:'other'},{workspaceRoot:'/other'},{runnerGeneration:99},{remoteConfig:'/other.json'}])
+        assert.deepEqual(prior({},{...current,...change}),[]);
+});
+
 const tools=toolDefinitions({id:'runner',kind:'local',nodeId:'node',workspaceRoot:'/workspace',commands:[]});
 function fixture() {
     const run={id:'r',mode:'chat',projectId:'p',ownerId:'owner',spec:{serverId:'server'},operations:[]} as unknown as Run;
