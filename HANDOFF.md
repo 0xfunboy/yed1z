@@ -1,5 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Continuità della chat e dei comandi**
+
+Sorgenti `a9f94663834d`, runtime `fa871bb803bd`, VSIX `60fdcdcea73c`. Il [verbale di verifica](release/evidence/yed1z-harness-audit-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
+
+In webapp e in VS Code, la bozza attende le righe del diff o la selezione richiesta prima di consentire l’invio. Se l’editor rimane silenzioso per 15 secondi la bozza torna disponibile. La ripresa manuale fra modelli locali conserva il livello di ragionamento più vicino fra quelli compatibili. Una revoca di Full Access durante l’ammissione riporta la richiesta in coda in Manuale.
+
+I comandi diretti cercano anche gli strumenti nelle cartelle personali `.local/bin` e `bin`. **File interessati** riporta i cambiamenti osservati nella cartella del comando entro i limiti di scansione, anche nelle chat aperte sulla home. La scansione esclude la home intera e i percorsi nascosti o protetti. VS Code scarta le risposte tronche e riparte dall’ultimo evento completo dopo una disconnessione. L’aggiornamento automatico può riprendere se l’host si ferma prima di invocare l’installazione.
+
+Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Full Access sui server Linux**
 
 Sorgenti `580e16007137`, runtime `70641c5a27bf`, VSIX `552a50f31567`. Il [verbale di verifica](release/evidence/yed1z-admin-host-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
@@ -9,8 +21,6 @@ In una propria chat privata su un server Linux, l’amministratore può attivare
 Deseleziona la casella per mantenere l’isolamento. Per revocare l’autorizzazione, passa a **Manuale**. Le autorizzazioni precedenti mantengono i limiti iniziali. Per passare ai comandi diretti serve una nuova conferma. L’accesso diretto vale per l’agente principale nei nuovi turni della chat e della cartella autorizzate. Missioni, attività in background e agenti delegati restano esclusi. Gli operatori e le cartelle gestite dal computer locale conservano le protezioni esistenti.
 
 La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/f0f6e8abc7962f9a07a2331c181b98941d8ca039) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/f0f6e8abc7962f9a07a2331c181b98941d8ca039/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51187478325) della pubblicazione sono superate.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Arresto dei comandi e passaggi della chat**
 

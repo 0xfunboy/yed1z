@@ -226,6 +226,7 @@ var init_local_telemetry = __esm({
 
 // src/execution/server-command.ts
 import path6 from "node:path";
+import { homedir as homedir2 } from "node:os";
 import { constants as constants4 } from "node:fs";
 import { access as access2, lstat as lstat6, realpath as realpath5 } from "node:fs/promises";
 import { randomUUID as randomUUID4 } from "node:crypto";
@@ -313,6 +314,10 @@ async function runProcess(argv, options) {
     const startedAt = (/* @__PURE__ */ new Date()).toISOString();
     const environment = cleanEnvironment();
     if (options.userSystemd && process.platform === "linux" && process.getuid) environment.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
+    if (options.directServerPath) {
+      environment.PATH = options.directServerPath;
+      delete environment.GIT_CONFIG_NOSYSTEM;
+    }
     for (const [key, value2] of Object.entries(options.artifactEnvironment ?? {})) {
       if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
       environment[key] = value2;
@@ -468,9 +473,9 @@ var DependencyLinks = class {
       }
       if (!same(file, await handle.stat()) || await readlink("/proc/self/fd/" + handle.fd) !== source2) return;
       this.stage ??= await mkdtemp("/tmp/yed1z-deps-");
-      const snapshot = path.join(this.stage, String(index));
-      await writeFile(snapshot, bytes, { flag: "wx", mode: file.mode & 64 ? 320 : 256, signal });
-      return snapshot;
+      const snapshot2 = path.join(this.stage, String(index));
+      await writeFile(snapshot2, bytes, { flag: "wx", mode: file.mode & 64 ? 320 : 256, signal });
+      return snapshot2;
     } finally {
       await handle.close();
     }
@@ -1882,7 +1887,7 @@ Executable identity: ${exeIdentity}`;
     ];
     assert(JSON.stringify(command).length < 12e4, 409, "COMMAND_WORKSPACE_LIMIT", "La proposta supera i limiti del terminale.");
     const previous = previousTextSnapshot();
-    const snapshot = async (before2 = false) => {
+    const snapshot2 = async (before2 = false) => {
       const files = /* @__PURE__ */ new Map();
       const bounded = new Workspace(root, AbortSignal.any([request2.signal, AbortSignal.timeout(1500)]));
       const exclude = (relative) => workbenchProtectedPath(relative) || commandPrivatePath(relative) || hidden.has(relative);
@@ -1894,7 +1899,7 @@ Executable identity: ${exeIdentity}`;
         return void 0;
       }
     };
-    const before = await snapshot(true);
+    const before = await snapshot2(true);
     await check3();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
@@ -1913,7 +1918,7 @@ Executable identity: ${exeIdentity}`;
     const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { ...sandbox, fileChangesUnavailable: true } };
     if (observed.cancelled || observed.timedOut) return result2;
     await check3();
-    const after = before && await snapshot();
+    const after = before && await snapshot2();
     if (before && after) {
       const all = compareFileSnapshots(before, after), fileChanges = all.slice(0, 256);
       result2.changedFiles = fileChanges.map((change) => change.path);
@@ -1978,8 +1983,14 @@ function serverCommandDigest(request2, op) {
     processTimeout(op)
   ]));
 }
-async function resolveCommand(name, cwd) {
-  const choices = name.includes("/") ? [path6.resolve(cwd, name)] : (process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin").split(path6.delimiter).filter(path6.isAbsolute).map((folder) => path6.join(folder, name));
+function serverPath() {
+  const home = homedir2();
+  const entries2 = (process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin").split(path6.delimiter).filter(path6.isAbsolute);
+  if (path6.isAbsolute(home) && !home.includes(path6.delimiter)) entries2.push(path6.join(home, ".local/bin"), path6.join(home, "bin"));
+  return [...new Set(entries2)].join(path6.delimiter);
+}
+async function resolveCommand(name, cwd, search) {
+  const choices = name.includes("/") ? [path6.resolve(cwd, name)] : search.split(path6.delimiter).filter(path6.isAbsolute).map((folder) => path6.join(folder, name));
   for (const candidate of choices) {
     try {
       const file = await realpath5(candidate);
@@ -1995,7 +2006,25 @@ async function identity(file) {
   return sha256(JSON.stringify([st.dev, st.ino, st.size, st.ctimeMs, st.mtimeMs]));
 }
 function cleanServerOutput(value2) {
-  return redactSensitiveText(value2.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu, "[redacted]").replace(/^([ \t]*(?:export[ \t]+)?(?:[\w.-]*(?:token|password|passwd|secret|private[_-]?key|api[_-]?key|auth|credentials?|database_url)[\w.-]*|\/\/[^\n]*:_authToken|authorization)[ \t]*[:=]).*$/gimu, "$1[redacted]"));
+  return visibleToolText(value2.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, "").replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/gu, "[redacted]").replace(/^[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/u, "[redacted]").replace(/(["'][\w.-]*(?:token|password|passwd|secret|private[_-]?key|api[_-]?key|auth(?:orization)?|credentials?|database_url)[\w.-]*["'][ \t]*:[ \t]*)"(?:[^"\\]|\\.)*"/giu, '$1"[redacted]"').replace(/^([ \t]*(?:export[ \t]+)?(?:[\w.-]*(?:token|password|passwd|secret|private[_-]?key|api[_-]?key|auth|credentials?|database_url)[\w.-]*|\/\/[^\n]*:_authToken|authorization)[ \t]*[:=]).*$/gimu, "$1[redacted]"));
+}
+async function snapshot(request2, root, cwd, expected) {
+  const prefix = path6.relative(root, cwd);
+  const hidden = (p) => workbenchProtectedPath(p) || p.split("/").some((part) => part.startsWith("."));
+  if (hidden(prefix) || cwd === "/" || cwd === "/home" || request2.target.workspaceSubdirectoriesOnly && (request2.workspace ?? ".") === "." && !prefix) return;
+  try {
+    const home = await realpath5(homedir2());
+    if (cwd === home || home.startsWith(cwd + "/") || await realpath5(cwd) !== cwd || directoryIdentity(await lstat6(cwd)) !== expected) return;
+    const files = /* @__PURE__ */ new Map();
+    const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(450)]);
+    await workspaceDigest(new Workspace(cwd, signal), files, {
+      exclude: (name) => hidden(name) || path6.join(cwd, name) === request2.target.runnerStateDirectory
+    });
+    if (signal.aborted || await realpath5(cwd) !== cwd || directoryIdentity(await lstat6(cwd)) !== expected) return;
+    return files;
+  } catch {
+    return;
+  }
 }
 async function executeServerCommand(request2, workspace, op) {
   validateProposedProcess(op);
@@ -2018,7 +2047,7 @@ async function executeServerCommand(request2, workspace, op) {
   const directory = await lstat6(cwd);
   assert(directory.isDirectory() && await realpath5(cwd) === cwd, 409, "COMMAND_DIRECTORY", "Seleziona una cartella reale.");
   const cwdIdentity = directoryIdentity(directory);
-  const resolved = await resolveCommand(op.executable, cwd);
+  const search = serverPath(), resolved = await resolveCommand(op.executable, cwd, search);
   if (!resolved) return unavailableExecutable();
   const exeIdentity = await identity(resolved.file), timeoutMs = processTimeout(op);
   const git4 = path6.basename(op.executable) === "git" && projectGit(op.args);
@@ -2073,7 +2102,23 @@ async function executeServerCommand(request2, workspace, op) {
     "--property=RuntimeMaxSec=" + (Math.ceil(timeoutMs / 1e3) + 5),
     "--"
   ] : [];
-  await check3();
+  let before;
+  try {
+    await check3();
+    if (op.observeChanges) {
+      before = await snapshot(request2, root, cwd, cwdIdentity);
+      await check3();
+    }
+  } catch (error2) {
+    const code = error2?.code;
+    if (request2.signal.aborted || !["ENOENT", "ENOTDIR", "WORKSPACE_CHANGED"].includes(code ?? "")) throw error2;
+    return {
+      ok: false,
+      output: "Comando non avviato. La cartella o il programma \xE8 cambiato dopo la conferma.",
+      evidence: [],
+      data: { notStarted: true, reason: "preparation_failed" }
+    };
+  }
   let observed, stopped = false;
   try {
     observed = await runProcess([...prefix, resolved.candidate, ...op.args], {
@@ -2081,6 +2126,7 @@ async function executeServerCommand(request2, workspace, op) {
       timeoutMs,
       signal: request2.signal,
       userSystemd: true,
+      directServerPath: search,
       passFiles: [],
       onProcess: request2.recordProcess
     });
@@ -2099,13 +2145,19 @@ async function executeServerCommand(request2, workspace, op) {
     terminal,
     ...stopped && (observed.timedOut || observed.cancelled) && { serverStopConfirmed: true }
   };
-  return {
-    ok: observed.ok,
-    output: output2,
-    exitCode: observed.exitCode,
-    evidence: [evidence],
-    data: { serverExecution: binding.mode, fileChangesUnavailable: true, visibility: { hostProcessesVisible: true } }
-  };
+  const data = { serverExecution: binding.mode, visibility: { hostProcessesVisible: true } };
+  const result2 = { ok: observed.ok, output: output2, exitCode: observed.exitCode, evidence: [evidence], data: { ...data, fileChangesUnavailable: true } };
+  if (!before || observed.cancelled || observed.timedOut) return result2;
+  const after = await snapshot(request2, root, cwd, cwdIdentity);
+  if (after) {
+    const prefix2 = path6.relative(root, cwd);
+    const all = compareFileSnapshots(before, after).map((change) => ({ ...change, path: path6.join(prefix2, change.path) }));
+    let bytes = 0;
+    const fileChanges = all.filter(isFileObservation).slice(0, 256).filter((change) => (bytes += Buffer.byteLength(change.path)) <= 128e3);
+    result2.changedFiles = fileChanges.map((change) => change.path);
+    result2.data = { ...data, fileChanges, ...(prefix2 || all.length > fileChanges.length) && { fileChangesTruncated: true } };
+  }
+  return result2;
 }
 
 // src/execution/runner-capabilities.ts
@@ -4503,7 +4555,7 @@ Argv: ${JSON.stringify(command.argv)}
 Directory: ${command.cwd ?? "."}`)) return denied();
     if (op.kind === "command" && (op.captureOutputs || op.observeChanges)) {
       const previous = previousTextSnapshot();
-      const snapshot = async (before2 = false) => {
+      const snapshot2 = async (before2 = false) => {
         const preview = before2 ? previous : void 0;
         const files = /* @__PURE__ */ new Map();
         if (op.captureOutputs) {
@@ -4519,10 +4571,10 @@ Directory: ${command.cwd ?? "."}`)) return denied();
         }
         return files;
       };
-      const before = await snapshot(true);
+      const before = await snapshot2(true);
       const outcome = await runRecipe(request2, workspace, command);
       if (!before || request2.signal.aborted || outcome.evidence.some((entry) => entry.timedOut || entry.cancelled)) return outcome;
-      const after = await snapshot().catch((error2) => {
+      const after = await snapshot2().catch((error2) => {
         if (outcome.ok) throw error2;
         request2.signal.throwIfAborted();
         return void 0;

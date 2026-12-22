@@ -447,6 +447,10 @@ async function runProcess(argv, options) {
     const startedAt = (/* @__PURE__ */ new Date()).toISOString();
     const environment = cleanEnvironment();
     if (options.userSystemd && process.platform === "linux" && process.getuid) environment.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
+    if (options.directServerPath) {
+      environment.PATH = options.directServerPath;
+      delete environment.GIT_CONFIG_NOSYSTEM;
+    }
     for (const [key, value2] of Object.entries(options.artifactEnvironment ?? {})) {
       if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
       environment[key] = value2;

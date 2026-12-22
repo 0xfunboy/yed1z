@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Continuità della chat e dei comandi](evidence/yed1z-harness-audit-2026-12-22/validation.json) | Allegati, ripresa del turno, permessi, rilevazione dei file sul server e riconnessione di VS Code. |
 | [Full Access sui server Linux](evidence/yed1z-admin-host-2026-12-22/validation.json) | Comandi diretti o isolati, durata, revoca e rinnovo delle autorizzazioni precedenti in webapp e VS Code. |
 | [Arresto dei comandi e passaggi](evidence/yed1z-command-result-2026-12-22/validation.json) | Risultati parziali, controllo automatico del processo e descrizioni nella scaletta di webapp e VS Code. |
 | [Chiusura della scaletta](evidence/yed1z-step-footer-2026-12-22/validation.json) | Stato per azione, collegamento in alto e **Comprimi** subito sotto la lista in webapp e VS Code. |

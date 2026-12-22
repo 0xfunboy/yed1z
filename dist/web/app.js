@@ -3741,11 +3741,11 @@
       windowedHistory: true,
       async request(method, path, body) {
         assertApiPath(path);
-        const controller = method === "GET" && /^\/api\/bootstrap(?:\?|$)/u.test(path) ? new AbortController() : void 0;
-        const timer = controller && setTimeout(() => controller.abort(), gatewayTimeoutMs(method, path));
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), gatewayTimeoutMs(method, path));
         try {
           const response = await win.fetch(path, {
-            ...controller && { signal: controller.signal },
+            signal: controller.signal,
             method,
             credentials: "same-origin",
             redirect: "error",
@@ -3762,7 +3762,7 @@
           if (data === void 0) throw new ApiError(t`Richiesta non riuscita (${response.status}).`, response.status, "invalid_response");
           return data;
         } catch (error) {
-          if (controller?.signal.aborted) throw new ApiError(t("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione."), 504, "timeout");
+          if (controller.signal.aborted) throw new ApiError(t("Il server non ha risposto in tempo. Verifica lo stato prima di ripetere un\u2019operazione."), 504, "timeout");
           throw error;
         } finally {
           clearTimeout(timer);
@@ -3789,11 +3789,14 @@
         let lastEventId = 0;
         let closed = false;
         const source = new win.EventSource("/api/events");
-        source.onopen = () => onState?.(true);
+        source.onopen = () => {
+          if (!closed) onState?.(true);
+        };
         source.onerror = () => {
           if (!closed) onState?.(false);
         };
         source.onmessage = (event) => {
+          if (closed) return;
           try {
             const parsed = JSON.parse(event.data);
             if (!parsed || typeof parsed.type !== "string" || !Number.isSafeInteger(parsed.id)) return;
@@ -21982,18 +21985,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.syncNavigation();
       this.appearance = createAppearance(this.win, (enabled) => this.applyMotion(enabled), api.native);
       this.disposers.push(() => this.appearance.dispose());
+      this.disposers.push(() => this.clearSelectionRequest());
       if (api.onSelection) this.disposers.push(api.onSelection((selection) => {
         let edit = this.attachmentEdit;
         if (selection.requestId !== void 0) {
           const request = this.requestedSelection;
           if (!request || request.id !== selection.requestId) return;
-          this.requestedSelection = void 0;
+          this.clearSelectionRequest();
           if (request.epoch !== this.identityEpoch || request.key !== this.routingKey) return;
           edit = request.edit;
           if (edit) {
             edit.busy = false;
             edit.render();
-          }
+          } else if (!selection.name || !selection.content || this.readingSharedChat || this.choosingHome) this.updateComposer();
         }
         if (this.choosingHome) {
           this.toast(this.t("Scegli un server e una conversazione."), true);
@@ -25124,7 +25128,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.saveChatApproval(this.approvalStorageKey(conversation.projectId, conversation.id));
       if (this.conversationId === conversation.id) {
         this.restoreAttachments([]);
-        this.requestedSelection = void 0;
+        this.clearSelectionRequest();
         this.q("#message-input").value = "";
         this.renderAttachments();
       }
@@ -26176,7 +26180,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.attachmentEdit = edit;
       dialog.addEventListener("close", () => {
         if (this.attachmentEdit === edit) this.attachmentEdit = void 0;
-        if (this.requestedSelection?.edit === edit) this.requestedSelection = void 0;
+        if (this.requestedSelection?.edit === edit) this.clearSelectionRequest();
         fileInput.onchange = null;
       }, { once: true });
       const syncSubmit = () => {
@@ -26566,7 +26570,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     updateSendControls(input, intent, guide) {
       const status = this.statusRequest(input.value);
-      const blocker = status ? void 0 : this.composerBlocker(intent, guide);
+      const blocker = status && !this.uploadingDraft ? void 0 : this.composerBlocker(intent, guide);
       const service = intent.kind === "service";
       const sendButton = this.q("#send");
       const enqueue = this.queueAvailable && !this.stoppedChat && (!!this.openChat || !!this.data?.followupQueues?.[this.conversationId]?.items.length) && !guide;
@@ -31348,6 +31352,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         clearTimeout(this.refreshTimer);
         this.refreshTimer = void 0;
       }
+      this.clearSelectionRequest();
       this.outgoing = void 0;
       this.loading = void 0;
       this.data = void 0;
@@ -34268,7 +34273,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const picker = this.root.querySelector(".attachment-dialog[open][data-draft-key]");
       if (picker && picker.dataset.draftKey !== key) picker.close();
       if (this.attachmentEdit && this.attachmentEdit.dialog.dataset.managedConversation !== this.conversationId) this.attachmentEdit.dialog.close();
-      if (this.requestedSelection?.key !== key) this.requestedSelection = void 0;
+      if (this.requestedSelection?.key !== key) this.clearSelectionRequest();
       const pending = this.currentOutgoing();
       const inFlight = pending && !pending.delivered && !pending.failed && !pending.nextDraftStarted && draft?.text === pending.text && draft.attachmentIds.join("/") === pending.files.map((file) => file.id).join("/");
       this.q("#message-input").value = inFlight ? "" : draft?.text ?? "";
@@ -34360,22 +34365,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         dialog.close();
         if (!valid3()) return;
         const id = this.win.crypto.randomUUID();
-        this.requestedSelection = { id, key, epoch: scope.epoch, edit };
+        if (this.requestedSelection) return;
+        const missing2 = () => {
+          if (this.requestedSelection?.id !== id) return;
+          this.clearSelectionRequest();
+          if (edit) {
+            edit.busy = false;
+            edit.render();
+          } else this.updateComposer();
+          this.uploadProblem(scope, new Error(this.english ? "VS Code did not return a selection." : "VS Code non ha restituito una selezione."));
+        };
+        this.requestedSelection = { id, key, epoch: scope.epoch, edit, timer: this.win.setTimeout(missing2, 15e3) };
         if (edit) {
           edit.problem("");
           edit.busy = true;
           edit.render();
-          const timer = this.win.setTimeout(() => {
-            if (this.requestedSelection?.id !== id) return;
-            this.requestedSelection = void 0;
-            edit.busy = false;
-            edit.render();
-            edit.problem(this.english ? "VS Code did not return a selection." : "VS Code non ha restituito una selezione.");
-          }, 15e3);
-          edit.dialog.addEventListener("close", () => this.win.clearTimeout(timer), { once: true });
+        } else this.updateComposer();
+        try {
+          this.api.attachSelection?.(id);
+        } catch {
+          missing2();
         }
-        this.api.attachSelection?.(id);
-      }, { className: "button full", icon: "code", disabled: full }));
+      }, { className: "button full", icon: "code", disabled: full || !!this.requestedSelection }));
       const formats3 = this.el("dl", "attachment-formats");
       for (const [label3, limit] of [
         [this.t("Testo e Markdown"), "1 MiB"],
@@ -34437,8 +34448,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const scope = this.uploadScope("chat", edit);
       void this.withAttachmentUpload(scope, () => this.uploadFiles(images, scope, true));
     }
+    clearSelectionRequest() {
+      if (this.requestedSelection) this.win.clearTimeout(this.requestedSelection.timer);
+      this.requestedSelection = void 0;
+    }
     get uploadingDraft() {
-      return this.attachmentUploads.has(`${this.identityEpoch}:${this.routingKey}`);
+      const request = this.requestedSelection;
+      return !!request && !request.edit && request.epoch === this.identityEpoch && request.key === this.routingKey || this.attachmentUploads.has(`${this.identityEpoch}:${this.routingKey}`);
     }
     // Serialize quick consecutive pastes and file picks per draft. Keep typing
     // enabled, but never submit the message before its attachments arrive.
@@ -34520,6 +34536,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.toast(uploaded.some((a) => a.textAvailability === "unavailable") ? added + ". " + this.t("Testo non disponibile. Puoi scaricare l\u2019originale.") : added);
     }
     async uploadAttachment(name, content2, scope, encoding, uploaded) {
+      const destination = scope.attach ? { conversationId: scope.conversationId || "new" } : { attachmentScope: "project" };
+      await this.addAttachment(scope, () => this.api.request("POST", "/api/artifacts", {
+        projectId: scope.projectId,
+        name,
+        content: content2,
+        kind: "attachment",
+        ...destination,
+        ...encoding && { encoding }
+      }), { uploaded });
+    }
+    // Keep the draft and its checks identical whether the client supplies bytes
+    // or the coordinator builds a snapshot of the selected lines.
+    async addAttachment(scope, create, result2) {
       if (!scope.projectId) {
         this.toast(this.t("Scegli prima un progetto."), true);
         return;
@@ -34532,18 +34561,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (scope.attach && !scope.edit && selected()) this.saveDraft();
       try {
         if (scope.attach && count3() >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
-        const destination = scope.attach ? { conversationId: scope.conversationId || "new" } : { attachmentScope: "project" };
-        const artifact = await this.api.request("POST", "/api/artifacts", {
-          projectId: scope.projectId,
-          name,
-          content: content2,
-          kind: "attachment",
-          ...destination,
-          ...encoding && { encoding }
-        });
-        if (this.disposed || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project2) => project2.id === scope.projectId)) return;
+        const artifact = await create();
+        if (this.disposed || !this.canWrite || scope.epoch !== this.identityEpoch || !this.data?.projects.some((project2) => project2.id === scope.projectId)) return;
         if (scope.edit && !scope.edit.current()) return;
-        if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.kind !== "attachment" || scope.edit && (!artifact.attachmentScope || !scope.conversationId) || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== destination.conversationId : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
+        if (artifact.projectId !== scope.projectId || artifact.ownerId !== this.data.user.id || artifact.kind !== "attachment" || (scope.edit || "diffAttached" in result2) && (!artifact.attachmentScope || !scope.conversationId) || artifact.diffSelection && artifact.diffSelection.conversationId !== scope.conversationId || artifact.attachmentScope && (scope.attach ? artifact.attachmentScope !== "chat" || artifact.conversationId !== (scope.conversationId || "new") : artifact.attachmentScope !== "project")) throw new Error(this.t("Conversazione non disponibile."));
         const exists = !scope.conversationId || this.data.conversations.some((chat) => chat.id === scope.conversationId && chat.projectId === scope.projectId && chat.ownerId === artifact.ownerId) || this.data.chatArchive?.ids.includes(scope.conversationId);
         if (scope.attach && !exists) return;
         this.registerUpload(artifact);
@@ -34560,6 +34581,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!this.selectedAttachments.some((item) => item.id === artifact.id)) this.selectedAttachments.push(artifact);
             this.saveDraft();
             this.renderAttachments();
+            if ("diffAttached" in result2) result2.diffAttached();
           } else {
             const previous = this.drafts.get(key) ?? { text: "", attachmentIds: [], routeId: "" };
             if (!previous.attachmentIds.includes(artifact.id)) {
@@ -34570,8 +34592,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
           }
         }
-        if (uploaded) {
-          uploaded.push(artifact);
+        if ("diffAttached" in result2) return;
+        if (result2.uploaded) {
+          result2.uploaded.push(artifact);
           return;
         }
         if (!scope.attach) await this.refreshThreads();
@@ -34633,25 +34656,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
     }
     async attachDiffSelection(selection, attached) {
-      const chat = this.conversation, epoch = this.identityEpoch;
+      const chat = this.conversation;
       if (!chat || this.readingSharedChat || !this.canWrite) return;
-      try {
-        if (this.composerAttachmentCount >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
-        const artifact = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`, selection);
-        if (this.disposed || epoch !== this.identityEpoch || chat.id !== this.conversationId || !this.data) return;
-        this.registerUpload(artifact);
-        if (!this.selectedAttachments.some((item) => item.id === artifact.id)) {
-          if (this.composerAttachmentCount >= 12) throw new Error(this.t("Puoi allegare fino a 12 file a un messaggio."));
-          this.selectedAttachments.push(artifact);
-        }
-        this.saveDraft();
-        this.renderAttachments();
-        this.updateComposer();
-        attached?.();
-        this.q("#message-input").focus();
-      } catch (error) {
-        if (epoch === this.identityEpoch && chat.id === this.conversationId) this.showBanner(this.errorMessage(error), true);
-      }
+      const scope = this.uploadScope("chat");
+      await this.withAttachmentUpload(scope, () => this.addAttachment(
+        scope,
+        () => this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/diff-selection`, selection),
+        { diffAttached: () => {
+          attached?.();
+          this.q("#message-input").focus();
+        } }
+      ));
     }
     async openArtifact(id, diff = false) {
       const epoch = this.identityEpoch;

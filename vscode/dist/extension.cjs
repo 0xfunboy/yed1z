@@ -156,7 +156,7 @@ async function nvidia(signal) {
   });
 }
 async function network() {
-  const addresses = (0, import_node_os6.networkInterfaces)();
+  const addresses = (0, import_node_os7.networkInterfaces)();
   const names = (await dirs("/sys/class/net")).filter((name) => name !== "lo" && /^[A-Za-z0-9_.:@-]{1,64}$/.test(name)).slice(0, 128);
   return await Promise.all(names.map(async (name) => {
     const root = (0, import_node_path16.join)("/sys/class/net", name), result2 = { name };
@@ -194,8 +194,8 @@ async function network() {
 }
 async function collectLocalTelemetry(signal) {
   signal?.throwIfAborted();
-  const totalBytes = (0, import_node_os6.totalmem)(), freeBytes = (0, import_node_os6.freemem)();
-  const result2 = { schema: "yed1z.telemetry.v1", hostname: (0, import_node_os6.hostname)(), observedAt: (/* @__PURE__ */ new Date()).toISOString(), cpu: {}, memory: { totalBytes, usedBytes: Math.max(0, totalBytes - freeBytes) }, gpus: [], errors: [] };
+  const totalBytes = (0, import_node_os7.totalmem)(), freeBytes = (0, import_node_os7.freemem)();
+  const result2 = { schema: "yed1z.telemetry.v1", hostname: (0, import_node_os7.hostname)(), observedAt: (/* @__PURE__ */ new Date()).toISOString(), cpu: {}, memory: { totalBytes, usedBytes: Math.max(0, totalBytes - freeBytes) }, gpus: [], errors: [] };
   try {
     const info = await (0, import_promises19.readFile)("/proc/meminfo", "utf8");
     const total = /^MemTotal:\s+(\d+)\s+kB$/m.exec(info), available2 = /^MemAvailable:\s+(\d+)\s+kB$/m.exec(info);
@@ -236,12 +236,12 @@ async function collectLocalTelemetry(signal) {
   result2.observedAt = (/* @__PURE__ */ new Date()).toISOString();
   return result2;
 }
-var import_promises19, import_node_os6, import_node_path16, import_node_child_process4, import_node_util4, exec2, numeric;
+var import_promises19, import_node_os7, import_node_path16, import_node_child_process4, import_node_util4, exec2, numeric;
 var init_local_telemetry = __esm({
   "src/adapters/local-telemetry.ts"() {
     "use strict";
     import_promises19 = require("node:fs/promises");
-    import_node_os6 = require("node:os");
+    import_node_os7 = require("node:os");
     import_node_path16 = require("node:path");
     import_node_child_process4 = require("node:child_process");
     import_node_util4 = require("node:util");
@@ -2683,8 +2683,12 @@ async function boundedJson(response) {
     });
   }
 }
-async function consumeEvents(response, onEvent, signal) {
-  if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) throw new Error("Streaming del gateway non disponibile.");
+async function consumeEvents(response, onEvent, signal, onChunk) {
+  if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) {
+    await response.body?.cancel().catch(() => {
+    });
+    throw new Error("Streaming del gateway non disponibile.");
+  }
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let buffer2 = "", data = [], size2 = 0;
   const dispatch = () => {
@@ -2706,26 +2710,26 @@ async function consumeEvents(response, onEvent, signal) {
     }
   };
   const abort = () => {
-    void reader.cancel();
+    void reader.cancel().catch(() => {
+    });
   };
   signal.addEventListener("abort", abort, { once: true });
   try {
-    while (true) {
-      signal.throwIfAborted();
+    signal.throwIfAborted();
+    for (; ; ) {
       const part = await reader.read();
+      signal.throwIfAborted();
       if (part.done) break;
+      onChunk?.();
       buffer2 += decoder.decode(part.value, { stream: true });
       if (buffer2.length > 2e6) throw new Error("Evento troppo grande.");
       let boundary;
       while ((boundary = buffer2.indexOf("\n")) >= 0) {
         line(buffer2.slice(0, boundary).replace(/\r$/, ""));
+        signal.throwIfAborted();
         buffer2 = buffer2.slice(boundary + 1);
       }
     }
-    buffer2 += decoder.decode();
-    if (buffer2) line(buffer2);
-    if (data.length) dispatch();
-    signal.throwIfAborted();
   } finally {
     signal.removeEventListener("abort", abort);
     await reader.cancel().catch(() => {
@@ -2791,9 +2795,14 @@ var GatewayClient = class {
       headers: { Authorization: "Bearer " + this.token, "Content-Type": "application/json" },
       body: JSON.stringify(body)
     });
-    const data = await boundedJson(response);
+    const data = await boundedJson(response).catch((error) => {
+      if (response.ok) throw error;
+      return null;
+    });
     if ([401, 403, 404].includes(response.status)) throw new EditorConnectionDenied(data?.error ?? "Accesso alla cartella di VS Code revocato.");
     if (!response.ok) throw new Error(data?.error ?? "Connessione alla cartella di VS Code non riuscita.");
+    if (action === "poll" ? !(data?.job === null || typeof data?.job === "object" && !Array.isArray(data.job)) : data?.ok !== true)
+      throw new Error("Il gateway non ha confermato la richiesta della cartella di VS Code.");
     return data;
   }
   async request(method, path31, body, signal) {
@@ -3104,7 +3113,7 @@ var NativeTerminals = class {
 // vscode/src/extension.ts
 var vscode10 = __toESM(require("vscode"), 1);
 var import_node_crypto22 = require("node:crypto");
-var import_node_os17 = require("node:os");
+var import_node_os18 = require("node:os");
 var import_node_path33 = __toESM(require("node:path"), 1);
 
 // vscode/src/ide-handoff.ts
@@ -3326,7 +3335,7 @@ function processTimeout(op) {
 // vscode/src/editor-session.ts
 var import_node_crypto16 = require("node:crypto");
 var import_promises31 = require("node:fs/promises");
-var import_node_os13 = require("node:os");
+var import_node_os14 = require("node:os");
 var import_promises32 = require("node:timers/promises");
 var vscode5 = __toESM(require("vscode"), 1);
 
@@ -3344,7 +3353,7 @@ var EDITOR_NATIVE_CONSENT_MS = 12e4;
 
 // src/execution/editor-files.ts
 var import_promises30 = require("node:fs/promises");
-var import_node_os12 = require("node:os");
+var import_node_os13 = require("node:os");
 var import_node_path26 = __toESM(require("node:path"), 1);
 
 // src/execution/asset-export.ts
@@ -3612,6 +3621,7 @@ async function publishAsset(request2, deliver, beforeEffect) {
 
 // src/execution/server-command.ts
 var import_node_path12 = __toESM(require("node:path"), 1);
+var import_node_os6 = require("node:os");
 var import_node_fs6 = require("node:fs");
 var import_promises12 = require("node:fs/promises");
 var import_node_crypto8 = require("node:crypto");
@@ -3666,6 +3676,10 @@ async function runProcess(argv, options2) {
     const startedAt = (/* @__PURE__ */ new Date()).toISOString();
     const environment = cleanEnvironment();
     if (options2.userSystemd && process.platform === "linux" && process.getuid) environment.XDG_RUNTIME_DIR = "/run/user/" + process.getuid();
+    if (options2.directServerPath) {
+      environment.PATH = options2.directServerPath;
+      delete environment.GIT_CONFIG_NOSYSTEM;
+    }
     for (const [key2, value2] of Object.entries(options2.artifactEnvironment ?? {})) {
       if (!/^YED1Z_(?:ARTIFACT|PREVIOUS_ARTIFACT)_[A-Z_]+$/u.test(key2) || typeof value2 !== "string" || value2.includes("\0") || value2.length > 16384) throw new Error("Invalid artifact environment.");
       environment[key2] = value2;
@@ -3821,9 +3835,9 @@ var DependencyLinks = class {
       }
       if (!same(file, await handle.stat()) || await (0, import_promises10.readlink)("/proc/self/fd/" + handle.fd) !== source3) return;
       this.stage ??= await (0, import_promises10.mkdtemp)("/tmp/yed1z-deps-");
-      const snapshot = import_node_path10.default.join(this.stage, String(index));
-      await (0, import_promises10.writeFile)(snapshot, bytes, { flag: "wx", mode: file.mode & 64 ? 320 : 256, signal });
-      return snapshot;
+      const snapshot2 = import_node_path10.default.join(this.stage, String(index));
+      await (0, import_promises10.writeFile)(snapshot2, bytes, { flag: "wx", mode: file.mode & 64 ? 320 : 256, signal });
+      return snapshot2;
     } finally {
       await handle.close();
     }
@@ -4403,7 +4417,7 @@ Executable identity: ${exeIdentity}`;
     ];
     assert(JSON.stringify(command).length < 12e4, 409, "COMMAND_WORKSPACE_LIMIT", "La proposta supera i limiti del terminale.");
     const previous = previousTextSnapshot();
-    const snapshot = async (before2 = false) => {
+    const snapshot2 = async (before2 = false) => {
       const files = /* @__PURE__ */ new Map();
       const bounded = new Workspace(root, AbortSignal.any([request2.signal, AbortSignal.timeout(1500)]));
       const exclude = (relative) => workbenchProtectedPath(relative) || commandPrivatePath(relative) || hidden.has(relative);
@@ -4415,7 +4429,7 @@ Executable identity: ${exeIdentity}`;
         return void 0;
       }
     };
-    const before = await snapshot(true);
+    const before = await snapshot2(true);
     await check4();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
@@ -4434,7 +4448,7 @@ Executable identity: ${exeIdentity}`;
     const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { ...sandbox, fileChangesUnavailable: true } };
     if (observed.cancelled || observed.timedOut) return result2;
     await check4();
-    const after = before && await snapshot();
+    const after = before && await snapshot2();
     if (before && after) {
       const all = compareFileSnapshots(before, after), fileChanges = all.slice(0, 256);
       result2.changedFiles = fileChanges.map((change) => change.path);
@@ -4499,8 +4513,14 @@ function serverCommandDigest(request2, op) {
     processTimeout(op)
   ]));
 }
-async function resolveCommand(name, cwd) {
-  const choices = name.includes("/") ? [import_node_path12.default.resolve(cwd, name)] : (process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin").split(import_node_path12.default.delimiter).filter(import_node_path12.default.isAbsolute).map((folder) => import_node_path12.default.join(folder, name));
+function serverPath() {
+  const home = (0, import_node_os6.homedir)();
+  const entries2 = (process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin").split(import_node_path12.default.delimiter).filter(import_node_path12.default.isAbsolute);
+  if (import_node_path12.default.isAbsolute(home) && !home.includes(import_node_path12.default.delimiter)) entries2.push(import_node_path12.default.join(home, ".local/bin"), import_node_path12.default.join(home, "bin"));
+  return [...new Set(entries2)].join(import_node_path12.default.delimiter);
+}
+async function resolveCommand(name, cwd, search) {
+  const choices = name.includes("/") ? [import_node_path12.default.resolve(cwd, name)] : search.split(import_node_path12.default.delimiter).filter(import_node_path12.default.isAbsolute).map((folder) => import_node_path12.default.join(folder, name));
   for (const candidate of choices) {
     try {
       const file = await (0, import_promises12.realpath)(candidate);
@@ -4516,7 +4536,25 @@ async function identity(file) {
   return sha256(JSON.stringify([st.dev, st.ino, st.size, st.ctimeMs, st.mtimeMs]));
 }
 function cleanServerOutput(value2) {
-  return redactSensitiveText(value2.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu, "[redacted]").replace(/^([ \t]*(?:export[ \t]+)?(?:[\w.-]*(?:token|password|passwd|secret|private[_-]?key|api[_-]?key|auth|credentials?|database_url)[\w.-]*|\/\/[^\n]*:_authToken|authorization)[ \t]*[:=]).*$/gimu, "$1[redacted]"));
+  return visibleToolText(value2.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, "").replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/gu, "[redacted]").replace(/^[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/u, "[redacted]").replace(/(["'][\w.-]*(?:token|password|passwd|secret|private[_-]?key|api[_-]?key|auth(?:orization)?|credentials?|database_url)[\w.-]*["'][ \t]*:[ \t]*)"(?:[^"\\]|\\.)*"/giu, '$1"[redacted]"').replace(/^([ \t]*(?:export[ \t]+)?(?:[\w.-]*(?:token|password|passwd|secret|private[_-]?key|api[_-]?key|auth|credentials?|database_url)[\w.-]*|\/\/[^\n]*:_authToken|authorization)[ \t]*[:=]).*$/gimu, "$1[redacted]"));
+}
+async function snapshot(request2, root, cwd, expected) {
+  const prefix = import_node_path12.default.relative(root, cwd);
+  const hidden = (p) => workbenchProtectedPath(p) || p.split("/").some((part) => part.startsWith("."));
+  if (hidden(prefix) || cwd === "/" || cwd === "/home" || request2.target.workspaceSubdirectoriesOnly && (request2.workspace ?? ".") === "." && !prefix) return;
+  try {
+    const home = await (0, import_promises12.realpath)((0, import_node_os6.homedir)());
+    if (cwd === home || home.startsWith(cwd + "/") || await (0, import_promises12.realpath)(cwd) !== cwd || directoryIdentity(await (0, import_promises12.lstat)(cwd)) !== expected) return;
+    const files = /* @__PURE__ */ new Map();
+    const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(450)]);
+    await workspaceDigest(new Workspace(cwd, signal), files, {
+      exclude: (name) => hidden(name) || import_node_path12.default.join(cwd, name) === request2.target.runnerStateDirectory
+    });
+    if (signal.aborted || await (0, import_promises12.realpath)(cwd) !== cwd || directoryIdentity(await (0, import_promises12.lstat)(cwd)) !== expected) return;
+    return files;
+  } catch {
+    return;
+  }
 }
 async function executeServerCommand(request2, workspace9, op) {
   validateProposedProcess(op);
@@ -4539,7 +4577,7 @@ async function executeServerCommand(request2, workspace9, op) {
   const directory = await (0, import_promises12.lstat)(cwd);
   assert(directory.isDirectory() && await (0, import_promises12.realpath)(cwd) === cwd, 409, "COMMAND_DIRECTORY", "Seleziona una cartella reale.");
   const cwdIdentity = directoryIdentity(directory);
-  const resolved = await resolveCommand(op.executable, cwd);
+  const search = serverPath(), resolved = await resolveCommand(op.executable, cwd, search);
   if (!resolved) return unavailableExecutable();
   const exeIdentity = await identity(resolved.file), timeoutMs = processTimeout(op);
   const git4 = import_node_path12.default.basename(op.executable) === "git" && projectGit(op.args);
@@ -4594,7 +4632,23 @@ async function executeServerCommand(request2, workspace9, op) {
     "--property=RuntimeMaxSec=" + (Math.ceil(timeoutMs / 1e3) + 5),
     "--"
   ] : [];
-  await check4();
+  let before;
+  try {
+    await check4();
+    if (op.observeChanges) {
+      before = await snapshot(request2, root, cwd, cwdIdentity);
+      await check4();
+    }
+  } catch (error) {
+    const code = error?.code;
+    if (request2.signal.aborted || !["ENOENT", "ENOTDIR", "WORKSPACE_CHANGED"].includes(code ?? "")) throw error;
+    return {
+      ok: false,
+      output: "Comando non avviato. La cartella o il programma \xE8 cambiato dopo la conferma.",
+      evidence: [],
+      data: { notStarted: true, reason: "preparation_failed" }
+    };
+  }
   let observed, stopped = false;
   try {
     observed = await runProcess([...prefix, resolved.candidate, ...op.args], {
@@ -4602,6 +4656,7 @@ async function executeServerCommand(request2, workspace9, op) {
       timeoutMs,
       signal: request2.signal,
       userSystemd: true,
+      directServerPath: search,
       passFiles: [],
       onProcess: request2.recordProcess
     });
@@ -4620,13 +4675,19 @@ async function executeServerCommand(request2, workspace9, op) {
     terminal,
     ...stopped && (observed.timedOut || observed.cancelled) && { serverStopConfirmed: true }
   };
-  return {
-    ok: observed.ok,
-    output: output2,
-    exitCode: observed.exitCode,
-    evidence: [evidence],
-    data: { serverExecution: binding.mode, fileChangesUnavailable: true, visibility: { hostProcessesVisible: true } }
-  };
+  const data = { serverExecution: binding.mode, visibility: { hostProcessesVisible: true } };
+  const result2 = { ok: observed.ok, output: output2, exitCode: observed.exitCode, evidence: [evidence], data: { ...data, fileChangesUnavailable: true } };
+  if (!before || observed.cancelled || observed.timedOut) return result2;
+  const after = await snapshot(request2, root, cwd, cwdIdentity);
+  if (after) {
+    const prefix2 = import_node_path12.default.relative(root, cwd);
+    const all = compareFileSnapshots(before, after).map((change) => ({ ...change, path: import_node_path12.default.join(prefix2, change.path) }));
+    let bytes = 0;
+    const fileChanges = all.filter(isFileObservation).slice(0, 256).filter((change) => (bytes += Buffer.byteLength(change.path)) <= 128e3);
+    result2.changedFiles = fileChanges.map((change) => change.path);
+    result2.data = { ...data, fileChanges, ...(prefix2 || all.length > fileChanges.length) && { fileChangesTruncated: true } };
+  }
+  return result2;
 }
 
 // src/execution/download.ts
@@ -5657,7 +5718,7 @@ var import_node_util5 = require("node:util");
 // src/execution/infra-probes.ts
 var import_node_child_process5 = __toESM(require("node:child_process"), 1);
 var import_node_fs9 = __toESM(require("node:fs"), 1);
-var import_node_os7 = __toESM(require("node:os"), 1);
+var import_node_os8 = __toESM(require("node:os"), 1);
 init_local_telemetry();
 
 // src/execution/infra-rpc.ts
@@ -5876,12 +5937,12 @@ async function systemInfo(signal) {
     const [utilization, temperatureC, memoryUsedBytes, memoryTotalBytes] = values.map((value2, i) => /^\d{1,9}$/u.test(value2) ? Number(value2) * (i < 2 ? 1 : 1024 ** 2) : void 0);
     return [{ name, vendor: "nvidia", utilization, temperatureC, memoryUsedBytes, memoryTotalBytes }];
   });
-  const cpu = import_node_os7.default.cpus(), gpus = [...amd, ...nvidia2];
+  const cpu = import_node_os8.default.cpus(), gpus = [...amd, ...nvidia2];
   return {
-    os: { platform: import_node_os7.default.platform(), release: import_node_os7.default.release().slice(0, 96), arch: import_node_os7.default.arch() },
-    uptimeSeconds: Math.floor(import_node_os7.default.uptime()),
-    cpu: { model: cpu[0]?.model.slice(0, 120), logicalCores: cpu.length, loadAverage: import_node_os7.default.loadavg() },
-    memory: { totalBytes: import_node_os7.default.totalmem(), freeBytes: import_node_os7.default.freemem() },
+    os: { platform: import_node_os8.default.platform(), release: import_node_os8.default.release().slice(0, 96), arch: import_node_os8.default.arch() },
+    uptimeSeconds: Math.floor(import_node_os8.default.uptime()),
+    cpu: { model: cpu[0]?.model.slice(0, 120), logicalCores: cpu.length, loadAverage: import_node_os8.default.loadavg() },
+    memory: { totalBytes: import_node_os8.default.totalmem(), freeBytes: import_node_os8.default.freemem() },
     gpus,
     gpuSensorAvailable: gpus.length > 0
   };
@@ -5944,7 +6005,7 @@ async function processList(signal) {
   return { processes, order: "residentBytesDescending", truncated: rows.length > processes.length };
 }
 async function networkStatus(signal) {
-  const addresses = import_node_os7.default.networkInterfaces();
+  const addresses = import_node_os8.default.networkInterfaces();
   const links = await import_node_fs9.default.promises.readdir("/sys/class/net").catch(() => []);
   const names = [.../* @__PURE__ */ new Set([...Object.keys(addresses), ...links])];
   const selected = names.filter((name) => /^[\w][\w.:@-]{0,31}$/u.test(name)).slice(0, 32);
@@ -6220,7 +6281,7 @@ async function executeInfrastructure(request2, operation) {
 
 // src/execution/remote-git.ts
 var import_promises24 = require("node:fs/promises");
-var import_node_os8 = require("node:os");
+var import_node_os9 = require("node:os");
 var import_node_path19 = __toESM(require("node:path"), 1);
 
 // src/execution/git-workspace.ts
@@ -6435,7 +6496,7 @@ async function executeRemoteGit(request2) {
   if (op.kind === "git-inspect") return result2({ checkout: await inspect(root, op.origins, request2.signal), resource });
   const repository = endpoint(op.repository, op.origins), branch = validBranch(op.branch);
   assert(op.auth === void 0 || typeof op.auth === "string" && op.auth.length <= 6e3 && /^Authorization: Basic [A-Za-z0-9+/]+={0,2}$/u.test(op.auth), 400, "GIT_AUTH", "Credenziale Git non valida.");
-  const temp = await (0, import_promises24.mkdtemp)(import_node_path19.default.join((0, import_node_os8.tmpdir)(), "yed1z-git-account-"));
+  const temp = await (0, import_promises24.mkdtemp)(import_node_path19.default.join((0, import_node_os9.tmpdir)(), "yed1z-git-account-"));
   const local = { signal: request2.signal };
   const remote = { ...local, network: true, auth: op.auth };
   const observe = async () => {
@@ -6519,7 +6580,7 @@ var import_node_crypto14 = require("node:crypto");
 var import_node_fs11 = require("node:fs");
 var import_promises25 = require("node:fs/promises");
 var import_node_path20 = __toESM(require("node:path"), 1);
-var import_node_os9 = __toESM(require("node:os"), 1);
+var import_node_os10 = __toESM(require("node:os"), 1);
 var SKIP = /* @__PURE__ */ new Set([".git", "node_modules", ".venv", "venv", ".ssh", ".aws", ".azure", ".gnupg", ".cloudflared", ".codex", WORKTREE_DIRECTORY]);
 function excluded(relative) {
   const parts = relative.split("/");
@@ -6593,7 +6654,7 @@ async function artifactManifest(root, signal) {
   return collect(root, signal);
 }
 async function stageArtifact(root, signal) {
-  const parent = await (0, import_promises25.mkdtemp)(import_node_path20.default.join(import_node_os9.default.tmpdir(), "yed1z-artifact-"));
+  const parent = await (0, import_promises25.mkdtemp)(import_node_path20.default.join(import_node_os10.default.tmpdir(), "yed1z-artifact-"));
   await (0, import_promises25.chmod)(parent, 448);
   const stagedRoot = import_node_path20.default.join(parent, "content"), manifestPath = import_node_path20.default.join(parent, "manifest.json");
   await (0, import_promises25.mkdir)(stagedRoot, { mode: 448 });
@@ -6924,7 +6985,7 @@ Argv: ${JSON.stringify(command.argv)}
 Directory: ${command.cwd ?? "."}`)) return denied();
     if (op.kind === "command" && (op.captureOutputs || op.observeChanges)) {
       const previous = previousTextSnapshot();
-      const snapshot = async (before2 = false) => {
+      const snapshot2 = async (before2 = false) => {
         const preview = before2 ? previous : void 0;
         const files = /* @__PURE__ */ new Map();
         if (op.captureOutputs) {
@@ -6940,10 +7001,10 @@ Directory: ${command.cwd ?? "."}`)) return denied();
         }
         return files;
       };
-      const before = await snapshot(true);
+      const before = await snapshot2(true);
       const outcome = await runRecipe(request2, workspace9, command);
       if (!before || request2.signal.aborted || outcome.evidence.some((entry) => entry.timedOut || entry.cancelled)) return outcome;
-      const after = await snapshot().catch((error) => {
+      const after = await snapshot2().catch((error) => {
         if (outcome.ok) throw error;
         request2.signal.throwIfAborted();
         return void 0;
@@ -7191,7 +7252,7 @@ var import_node_child_process7 = require("node:child_process");
 var import_node_crypto15 = require("node:crypto");
 var import_node_fs12 = require("node:fs");
 var import_promises27 = require("node:fs/promises");
-var import_node_os10 = require("node:os");
+var import_node_os11 = require("node:os");
 var import_node_path22 = __toESM(require("node:path"), 1);
 var import_promises28 = require("node:timers/promises");
 var windows = process.platform === "win32";
@@ -7411,7 +7472,7 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
     "Cartella di avvio    " + cwd,
     ...cwd === root ? [] : ["Cartella della chat    " + root],
     "Programma    " + file,
-    (0, import_node_os10.hostname)() + " \xB7 " + platform + " " + process.arch + " \xB7 Tempo massimo " + timeoutMs / 1e3 + " s",
+    (0, import_node_os11.hostname)() + " \xB7 " + platform + " " + process.arch + " \xB7 Tempo massimo " + timeoutMs / 1e3 + " s",
     "",
     "Il comando parte nella cartella indicata, senza isolamento. Pu\xF2 usare la rete e accedere anche ai file esterni consentiti al tuo utente.",
     ...flags.length ? ["", "Argomenti", ...flags.map((arg, i) => i + 1 + ")  " + (!arg || /[\x00-\x1f\x7f]|^\s|\s$/u.test(arg) ? JSON.stringify(arg) : arg))] : [],
@@ -7429,11 +7490,11 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
   });
   if (!approved) return { ok: false, denied: true, output: "Comando rifiutato. Comando proposto non eseguito. Non riproporre l\u2019effetto con altri strumenti.", evidence: [] };
   const previous = previousTextSnapshot();
-  const snapshot = async (before2 = false) => {
+  const snapshot2 = async (before2 = false) => {
     if (!op.observeChanges) return;
     const files = /* @__PURE__ */ new Map();
     try {
-      if (root === await (0, import_promises27.realpath)((0, import_node_os10.homedir)())) return;
+      if (root === await (0, import_promises27.realpath)((0, import_node_os11.homedir)())) return;
       await workspaceDigest(
         new Workspace(root, AbortSignal.any([signal, AbortSignal.timeout(1500)])),
         files,
@@ -7456,7 +7517,7 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
     signal.throwIfAborted();
   };
   await recheck();
-  const before = await snapshot(true);
+  const before = await snapshot2(true);
   if (op.observeChanges) await recheck();
   const observed = await runNativeProcess(argv, cwd, timeoutMs, signal);
   const { output: raw, ...receipt3 } = observed;
@@ -7472,7 +7533,7 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
   };
   if (!before || observed.cancelled || observed.nativeStopConfirmed === false) return result2;
   await recheck();
-  const after = await snapshot();
+  const after = await snapshot2();
   if (after) {
     const all = compareFileSnapshots(before, after), fileChanges = all.slice(0, 256);
     result2.changedFiles = fileChanges.map((change) => change.path);
@@ -7495,7 +7556,7 @@ var import_node_path24 = __toESM(require("node:path"), 1);
 
 // src/execution/editor-protection.ts
 var import_promises29 = require("node:fs/promises");
-var import_node_os11 = require("node:os");
+var import_node_os12 = require("node:os");
 var import_node_path23 = __toESM(require("node:path"), 1);
 var deny = (message = "Il percorso \xE8 protetto oppure contiene dati protetti.") => {
   throw new AppError(403, "EDITOR_PROTECTED", message);
@@ -7507,7 +7568,7 @@ function validAbsolute(platform, value2) {
   if (platform !== "win32") return value2.startsWith("/") && !value2.split("/").includes("..");
   return /^[a-z]:[\\/]/iu.test(value2) && !value2.slice(3).split(/[\\/]/u).some((part) => part !== "." && (/[<>:"|?*]|[. ]$/u.test(part) || /~\d+(?:\.|$)/u.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
 }
-function editorProtection(folders = [], platform = process.platform, home = (0, import_node_os11.homedir)(), env8 = process.env) {
+function editorProtection(folders = [], platform = process.platform, home = (0, import_node_os12.homedir)(), env8 = process.env) {
   if (!["win32", "darwin", "linux"].includes(platform) || !validAbsolute(platform, home) || !Array.isArray(folders))
     return invalidSettings();
   const os5 = paths(platform);
@@ -7820,13 +7881,13 @@ function editorGuard(mount, job, settings) {
 }
 
 // src/execution/editor-files.ts
-function desktopWorkingRoot(platform = process.platform, home = (0, import_node_os12.homedir)()) {
+function desktopWorkingRoot(platform = process.platform, home = (0, import_node_os13.homedir)()) {
   return platform === "win32" && import_node_path26.default.win32.dirname(import_node_path26.default.win32.normalize(home)).toLowerCase() === "c:\\users" ? "C:\\Users" : home;
 }
 async function selectedDirectory(directory, deviceRoot = false) {
   const canonical2 = await (0, import_promises30.realpath)(directory);
   const entry = await (0, import_promises30.lstat)(canonical2);
-  const home = await (0, import_promises30.realpath)((0, import_node_os12.homedir)());
+  const home = await (0, import_promises30.realpath)((0, import_node_os13.homedir)());
   if (deviceRoot) {
     const expected = await (0, import_promises30.realpath)(desktopWorkingRoot(process.platform, home));
     if (entry.isDirectory() && canonical2 === expected && canonical2 !== import_node_path26.default.parse(canonical2).root && !workbenchProtectedPath(canonical2))
@@ -7847,7 +7908,7 @@ async function editorChatDirectory(mount, directory, options2 = {}) {
   if (current.path !== mount.path || current.directoryIdentity !== mount.directoryIdentity)
     throw new Error("La radice del progetto \xE8 cambiata.");
   const resolved = normalizedDrive(import_node_path26.default.resolve(directory));
-  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises30.realpath)((0, import_node_os12.homedir)())) : normalizedDrive(current.path);
+  const profile = mount.deviceRoot ? normalizedDrive(await (0, import_promises30.realpath)((0, import_node_os13.homedir)())) : normalizedDrive(current.path);
   const legacy = options2.allowLegacyRoot && resolved === normalizedDrive(current.path);
   if (!import_node_path26.default.isAbsolute(directory) || directory.split(import_node_path26.default.sep).includes("..") || workbenchProtectedPath(directory) || !legacy && resolved !== profile && !resolved.startsWith(profile + import_node_path26.default.sep))
     throw new Error("Scegli una cartella interna alla radice del progetto.");
@@ -8003,7 +8064,7 @@ var EditorSessions = class {
   async desktopScope() {
     const generation = this.generation;
     this.assertDesktop(generation);
-    const home = await (0, import_promises31.realpath)((0, import_node_os13.homedir)());
+    const home = await (0, import_promises31.realpath)((0, import_node_os14.homedir)());
     const root = await selectedDirectory(desktopWorkingRoot(process.platform, home), true);
     const device = await this.device();
     this.assertDesktop(generation);
@@ -8162,7 +8223,7 @@ var EditorSessions = class {
       const key2 = (0, import_node_crypto16.randomBytes)(32).toString("hex");
       selection = { id, endpoint: endpoint2, generation, key: key2, mount: {
         ...folder,
-        host: (0, import_node_os13.hostname)(),
+        host: (0, import_node_os14.hostname)(),
         device: await this.device(),
         platform: process.platform,
         keyDigest: sha256(key2)
@@ -8178,7 +8239,7 @@ var EditorSessions = class {
     const key2 = (0, import_node_crypto16.randomBytes)(32).toString("hex"), keyDigest = sha256(key2);
     const mount = {
       ...folder,
-      host: (0, import_node_os13.hostname)(),
+      host: (0, import_node_os14.hostname)(),
       device,
       platform: process.platform,
       keyDigest
@@ -8498,7 +8559,7 @@ async function editorGitHubIdentity(input, endpoint2, storage, signal) {
 var import_node_crypto18 = require("node:crypto");
 var import_promises33 = require("node:fs/promises");
 var import_node_module = require("node:module");
-var import_node_os14 = require("node:os");
+var import_node_os15 = require("node:os");
 var import_node_path27 = __toESM(require("node:path"), 1);
 var vscode7 = __toESM(require("vscode"), 1);
 var MAX_RUNNING = 4;
@@ -8687,7 +8748,7 @@ var DesktopTerminals = class {
     const session = {
       id: "desktop-" + (0, import_node_crypto18.randomUUID)(),
       serverId: "desktop",
-      serverLabel: (0, import_node_os14.hostname)(),
+      serverLabel: (0, import_node_os15.hostname)(),
       kind: "local",
       cwd,
       cols,
@@ -8815,7 +8876,7 @@ var DesktopTerminals = class {
 // vscode/src/desktop-files.ts
 var import_node_fs13 = require("node:fs");
 var import_promises34 = require("node:fs/promises");
-var import_node_os15 = require("node:os");
+var import_node_os16 = require("node:os");
 var import_node_path28 = __toESM(require("node:path"), 1);
 function portablePath(value2) {
   return value2.length <= 4096 && !workbenchProtectedPath(value2) && value2.split("/").every((part) => part && part !== "." && part !== ".." && !/[:\\\p{Cc}]/u.test(part) && (process.platform !== "win32" || !/[<>?"|*]|[. ]$/u.test(part) && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(part)));
@@ -8824,7 +8885,7 @@ async function assertDesktopRoot(root) {
   if (workbenchProtectedPath(root) || root !== await (0, import_promises34.realpath)(root) || root === import_node_path28.default.parse(root).root)
     throw new Error("Scegli una cartella di lavoro valida.");
   if (process.platform === "win32") {
-    const fromProfile = import_node_path28.default.relative(await (0, import_promises34.realpath)((0, import_node_os15.homedir)()), root);
+    const fromProfile = import_node_path28.default.relative(await (0, import_promises34.realpath)((0, import_node_os16.homedir)()), root);
     if (fromProfile === ".." || fromProfile.startsWith("..\\") || import_node_path28.default.isAbsolute(fromProfile))
       throw new Error("Seleziona una cartella nel tuo profilo di Windows.");
   }
@@ -9298,14 +9359,14 @@ async function desktopGit(host2, root, action, repositoryId, current, location) 
 // vscode/src/media.ts
 var import_node_crypto20 = require("node:crypto");
 var import_promises37 = require("node:fs/promises");
-var import_node_os16 = require("node:os");
+var import_node_os17 = require("node:os");
 var import_node_path31 = __toESM(require("node:path"), 1);
 var vscode9 = __toESM(require("vscode"), 1);
 async function chooseDestination(job) {
   const single = job.outputs.length === 1;
   const file = job.outputs[0];
   const extension = import_node_path31.default.extname(file.name).slice(1);
-  const base = currentEditorFolder()?.uri ?? vscode9.Uri.file((0, import_node_os16.homedir)());
+  const base = currentEditorFolder()?.uri ?? vscode9.Uri.file((0, import_node_os17.homedir)());
   let selected;
   if (single) {
     selected = await vscode9.window.showSaveDialog({
@@ -9558,9 +9619,13 @@ async function check3(host2, manual) {
     await (0, import_promises38.writeFile)(vsix, bytes, { flag: "wx", mode: 384 });
     if (!host2.permitted() || signal.aborted) return "disabled";
     await record(file, { ...entry, attempted: true });
-    if (!host2.permitted() || signal.aborted) return "disabled";
+    if (!host2.permitted() || signal.aborted) {
+      if (previous) await record(file, previous);
+      else await (0, import_promises38.rm)(file);
+      return "disabled";
+    }
     try {
-      await host2.install(vsix);
+      if (await host2.install(vsix) === false) return "failed";
     } catch {
       return "failed";
     }
@@ -9673,6 +9738,7 @@ var CommandView = class {
   configurePromise;
   context;
   hostSubscription;
+  hostRequest = 0;
   editorSessions;
   chatFiles = new ChatFiles();
   chatFileRequest = 0;
@@ -9715,6 +9781,9 @@ var CommandView = class {
     return this.view?.webview.postMessage(message);
   }
   async postHost() {
+    const request2 = ++this.hostRequest;
+    const view = this.view;
+    if (!view) return;
     const folders = (vscode10.workspace.workspaceFolders ?? []).map((folder) => ({
       name: folder.name,
       path: ["file", "vscode-remote"].includes(folder.uri.scheme) ? folder.uri.fsPath : folder.uri.path,
@@ -9724,7 +9793,7 @@ var CommandView = class {
     const host2 = vscode10.env.remoteName ? `Host remoto (${vscode10.env.remoteName})` : "Host locale";
     let machine;
     try {
-      machine = (0, import_node_os17.hostname)();
+      machine = (0, import_node_os18.hostname)();
     } catch {
     }
     const activeFolder = currentEditorFolder()?.uri.fsPath;
@@ -9744,7 +9813,7 @@ var CommandView = class {
       ...machine ? { machine } : {},
       ...vscode10.env.remoteName ? { remoteName: vscode10.env.remoteName } : {}
     };
-    return this.post({ type: "host-context", ...context });
+    if (request2 === this.hostRequest && this.view === view) return this.post({ type: "host-context", ...context });
   }
   async resolveWebviewView(view) {
     this.view = view;
@@ -9766,6 +9835,8 @@ var CommandView = class {
     view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode10.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
   }
   abortAll() {
+    ++this.hostRequest;
+    ++this.chatFileRequest;
     ++this.terminalRequest;
     this.nativeTerminals.clear();
     this.terminals.dispose();
@@ -10020,7 +10091,7 @@ var CommandView = class {
         const image = typeof message.mime === "string" && message.mime.startsWith("image/") ? message.mime : void 0;
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
           throw new Error("Immagine non valida per questo formato.");
-        const destination = await vscode10.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode10.Uri.joinPath(currentEditorFolder()?.uri ?? vscode10.Uri.file((0, import_node_os17.homedir)()), downloadFilename(name)) });
+        const destination = await vscode10.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode10.Uri.joinPath(currentEditorFolder()?.uri ?? vscode10.Uri.file((0, import_node_os18.homedir)()), downloadFilename(name)) });
         if (!destination) {
           await this.post({ type: "savedFile", ok: false, error: "Esportazione annullata." });
           return;
@@ -10062,6 +10133,7 @@ var CommandView = class {
       const endpointPath = apiPath(message.path);
       if (message.type === "saveMedia") {
         const data2 = await saveMedia(await this.client(), endpointPath, controller.signal);
+        controller.signal.throwIfAborted();
         await this.post({ type: "api.result", id, ok: true, status: 200, data: data2 });
         return;
       }
@@ -10071,13 +10143,15 @@ var CommandView = class {
         const response2 = await (await this.client()).request("GET", endpointPath, void 0, controller.signal);
         if (!response2.ok) {
           const error = await boundedJson(response2).catch(() => ({}));
+          controller.signal.throwIfAborted();
           await this.post({ type: "api.result", id, ok: false, status: response2.status, data: { error: error?.error ?? "Download non riuscito." } });
           return;
         }
         const bytes = await downloadBytes(response2);
-        const destination = await vscode10.window.showSaveDialog({ title: "Salva consegna YED1Z", defaultUri: vscode10.Uri.joinPath(currentEditorFolder()?.uri ?? vscode10.Uri.file((0, import_node_os17.homedir)()), name) });
+        const destination = await vscode10.window.showSaveDialog({ title: "Salva consegna YED1Z", defaultUri: vscode10.Uri.joinPath(currentEditorFolder()?.uri ?? vscode10.Uri.file((0, import_node_os18.homedir)()), name) });
         controller.signal.throwIfAborted();
         if (destination) await vscode10.workspace.fs.writeFile(destination, bytes);
+        controller.signal.throwIfAborted();
         await this.post({ type: "api.result", id, ok: true, status: 200 });
         return;
       }
@@ -10216,9 +10290,17 @@ var CommandView = class {
       let data;
       try {
         data = await boundedJson(response);
+        if (!response.body) throw new Error("Risposta senza contenuto.");
       } catch {
-        data = { error: `Il gateway ha risposto HTTP ${response.status}.`, code: "invalid_response" };
+        controller.signal.throwIfAborted();
+        if (response.status === 401) this.terminals.dispose();
+        await this.post({ type: "api.result", id, ok: false, status: response.status, data: {
+          error: response.ok ? "Risposta del gateway incompleta. Controlla lo stato prima di ripetere l\u2019operazione." : `Il gateway ha risposto HTTP ${response.status}.`,
+          code: "invalid_response"
+        } });
+        return;
       }
+      controller.signal.throwIfAborted();
       finishAutomatic?.(response.ok ? data : void 0);
       finishAutomatic = void 0;
       if (method === "GET" && endpointPath.split("?")[0] === "/api/bootstrap" && response.ok && !controller.signal.aborted) {
@@ -10232,14 +10314,16 @@ var CommandView = class {
         if (response.ok) await this.editorSessions.remember(client, data, editorSelection, response.status === 201, response.headers.get("X-Yed1z-Editor-Key-Digest"));
         else if (response.status < 500) await this.editorSessions.discardDesktop(client, editorSelection.mount);
       }
+      controller.signal.throwIfAborted();
       await this.post({ type: "api.result", id, ok: response.ok, status: response.status, data });
     } catch (error) {
+      if (this.requests.get(id) !== controller) return;
       const status = controller.signal.aborted ? 499 : error instanceof GatewayNotConfigured ? 401 : 502;
       await this.post({ type: "api.result", id, ok: false, status, data: { error: controller.signal.aborted ? "Richiesta interrotta." : error instanceof Error ? error.message : "Gateway non raggiungibile.", code: "host_error" } });
     } finally {
       finishAutomatic?.();
       clearTimeout(timer);
-      this.requests.delete(id);
+      if (this.requests.get(id) === controller) this.requests.delete(id);
     }
   }
   async subscribe(after) {
@@ -10248,18 +10332,29 @@ var CommandView = class {
     this.stream = controller;
     let cursor = Number.isSafeInteger(after) && after >= 0 ? after : 0;
     while (!controller.signal.aborted && this.view) {
+      const idle = new AbortController();
+      const signal = AbortSignal.any([controller.signal, idle.signal]);
+      const watchdog = setTimeout(() => idle.abort(), 5e4);
       try {
-        const response = await (await this.client()).request("GET", `/api/events?after=${cursor}`, void 0, controller.signal);
-        if (!response.ok) throw new Error(`Streaming HTTP ${response.status}.`);
+        const response = await (await this.client()).request("GET", `/api/events?after=${cursor}`, void 0, signal);
+        if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("text/event-stream")) {
+          await response.body?.cancel().catch(() => {
+          });
+          throw new Error(`Streaming HTTP ${response.status}.`);
+        }
+        signal.throwIfAborted();
         await this.post({ type: "connection", connected: true });
         await consumeEvents(response, (event) => {
-          if (Number.isSafeInteger(event.id) && Number(event.id) > cursor) cursor = Number(event.id);
+          if (typeof event.type !== "string" || typeof event.id !== "number" || !Number.isSafeInteger(event.id) || event.id !== 0 && event.id <= cursor) return;
+          if (event.id > 0) cursor = event.id;
           if (event.type === "run.updated") this.editorSessions.observeRun(event.projectId, event.runId, event.data?.status);
           void this.post({ type: "event", event });
-        }, controller.signal);
+        }, signal, () => watchdog.refresh());
         if (!controller.signal.aborted) await this.post({ type: "connection", connected: false });
       } catch (error) {
         if (!controller.signal.aborted) await this.post({ type: "connection", connected: false, message: error instanceof Error ? error.message : "Connessione interrotta." });
+      } finally {
+        clearTimeout(watchdog);
       }
       if (controller.signal.aborted) break;
       await new Promise((resolve) => {
