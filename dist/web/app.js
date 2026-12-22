@@ -8593,12 +8593,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       title: c("Autonomia e approvazioni", "Autonomy and approvals"),
       destination: "control",
       action: c("Apri la missione", "Open the mission"),
-      keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom download sha256 full access",
+      keywords: "autonomy scrittura comandi release approval owner permission sandbox automatica manuale personalizzata automatic manual custom download sha256 full access server esecuzione diretta isolated native",
       summary: c("Ogni nuova chat parte in Manuale. Full Access include tutti i permessi di Automatica e offre la massima autonomia nella chat.", "Each new chat starts in Manual mode. Full Access includes all Automatic permissions and offers the highest level of autonomy in the chat."),
       steps: [
         c("Manuale. Controlla la proposta prima di autorizzare modifiche e comandi. Puoi scegliere Manuale in qualsiasi momento dal selettore Approvazioni.", "Manual. Review each proposal before authorizing edits or commands. Choose Manual at any time in the Approvals selector."),
         c("Automatica. Operatori e amministratori possono autorizzare modifiche ai file, ricette configurate e comandi locali ordinari. Verifica macchina e cartella e premi Attiva. La scelta vale per i prossimi invii in questa chat e cartella. Browser ed estensione la ricordano separatamente sul dispositivo.", "Automatic. Operators and administrators can authorize file edits, configured recipes and ordinary local commands. Verify the machine and folder and choose Enable. This applies to future messages in this chat and folder. Your browser and extension remember the choice separately on your device."),
         c("Full Access. Un amministratore pu\xF2 autorizzare nella propria chat anche download e script di progetto come PowerShell. Verifica server e cartella e conferma la durata. Il valore proposto \xE8 un\u2019ora. Sempre mantiene il permesso anche dopo il riavvio. Il selettore diventa arancione. Passaci sopra per vedere la durata.", "Full Access. Administrators can also authorize downloads and project scripts such as PowerShell in their own chats. Verify the server and folder and confirm the duration. The default is one hour. Always keeps access active across restarts. The selector turns orange. Hover over it to see the duration."),
+        c("Nelle tue chat private sui server abilitati, Full Access propone di eseguire i comandi direttamente sul server. Con i permessi dell\u2019utente del server, i comandi possono accedere a rete, servizi e file fuori dalla cartella. L\u2019output pu\xF2 essere condiviso con il modello selezionato. Deseleziona la casella per mantenere l\u2019isolamento.", "In your private chats on supported servers, Full Access offers to run commands directly on the server. With the server user\u2019s permissions, commands can access the network, services and files outside the folder. Output may be shared with the selected model. Uncheck the box to keep commands isolated."),
+        c("Le autorizzazioni precedenti mantengono i comandi isolati. Per aggiornarle, scegli \xABRivedi accesso\xBB sopra il messaggio, verifica server e durata e conferma con \xABAggiorna Full Access\xBB. La modifica vale per i prossimi turni.", "Existing permissions keep commands isolated. To update them, choose \u201CReview access\u201D above the composer, check the server and duration, then confirm with \u201CUpdate Full Access\u201D. The change applies to new turns."),
         c("Per revocare Full Access scegli Manuale oppure conferma Automatica. La revoca vale anche per le azioni successive del turno in corso. Alla scadenza si torna in Manuale. Riprendere un turno o cambiare modello conserva al massimo i permessi originali ancora validi.", "Choose Manual or confirm Automatic to revoke Full Access. Revocation applies to upcoming actions in the current turn as well. Expiry restores Manual mode. Resuming a turn or changing models retains at most its original permissions that are still valid."),
         c("Su Questo PC seleziona la cartella in una finestra attendibile di VS Code. Ogni invio automatico richiede una nuova verifica della cartella. I comandi locali hanno i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.", "On This PC, select the folder in a trusted VS Code window. Each automatic request requires a fresh folder check. Local commands run with your permissions and can access the network and files outside the folder."),
         c("Sui server abilitati puoi chiudere la chat durante un download gi\xE0 autorizzato. In Stato trovi i byte ricevuti e le verifiche di integrit\xE0. Per riprendere dopo un\u2019interruzione, chiedilo nella stessa chat, mantenendo origine, destinazione e SHA-256. I download avviati a mano restano separati.", "On supported servers you can close the chat during an approved download. Status shows received bytes and integrity checks. To resume after an interruption, ask in the same chat with the same source, destination and SHA-256. Manually started downloads stay separate."),
@@ -22386,6 +22388,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       });
       this.q("#revoke-full-access").onclick = () => void this.changeFullAccess().catch((error) => this.showBanner(this.errorMessage(error), true));
+      const review = this.button("", () => this.confirmFullAccess(true), { className: "button small subtle" });
+      review.id = "review-server-execution";
+      review.hidden = true;
+      this.q("#full-access-status").append(review);
       const approvalChanged = (event) => {
         if (this.data && (!event.key || event.key === this.approvalStorageKey())) this.updateComposer();
       };
@@ -22703,22 +22709,38 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const workspace = this.fullAccessScope;
       return workspace ? this.data?.fullAccessGrants?.find((grant) => !!grant.id && grant.conversationId === this.conversationId && grant.expectedWorkspace === workspace && fullAccessCurrent(grant.expiresAt)) : void 0;
     }
-    confirmFullAccess() {
-      const workspace = this.fullAccessWorkspace;
-      if (!workspace) return;
-      if (this.fullAccessGrant) {
+    get canChooseServerExecution() {
+      const project2 = this.project, chat = this.conversation;
+      return this.data?.workbenchFeatures?.adminServerExecution === true && !!this.fullAccessWorkspace && !!project2?.serverId && !project2.editorFolder && !this.usesEditorWorkspace && !!chat && !chat.editorChatFolder && chat.ownerId === this.data.user.id && (chat.visibility ?? "private") === "private";
+    }
+    confirmFullAccess(review = false) {
+      const workspace = this.fullAccessWorkspace, previous = this.fullAccessGrant;
+      const server = this.canChooseServerExecution;
+      if (!workspace || review && (!server || !previous || previous.serverExecution !== void 0)) return;
+      if (previous && !review) {
         this.nextApproval = void 0;
         this.updateComposer();
         return;
       }
       const key = this.approvalStorageKey(), destination = this.approvalDestination, epoch = this.identityEpoch;
       const { dialog, body } = this.modal(
-        this.english ? "Enable Full Access?" : "Attivare Full Access?",
-        this.english ? "Maximum permissions for this chat and folder. You can revoke access at any time." : "Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.",
+        review ? this.english ? "Update Full Access?" : "Aggiornare Full Access?" : this.english ? "Enable Full Access?" : "Attivare Full Access?",
+        review ? this.english ? "This replaces the current permission for new turns. Existing turns keep their original limits." : "La nuova autorizzazione vale per i prossimi turni. Quelli gi\xE0 avviati mantengono i limiti iniziali." : server ? this.english ? "Maximum permissions for this private chat. You can revoke access at any time." : "Permessi massimi per questa chat privata. Puoi revocarli in qualsiasi momento." : this.english ? "Maximum permissions for this chat and folder. You can revoke access at any time." : "Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.",
         "automatic-approval-dialog full-access-dialog"
       );
       this.approvalDetails(dialog, body, this.english ? "YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.");
-      body.append(this.el("p", "fine-print", this.english ? "System installations, elevated privileges and releases still require separate approval. Protected files stay protected." : "Installazioni di sistema, privilegi elevati e rilasci richiedono ancora una conferma separata. I file riservati restano protetti."));
+      const direct = server ? this.input("checkbox") : void 0;
+      if (direct) {
+        direct.name = "serverExecution";
+        direct.checked = true;
+        const field2 = this.field(
+          this.english ? "Run commands directly on the server" : "Esegui i comandi direttamente sul server",
+          direct,
+          this.english ? "Commands run with the server user\u2019s permissions. They can access the network, services and sensitive files, even outside the folder. Output may be shared with the selected model." : "I comandi usano i permessi dell\u2019utente del server. Possono accedere alla rete, ai servizi e a file riservati, anche fuori dalla cartella. L\u2019output pu\xF2 essere condiviso con il modello selezionato."
+        );
+        field2.classList.add("server-execution-choice");
+        body.append(field2, this.el("p", "fine-print", this.english ? "Uncheck to keep commands isolated. System installs, elevated privileges and releases still have separate checks." : "Deseleziona per mantenere i comandi isolati. Installazioni di sistema, privilegi elevati e rilasci restano soggetti a controlli separati."));
+      } else body.append(this.el("p", "fine-print", this.english ? "System installations, elevated privileges and releases still require separate approval. Protected files stay protected." : "Installazioni di sistema, privilegi elevati e rilasci richiedono ancora una conferma separata. I file riservati restano protetti."));
       if (this.usesEditorWorkspace) body.append(this.el("p", "fine-print", this.english ? "Local commands run with your permissions and can access the network and files outside the folder." : "I comandi locali usano i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella."));
       const durations = fullAccessMinutes.map((minutes) => ({
         value: String(minutes),
@@ -22738,43 +22760,45 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const actions = this.el("div", "dialog-actions");
       actions.append(
         this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }),
-        this.button(this.english ? "Enable Full Access" : "Attiva Full Access", async () => {
+        this.button(review ? this.english ? "Update Full Access" : "Aggiorna Full Access" : this.english ? "Enable Full Access" : "Attiva Full Access", async () => {
           if (!dialog.open || this.disposed || epoch !== this.identityEpoch) return;
-          if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination || this.sending || this.fullAccessGrant || this.changingTurns.has(this.conversationId)) throw new Error(this.english ? "The chat or its permissions changed. Review the current workspace." : "La chat o i permessi sono cambiati. Verifica la cartella attuale.");
+          if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination || server !== this.canChooseServerExecution || previous?.id !== this.fullAccessGrant?.id || this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId)) throw new Error(this.english ? "The chat or its permissions changed. Review the current workspace." : "La chat o i permessi sono cambiati. Verifica la cartella attuale.");
           const selected = duration.value === "always" ? "always" : Number(duration.value);
           if (!isFullAccessDuration(selected)) return;
           duration.disabled = true;
+          if (direct) direct.disabled = true;
           try {
-            await this.changeFullAccess(selected);
+            await this.changeFullAccess(selected, false, direct ? direct.checked ? "native-v1" : "isolated-v1" : void 0, previous?.id);
             dialog.close();
           } finally {
             duration.disabled = false;
+            if (direct) direct.disabled = false;
           }
         }, { className: "button primary" })
       );
       body.append(this.field(this.english ? "Duration" : "Durata", duration), note, actions);
     }
-    async changeFullAccess(durationMinutes, automatic = false) {
+    async changeFullAccess(durationMinutes, automatic = false, serverExecution, previousGrantId) {
       const id = this.conversationId, grant = this.fullAccessGrant;
       const scope = grant ? this.fullAccessScope : this.fullAccessWorkspace;
       const key = this.approvalStorageKey(), epoch = this.identityEpoch, destination = this.approvalDestination;
-      if (!scope || this.changingAccess.has(id) || (grant ? durationMinutes !== void 0 : durationMinutes === void 0)) return;
+      if (!scope || this.changingAccess.has(id) || (durationMinutes === void 0 ? !grant : grant?.id !== previousGrantId)) return;
       const url = "/api/conversations/" + encodeURIComponent(id) + "/full-access";
       const valid3 = () => !this.disposed && epoch === this.identityEpoch;
       this.changingAccess.add(id);
       this.updateComposer();
       try {
         let confirmed;
-        if (grant) {
+        if (durationMinutes === void 0 && grant) {
           const result2 = await this.api.request("DELETE", url, { grantId: grant.id });
           if (!result2.ok) throw new Error(this.english ? "Revocation was not confirmed." : "Revoca non confermata.");
         } else {
           const result2 = await this.api.request(
             "POST",
             url,
-            { expectedWorkspace: scope, durationMinutes, confirm: true }
+            { expectedWorkspace: scope, durationMinutes, confirm: true, ...serverExecution && { serverExecution }, ...previousGrantId && { previousGrantId } }
           );
-          if (!result2.grant?.id || result2.grant.conversationId !== id || result2.grant.expectedWorkspace !== scope || !fullAccessCurrent(result2.grant.expiresAt) || result2.grant.expiresAt === null !== (durationMinutes === "always"))
+          if (!result2.grant?.id || result2.grant.conversationId !== id || result2.grant.expectedWorkspace !== scope || result2.grant.id === previousGrantId || result2.grant.serverExecution !== serverExecution || !fullAccessCurrent(result2.grant.expiresAt) || result2.grant.expiresAt === null !== (durationMinutes === "always"))
             throw new Error(this.english ? "Activation was not confirmed." : "Attivazione non confermata.");
           confirmed = result2.grant;
         }
@@ -22800,29 +22824,37 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     renderFullAccess(paused) {
       const previous = this.accessWatch, grant = this.fullAccessGrant, key = this.approvalStorageKey();
       const status = this.q("#full-access-status");
-      status.hidden = !grant || !paused;
+      const review = this.q("#review-server-execution");
+      const offerReview = !!grant && !paused && grant.serverExecution === void 0 && this.canChooseServerExecution;
+      review.hidden = !offerReview;
+      review.disabled = this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId);
+      review.textContent = offerReview ? this.english ? "Review access" : "Rivedi accesso" : "";
+      status.hidden = !grant || !paused && !offerReview;
       if (previous && (previous.key !== key || previous.id !== grant?.id || previous.expiresAt !== grant?.expiresAt)) {
         clearTimeout(previous.timer);
         this.accessWatch = void 0;
-        if (previous.key === key && !grant) this.toast(previous.expiresAt !== null && Date.parse(previous.expiresAt) <= Date.now() ? this.english ? "Full Access expired." : "Full Access scaduto." : this.english ? "Full Access is no longer active." : "Full Access non \xE8 pi\xF9 attivo.");
+        if (previous.key === key && !grant) this.toast(previous.expiresAt !== null && Date.parse(previous.expiresAt) <= Date.now() ? this.english ? "Full Access expired." : "Full Access scaduto." : this.english ? "Full Access is no longer active." : "Full Access non \xE8 pi\xF9 attivo.", false, "access-notice");
       }
       if (!grant) {
         status.querySelector("span").textContent = "";
         return "";
       }
+      this.q("#toasts").querySelector(".access-notice")?.remove();
       if (!this.accessWatch) {
         if (this.chatAutomatic) this.saveChatApproval(key);
         const timer = grant.expiresAt === null ? void 0 : setTimeout(() => this.updateComposer(), Math.max(1, Date.parse(grant.expiresAt) - Date.now() + 1));
         this.accessWatch = { key, id: grant.id, expiresAt: grant.expiresAt, timer };
       }
       const duration = grant.expiresAt === null ? this.english ? "Full Access until revoked" : "Full Access fino a revoca" : (this.english ? "Full Access until " : "Full Access fino al ") + this.dateTime(grant.expiresAt);
-      const text = !paused ? "" : !this.fullAccessWorkspace ? this.english ? "Full Access paused. Reconnect the original folder." : "Full Access sospeso. Ricollega la cartella originale." : this.english ? "Full Access \xB7 Paused for the next turn" : "Full Access \xB7 Sospeso per il prossimo turno";
+      const text = offerReview ? this.english ? "Server commands are isolated." : "I comandi sul server sono isolati." : !paused ? "" : !this.fullAccessWorkspace ? this.english ? "Full Access paused. Reconnect the original folder." : "Full Access sospeso. Ricollega la cartella originale." : this.english ? "Full Access \xB7 Paused for the next turn" : "Full Access \xB7 Sospeso per il prossimo turno";
       const label3 = status.querySelector("span");
       if (label3.textContent !== text) label3.textContent = text;
       const revoke = this.q("#revoke-full-access");
+      revoke.hidden = !paused;
       revoke.disabled = this.changingAccess.has(this.conversationId);
       revoke.textContent = paused ? this.english ? "Revoke" : "Revoca" : "";
-      return duration + (this.english ? ". Choose Manual or Automatic to revoke." : ". Scegli Manuale o Automatica per revocare.");
+      const execution = grant.serverExecution === "native-v1" ? this.english ? "Commands run directly on the server. " : "I comandi vengono eseguiti direttamente sul server. " : grant.serverExecution === "isolated-v1" || offerReview ? this.english ? "Server commands are isolated. " : "I comandi sul server sono isolati. " : "";
+      return execution + duration + (this.english ? ". Choose Manual or Automatic to revoke." : ". Scegli Manuale o Automatica per revocare.");
     }
     get currentApproval() {
       if (!this.canChooseAutomatic) return;
@@ -26307,7 +26339,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const signedIn = () => !this.disposed && epoch === this.identityEpoch;
       const editor = this.api.native && !!current2.spec?.editorWorkspace?.sessionId;
       const choice = this.currentApproval;
-      const changed = current2.fullAccess?.grantId !== choice?.fullAccessGrantId || !!current2.fullAccess && current2.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt;
+      const changed = current2.fullAccess?.grantId !== choice?.fullAccessGrantId || !!current2.fullAccess && (current2.fullAccess.serverExecution !== this.fullAccessGrant?.serverExecution || current2.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt);
       const fullAccessGrantId = changed ? void 0 : choice?.fullAccessGrantId;
       const permissions = {
         write: !changed && current2.permissions.write && !!choice?.permissions.write,
@@ -35179,10 +35211,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }, { className: "button small" }));
       container.append(notice);
     }
-    toast(text, error = false) {
+    toast(text, error = false, notice) {
       const stack = this.q("#toasts"), previous = stack.lastElementChild;
       if (!error && previous?.matches(".toast:not(.error, .delivery-notice)") && previous.textContent === text) previous.remove();
       const toast = this.el("div", error ? "toast error" : "toast", text);
+      if (notice) {
+        stack.querySelector("." + notice)?.remove();
+        toast.classList.add(notice);
+      }
       stack.append(toast);
       setTimeout(() => toast.remove(), 5500);
     }

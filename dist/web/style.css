@@ -6433,7 +6433,12 @@ body:has(.control-room-interface) { padding: 0; }
 }
 #full-access-status > span { flex: 1 1 12em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #full-access-status > button { margin-inline-start: auto; }
-.full-access-dialog .form-field { margin-block-start: var(--room-group-gap); }
+.dialog.full-access-dialog .form-field { margin-block-start: var(--room-group-gap); }
+.full-access-dialog .server-execution-choice > label { font-weight: 600; }
+.dialog.full-access-dialog .server-execution-choice:has(> input:checked) {
+  border-inline-start: 2px solid var(--amber);
+}
+.full-access-dialog .server-execution-choice:has(> input:checked) .fine-print { color: var(--text); }
 :root[data-theme] .control-room-shell .composer-tools #draft-conflict {
   color: var(--amber); border: 1px solid var(--room-divider);
 }
@@ -7444,8 +7449,8 @@ fieldset.choice-panel {
 .media-mesh-dialog label { display: grid; grid-template-columns: 7em minmax(0,1fr); align-items: center; gap: var(--room-gap); }
 .media-mesh-dialog input { inline-size: 100%; min-inline-size: 0; accent-color: var(--accent); }
 .media-actions > .button { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
-.model-choice-dialog .team-auto-option {
-  min-height: 76px; padding: 12px 14px;
+#app .model-choice-dialog .model-option.team-auto-option {
+  height: auto; min-height: 76px; padding: 14px;
   border-color: var(--picker-divider); background: var(--panel);
 }
 .model-choice-footer {

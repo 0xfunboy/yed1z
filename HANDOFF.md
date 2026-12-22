@@ -1,5 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Full Access sui server Linux**
+
+Sorgenti `580e16007137`, runtime `70641c5a27bf`, VSIX `552a50f31567`. Il [verbale di verifica](release/evidence/yed1z-admin-host-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
+
+In una propria chat privata su un server Linux, l’amministratore può attivare **Full Access** in webapp o in VS Code. Per eseguire i comandi con i permessi dell’utente del server, lascia selezionata **Esegui i comandi direttamente sul server**, verifica la destinazione, scegli la durata e conferma. I comandi possono accedere alla rete, ai servizi e ai file riservati anche fuori dalla cartella. Il modello selezionato può ricevere l’output. Restano i controlli separati per privilegi elevati, installazioni di sistema e rilasci.
+
+Deseleziona la casella per mantenere l’isolamento. Per revocare l’autorizzazione, passa a **Manuale**. Le autorizzazioni precedenti mantengono i limiti iniziali. Per passare ai comandi diretti serve una nuova conferma. L’accesso diretto vale per l’agente principale nei nuovi turni della chat e della cartella autorizzate. Missioni, attività in background e agenti delegati restano esclusi. Gli operatori e le cartelle gestite dal computer locale conservano le protezioni esistenti.
+
+Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Arresto dei comandi e passaggi della chat**
 
 Sorgenti `bf902e613d69`, runtime `88f2cc30dc1d`, VSIX `38d285a78dcd`. Il [verbale di verifica](release/evidence/yed1z-command-result-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
@@ -9,8 +21,6 @@ Dopo un timeout, la conferma di arresto permette al modello di usare i risultati
 Ogni passaggio numerato ha una spiegazione. L’attività è indicata sulla singola riga e con un punto quando l’elenco è chiuso. La verifica manuale facoltativa è nei dettagli dell’operazione.
 
 La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/910bd082e77ba3752d948d8f02afd35ba733d118) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/910bd082e77ba3752d948d8f02afd35ba733d118/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il recupero ha confermato l’arresto del comando scaduto, mantenendo la ricevuta e l’output parziale. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51126332361) della pubblicazione sono superate.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Chiusura della scaletta dei passaggi**
 
