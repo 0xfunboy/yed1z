@@ -47,7 +47,7 @@ function revealStep(target: HTMLLIElement, expand: boolean) {
 }
 
 /** An earlier asynchronous action can be hundreds of steps above the last row. */
-function activeStepButton(ui: Controls, panel: HTMLDetailsElement) {
+export function activeStepButton(ui: Controls, panel: HTMLDetailsElement) {
     const en = ui.document.documentElement.lang === 'en';
     const multiple = panel.querySelectorAll('[data-phase]').length > 1;
     const label = en ? 'Go to active step' : 'Vai al passaggio attivo';
@@ -62,26 +62,6 @@ function activeStepButton(ui: Controls, panel: HTMLDetailsElement) {
             revealStep(target,false);
         }
     }, {className:'message-footer-action activity-jump',icon:'down',title});
-}
-
-/** When the transcript follows the last row, the first active transfer can be
- * far off-screen. Keep a single jump control next to the visible live state. */
-export function liveNavigator(ui: Controls, heading: HTMLElement, panel: HTMLDetailsElement) {
-    const jump = panel.querySelector('[data-phase]') ? activeStepButton(ui,panel) : undefined;
-    if (jump) heading.append(jump);
-    const status = panel.querySelector('.model-progress-state');
-    if (!status || !panel.querySelector(':scope > ol > .progress-item:nth-child(9)')) return;
-    const footer = ui.el('div','progress-live-footer');
-    const hint = status.cloneNode(true) as HTMLElement;
-    hint.removeAttribute('role');
-    hint.setAttribute('aria-hidden','true');
-    footer.append(hint);
-    panel.append(footer);
-    if (jump) {
-        const place = () => (panel.open ? footer : heading).append(jump);
-        panel.addEventListener('toggle',place);
-        place();
-    }
 }
 
 export function stepReference(ui: Controls, target: HTMLLIElement, recovered: boolean, retrying?: boolean) {

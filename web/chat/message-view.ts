@@ -5,7 +5,7 @@ import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
-import { failureFilter, liveNavigator } from './activity-filter.ts';
+import { activeStepButton, failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
@@ -291,7 +291,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       if (currentRun?.delivery?.status==='partial' || currentRun?.delivery?.status==='blocked') heading.dataset.tone='warning';
     }
     heading.append(description);
-    if (live && progress?.matches('details')) liveNavigator(ui,heading,progress as HTMLDetailsElement);
+    if (live && progress?.matches('details') && progress.querySelector('[data-phase]')) {
+      heading.append(activeStepButton(ui,progress as HTMLDetailsElement));
+    }
     if ((live || delivery) && currentRun && !revoked && ui.workStatus)
       heading.append(ui.button(english ? 'Status' : 'Stato',()=>ui.workStatus!(currentRun),
         {className:'message-footer-action operation-summary-details work-status',icon:'activity'}));

@@ -40,8 +40,8 @@ function measurements({seconds,tokens,limit}:Sample,en:boolean) {
     return duration+' · '+format.format(tokens)+(limit?' / '+format.format(limit):'')+(en && tokens!==1?' tokens':' token');
 }
 
-/** A single ephemeral sample for the current chat, shared by the heading
- * and its long-list footer. Never add progress ticks to the task history or
+/** One ephemeral sample for the current chat heading.
+ * Never add progress ticks to the task history or
  * re-render an open disclosure on every sample. */
 export class LiveInference {
     private runId?:string;

@@ -679,7 +679,7 @@ for(const native of [true,false]) test('one chronological disclosure highlights 
     assert.deepEqual(Array.from(groups(),g=>g.querySelector('.progress-count')?.textContent),['69']);
     assert.equal(groups()[0].querySelector('[data-executing]')?.getAttribute('data-step'),'63');
     assert.equal(groups()[0].querySelector('[data-step="69"]')?.hasAttribute('data-executing'),false);
-    assert.equal(groups()[0].querySelector('.progress-live-footer .model-progress-current')?.textContent,'#63 · Download nel progetto');
+    assert.equal(groups()[0].querySelector('summary .model-progress-current')?.textContent,'#63 · Download nel progetto');
     groups()[0].open=false;
     task.actions[62].output='43%'; await app.refresh();
     assert.deepEqual(Array.from(groups(),g=>g.open),[false]);
@@ -696,7 +696,7 @@ for(const native of [true,false]) test('one chronological disclosure highlights 
     assert.equal(groups().length,1);
     assert.equal(groups()[0].querySelectorAll('[data-executing]').length,0);
     assert.equal(groups()[0].querySelector('.model-progress-current'),null);
-    assert.equal(groups()[0].querySelector('.progress-live-footer .model-progress-last')?.textContent,'Ultimo passaggio #69 · Verifica SHA-256 · Tentativo fallito');
+    assert.equal(groups()[0].querySelector('summary .model-progress-last')?.textContent,'Ultimo passaggio #69 · Verifica SHA-256 · Tentativo fallito');
     assert.equal(root.querySelector('.activity-jump'),null);
     assert.ok(groups()[0].querySelector('[data-step="63"] .trace-tool[open]'));
     assert.equal(groups()[0].querySelectorAll('.progress-item').length,69);
@@ -802,11 +802,10 @@ for (const native of [false,true]) test('measured model activity stays in one di
     assert.equal(group().open,false);
     assert.equal(root.ownerDocument.activeElement,heading);
     assert.equal(group().querySelectorAll('li.progress-item').length,10);
-    for(const host of ['summary','.progress-live-footer']) {
-        const sample=group().querySelector(host+' [data-sample]')!;
-        assert.equal(sample.querySelector('.model-progress-label')?.textContent,'Generazione in corso');
-        assert.equal(sample.querySelector('.model-progress-reading')?.textContent,'10 min 15 s · 32.000 / 65.536 token');
-    }
+    assert.equal(group().querySelectorAll('[data-sample]').length,1);
+    const sample=group().querySelector('summary [data-sample]')!;
+    assert.equal(sample.querySelector('.model-progress-label')?.textContent,'Generazione in corso');
+    assert.equal(sample.querySelector('.model-progress-reading')?.textContent,'10 min 15 s · 32.000 / 65.536 token');
     assert.doesNotMatch(root.textContent!,/INTERNAL/);
     setLanguage('en');
     await app.refresh();

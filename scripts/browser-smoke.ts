@@ -2374,7 +2374,9 @@ try {
                 await layout(ui,screenshot+'-active-'+width);
                 await panel.locator(':scope > summary').press('Enter');
                 assert.equal(await panel.getAttribute('open'),null);
-                await reply.locator('.activity-jump').click();
+                await reply.locator('.message-operation-summary .activity-jump').click();
+                assert.equal(await panel.locator(':scope > ol.trace-summary + button.turn-collapse:last-child').count(),1);
+                assert.equal(await panel.locator('.model-progress-state').count(),1);
                 assert.equal(await panel.locator('[data-executing] summary:focus').count(),1);
                 const rows = await closedActions(panel,count);
                 const partial = panel.locator('li.progress-item').nth(count);

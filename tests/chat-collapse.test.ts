@@ -25,13 +25,21 @@ for (const native of [false,true]) test('collapse from the bottom of live steps 
   const {root,app} = await setup(t,api);
   const steps = () => root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
   assert.ok(steps().open);
-  assert.ok(steps().querySelector('.progress-live-footer'));
+  const checkLayout = () => {
+    assert.equal(steps().querySelectorAll('.model-progress-state').length,1);
+    assert.ok(steps().querySelector(':scope > summary .model-progress-state'));
+    assert.equal(footer(steps()).previousElementSibling,steps().querySelector(':scope > ol.trace-summary'));
+    assert.equal(steps().querySelector('.activity-jump'),null);
+    assert.equal(root.querySelectorAll('[data-message-id=m2] .message-operation-summary .activity-jump').length,1);
+  };
+  checkLayout();
   assert.equal(steps().querySelector('.trace-tool .turn-collapse'),null);
   assert.equal(steps().querySelectorAll('button.turn-collapse').length,1);
   assert.equal(steps().querySelector('.trace-reasoning'),null);
   footer(steps()).focus();
   task.reasoningSummary.text += '\n\nConfronto i risultati.';
   await app.refresh();
+  checkLayout();
   assert.equal(root.ownerDocument.activeElement,footer(steps()));
   assert.match(footer(steps()).getAttribute('aria-label')!,/Comprimi · Passaggi/);
   const heading = steps().querySelector('summary')!;
