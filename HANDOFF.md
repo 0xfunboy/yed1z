@@ -12,6 +12,10 @@ Nelle installazioni che autorizzano l’adattatore HTTP di Anthropic, il coordin
 
 L’alias storico `qwen38-uncensored-gufo` conserva 252.928 token in ingresso, 8.192 in uscita e 1.024 di margine. Per il ripristino, il pacchetto precedente coincide con quello in esercizio prima del rilascio.
 
+Le prove in produzione hanno coperto 19 combinazioni di profilo e livello. Per ciascuno dei quattro profili locali due richieste aritmetiche al livello più alto hanno restituito il risultato corretto. La prima ha usato il budget automatico e la seconda ha richiesto un limite di 65.536 token. Le prove brevi verificano l’accettazione del limite. Il conteggio comprende ragionamento e risposta. La soglia interna del profilo GLM Flash Maya-XS resta di 8.192 token di ragionamento, con un margine di 512 per concludere.
+
+Il runtime pubblicato in `133a5d4af8a2` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **22 dicembre 2026 · Catalogo locale, contesto e ragionamento**
