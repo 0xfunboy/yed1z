@@ -1,3 +1,4 @@
+import { confirmedSandboxStop } from './process-outcome.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import { INSPECTION_DURATION_MS, validateFileInspection } from './file-inspection.ts';
 import { workbenchProtectedPath } from './workbench-protection.ts';
@@ -44,11 +45,16 @@ export function executeRemoteAsset(request:AssetExportRequest, read:ResolvedAsse
   return executeRemote({...request,operation:asset.intent},asset);
 }
 /** Inspect only the original, journal-gated process. Never resubmit its argv. */
-export async function confirmedUnstartedProcess(target:ExecutionTarget, workspace:string, operationId:string, signal:AbortSignal):Promise<boolean> {
-  if (target.kind!=='ssh' || !target.resourceMachineId || !validOperationId(operationId)) return false;
+export async function inspectRemoteProcess(target:ExecutionTarget, workspace:string, operationId:string, signal:AbortSignal) {
+  if (target.kind!=='ssh' || !target.resourceMachineId || !validOperationId(operationId)) return;
   const resource=await canonicalWorkspaceResource(target,workspace);
-  const proof=await executeRemoteOnce({target,workspace,signal,operation:{kind:'inspect_process',operationId,resource},approve:async()=>false});
-  return proof.ok && isDeepStrictEqual(proof.data,{notStarted:true,operationId,generation:target.runnerGeneration??1,targetId:target.id,workspace,resource});
+  const proof=await executeRemoteOnce({target,workspace,signal,operation:{kind:'inspect_process',operationId,resource,includeStopped:true},approve:async()=>false});
+  if (!proof.ok || !proof.data || signal.aborted) return;
+  const {stopped,notStarted,...binding}=proof.data as {stopped?:ExecutionResult;notStarted?:boolean};
+  if (!isDeepStrictEqual(binding,{operationId,generation:target.runnerGeneration??1,targetId:target.id,workspace,resource})) return;
+  if (notStarted===true && !stopped) return {notStarted:true} as const;
+  if (notStarted===false && stopped?.ok===false && !stopped.denied && typeof stopped.output==='string' &&
+      confirmedSandboxStop(stopped.evidence,target.id,workspace,operationId)) return {notStarted:false,stopped} as const;
 }
 
 /** One-shot SSH runner. The optional asset stream is a correlated reply to an
@@ -60,8 +66,9 @@ export async function executeRemote(request: ExecutionRequest, asset?:AssetSende
       if (!(error instanceof RemoteExecutionUncertainError) || request.signal.aborted ||
           error.operationId!==request.operationId) throw error;
       const signal=AbortSignal.any([request.signal,AbortSignal.timeout(12_000)]);
-      const stopped=await confirmedUnstartedProcess(request.target,request.workspace??'.',request.operationId,signal).catch(()=>false);
+      const stopped=await inspectRemoteProcess(request.target,request.workspace??'.',request.operationId,signal).catch(()=>undefined);
       if (!stopped) throw error;
+      if (!stopped.notStarted) return stopped.stopped;
       return {ok:false,output:'Comando non avviato. Il registro del server conferma che il processo non è partito.',
         data:{notStarted:true,reason:'runner_stopped'},evidence:[]};
     }

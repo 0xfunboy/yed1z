@@ -607,6 +607,61 @@ test('a new user request after a denied turn can repair its missing proposal and
     assert.equal(f.tools(correction.id).filter(item=>item.ok&&item.title==='write_file').length,1);
 });
 
+test('a confirmed sandbox timeout preserves partial output and continues the HTTP turn without approval or replay', {skip: process.platform !== 'linux', timeout: 30000}, async t=>{
+    const command=(id:string,timeoutMs:number)=>response('',[{id,name:'run_command',arguments:JSON.stringify({
+        executable:'node',args:['check.cjs'],cwd:'project',timeoutMs,
+    })}]);
+    let step=0;
+    const f=await fixture(t,async()=>{
+        switch (++step) {
+            case 1:return command('slow-check',1500);
+            case 2:return response('',[{id:'verify',name:'read_file',arguments:'{"path":"project/proof.txt"}'}]);
+            case 3:return command('same-check',2500);
+            case 4:return response('Verifica interrotta per timeout. Ho controllato il file scritto prima dello stop.');
+            default:return response('Pronto.');
+        }
+    });
+    await mkdir(path.join(f.workspace,'project'));
+    await writeFile(path.join(f.workspace,'project/check.cjs'),
+        'require("node:fs").appendFileSync("proof.txt","once\\n");console.log("partial-marker");setInterval(()=>{},1000);');
+    const base='/api/conversations/'+f.conversation.id;
+    const issued=await f.api(base+'/full-access',{expectedWorkspace:f.destination,confirm:true,durationMinutes:60});
+    assert.equal(issued.status,200,JSON.stringify(issued.data));
+    const start=await f.api(base+'/messages',{text:'Controlla il progetto e riferisci il risultato.',mode:'chat',
+        routeId:f.route.id,permissions:{write:true,commands:true},expectedWorkspace:f.destination,fullAccessGrantId:issued.data.grant.id});
+    assert.equal(start.status,202,JSON.stringify(start.data));
+    const run=await f.done(start.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.operations?.length,1);
+    assert.equal(run.operations[0]?.state,'failed');
+    assert.equal(run.operations[0]?.fullAccessApproved,true);
+    assert.equal(run.operations[0]?.reconciliation,undefined);
+    const action=run.tasks[0]!.actions!.find(a=>a.id===run.operations![0]!.id);
+    assert.equal(action?.status,'failed');
+    assert.equal(action.terminal?.interruption,'timeout');
+    assert.equal(action.terminal.sandboxStopConfirmed,true);
+    assert.equal(action.terminal.outputTruncated,true);
+    assert.match(action.terminal.output??'',/partial-marker/);
+    assert.equal(f.app.store.all<Approval>('approval').filter(a=>a.runId===run.id).length,0);
+    const proof=f.tools(run.id);
+    assert.equal(proof.filter(e=>e.title==='run_command').length,1);
+    assert.match(proof.find(e=>e.title==='read_file' && e.ok)?.output??'',/once/);
+    assert.equal(await readFile(path.join(f.workspace,'project/proof.txt'),'utf8'),'once\n');
+    assert.equal(f.calls.length,4);
+    const receipt=JSON.parse(f.calls[1].messages.find(m=>m.role==='tool' && m.toolCallId==='slow-check')!.content);
+    assert.equal(receipt.ok,false);
+    assert.equal(receipt.timedOut,true);
+    assert.equal(receipt.sandboxStopConfirmed,true);
+    assert.equal(receipt.outputPartial,true);
+    assert.match(receipt.output,/partial-marker/);
+    assert.equal(receipt.evidenceId,action.evidenceId);
+    const retry=JSON.parse(f.calls[3].messages.find(m=>m.role==='tool' && m.toolCallId==='same-check')!.content);
+    assert.equal(retry.notRepeated,true);
+    assert.equal(retry.evidenceId,action.evidenceId);
+    const next=await f.done(await f.send('Sei pronto?'));
+    assert.equal(next.status,'succeeded',next.error);
+});
+
 test('a command timeout retains an uncertain effect and never triggers completion repair or replay',async t=>{
     const f=await fixture(t,async()=>response('',[{id:'uncertain-command',name:'run_command',arguments:'{"recipeId":"bounded-timeout"}'}]));
     f.app.config.targets[0].commands.push({id:'bounded-timeout',label:'Bounded timeout',timeoutMs:500,

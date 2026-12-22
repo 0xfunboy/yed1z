@@ -3,7 +3,7 @@ import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import { dependencyLinkCounts, historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { describeAction } from './action-description.ts';
+import { describeAction, stopConfirmed } from './action-description.ts';
 import { actionOutcome } from './action-outcome.ts';
 
 type Controls = Pick<ViewControls, 'document'|'el'|'button'|'pill'> & {
@@ -90,7 +90,7 @@ export function terminalRow(receipt: TerminalReceipt, ui: Controls, source: stri
     const interrupted = receipt.interruption==='timeout' ? (en ? 'Timed out' : 'Tempo scaduto')
         : receipt.interruption==='cancelled' ? (en ? 'Cancelled' : 'Annullato') : '';
     const metadata = [source,receipt.cwd,interrupted,
-        receipt.nativeStopConfirmed && (en ? 'Process stopped' : 'Processo terminato'),
+        stopConfirmed(receipt) && (en ? 'Process stopped' : 'Processo terminato'),
         typeof receipt.exitCode === 'number' ? 'exit ' + receipt.exitCode : ''].filter(Boolean).join(' · ');
     if (metadata) row.append(outcomeBox(ui,metadata,true));
     const links=dependencyLinkCounts(receipt);

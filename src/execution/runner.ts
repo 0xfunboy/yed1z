@@ -142,9 +142,12 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
           }
           if (operation.kind==='inspect_process') {
             const resource=await canonicalWorkspaceResource(target,workspace);
-            const notStarted=isDeepStrictEqual(operation.resource,resource) && getJournal().inspectProcess(operation.operationId,target.id,workspace,resource,generation);
-            complete({ok:notStarted,output:notStarted?'Comando non avviato.':'Esito da verificare.',evidence:[],
-              data:{notStarted,operationId:operation.operationId,generation,targetId:target.id,workspace,resource}});
+            const same=isDeepStrictEqual(operation.resource,resource);
+            const notStarted=same && getJournal().inspectProcess(operation.operationId,target.id,workspace,resource,generation);
+            const stopped=same && !notStarted && operation.includeStopped
+              ? await getJournal().stoppedProcess(operation.operationId,target.id,workspace,resource,generation) : undefined;
+            complete({ok:notStarted || !!stopped,output:notStarted?'Comando non avviato.':stopped?'Arresto confermato.':'Esito da verificare.',evidence:[],
+              data:{notStarted,operationId:operation.operationId,generation,targetId:target.id,workspace,resource,...(stopped && {stopped})}});
             return;
           }
           if (operation.kind === 'receipt' || operation.kind === 'reconcile_receipt' || operation.kind === 'inspect_download') {
@@ -223,7 +226,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                 throw new Error('Download connection lost.');
               if(stopped && attachment)await awaitStageStop(getJournal(),operationId!);
               const receipt = getJournal().finish(operationId!, result);
-              if (receipt.state === 'uncertain' && result.ok) throw Object.assign(new Error('A command returned while a recorded process group is still alive. Reconcile the node before continuing.'), { code: 'REMOTE_UNCERTAIN' });
+              if (receipt.state === 'uncertain' && (result.ok || result.evidence.some(e=>e.sandboxStopConfirmed))) throw Object.assign(new Error('A command returned while a recorded process group is still alive. Reconcile the node before continuing.'), { code: 'REMOTE_UNCERTAIN' });
             }
             const inventory = negotiated && operation.kind === 'attest-workspace' && result.ok && target.infrastructure &&
               typeof frame.inventoryBinding === 'string' && frame.inventoryBinding === infrastructureAgreement(target);

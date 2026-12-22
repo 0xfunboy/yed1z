@@ -2374,10 +2374,15 @@ try {
                 await layout(ui,screenshot+'-active-'+width);
                 await panel.locator(':scope > summary').press('Enter');
                 assert.equal(await panel.getAttribute('open'),null);
-                await reply.locator('.message-operation-summary .activity-jump').click();
+                const marker = panel.locator(':scope > summary .model-progress-state[data-active-step][aria-label]');
+                assert.equal(await reply.locator('.activity-jump,.model-progress-current').count(),0);
+                assert.ok(await marker.isVisible());
+                assert.equal(await marker.textContent(),'');
+                await panel.locator(':scope > summary').press('Enter');
                 assert.equal(await panel.locator(':scope > ol.trace-summary + button.turn-collapse:last-child').count(),1);
                 assert.equal(await panel.locator('.model-progress-state').count(),1);
-                assert.equal(await panel.locator('[data-executing] summary:focus').count(),1);
+                assert.ok(await marker.isHidden());
+                assert.ok(await panel.locator('[data-executing] summary .pill').isVisible());
                 const rows = await closedActions(panel,count);
                 const partial = panel.locator('li.progress-item').nth(count);
                 const hasMore = summarized ? width===1366 : width===360;

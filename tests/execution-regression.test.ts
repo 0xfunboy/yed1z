@@ -342,6 +342,46 @@ test('SSH process recovery requires a dead launcher, matching gate and no child,
   assert.equal(journal.admit('different-operation',f.target,'.',op,resource,1).replay,false);
 });
 
+test('SSH timeout receipt requires a specific closed sandbox child and never claims rollback', {skip:process.platform!=='linux'},async t=>{
+  const f=await fixture(t),resource=await canonicalWorkspaceResource(f.target,'.');
+  const journal=new RunnerJournal(f.state,[f.workspace]);
+  t.after(()=>journal.close());
+  const id='stopped-command',task={kind:'process' as const,executable:'pnpm',args:['run','test']};
+  const {receipt}=journal.admit(id,f.target,'.',task,resource,1);
+  const startedAt=receipt.startedAt;
+  const terminal={command:'pnpm run test',cwd:'.',exitCode:null,outputTruncated:false};
+  const result:ExecutionResult={ok:false,output:'partial',data:{sandbox:'linux-bwrap-v1'},evidence:[{
+    kind:'process',targetId:f.target.id,workspace:'.',startedAt,finishedAt:startedAt,timedOut:true,
+    operationId:id,sandboxStopConfirmed:true,signal:'SIGTERM',exitCode:null,terminal}]};
+  const save=(value:typeof receipt)=>journal.db.prepare('UPDATE receipts SET body=? WHERE operation_id=?').run(JSON.stringify(value),id);
+  const child={pid:2_147_483_646,identity:'fixture',startedAt,closedAt:startedAt};
+  const dead={...receipt,runnerPid:2_147_483_647,processes:[child]};
+  save({...dead,processes:[{...child,closedAt:undefined}]});
+  assert.equal(journal.finish(id,result).state,'uncertain');
+  save(dead);
+  const finished=journal.finish(id,result);
+  assert.equal(finished.state,'failed');
+  assert.ok(finished.stopVerifiedAt);
+  const inspect=()=>journal.stoppedProcess(id,f.target.id,'.',resource,1);
+  assert.equal(await journal.stoppedProcess(id,'another','.',resource,1),undefined);
+  assert.equal(await journal.stoppedProcess(id,f.target.id,'other',resource,1),undefined);
+  assert.equal(await journal.stoppedProcess(id,f.target.id,'.',{...resource,path:'other'},1),undefined);
+  save({...finished,processes:[]});
+  assert.equal(await inspect(),undefined);
+  save({...finished,processes:[{...child,pid:process.pid,identity:receipt.processIdentity}]});
+  assert.equal(await inspect(),undefined);
+  save({...finished,result:{...result,evidence:[{...result.evidence[0],operationId:'different'}]}});
+  assert.equal(await inspect(),undefined);
+  save(finished);
+  assert.deepEqual(await inspect(),result);
+  const control={kind:'inspect_process' as const,operationId:id,resource,includeStopped:true};
+  const reply=await runner(f,control,'check-stopped').completed;
+  assert.equal(reply.result?.ok,true,reply.error?.error);
+  assert.deepEqual(reply.result?.data,{operationId:id,generation:1,targetId:f.target.id,workspace:'.',resource,notStarted:false,stopped:result});
+  assert.equal(journal.get(id)?.reconciliation,undefined);
+  assert.equal(journal.admit(id,f.target,'.',task,resource,1).replay,true);
+});
+
 test('SSH link loss before process launch sends one receipt check and never resends the command', {skip:process.platform!=='linux'},async t=>{
   const f=await fixture(t);
   f.target.resourceMachineId='fixture-machine';

@@ -12,6 +12,7 @@ import { commandSandboxAvailable, COMMAND_SANDBOX, unavailableExecutable } from 
 import { processResourceScope, stopProcessScope } from '../src/execution/process-resources.ts';
 import { recoveryFeedback } from '../src/orchestration/tool-recovery.ts';
 import { workspaceActionResult } from '../src/orchestration/workspace-tool-trace.ts';
+import { MAX_PROCESS_MS, processTimeout } from '../src/execution/process-limit.ts';
 import { runProcess } from '../src/execution/process.ts';
 import type { ExecutionApproval, ExecutionTarget } from '../src/execution/types.ts';
 import { EDITOR_NATIVE_CONSENT_MS, type EditorMount } from '../src/editor-workspace-protocol.ts';
@@ -19,6 +20,17 @@ import { EditorWorkspaces } from '../src/editor-workspaces.ts';
 import { Store } from '../src/store.ts';
 import { sha256 } from '../src/execution/workspace.ts';
 import type { Project } from '../src/contracts.ts';
+
+test('project checks have transport headroom and explicit short timeouts are honored',()=>{
+    for (const [executable,...args] of [['pnpm','run','test'],['npm.cmd','run','build'],['cargo','test'],
+        ['node','--test','one.js'],['python3','-m','pytest'],['yarn','test:unit']]) {
+        assert.equal(processTimeout({executable,args}),25*60_000);
+        assert.equal(processTimeout({executable,args,timeoutMs:1000}),1000);
+    }
+    assert.ok(MAX_PROCESS_MS<1_800_000);
+    for (const [executable,...args] of [['bash','-c','pnpm test'],['node','-v'],['pnpm','test','--watch']])
+        assert.equal(processTimeout({executable,args}),90_000);
+});
 
 async function fixture(t:test.TestContext) {
     const root=await mkdtemp(path.join(os.tmpdir(),'yed1z-controlled-'));

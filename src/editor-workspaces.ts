@@ -1,3 +1,4 @@
+import { MAX_PROCESS_MS, processTimeout } from './execution/process-limit.ts';
 import path from 'node:path';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -321,7 +322,7 @@ export class EditorWorkspaces {
                 editorNativeAvailable(request.target) && channel.nativeShell===request.target.editorShell && !channel.commandSandbox
             ),409,'COMMAND_SANDBOX_UNAVAILABLE','La sessione o la modalità di esecuzione è cambiata. Riapri la cartella in VS Code.');
         } : undefined;
-        const lifetime=operation.kind==='export-asset' ? 180000 : operation.kind==='process' ? Math.min(300000,Math.max(50,operation.timeoutMs??90000))+20000 : 25000;
+        const lifetime=operation.kind==='export-asset' ? 180000 : operation.kind==='process' ? Math.min(MAX_PROCESS_MS,Math.max(50,processTimeout(operation)))+20000 : 25000;
         const dispatch = async (approvalDigest?: string) => {
             request.signal.throwIfAborted();
             const channel = this.channels.get(projectId);

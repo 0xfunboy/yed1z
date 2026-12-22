@@ -1,3 +1,5 @@
+import { confirmedSandboxStop } from './process-outcome.ts';
+import { noLiveCommandScopes } from './process-resources.ts';
 import { checkDownload } from './download.ts';
 import { boundedWritePath } from './workspace-scope.ts';
 import { gitIntent, isRemoteGit, type RemoteGitOperation } from './remote-git-types.ts';
@@ -19,6 +21,8 @@ export interface RunnerReceipt {
   serviceDigest?: string;
   /** Only controlled processes with a durable recordProcess gate can prove a negative. */
   processGate?: {targetId:string; workspace:string};
+  /** The process stopped. Files may still have changed. */
+  stopVerifiedAt?: string;
   /** Captured before staging to protect recovery from a replaced directory. */
   downloadParentIdentity?: string;
   /** Coordinator-derived owner, project and conversation partition. */
@@ -258,12 +262,58 @@ export class RunnerJournal {
   finish(operationId: string, result?: ExecutionResult, failure?: unknown): RunnerReceipt {
     return this.transaction(() => {
       const receipt = this.get(operationId); if (!receipt || receipt.state !== 'running') throw error('RUNNER_RECEIPT_STATE', 'No running operation to finish.');
-      receipt.state = failure || result?.evidence.some(item => item.cancelled || item.timedOut || item.uncertain) || receipt.steps.some(step => step.state === 'uncertain') || receipt.processes?.some(item => processGroupStillRunning(item.pid)) ? 'uncertain' : result?.denied ? 'denied' : result?.ok ? 'succeeded' : 'failed';
+      const gate=receipt.processGate;
+      const stopped=gate && result?.ok===false && !result.denied && !failure &&
+        confirmedSandboxStop(result.evidence,gate.targetId,gate.workspace,operationId);
+      const live=receipt.processes.some(item => processGroupStillRunning(item.pid));
+      const settled=stopped && !live && receipt.processes.length===1 && !!receipt.processes[0].closedAt &&
+        !processStillRunning(receipt.processes[0].pid,receipt.processes[0].identity) && !receipt.steps.length;
+      if (settled) receipt.stopVerifiedAt=new Date().toISOString();
+      const incomplete=result?.evidence.some(item => item.uncertain || !settled && (item.cancelled || item.timedOut));
+      receipt.state = failure || incomplete || live || receipt.steps.some(step => step.state === 'uncertain' || step.state==='running')
+        ? 'uncertain' : result?.denied ? 'denied' : result?.ok ? 'succeeded' : 'failed';
       receipt.result = result;
       receipt.error = failure instanceof Error ? failure.message.slice(0,2000) : failure ? String(failure).slice(0,2000) : undefined;
       receipt.finishedAt = receipt.updatedAt = new Date().toISOString();
       for (const step of receipt.steps) if (step.state === 'running') step.state = 'uncertain';
       this.put(receipt); return receipt;
+    });
+  }
+  /** Recover an already closed, sandboxed process, including pre-upgrade
+   * timeout receipts. A missing child, live process, ambiguous scope, lost
+   * output or changed binding cannot prove termination. Never replay argv. */
+  async stoppedProcess(operationId:string, targetId:string, workspace:string, resource:WorkspaceResource,
+      generation:number):Promise<ExecutionResult|undefined> {
+    const initial=this.get(operationId);
+    if (!initial?.processGate || !initial.result || initial.result.ok) return;
+    if (!initial.stopVerifiedAt && !await noLiveCommandScopes()) return;
+    return this.transaction(()=>{
+      this.fence(generation);
+      const r=this.get(operationId);
+      if (!r || r.operationId!==operationId || r.protocol!==2 || r.generation!==generation ||
+          r.requestDigest!==initial.requestDigest || r.processGate?.targetId!==targetId || r.processGate.workspace!==workspace ||
+          r.resource.machineId!==resource.machineId || r.resource.path!==resource.path ||
+          !(r.state==='uncertain' || r.state==='failed' && r.stopVerifiedAt) ||
+          r.steps.length || r.error || !r.processIdentity || !r.finishedAt || r.processes.length!==1 ||
+          !Number.isSafeInteger(r.runnerPid) || r.runnerPid<=0 || processStillRunning(r.runnerPid,r.processIdentity)) return;
+      const child=r.processes[0],result=r.result;
+      if (!child.identity || !child.closedAt || !Number.isSafeInteger(child.pid) || child.pid<=0 ||
+          processStillRunning(child.pid,child.identity) || processGroupStillRunning(child.pid) ||
+          !result || result.ok!==false || result.denied || result.evidence.length!==1 ||
+          (result.data as {sandbox?:string}|undefined)?.sandbox!=='linux-bwrap-v1') return;
+      const e=result.evidence[0];
+      if (e.operationId!==undefined && e.operationId!==operationId ||
+          !(Date.parse(r.startedAt)<=Date.parse(e.startedAt) && Date.parse(e.startedAt)<=Date.parse(child.startedAt) &&
+          Date.parse(child.startedAt)<=Date.parse(child.closedAt) && Date.parse(child.closedAt)<=Date.parse(e.finishedAt) &&
+          Date.parse(e.finishedAt)<=Date.parse(r.finishedAt))) return;
+      const evidence=[{...e,operationId,sandboxStopConfirmed:true}];
+      if (!confirmedSandboxStop(evidence,targetId,workspace,operationId)) return;
+      if (r.state==='uncertain') {
+        r.state='failed';
+        r.updatedAt=r.stopVerifiedAt=new Date().toISOString();
+        this.put(r);
+      }
+      return {...result,evidence};
     });
   }
   /** The child cannot execute until process('started') has committed. Verify

@@ -555,6 +555,8 @@ export interface RunOperation {
     resource?: { machineId: string; path: string };
     remoteOperationId?: string;
     executionWorkspace?: string;
+    /** Identity without a deadline. An interrupted dispatch cannot be reset by changing timeoutMs. */
+    commandFingerprint?: string;
     /** Approved public, query-free source. Internal only, for receipt verification. */
     download?: { workspace: string; request: import('./execution/download.ts').DownloadOperation;
         /** Set after local approval, before staging. Only the coordinator writes this file. */

@@ -108,6 +108,8 @@ for (const native of [false,true]) test('an open command follows live updates an
     const heading = () => command().querySelector<HTMLElement>('summary.trace-tool-header')!;
     assert.equal(steps().open,true);
     assert.equal(command().open,false);
+    assert.equal(reply().querySelector('.activity-jump,.model-progress-current'),null);
+    assert.doesNotMatch(steps().querySelector('summary')!.textContent!,/in corso|Comando proposto|#/);
     assert.equal(heading().querySelector('.trace-tool-title')?.textContent,'Comando proposto');
     assert.equal(heading().querySelector('.trace-tool-preview')?.textContent,'npm test');
     heading().focus();
@@ -427,7 +429,8 @@ for (const native of [false,true]) test('every tool gets a localized explanation
     assert.equal(panel().open,true);
     assert.equal(panel().querySelectorAll('.progress-explanation + .progress-record').length,8);
     assert.deepEqual(Array.from(panel().querySelectorAll<HTMLElement>('[data-executing]'),n=>n.dataset.step),['4','5','6','7','8']);
-    assert.match(panel().querySelector('summary')!.textContent!,/5 in corso · 1 in attesa/);
+    assert.doesNotMatch(panel().querySelector('summary')!.textContent!,/in corso|in attesa|#/);
+    assert.ok(panel().querySelector('summary .model-progress-state[data-active-step][aria-label]'));
     const steps=descriptions();
     assert.match(steps[0],/Leggo le righe 1–10 di «guida, startLine=99, "test".md»/);
     assert.match(steps[1],/11–20/);
@@ -576,6 +579,7 @@ test('public steps preserve headings, list nesting and code without parsing lite
     assert.equal(steps.length,4);
     assert.equal(steps[0].querySelector('h3')?.textContent,'Controlli');
     assert.equal(steps[1].querySelector('ul li')?.textContent,'Sezione 2');
+    assert.equal(steps[3].querySelector('p')?.textContent,'Il modello ha condiviso questo estratto.');
     assert.equal(steps[3].querySelector('code')?.textContent,'A\n\nB');
     assert.equal(panel.querySelector('hr,script'),null);
     assert.match(panel.textContent!,/Estratto registrato/);
@@ -647,19 +651,20 @@ for(const native of [true,false]) test('visible tool events preempt pending refr
     }
     await flush();
     assert.equal(snapshots(),before+1);
-    assert.match(activity().querySelector('.model-progress-current')!.textContent!,/#1 · Lettura file/);
+    assert.equal(activity().querySelector('[data-executing] .trace-tool-title')!.textContent,'Lettura file');
+    assert.equal(activity().querySelector('.model-progress-state[data-active-step]')!.textContent,'');
     assert.doesNotMatch(activity().textContent!,/UNVERIFIED|Tieni aperto VS Code/);
     task.actions[0]!.status='succeeded';
     api.emit({type:'evidence.created',runId:run.id,taskId:task.id});
     await flush();
     assert.equal(activity().querySelector('.model-progress-current, [data-executing]'),null);
     assert.match(activity().querySelector('.model-progress-state')!.textContent!,/Elaborazione del modello/);
-    assert.equal(activity().querySelector('.model-progress-last')!.textContent,'Ultimo passaggio #1 · Lettura file · Completato');
+    assert.equal(activity().querySelector('.model-progress-last'),null);
     assert.equal(activity().querySelector('.trace-tool-header .pill')!.textContent,'Completato');
     task.actions.push({id:'two',kind:'command',title:'run_command',status:'awaiting_approval'});
     api.emit({type:'approval.created',runId:run.id,taskId:task.id});
     await flush();
-    assert.match(activity().querySelector('.model-progress-state[data-waiting]')!.textContent!,/Da approvare.*#2 · Terminale/);
+    assert.equal(activity().querySelector('.model-progress-state[data-waiting]')!.textContent,'Da approvare');
     assert.equal(activity().querySelector('[data-executing]'),null);
 });
 
@@ -674,29 +679,32 @@ for(const native of [true,false]) test('one chronological disclosure highlights 
     task.actions[62]={id:'download',title:'download_file',kind:'tool',status:'running',output:'42%'};
     api.state.runs.push(run);
     Object.assign(api.state.conversations[0]!.messages[1]!,{status:'streaming',text:'',runId:run.id});
-    const {root,app}=await setup(t,api);
+    const {root,app,flush}=await setup(t,api);
     const groups=()=>root.querySelectorAll<HTMLDetailsElement>('[data-message-id=m2] details.model-progress');
     assert.deepEqual(Array.from(groups(),g=>g.querySelector('.progress-count')?.textContent),['69']);
     assert.equal(groups()[0].querySelector('[data-executing]')?.getAttribute('data-step'),'63');
     assert.equal(groups()[0].querySelector('[data-step="69"]')?.hasAttribute('data-executing'),false);
-    assert.equal(groups()[0].querySelector('summary .model-progress-current')?.textContent,'#63 · Download nel progetto');
+    assert.equal(groups()[0].querySelector('summary .model-progress-state[data-active-step]')?.textContent,'');
+    assert.equal(root.querySelector('.activity-jump,.model-progress-current'),null);
     groups()[0].open=false;
     task.actions[62].output='43%'; await app.refresh();
     assert.deepEqual(Array.from(groups(),g=>g.open),[false]);
-    assert.equal(groups()[0].querySelector('summary .model-progress-current')?.textContent,'#63 · Download nel progetto');
+    assert.equal(groups()[0].querySelector('summary .model-progress-state[data-active-step]')?.textContent,'');
+    assert.equal(root.querySelector('.activity-jump,.model-progress-current'),null);
     root.querySelector<HTMLButtonElement>('.activity-failures')!.click();
     assert.equal(groups()[0].querySelector<HTMLElement>('[data-executing]')?.hidden,true);
-    root.querySelector<HTMLButtonElement>('.activity-jump')!.click();
+    await flush();
+    root.querySelector<HTMLButtonElement>('.activity-failures')!.click();
     assert.equal(groups()[0].open,true);
     assert.equal(groups()[0].querySelector<HTMLElement>('[data-executing]')?.hidden,false);
     const card=groups()[0].querySelector<HTMLDetailsElement>('[data-step="63"] details.trace-tool')!;
-    assert.equal(root.ownerDocument.activeElement,card.querySelector('summary'));
+    assert.equal(card.querySelector('.trace-tool-title')!.textContent,'Download nel progetto');
     card.open=true;card.querySelector('summary')!.focus();
     task.actions[62].status='succeeded'; await app.refresh();
     assert.equal(groups().length,1);
     assert.equal(groups()[0].querySelectorAll('[data-executing]').length,0);
     assert.equal(groups()[0].querySelector('.model-progress-current'),null);
-    assert.equal(groups()[0].querySelector('summary .model-progress-last')?.textContent,'Ultimo passaggio #69 · Verifica SHA-256 · Tentativo fallito');
+    assert.equal(groups()[0].querySelector('[data-step="69"] .pill')!.textContent,'Tentativo fallito');
     assert.equal(root.querySelector('.activity-jump'),null);
     assert.ok(groups()[0].querySelector('[data-step="63"] .trace-tool[open]'));
     assert.equal(groups()[0].querySelectorAll('.progress-item').length,69);
@@ -723,7 +731,7 @@ for (const native of [true,false]) test('model handover, queue and retries keep 
     assert.equal(panel().querySelector('[data-executing]'),null);
     assert.ok(panel().querySelector('.model-progress-state[data-waiting]'));
     api.emit({type:'route.queued',runId:run.id,taskId:task.id,data:{positionKnown:false,waitingForPrevious:true,waitedMs:30125}});
-    assert.match(panel().querySelector('summary .model-progress-state')!.textContent!,/Attendo la fine della richiesta precedente 30 s.*#3/);
+    assert.match(panel().querySelector('summary .model-progress-state')!.textContent!,/Attendo la fine della richiesta precedente 30 s$/);
     step(3).querySelector('summary')!.click();
     task.timeline[1]!.state='completed';
     task.timeline[1]!.durationMs=1200;
@@ -841,4 +849,25 @@ for (const native of [false,true]) test('measured model activity stays in one di
     await app.refresh();
     api.emit(event);
     assert.equal(group().querySelector('[data-sample]'),null);
+});
+
+for (const native of [false,true]) test('a terminal timeout describes a confirmed process stop only when recorded in '+(native?'VS Code':'Web'),async t=>{
+    const api=new FixtureApi();
+    api.native=native;
+    const reply=api.state.conversations[0]!.messages[1]!;
+    const timeout={command:'pnpm run test',interruption:'timeout' as const,outputTruncated:false};
+    reply.actions=[
+        {title:'run_command',kind:'command',status:'failed',terminal:{...timeout,...(native?{nativeStopConfirmed:true}:{sandboxStopConfirmed:true})}},
+        {title:'run_command',kind:'command',status:'uncertain',terminal:timeout},
+    ];
+    const {root,setLanguage,flush}=await setup(t,api);
+    const steps=()=>root.querySelectorAll('[data-message-id=m2] .progress-item');
+    const intro=(index:number)=>steps()[index]!.querySelector('.progress-step')!.textContent!;
+    assert.match(intro(0),/test.*scaduto.*confermato l’arresto del processo/);
+    assert.doesNotMatch(intro(1),/confermato|terminato/);
+    await openAction(steps()[0]!.querySelector('details.trace-tool')!);
+    assert.match(steps()[0]!.textContent!,/Tempo scaduto.*Processo terminato/);
+    setLanguage('en'); await flush();
+    assert.match(intro(0),/tests.*timed out.*process stopped/);
+    assert.doesNotMatch(intro(1),/confirmed|process stopped/);
 });

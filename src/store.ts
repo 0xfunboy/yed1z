@@ -9,6 +9,7 @@ import type { AgentTask, Approval, Artifact, ContextCheckpoint, ContextManifest,
 import { checkpointDraft, compactReply, estimateTokens, type ContextMessage } from './context.ts';
 import { AppError, assert, hash, id, now, str } from './util.ts';
 import { accessibleRun } from './run-access.ts';
+import { confirmedSandboxStop } from './execution/process-outcome.ts';
 import { confirmedEditorStop } from './execution/editor-outcome.ts';
 import { contextPresentation, presentRun } from './run-presentation.ts';
 const openRunStatus = "json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled')";
@@ -545,8 +546,9 @@ export class Store {
                         const evidence = task?.evidenceIds.map(key => this.get<Evidence>('evidence', key)).find(item => item?.details?.operationId === operation.id);
                         const execution = evidence?.details?.execution as import('./execution/types.ts').ExecutionEvidence[] | undefined;
                         const stopped = operation.kind === 'command' && run.mode === 'chat' && evidence?.ok === false &&
-                            confirmedEditorStop(execution,run.spec?.targetId,run.spec?.workspace,operation.id);
-                        const interrupted = !stopped && execution?.some(item => item.timedOut || item.cancelled) && !execution.some(item => item.rollback === 'succeeded');
+                            (confirmedEditorStop(execution,run.spec?.targetId,run.spec?.workspace,operation.id) ||
+                             confirmedSandboxStop(execution,run.spec?.targetId,operation.executionWorkspace ?? run.spec?.workspace,operation.id));
+                        const interrupted = !stopped && execution?.some(item => item.timedOut || item.cancelled || item.uncertain) && !execution.some(item => item.rollback === 'succeeded');
                         if (evidence && !interrupted) {
                             operation.state = evidence.ok ? 'succeeded' : evidence.details?.denied ? 'denied' : 'failed';
                             operation.evidenceId = evidence.id;

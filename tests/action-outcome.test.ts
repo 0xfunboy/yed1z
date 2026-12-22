@@ -77,7 +77,7 @@ test('action outcomes separate changed, unchanged and previously applied effects
     const pending: ChatMessageAction = {title:'run_command', kind:'command', status:'awaiting_approval',
         proposedCommand:{command:'npm test'}, observation:{fileChange:'modified'}};
     assert.equal(actionOutcome(pending, true, false), undefined);
-    assert.equal(actionOutcome(pending, false, false), 'Verifica prima di riprovare');
+    assert.equal(actionOutcome(pending, false, false), 'Esito non confermato dalla macchina');
     assert.equal(actionOutcome({...pending,status:'denied'}, true, true), 'Not executed');
     assert.equal(actionOutcome({...pending,status:'failed'}, false, false), undefined);
 });
@@ -90,6 +90,9 @@ test('terminal outcomes use interruption and exit metadata, never claims inside 
     assert.equal(actionOutcome({...failed,terminal:{...terminal,exitCode:null,outputTruncated:false}}, false, true), undefined);
     assert.equal(actionOutcome({...failed,terminal:{...terminal,interruption:'timeout',nativeStopConfirmed:true}}, true, true),
         'Timed out · Process stopped');
+    assert.equal(actionOutcome({...failed,terminal:{...terminal,interruption:'timeout',sandboxStopConfirmed:true}}, true, false),
+        'Tempo scaduto · Processo terminato');
+    assert.equal(actionOutcome({...failed,terminal:{...terminal,interruption:'timeout'}}, true, false), 'Tempo scaduto');
     assert.equal(actionOutcome({...failed,status:'uncertain',terminal:{...terminal,interruption:'cancelled'}}, false, false),
         'Annullato');
 });

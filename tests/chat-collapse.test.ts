@@ -29,8 +29,9 @@ for (const native of [false,true]) test('collapse from the bottom of live steps 
     assert.equal(steps().querySelectorAll('.model-progress-state').length,1);
     assert.ok(steps().querySelector(':scope > summary .model-progress-state'));
     assert.equal(footer(steps()).previousElementSibling,steps().querySelector(':scope > ol.trace-summary'));
-    assert.equal(steps().querySelector('.activity-jump'),null);
-    assert.equal(root.querySelectorAll('[data-message-id=m2] .message-operation-summary .activity-jump').length,1);
+    assert.equal(root.querySelector('.activity-jump,.model-progress-current'),null);
+    assert.equal(steps().querySelector('summary [role=status]')?.textContent,'');
+    assert.equal(steps().querySelector('[data-executing] .pill')?.textContent,'In corso');
   };
   checkLayout();
   assert.equal(steps().querySelector('.trace-tool .turn-collapse'),null);

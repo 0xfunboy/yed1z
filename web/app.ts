@@ -127,7 +127,6 @@ interface ComposerNotice {
   turn?: boolean;
   resume?: () => Promise<void>;
   resumeWithModel?: () => void;
-  verify?: () => void;
 }
 
 /** An edit is a separate, short-lived selection. Never route it through draft persistence. */
@@ -3783,7 +3782,7 @@ export class ControlRoom {
         const workspace = run?.spec?.editorWorkspace
           ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find(p=>p.id === conversation.projectId)?.editorFolder])
           : workspaceLabel;
-        const verifyLater = !reader && run?.mode === 'chat' && closedRunStatuses.has(run.status) &&
+        const verifyLater = !reader && run?.mode === 'chat' && run.conversationId === conversation.id && !activeRunStatuses.has(run.status) &&
           lastTurnByRun.get(run.id) === message.id && this.operator && run.ownerId === this.data?.user.id
           ? run.operations?.find(item => item.state === 'uncertain') : undefined;
         const key = JSON.stringify([{ ...message, text: undefined }, restoreTurn, previousAttempt, verifyLater?.id, this.document.documentElement.lang, this.canWrite,
@@ -3800,9 +3799,12 @@ export class ControlRoom {
         } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
           const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : undefined, restoreTurn, previousAttempt, resume, media, messageLinks);
           if (verifyLater && run) {
-            const heading = element.querySelector('.message-operation-summary') ?? element;
-            heading.append(this.button(this.english ? 'Verify outcome' : 'Verifica esito', () => this.reconcileDialog(run, verifyLater),
-              {className:'message-footer-action operation-summary-details chat-turn-verify', icon:'check'}));
+            const details = this.el('details', 'chat-operation-details');
+            details.append(this.el('summary','fine-print',this.english ? 'Operation details' : 'Dettagli operazione'),
+              this.el('p','fine-print',verifyLater.label),
+              this.button(this.english ? 'Verify outcome' : 'Verifica esito', () => this.reconcileDialog(run, verifyLater),
+                {className:'button small subtle chat-turn-verify', icon:'check'}));
+            (element.querySelector('.chat-failure') ?? element.querySelector('.message-footer') ?? element).append(details);
           }
           if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
           rendered = { key, text: message.text, element, workspace }; this.renderedMessages.set(message.id, rendered);
@@ -4584,13 +4586,11 @@ export class ControlRoom {
     if (this.composerBlockerKey !== blockerKey) {
       next.replaceChildren();
       if (notice) next.append(this.el('span', '', notice.text));
-      next.classList.toggle('has-turn-actions',!!(notice?.resume || notice?.verify));
-      if (notice?.turn && (notice.action || notice.verify || notice.resume)) {
+      next.classList.toggle('has-turn-actions',!!(notice?.turn && (notice.action || notice.resume)));
+      if (notice?.turn && (notice.action || notice.resume)) {
         const actions = this.el('div','chat-turn-actions');
         if (notice.resume) actions.append(resumeButton(this.viewControls(),this.english,notice.resume));
         if (notice.resumeWithModel) actions.append(resumeWithModelButton(this.viewControls(),this.english,notice.resumeWithModel));
-        if (notice.verify) actions.append(this.button(this.english ? 'Verify outcome' : 'Verifica esito', notice.verify,
-          {className:'button small subtle chat-turn-verify',icon:'check'}));
         if (notice.action) actions.append(this.button(notice.label,notice.action,{className:'button small subtle chat-turn-close',icon:'close'}));
         next.append(actions);
       } else if (notice?.action) next.append(this.button(notice.label, notice.action, { className: 'button small subtle' }));
@@ -4759,15 +4759,13 @@ export class ControlRoom {
     const run = this.stoppedChat;
     const operation = run?.operations?.find(item => item.state === 'uncertain');
     if (!run || !operation) return;
-    const canVerify = this.operator && run.ownerId === this.data?.user.id;
     const canClose = this.canControlRun(run);
     return {
       turn:true,
-      text: this.english ? 'No confirmation from the machine. You can send a new request. Check what changed before repeating the operation.'
-        : 'Manca la conferma dalla macchina. Puoi inviare una nuova richiesta. Verifica cosa è cambiato prima di ripetere l’operazione.',
+      text: this.english ? 'Outcome unconfirmed. You can send a new request. YED1Z won’t retry this operation automatically.'
+        : 'Esito non confermato. Puoi inviare una nuova richiesta. YED1Z non ripeterà l’operazione in automatico.',
       label:this.english ? 'Close turn' : 'Chiudi turno',
-      key:JSON.stringify([run.id, operation.id, run.updatedAt, canVerify, canClose]),
-      verify:canVerify ? () => this.reconcileDialog(run, operation) : undefined,
+      key:JSON.stringify([run.id, operation.id, run.updatedAt, canClose]),
       action:canClose ? () => this.changeStoppedTurn(run,'cancel') : undefined
     };
   }

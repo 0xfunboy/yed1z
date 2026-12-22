@@ -1785,15 +1785,9 @@ fieldset.choice-panel {
   display: inline-flex; align-items: center; gap: 7px; max-inline-size: 100%; min-width: 0;
   color: var(--accent); font-size: 12px; font-weight: 400; overflow-wrap: anywhere;
 }
-.model-progress-current {
-  min-width: 0; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 50%, var(--line));
-  background: color-mix(in srgb, currentColor 9%, transparent); font-weight: 600; font-variant-numeric: tabular-nums;
-}
-.model-progress-last { min-width: 0; color: var(--muted); border-inline-start: 1px solid var(--line); padding-inline-start: 7px; }
-.model-progress[open] > summary .model-progress-last { display: none; }
+.model-progress[open] > summary .model-progress-state[data-active-step] { display: none; }
 .model-progress-state[data-sample] { flex-wrap: wrap; row-gap: 3px; padding-inline-start: 13px; }
 .model-progress-state[data-sample]::before { margin-inline-start: -13px; }
-.model-progress-state[data-sample] .model-progress-last { display: none; }
 .model-progress-reading {
   color: var(--muted); font-variant-numeric: tabular-nums; min-inline-size: 0;
   border-inline-start: 1px solid var(--line); padding-inline-start: 7px;
@@ -2114,7 +2108,6 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 .progress-item[data-attempt="retrying"]::before { color: var(--amber); border-color: currentColor; }
 .progress-item[data-attempt="recovered"]::before { color: var(--lime); }
 .trace-summary > .progress-item { scroll-margin-block: .75rem; }
-:root[data-theme] .activity-jump { color: var(--accent); max-width: 100%; white-space: normal; font-size: 12px; }
 @container trace-action (max-width: 18rem) {
   .trace-event-detail { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .trace-event-detail dt:not(:first-child) { margin-block-start: 5px; }

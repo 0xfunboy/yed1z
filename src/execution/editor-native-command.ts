@@ -1,3 +1,4 @@
+import { processTimeout } from './process-limit.ts';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -152,7 +153,7 @@ export async function executeEditorNativeCommand(request:ExecutionRequest, shell
     assert(op.kind==='process' && typeof operationId==='string' && operationId.trim() && target.kind==='local' && target.id.startsWith('editor:') && request.assertWritable,
         403,'EDITOR_JOB','Comando privo di una sessione e di un’operazione autorizzabili.');
     validateProposedProcess(op);
-    const args = [...op.args], timeoutMs = op.timeoutMs ?? 90_000;
+    const args = [...op.args], timeoutMs = processTimeout(op);
     assert(![op.executable,...args,op.cwd??''].some(text=>/[\u202a-\u202e\u2066-\u2069]/u.test(text)),
         400,'COMMAND_ARGUMENTS','Rimuovi i controlli invisibili della direzione del testo dal comando.');
     const directory = windows ? op.cwd?.replaceAll('\\','/') : op.cwd;

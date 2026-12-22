@@ -5,7 +5,7 @@ import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
-import { activeStepButton, failureFilter } from './activity-filter.ts';
+import { failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
@@ -217,7 +217,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const authorized = assistant && !revoked ? currentRun?.operations?.filter(op=>op.fullAccessApproved) : undefined;
   const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, authorized,
-    showLastAction: live && !answer.trim() && chatTask?.status === 'running',
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
@@ -291,9 +290,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       if (currentRun?.delivery?.status==='partial' || currentRun?.delivery?.status==='blocked') heading.dataset.tone='warning';
     }
     heading.append(description);
-    if (live && progress?.matches('details') && progress.querySelector('[data-phase]')) {
-      heading.append(activeStepButton(ui,progress as HTMLDetailsElement));
-    }
     if ((live || delivery) && currentRun && !revoked && ui.workStatus)
       heading.append(ui.button(english ? 'Status' : 'Stato',()=>ui.workStatus!(currentRun),
         {className:'message-footer-action operation-summary-details work-status',icon:'activity'}));
@@ -328,7 +324,11 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const partial = ui.run?.errorCode === 'WORKSPACE_ACTION_PARTIAL';
     const limit = reachedChatLimit(ui.run);
     const notice = ui.el('div', 'chat-failure');
-    const title = partial ? (english ? 'Partial delivery' : 'Consegna parziale')
+    const stopped = ui.run?.errorCode === 'COMMAND_STOPPED';
+    const unconfirmed = ui.run?.errorCode === 'EXECUTION_UNCERTAIN' &&
+      ui.run.operations?.some(item => item.kind === 'command' && item.state === 'uncertain');
+    const title = stopped ? (english ? 'Command stopped' : 'Comando interrotto')
+      : partial ? (english ? 'Partial delivery' : 'Consegna parziale')
       : ui.run?.errorCode === 'QUOTA' || ui.run?.errorCode === 'QUOTA_RESERVE' ? (english ? 'Model quota limit reached' : 'Limite di quota del modello raggiunto')
       : limit ? (english ? 'Turn limit reached' : 'Limite del turno raggiunto')
       : antigravityVerification ? (english ? 'Google account verification required' : 'Google richiede la verifica dell’account')
@@ -341,7 +341,11 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       : formatFailed ? (english ? 'Invalid response format' : 'Formato della risposta non valido')
       : modelWaitEnded ? (english ? 'Model wait ended' : 'Attesa del modello interrotta')
       : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
-    const description = ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === 'editor')
+    const description = unconfirmed
+      ? (english ? 'The machine did not confirm the command outcome. YED1Z will keep the affected workspace protected from repeat execution.'
+        : 'La macchina non ha confermato l’esito del comando. YED1Z protegge la cartella da nuove esecuzioni.')
+      : stopped && english ? 'The server confirmed that the process stopped. Only partial results are available.'
+      : ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === 'editor')
       : partial && answer.trim() ? (english ? 'Review applied changes and request only what is missing.' : 'Verifica i cambiamenti applicati e richiedi solo quelli mancanti.')
       : antigravityVerification
       ? ui.verifyAccount
@@ -501,7 +505,6 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
     const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
       authorized:run.operations?.filter(op=>op.taskId===task.id && op.fullAccessApproved),
-      showLastAction: live && !task.output && task.status === 'running',
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
     if (panel) {

@@ -1,10 +1,11 @@
+import { workspaceActionResult } from './workspace-tool-trace.ts';
 import { lstat } from 'node:fs/promises';
 import { Workspace } from '../execution/workspace.ts';
 import { directoryIdentity } from '../execution/workbench-protection.ts';
 import { inspectFile } from '../execution/file-inspection.ts';
 import { posix } from 'node:path';
-import type { Approval, Run, RunOperation, Conversation } from '../contracts.ts';
-import { confirmedUnstartedProcess } from '../execution/remote.ts';
+import type { Approval, Evidence, Run, RunOperation, Conversation } from '../contracts.ts';
+import { inspectRemoteProcess } from '../execution/remote.ts';
 import { execute } from '../execution/index.ts';
 import { checkDownload, coordinatorDownloads, downloadApproval, downloadPolicy } from '../execution/download.ts';
 import type { RunnerReceipt } from '../execution/runner-journal.ts';
@@ -63,7 +64,64 @@ export async function inspectStoppedCommand(host:Orchestrator,run:Run,op:RunOper
     if (!scope) return;
     const {target,workspace}=scope;
     if ((await canonicalWorkspaceResource(target,workspace)).path!==op.resource.path) return;
-    if (!await confirmedUnstartedProcess(target,workspace,op.id,signal) || !authorized()) return;
+    const check=await inspectRemoteProcess(target,workspace,op.id,signal);
+    if (!check || !authorized() || signal.aborted || host.active.has(run.id)) return;
+    if (!check.notStarted) {
+        const latest=host.store.require<Run>('run',run.id);
+        const operation=latest.operations?.find(o=>o.id===op.id);
+        if (!operation || operation.kind!=='command' || !needsOperationCheck(operation) ||
+            operation.resource?.path!==op.resource.path || operation.resource.machineId!==op.resource.machineId ||
+            operation.taskId!==op.taskId || operation.executionWorkspace!==op.executionWorkspace ||
+            operation.digest!==op.digest || operation.evidenceId!==op.evidenceId || latest.ownerId!==run.ownerId ||
+            latest.projectId!==run.projectId || latest.conversationId!==run.conversationId) return;
+        const task=latest.tasks.find(t=>t.id===operation.taskId);
+        if (!task) return;
+        const stopped=check.stopped;
+        const observed=stopped.evidence[0];
+        if (operation.evidenceId) {
+            const saved=host.store.require<Evidence>('evidence',operation.evidenceId);
+            const [process]=(saved.details?.execution ?? []) as typeof stopped.evidence;
+            if (saved.ok || saved.runId!==latest.id || saved.taskId!==task.id || saved.details?.operationId!==operation.id ||
+                !process || process.targetId!==target.id || process.workspace!==workspace ||
+                process.outputSha256!==observed.outputSha256 || process.startedAt!==observed.startedAt ||
+                process.finishedAt!==observed.finishedAt || process.timedOut!==observed.timedOut ||
+                process.cancelled!==observed.cancelled || process.terminal?.command!==observed.terminal?.command) return;
+        }
+        const chat=host.store.require<Conversation>('conversation',run.conversationId);
+        const terminal=workspaceActionResult('run_command',stopped).terminal!;
+        terminal.sandboxStopConfirmed=true;
+        const note=observed.timedOut
+            ? 'Tempo scaduto. Il server ha confermato l’arresto del comando. I risultati sono parziali.'
+            : 'Il server ha confermato l’arresto del comando interrotto. I risultati sono parziali.';
+        // evidence() commits its own transaction. Persist a missing receipt
+        // before clearing quarantine, so a failed commit leaves the guard in place.
+        if (!operation.evidenceId) operation.evidenceId=host.evidence(latest,task,'tool','run_command',false,stopped.output,
+            {execution:stopped.evidence,operationId:op.id}).id;
+        host.store.transaction(()=>{
+            for (const row of [task,...chat.messages.filter(m=>m.runId===run.id && m.role==='assistant')]) {
+                const action=row.actions?.find(a=>a.id===op.id);
+                if (action) {
+                    action.status='failed';
+                    action.terminal=terminal;
+                    action.evidenceId=operation.evidenceId;
+                    delete action.proposedCommand;
+                }
+            }
+            operation.state='failed';
+            operation.fileChangesUnavailable=true;
+            if (!latest.operations!.some(o=>o.state==='uncertain') && latest.status==='interrupted') {
+                latest.phase=latest.error=note;
+                latest.errorCode='COMMAND_STOPPED';
+                if (task.error && run.error?.endsWith(task.error)) task.error=note;
+            }
+            chat.updatedAt=new Date(Math.max(Date.now(),Date.parse(chat.updatedAt)+1)).toISOString();
+            host.store.put('conversation',chat);
+            host.store.put('run',latest);
+        });
+        host.emit(latest,'operation.updated',note,{operationId:op.id,state:'failed',evidenceId:operation.evidenceId,stopConfirmed:true},task.id);
+        host.save(latest);
+        return;
+    }
     record(host,run,op,signal,{outcome:'not_applied',actorId:'system:command-inspector',
         note:'Il registro del server conferma che il runner si è fermato prima dell’avvio del processo.'},false);
 }

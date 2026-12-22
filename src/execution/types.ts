@@ -106,7 +106,7 @@ export type Operation =
   | { kind: 'deploy'; recipeId: string; expectedWorkspaceDigest?: string; expectedRecipeDigest?: string; expectedArtifactDigest?: string }
   | { kind: 'inspect_download'; operationId: string; actorId: string; download: import('./download.ts').DownloadOperation }
   | { kind: 'receipt'; operationId: string }
-  | { kind: 'inspect_process'; operationId: string; resource: import('../resource-quarantine.ts').WorkspaceResource }
+  | { kind: 'inspect_process'; includeStopped?: boolean; operationId: string; resource: import('../resource-quarantine.ts').WorkspaceResource }
   | { kind: 'reconcile_receipt'; operationId: string; outcome: 'applied' | 'not_applied' | 'rolled_back'; note: string; executorStopped: boolean; actorId: string }
   | { kind: 'telemetry' }
   | { kind: 'command-capability' };
@@ -140,6 +140,7 @@ export interface ExecutionEvidence {
   cancelled?: boolean;
   /** Editor observed process termination after an interruption. This is not a rollback. */
   nativeStopConfirmed?: boolean;
+  sandboxStopConfirmed?: boolean;
   truncated?: boolean;
   outputSha256?: string;
   healthStatus?: number;

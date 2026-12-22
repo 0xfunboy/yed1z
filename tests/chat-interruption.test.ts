@@ -3,6 +3,16 @@ import test from 'node:test';
 import { FixtureApi, now, runFixture, setup } from './fixtures/control-room.ts';
 import { ApiError } from '../web/api.ts';
 
+function openOptionalVerification(root: ParentNode) {
+    assert.equal(root.querySelector('#composer-next .chat-turn-verify, .message-operation-summary .chat-turn-verify'),null);
+    const details=root.querySelector<HTMLDetailsElement>('.message.assistant details.chat-operation-details')!;
+    assert.equal(details.open,false);
+    details.querySelector('summary')!.click();
+    assert.equal(details.open,true);
+    details.querySelector<HTMLButtonElement>('.chat-turn-verify')!.click();
+    return root.querySelector<HTMLDialogElement>('dialog[open]')!;
+}
+
 for (const native of [false, true]) test('uncertain effects can be verified without blocking new requests in ' + (native ? 'VS Code' : 'Web'), async t => {
     const api = new FixtureApi();
     api.native = native;
@@ -28,7 +38,7 @@ for (const native of [false, true]) test('uncertain effects can be verified with
     answer.status = 'error';
     run.status = 'interrupted';
     run.errorCode = 'EXECUTION_UNCERTAIN';
-    run.error = 'Esito del comando incerto';
+    run.error = 'Esito del comando incerto. Verifica lo stato prima di continuare.';
     run.operations = ['op1', 'op2'].map(id => ({
         id, taskId:'t2', kind:'command', label:'Controllo ' + id, digest:id, state:'uncertain', startedAt:now
     }));
@@ -47,8 +57,12 @@ for (const native of [false, true]) test('uncertain effects can be verified with
     assert.equal(next.hidden, false);
     assert.equal(root.querySelector('.chat-turn-resume'),null);
     assert.ok(next.querySelector('.chat-turn-close'));
-    assert.match(next.textContent!,/Puoi inviare una nuova richiesta/);
+    assert.match(next.textContent!,/Puoi inviare una nuova richiesta.*non ripeterà l’operazione/);
+    assert.doesNotMatch(next.textContent!,/Verifica esito/);
+    assert.equal(next.querySelectorAll('button').length,1);
     assert.match(root.querySelector('.message-operation-summary')!.textContent!, /Esito incerto.*Turno interrotto/);
+    assert.match(root.querySelector('.chat-failure')!.textContent!,/non ha confermato l’esito del comando/);
+    assert.doesNotMatch(root.textContent!,/Verifica lo stato prima di continuare/);
     stop.click();
     await flush();
     assert.ok(!api.calls.some(call => call.path.endsWith('/messages') || call.path.endsWith('/cancel')));
@@ -62,8 +76,7 @@ for (const native of [false, true]) test('uncertain effects can be verified with
         return undefined;
     };
     for (const id of ['op1', 'op2']) {
-        buttonText('Verifica esito', next).click();
-        const dialog = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+        const dialog = openOptionalVerification(root);
         assert.match(dialog.textContent!, new RegExp('Controllo ' + id));
         assert.ok(dialog.textContent!.includes('C:\\work\\project'));
         assert.equal(dialog.querySelector('.trace-tool-preview')!.textContent, 'Get-Item ' + id);
@@ -93,6 +106,7 @@ for (const native of [false, true]) test('uncertain effects can be verified with
     const summary = root.querySelector('.message-operation-summary')!;
     assert.match(summary.textContent!, /Esito verificato/);
     assert.doesNotMatch(summary.textContent!, /Esito incerto|senza ricevuta/);
+    assert.equal(root.querySelector('.chat-operation-details'),null);
     assert.equal(answer.actions[0]!.status, 'uncertain');
     buttonText('Chiudi turno', next).click();
     await flush();
@@ -144,15 +158,11 @@ function interruptedDownload(native:boolean) {
 for (const native of [false,true]) test('a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in '+(native?'VS Code':'Web'), async t=>{
     const {api,run} = interruptedDownload(native);
     if (native) delete api.state.followupQueues;
-    const {root,dom,flush,buttonText} = await setup(t,api);
+    const {root,dom,flush} = await setup(t,api);
     const input=root.querySelector<HTMLTextAreaElement>('#message-input')!;
     input.value='Controlla lo stato delle altre attività.';
     input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
-    buttonText('Verifica esito',root.querySelector('#composer-next')!).click();
-    const dialog=root.querySelector<HTMLDialogElement>('dialog[open]')!;
-    buttonText('Verifica più tardi',dialog).click();
-    await flush();
-    assert.equal(root.querySelector('dialog[open]'),null);
+    assert.equal(root.querySelector('#composer-next .chat-turn-verify, .chat-operation-details[open], dialog[open]'),null);
     const send=root.querySelector<HTMLButtonElement>('#send')!;
     assert.equal(send.disabled,false);
     send.click();
@@ -163,6 +173,20 @@ for (const native of [false,true]) test('a fresh message bypasses a stopped unce
     assert.equal(posts[0]!.body.text,'Controlla lo stato delle altre attività.');
     assert.equal(posts[0]!.body.queue,undefined);
     assert.equal(run.operations![0]!.state,'uncertain');
+});
+
+for (const closed of [false,true]) test('only an authorized owner can access optional outcome verification, closed='+closed,async t=>{
+    const {api,run}=interruptedDownload(false);
+    if (closed) run.status='cancelled';
+    const {root,app}=await setup(t,api);
+    assert.ok(root.querySelector('details.chat-operation-details:not([open]) .chat-turn-verify'));
+    run.ownerId='another-user';
+    await app.refresh();
+    assert.equal(root.querySelector('.chat-turn-verify'),null);
+    run.ownerId=api.state.user.id;
+    api.state.user.role='member';
+    await app.refresh();
+    assert.equal(root.querySelector('.chat-turn-verify'),null);
 });
 
 for (const native of [false,true]) for (const closed of [false,true]) test('editing a request with an uncertain receipt offers an explicit new message in '+(native?'VS Code':'Web')+' '+(closed?'after closing':'while interrupted'), async t=>{
@@ -230,8 +254,7 @@ for (const native of [false,true]) test('close keeps the download verifiable in 
         return undefined;
     };
     const next=root.querySelector<HTMLElement>('#composer-next')!;
-    buttonText('Verifica esito',next).click();
-    const before=root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const before=openOptionalVerification(root);
     before.querySelector('select')!.value='not_applied';
     before.querySelector('textarea')!.value='File assente sul server';
     before.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked=true;
@@ -251,8 +274,7 @@ for (const native of [false,true]) test('close keeps the download verifiable in 
     assert.equal(input.value,'Bozza per dopo');
     assert.equal(root.querySelector<HTMLButtonElement>('#send')!.disabled,false);
     busy=false;
-    buttonText('Verifica esito',root.querySelector('.message-operation-summary')!).click();
-    const after=root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const after=openOptionalVerification(root);
     assert.match(after.textContent!,/Controlla i file e i processi/);
     assert.match(after.textContent!,/Registrare l’esito non riesegue l’operazione/);
     assert.equal(after.querySelector('select')!.value,'');

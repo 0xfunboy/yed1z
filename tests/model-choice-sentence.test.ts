@@ -21,7 +21,7 @@ for (const native of [false,true]) test('initial model choice explains selection
     const intro = () => steps().querySelector<HTMLElement>('[data-step="1"] > .progress-step.progress-explanation')!;
     const details = () => steps().querySelector<HTMLDetailsElement>('[data-step="1"] > details.trace-event')!;
     assert.equal(steps().childElementCount,2);
-    assert.equal(steps().querySelectorAll('.progress-explanation').length,1);
+    assert.equal(steps().querySelectorAll('.progress-explanation + .trace-event').length,2);
     assert.equal(intro().nextElementSibling,details());
     assert.equal(intro().getAttribute('aria-label'),'Descrizione dell’azione di YED1Z');
     assert.equal(intro().textContent,'«Atlas» è il modello scelto per questa chat.');
@@ -50,4 +50,50 @@ for (const native of [false,true]) test('initial model choice explains selection
     delete choice.reason;
     await app.refresh();
     assert.equal(intro().textContent,'The model name is unavailable.');
+});
+
+for (const native of [false,true]) test('every coordinator event and receipt index has its own localized description in '+(native?'VS Code':'Web'),async t=>{
+    const api = new FixtureApi();
+    api.native = native;
+    const run = runFixture('executing'), task = run.tasks[0]!;
+    run.mode = 'chat'; run.tasks = [task];
+    task.status = 'running';
+    task.actions = [{title:'Indice ricevute del turno',kind:'tool',status:'succeeded'}];
+    const kinds = ['queue','selection','delegate','switch','resume','compact','activate','checkpoint','recover','verify'];
+    task.timeline = kinds.map((kind,i)=>({
+        id:'event'+i,kind,at:now,afterActions:1,model:'Atlas',state:kind==='verify'?'failed':'completed',
+        title:kind==='recover'?'Revisione del piano':kind==='verify'?'Controllo delle ricevute':undefined,
+        reason:'ORIGINAL_REASON'
+    }));
+    api.state.runs.push(run);
+    const reply = api.state.conversations[0]!.messages[1]!;
+    Object.assign(reply,{status:'streaming',text:'',runId:run.id});
+    const {root,app,setLanguage,flush}=await setup(t,api);
+    function sentences() {
+        const list = root.querySelector<HTMLOListElement>('[data-message-id=m2] ol.trace-summary')!;
+        assert.equal(list.childElementCount,kinds.length+1);
+        assert.equal(list.querySelectorAll(':scope > li > .progress-step + .trace-event').length,kinds.length);
+        return Array.from(list.children,row=>{
+            const intro = row.querySelector(':scope > .progress-step')!;
+            assert.equal(intro,row.firstElementChild);
+            assert.match(intro.textContent!,/\w+ .+\.$/);
+            assert.doesNotMatch(intro.textContent!,/ORIGINAL_REASON/);
+            return intro.textContent!;
+        });
+    }
+    const it = sentences();
+    assert.match(it[0],/risultato registrato nel turno/);
+    assert.match(it[2],/Atlas/);
+    assert.match(it.at(-2)!,/altra strada/);
+    assert.match(it.at(-1)!,/risultati dichiarati/);
+    run.status = task.status = 'succeeded';
+    Object.assign(reply,{status:'complete',text:'Pronto.'});
+    await app.refresh();
+    assert.deepEqual(sentences(),it);
+    setLanguage('en'); await flush();
+    const en = sentences();
+    for(const [index,text] of en.entries()) assert.notEqual(text,it[index]);
+    assert.match(en[0],/recorded result/);
+    assert.match(en.at(-2)!,/different approach/);
+    assert.match(en.at(-1)!,/reported results/);
 });

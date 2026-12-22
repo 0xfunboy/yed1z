@@ -1,3 +1,4 @@
+import { MAX_PROCESS_MS, processTimingHint } from './process-limit.ts';
 import { downloadTool, downloadPolicy, checkDownload, coordinatorDownloads } from './download.ts';
 import path from 'node:path';
 import { supportsFileInspection } from './runner-capabilities.ts';
@@ -77,7 +78,7 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
         executable:{type:'string',minLength:1,maxLength:4096,description:'Executable name or path; a shell is used only when explicitly selected here.'},
         args:{type:'array',maxItems:99,items:{type:'string',maxLength:16384}},
         cwd:{type:'string',description:'Relative working directory inside the authorized workspace; defaults to .'},
-        timeoutMs:{type:'integer',minimum:50,maximum:300000}};
+        timeoutMs:{type:'integer',minimum:50,maximum:MAX_PROCESS_MS,description:processTimingHint}};
       const description=native
         ? 'Propose one native process on the connected VS Code host. The coordinator and editor verify approval for each process under the current turn policy. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use '+JSON.stringify({
             executable:target.editorShell,

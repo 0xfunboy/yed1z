@@ -72,6 +72,8 @@ import { queryReviewEvidence, reviewContext, reviewCoverage, reviewEvidenceTool 
 import { automaticContextSourceAllowed, runContextProvenance } from './context-provenance.ts';
 import { canonicalToolArguments, parseReview } from './structured-output.ts';
 import { SYSTEM, CHAT_ANSWER_STYLE, uncertainCodes, MAX_QUOTA_RESELECTIONS, MAX_STALE_CHAT_ROUNDS, SHORT_CHAT_HTTP_MS, LONG_CHAT_HTTP_MS, LOCAL_QUEUE_MS } from './policy.ts';
+import { confirmedSandboxStop } from '../execution/process-outcome.ts';
+import { processTimingHint } from '../execution/process-limit.ts';
 import { confirmedEditorStop } from '../execution/editor-outcome.ts';
 import { DEFAULT_TOOL_ROUNDS } from '../shared/turn-limits.ts';
 import { authorizeNativeAction } from './authority.ts';
@@ -662,6 +664,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             }
             else if (target?.kind==='editor' && !target.commandSandbox) instructions.push('Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.');
             else instructions.push('Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. The verified runner sandbox and turn policy govern each proposed process. Full Access can authorize eligible project commands. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.');
+            if (tools.some(tool=>tool.name==='run_command')) instructions.push(processTimingHint);
             if (nativeCommands && target?.editorPlatform==='win32') instructions.push('Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.');
             if (serialTools) instructions.push('Operate sequentially. Check each outcome before advancing to the next independent step.');
             if (!serialTools && tools.length && !planning && !workspaceTextReview) instructions.push('Group independent actions in one tool batch. Start long tasks first. Use separate file tools for disjoint changes. Continue independent work while calls are pending. Wait for receipts before depending on results. Never poll, reissue or repeat an effect via another tool.');
@@ -2265,11 +2268,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         evidenceId:missingCommands.get(missingKey),instruction:'This executable was unavailable. No new process started. Use another verified method or ask for the missing prerequisite.'})});
                     return;
                 }
-                const nativeCommand = nativeShell && isChat && call.name==='run_command'
-                    ? JSON.stringify([args.executable,args.args ?? [],args.cwd || '.']) : undefined;
-                if (nativeCommand && stoppedCommands.has(nativeCommand)) {
+                const commandKey = isChat && call.name==='run_command' && typeof args.executable==='string'
+                    ? sha256(JSON.stringify([args.executable,args.args ?? [],args.cwd || '.'])) : undefined;
+                const interrupted = commandKey && run.operations?.find(op=>op.kind==='command' && op.state==='failed' &&
+                    (op.commandFingerprint===commandKey || !op.commandFingerprint && (op.digest===preparedAction.digest ||
+                        op.executionWorkspace===(args.cwd || '.') && proposedCommand(args,[])?.command===
+                        task.actions?.find(a=>a.id===op.id)?.terminal?.command)) &&
+                    task.actions?.some(a=>a.id===op.id && a.terminal?.interruption));
+                if (commandKey && (interrupted || stoppedCommands.has(commandKey))) {
                     respond({role:'tool',toolCallId:call.id,content:JSON.stringify({ok:false,notRepeated:true,
-                        evidenceId:stoppedCommands.get(nativeCommand),instruction:'This interrupted command was not run again. Report the partial result and any missing checks.'})});
+                        evidenceId:interrupted ? interrupted.evidenceId : stoppedCommands.get(commandKey),
+                        instruction:'This interrupted command was not run again. Use its partial output and run only independent, narrower checks. Report incomplete verification.'})});
                     return;
                 }
                 const digest = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : undefined;
@@ -2294,6 +2303,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const operation = effect && !completed ? this.beginOperation(run, task, effect, label, digest!, undefined, 'op', resource, download) : undefined;
                 if (operation && storage?.verify) operation.executionWorkspace = storage.workspace;
                 if (operation && child) operation.executionWorkspace = child.workspace;
+                if (operation && commandKey) operation.commandFingerprint=commandKey;
                 const action: ChatMessageAction = { id:operation?.id ?? id('act'), title:label,
                     kind:call.name === 'run_command' ? 'command' : 'tool', status:operation ? 'dispatched' : 'running',
                     publicUpdate, progressOffset:task.reasoningSummary?.text.length ?? 0, invocation:workspaceInvocation(call.name,args) };
@@ -2461,8 +2471,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     const noProcess = call.name==='run_command' && !resultTool.ok && !resultTool.evidence.length &&
                         !resultTool.changedFiles?.length && (resultTool.data as {notStarted?:unknown}|undefined)?.notStarted===true;
                     if (operation && !noProcess) mutatingToolCompleted = true;
-                    const stopped = nativeCommand && operation && !resultTool.ok
-                        ? confirmedEditorStop(resultTool.evidence,target?.id,project.workspace,operation.id) : undefined;
+                    const stopped = commandKey && operation && !resultTool.ok && !resultTool.denied
+                        ? nativeShell ? confirmedEditorStop(resultTool.evidence,target.id,project.workspace,operation.id)
+                            : confirmedSandboxStop(resultTool.evidence,target.id,operation.executionWorkspace ?? project.workspace,operation.id)
+                        : undefined;
                     const uncertain = Boolean(operation && !stopped && resultTool.evidence.some(e => e.cancelled || e.timedOut || e.uncertain));
                     const approvalExpired = !!(operation?.approvalExpired && resultTool.denied && !uncertain);
                     if (approvalExpired) resultTool = {...resultTool,output:EXPIRED_APPROVAL_MESSAGE};
@@ -2473,7 +2485,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         action.terminal = resultTool.evidence.find(entry=>entry.terminal)?.terminal;
                     }
                     if (action.terminal) {
-                        if (stopped) action.terminal.nativeStopConfirmed = true;
+                        if (stopped?.sandboxStopConfirmed) action.terminal.sandboxStopConfirmed=true;
+                        else if (stopped) action.terminal.nativeStopConfirmed=true;
                         delete action.proposedCommand;
                     }
                     const fileReceipt = (call.name === 'write_file' || call.name === 'apply_patch' || call.name === 'download_file') && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...(resultTool.data as Record<string, unknown>) } : undefined;
@@ -2523,14 +2536,14 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if(objective.recovery && (call.name==='inspect_file' || operation)) updateDelivery();
                     if (uncertain) throw new AppError(409, 'EXECUTION_UNCERTAIN', call.name==='service_restart'
                         ? 'Esito del riavvio incerto. Verifica lo stato del servizio prima di proseguire.'
-                        : 'Il comando è scaduto o è stato interrotto. Verifica lo stato prima di continuare.');
+                        : 'La macchina non ha confermato l’arresto del comando. YED1Z protegge la risorsa da nuove esecuzioni.');
                     if (approved && !operation?.approvalIds?.includes(approved.approval.id)) this.expireParkedApproval(approved.approval);
                     if (resultTool.denied && run.background && operation?.approvalIds?.some(key => this.store.get<import('../contracts.ts').Approval>('approval',key)?.status === 'pending'))
                         throw new AppError(409, 'APPROVAL_PARKED', 'In attesa di approvazione. La missione può proseguire dopo la decisione.');
                     const directory = call.name === 'create_directory' && resultTool.ok ? resultTool.data as {path?:string;created?:boolean} | undefined : undefined;
                     if (directoryRequest && directory?.path === directoryRequest && directory.created === true && reply.calls.length === 1 && this.operationReceipts(run).length === 1)
                         return finishReply(`Cartella ${directoryRequest} creata nel workspace.`, round, last);
-                    if (nativeCommand && (stopped || resultTool.denied)) stoppedCommands.set(nativeCommand,evidence.id);
+                    if (commandKey && (stopped || resultTool.denied)) stoppedCommands.set(commandKey,evidence.id);
                     if (missingKey && executableUnavailable(resultTool)) {
                         missingCommands.set(missingKey,evidence.id);
                         missingProgram=missingProgramMessage(args.executable,!!nativeShell);
@@ -2551,9 +2564,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             : recoveryFeedback(call.name,resultTool,!!nativeShell)),
                         ...(observedFile && !resultTool.ok && {instruction:'Hash mismatch. Report the observed digest and preserve this file. Never overwrite it without authorization.'}),
                         ...(inspectingFiles && !observedFile && {instruction:'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.'}),
-                        ...(stopped && {nativeStopConfirmed:true,timedOut:stopped.timedOut,cancelled:stopped.cancelled,
+                        ...(stopped && {...(stopped.sandboxStopConfirmed ? {sandboxStopConfirmed:true} : {nativeStopConfirmed:true}),timedOut:stopped.timedOut,cancelled:stopped.cancelled,
                             exitCode:stopped.exitCode,outputPartial:true,
-                            instruction:'Process stopped. Changes may persist. Never repeat this command. Use partial observations, clearly report the interruption and missing checks. Only use a narrower independent check if necessary.'}),
+                            instruction:'Process stopped. Changes may persist. Never repeat this command. Use partial observations, continue independent work and split remaining checks into smaller groups. Report the interruption and missing checks. Do not ask the user to confirm the outcome.'}),
                         output: previous && resultTool.output.length>1024
                             ? 'Identical output to '+previous+'. Use the earlier result and choose another step.'
                             : resultTool.output, changedFiles: resultTool.changedFiles, evidenceId: evidence.id });

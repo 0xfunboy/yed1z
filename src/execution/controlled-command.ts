@@ -1,3 +1,4 @@
+import { MAX_PROCESS_MS, processTimeout } from './process-limit.ts';
 import path from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -68,7 +69,7 @@ export function validateProposedProcess(value: ProposedProcess): void {
         !/[\x00-\x1f\x7f]/u.test(value.executable) && Array.isArray(value.args) && value.args.length<=99 &&
         value.args.every(arg=>typeof arg==='string' && arg.length<=16384 && !arg.includes('\0')) &&
         JSON.stringify(value.args).length<=65536 && (value.cwd===undefined || typeof value.cwd==='string') &&
-        (value.timeoutMs===undefined || Number.isSafeInteger(value.timeoutMs) && value.timeoutMs>=50 && value.timeoutMs<=300000),
+        (value.timeoutMs===undefined || Number.isSafeInteger(value.timeoutMs) && value.timeoutMs>=50 && value.timeoutMs<=MAX_PROCESS_MS),
         400,'COMMAND_ARGUMENTS','Specifica eseguibile, argomenti e directory entro i limiti del terminale.');
 }
 
@@ -253,7 +254,7 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
             if (request.target.id.startsWith('editor:') || !(error instanceof AppError && error.code==='COMMAND_WORKSPACE_LIMIT')) throw error;
             return {ok:false,output:largeWorkspace,data:{notStarted:true,reason:'workspace_limit'},evidence:[]};
         }
-        const timeoutMs=op.timeoutMs??90000;
+        const timeoutMs=processTimeout(op);
         const detail=`Target: ${request.target.id}\nWorkspace: ${root}\nDirectory: ${cwd}\nExecutable: ${executable}\nArgv: ${JSON.stringify(op.args)}\nTimeout: ${timeoutMs} ms\nSandbox: ${COMMAND_SANDBOX}; filesystem del workspace, runtime in sola lettura, rete disabilitata, credenziali protette.\nProcess tree: 2 GiB memory, no swap, 128 tasks, 1 CPU.\nRoot identity: ${rootIdentity}\nDirectory identity: ${cwdIdentity}\nExecutable identity: ${exeIdentity}`;
         const info=preview.dependencyLinks;
         const approvalDetail=detail+(homeDirectories ? '\nSottocartelle della home incluse: '+JSON.stringify([...homeDirectories].sort()) : '')+
@@ -300,13 +301,14 @@ export async function executeControlledCommand(request:ExecutionRequest,workspac
         await check();
         assert(runtime,409,'COMMAND_SANDBOX_UNAVAILABLE','Il runtime Node del sandbox non è disponibile.');
         const scoped=processResourceScope(command,runtime.node,timeoutMs,handles.length);
-        let observed;
+        let observed, scopeStopped=false;
         try { observed=await runProcess(scoped.argv,{signal:request.signal,timeoutMs,userSystemd:true,passFiles:handles.map(handle=>handle.fd),onProcess:request.recordProcess}); }
-        finally { await stopProcessScope(scoped.unit); }
+        finally { scopeStopped=await stopProcessScope(scoped.unit); }
         const terminal=terminalReceipt([op.executable,...op.args],cwd,observed.output,observed.truncated,observed.exitCode);
         if (dependencyLinks) terminal.dependencyLinks=dependencyLinks;
         const visibility=commandView(root,cwd,op.args,homeDirectories,hidden);
-        const evidence={...observed,output:undefined,kind:'process',targetId:request.target.id,workspace:request.workspace??'.',terminal,visibility};
+        const stopped=(observed.timedOut || observed.cancelled) && scopeStopped && !!request.operationId;
+        const evidence={...observed,...(stopped && {sandboxStopConfirmed:true,operationId:request.operationId}),output:undefined,kind:'process',targetId:request.target.id,workspace:request.workspace??'.',terminal,visibility};
         const sandbox={sandbox:COMMAND_SANDBOX,resources:PROCESS_RESOURCES,network:false,visibility};
         const result:ExecutionResult={ok:observed.ok,output:observed.output,exitCode:observed.exitCode,evidence:[evidence],data:{...sandbox,fileChangesUnavailable:true}};
         if (observed.cancelled || observed.timedOut) return result;

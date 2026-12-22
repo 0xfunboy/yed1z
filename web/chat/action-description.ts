@@ -1,5 +1,9 @@
 import type { ChatMessageAction } from '../../src/contracts.ts';
-import { historicalWorkspaceInvocation, visibleToolText } from '../../src/shared/turn-trace.ts';
+import { historicalWorkspaceInvocation, visibleToolText, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
+
+export function stopConfirmed(receipt: TerminalReceipt) {
+    return receipt.nativeStopConfirmed === true || receipt.sandboxStopConfirmed === true;
+}
 
 /** Use the same identity and state for the sentence and its disclosure. */
 export function describeAction(action: ChatMessageAction, live: boolean) {
@@ -8,7 +12,7 @@ export function describeAction(action: ChatMessageAction, live: boolean) {
     const command = action.terminal || action.proposedCommand || action.kind === 'command';
     const tool = listing ? 'list_files' : command ? 'run_command'
         : name === 'Consultazione parallela' ? 'consult_agents'
-        : name === 'Ricevuta' || name === 'Indice ricevute della revisione' ? 'read_turn_evidence'
+        : name === 'Ricevuta' || name === 'Indice ricevute della revisione' || name === 'Indice ricevute del turno' ? 'read_turn_evidence'
         : name === 'search_web' || name === 'webSearch' ? 'web_search' : name;
     const status = action.status === 'completed' ? 'succeeded' : action.status === 'inProgress' ? 'running' : action.status;
     const active = !!status && ['pending','dispatched','running','awaiting_approval'].includes(status);
@@ -58,7 +62,7 @@ function terminalGoal(action: ChatMessageAction, executable: string, recipe: str
             return ['Controllo lo stato del repository Git', 'controllare lo stato del repository Git', 'check the Git working tree'];
         case 'git diff': case 'git diff --stat':
             return ['Confronto le modifiche locali con Git', 'confrontare le modifiche locali con Git', 'inspect the local changes with Git'];
-        case 'npm test': case 'npm run test': case 'pnpm test': case 'yarn test': case 'node --test': case 'pytest':
+        case 'npm test': case 'npm run test': case 'pnpm test': case 'pnpm run test': case 'yarn test': case 'node --test': case 'pytest':
             return ['Avvio i test del progetto', 'avviare i test del progetto', 'run the project tests'];
         case 'npm run build': case 'pnpm build': case 'pnpm run build': case 'yarn build':
             return ['Avvio la build del progetto', 'avviare la build del progetto', 'build the project'];
@@ -72,7 +76,7 @@ function terminalGoal(action: ChatMessageAction, executable: string, recipe: str
     return ['Eseguo' + it, 'eseguire' + it, 'run' + en];
 }
 
-function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnType<typeof describeAction>): Goal {
+function actionGoal(action: ChatMessageAction, { name, tool, prior, listing }: ReturnType<typeof describeAction>): Goal {
     const args = selectors(prior);
     const file = label(args.get('path'), true);
     const dir = listing ? file : label(args.get('directory'), true);
@@ -164,7 +168,10 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
             const it = source ? 'la fonte web numero ' + source : 'la pagina web selezionata';
             return ['Consulto ' + it, 'consultare ' + it, 'read ' + (source ? 'web source ' + source : 'the selected web page')];
         }
-        case 'read_turn_evidence': return ['Ricontrollo il risultato di un’azione precedente', 'ricontrollare il risultato di un’azione precedente', 'review a previous action’s result'];
+        case 'read_turn_evidence':
+            if (name === 'Indice ricevute del turno') return ['Controllo quali azioni hanno già un risultato registrato nel turno', 'controllare i risultati registrati nel turno', 'check which actions already have a recorded result in this turn'];
+            if (name === 'Indice ricevute della revisione') return ['Consulto i risultati disponibili per la revisione', 'consultare i risultati disponibili per la revisione', 'check the results available for review'];
+            return ['Ricontrollo il risultato di un’azione precedente', 'ricontrollare il risultato di un’azione precedente', 'review a previous action’s result'];
         case 'run_command': return terminalGoal(action, label(args.get('executable'), true), label(args.get('recipeId')));
         case 'fileChange': return ['Applico le modifiche ai file', 'applicare le modifiche ai file', 'apply the file changes'];
         case 'imageView': return ['Esamino l’immagine', 'esaminare l’immagine', 'inspect the image'];
@@ -184,6 +191,10 @@ function actionGoal(action: ChatMessageAction, { tool, prior, listing }: ReturnT
 /** A description of the observed request, never a provider summary or a receipt. */
 export function actionExplanation(action: ChatMessageAction, info: ReturnType<typeof describeAction>, en: boolean): string {
     const [present, infinitive, english] = actionGoal(action, info);
+    if (action.terminal?.interruption === 'timeout' && stopConfirmed(action.terminal)) {
+        return en ? 'The command to ' + english + ' timed out. The machine confirmed that the process stopped.'
+            : 'Il tempo per ' + infinitive + ' è scaduto. La macchina ha confermato l’arresto del processo.';
+    }
     const state = action.proposedCommand && !action.terminal && info.waiting && info.state !== 'awaiting_approval' ? 'proposed' : info.state;
     switch (state) {
         case 'awaiting_approval': return (en ? 'I need approval to ' + english : 'Attendo conferma per ' + infinitive) + '.';

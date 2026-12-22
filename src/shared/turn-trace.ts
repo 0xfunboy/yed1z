@@ -36,6 +36,7 @@ export interface TerminalReceipt {
     dependencyLinks?: {readOnly:number;masked:number};
     interruption?: 'timeout' | 'cancelled';
     nativeStopConfirmed?: boolean;
+    sandboxStopConfirmed?: boolean;
     cwd?: string;
     output?: string;
     outputTruncated: boolean;

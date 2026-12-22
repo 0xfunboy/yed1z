@@ -1,3 +1,4 @@
+import { MAX_PROCESS_MS, processTimeout } from '../../src/execution/process-limit.ts';
 import { downloadBytes, isMediaFile } from '../../web/download.ts';
 import { randomBytes } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
@@ -474,7 +475,7 @@ export class EditorSessions {
             const processJob=job.operation.kind==='process',jobStop=new AbortController();
             const consentMs=processJob && job.automaticTurn===undefined && job.approvalDigest && mount.nativeShell && job.consentMs &&
                 Number.isSafeInteger(job.consentMs) && job.consentMs>0 ? Math.min(job.consentMs,EDITOR_NATIVE_CONSENT_MS) : 0;
-            const lifetime=job.operation.kind==='export-asset' ? 175000 : job.operation.kind==='process' ? Math.min(300000,Math.max(50,job.operation.timeoutMs??90000))+15000+consentMs : 20000;
+            const lifetime=job.operation.kind==='export-asset' ? 175000 : job.operation.kind==='process' ? Math.min(MAX_PROCESS_MS,Math.max(50,processTimeout(job.operation)))+15000+consentMs : 20000;
             const remaining=Number.isSafeInteger(job.expiresAt) ? Math.max(0,job.expiresAt-Date.now()) : 0;
             const signal = AbortSignal.any([stop.signal,jobStop.signal,AbortSignal.timeout(Math.min(lifetime,remaining))]);
             let confirmed=false,checking=false,awaitingConsent=false;

@@ -28,8 +28,24 @@ export function processResourceScope(command:string[],node:string,timeoutMs:numb
         node,'-e',guard,unit,String(seconds),String(descriptors),...command]};
 }
 
-export async function stopProcessScope(unit:string):Promise<void> {
+async function systemctl(args:string[]) {
+    const {stdout}=await promisify(execFile)('/usr/bin/systemctl',['--user',...args],{
+        env:{PATH:'/usr/bin:/bin',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()},timeout:3000,maxBuffer:16000});
+    return stdout.trim();
+}
+
+export async function stopProcessScope(unit:string):Promise<boolean> {
     if(!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit))throw new Error('Invalid command scope.');
-    await promisify(execFile)('/usr/bin/systemctl',['--user','stop',unit],{
-        env:{PATH:'/usr/bin:/bin',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()},timeout:3000,maxBuffer:16000}).catch(()=>{});
+    await systemctl(['stop',unit]).catch(()=>{});
+    // A collected transient scope may already have disappeared. Only an
+    // authoritative inactive state from the user manager confirms teardown.
+    return await systemctl(['show',unit,'--property=ActiveState','--value']).catch(()=>undefined)==='inactive';
+}
+
+/** Old, closed journal entries did not retain the scope name. Refuse to
+ * attest them while any command scope is live or the manager is unavailable. */
+export async function noLiveCommandScopes():Promise<boolean> {
+    if (process.platform!=='linux') return false;
+    return await systemctl(['list-units','--all','--plain','--no-legend','--no-pager','yed1z-command-*.scope'])
+        .catch(()=>undefined)==='';
 }

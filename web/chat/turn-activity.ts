@@ -1,5 +1,5 @@
 import { transferSample } from './work-status.ts';
-import { taskEvent, taskEvents } from './task-step.ts';
+import { eventExplanation, taskEvent, taskEvents } from './task-step.ts';
 import { stepReference } from './activity-filter.ts';
 import type { Attempt } from './attempts.ts';
 import type { StepMedia } from './media.ts';
@@ -32,7 +32,6 @@ interface Progress {
     attempts?: ReadonlyMap<number, Attempt>;
     media?: ReadonlyMap<string,StepMedia>;
     liveStatus?: string;
-    showLastAction?: boolean;
     taskLabel?: string;
 }
 
@@ -48,7 +47,15 @@ function blocks(ui: Controls, text: string) {
 function standalone(ui: Controls, text: string, append: (elements: Node[]) => void) {
     let heading: Element | undefined;
     function put(block: Element) {
-        const content = block.tagName === 'LI' ? Array.from(block.childNodes) : [block];
+        if (!block.textContent?.trim()) return;
+        const content:Node[] = block.tagName === 'LI' ? Array.from(block.childNodes) : [block];
+        if (!heading && block.matches('pre,.message-table-scroll')) {
+            const en = ui.document.documentElement.lang === 'en';
+            const intro = block.matches('pre')
+                ? (en ? 'The model shared this excerpt.' : 'Il modello ha condiviso questo estratto.')
+                : (en ? 'The model provided this table.' : 'Il modello ha fornito questa tabella.');
+            content.unshift(ui.el('p','',intro));
+        }
         append(heading ? [heading,...content] : content);
         heading = undefined;
     }
@@ -75,15 +82,11 @@ function stepList(ui: Controls, progress: Progress) {
     const groups = new Map<number, HTMLLIElement>();
     const approvedIds = new Set(progress.authorized?.map(op=>op.id));
     const approvedReceipts = new Set(progress.authorized?.map(op=>op.evidenceId));
-    const newGroup = () => {
+    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
         const group = ui.el('li','progress-item');
         group.value = list.childElementCount + 1;
         group.dataset.step = String(group.value);
         list.append(group);
-        return group;
-    };
-    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
-        const group = newGroup();
         const step = ui.el('div','progress-step progress-' + source);
         step.title = source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
             : (en ? 'Model update' : 'Aggiornamento del modello');
@@ -114,7 +117,7 @@ function stepList(ui: Controls, progress: Progress) {
     function insertEvents(before: number) {
         while (cursor < events.length && events[cursor]!.afterActions <= before) {
             const event = events[cursor++]!;
-            const group = newGroup();
+            const group = item('explanation',[ui.el('p','',eventExplanation(event,en,live))]);
             taskEvent(ui,group,event,progress.taskId,live);
             if (event.kind === 'recover') recovery.set(event.id,group);
         }
@@ -198,42 +201,31 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     row.append(label);
     if (liveStatus) {
         const status = ui.el('span','model-progress-state');
-        const caption = ui.el('span','model-progress-label',liveStatus);
-        status.append(caption);
-        // The latest recorded step may already be finished while an earlier
-        // one is still running. Use the same order as the jump control.
-        const running = list.querySelectorAll<HTMLLIElement>(':scope > [data-executing]');
-        const waiting = list.querySelectorAll<HTMLLIElement>(':scope > [data-phase]:not([data-executing])');
-        const current = running[0] ?? waiting[0];
-        if (current) {
-            const counts = [];
-            if (running.length) counts.push(running.length + (en ? ' running' : ' in corso'));
-            if (waiting.length) counts.push(waiting.length + (en ? ' waiting' : ' in attesa'));
-            caption.textContent = counts.join(' · ');
-            if (!running.length) {
+        // A running action has its own status on the numbered row. When the
+        // list is collapsed, a single dot keeps the live signal visible.
+        const running = list.querySelector(':scope > [data-executing]');
+        if (running) {
+            status.dataset.activeStep = '';
+            status.setAttribute('aria-label',en ? 'Action in progress' : 'Azione in corso');
+        } else {
+            const waiting = list.querySelectorAll<HTMLLIElement>(':scope > [data-phase]');
+            const current = waiting[0];
+            const caption = ui.el('span','model-progress-label',liveStatus);
+            status.append(caption);
+            if (current) {
                 status.dataset.waiting = '';
-                if (current.dataset.phase === 'awaiting_approval') caption.textContent = en ? 'Awaiting approval' : 'Da approvare';
-                else if (current.dataset.phase === 'retrying') caption.textContent = en ? 'Retrying' : 'Nuovo tentativo';
+                caption.textContent = current.dataset.phase === 'awaiting_approval' ? (en ? 'Awaiting approval' : 'Da approvare')
+                    : current.dataset.phase === 'retrying' ? (en ? 'Retrying' : 'Nuovo tentativo')
+                    : (en ? 'Waiting' : 'In attesa');
             }
-            const name = current.querySelector('.trace-tool-title')?.textContent;
-            status.append(' ',ui.el('strong','model-progress-current','#' + current.value + (name ? ' · ' + name : '')));
-        } else if (progress.showLastAction) {
-            // A short call can start and finish between two snapshots. Keep
-            // its recorded outcome readable without prolonging execution.
-            const last = list.lastElementChild;
-            const header = last?.querySelector('.progress-record .trace-tool-header');
-            const name = header?.querySelector('.trace-tool-title')?.textContent;
-            const outcome = header?.querySelector('.pill')?.textContent;
-            if (last && name && outcome) status.append(' ',ui.el('span','model-progress-last',
-                (en ? 'Last step #' : 'Ultimo passaggio #') + last.getAttribute('data-step') + ' · ' + name + ' · ' + outcome));
-        }
-        // Never replace an active tool or an approval prompt with model telemetry.
-        if (!current || (waiting.length===1 && current.dataset.phase==='waiting' && current.querySelector('.trace-event'))) {
-            status.dataset.inference=caption.textContent!;
-            const reading=ui.el('span','model-progress-reading');
-            reading.hidden=true;
-            reading.setAttribute('aria-live','off');
-            caption.after(' ',reading);
+            // Never replace an active tool or an approval prompt with model telemetry.
+            if (!current || (waiting.length===1 && current.dataset.phase==='waiting' && current.querySelector('.trace-event'))) {
+                status.dataset.inference=caption.textContent!;
+                const reading=ui.el('span','model-progress-reading');
+                reading.hidden=true;
+                reading.setAttribute('aria-live','off');
+                caption.after(' ',reading);
+            }
         }
         status.setAttribute('role','status');
         row.append(status);
