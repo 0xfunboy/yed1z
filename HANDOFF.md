@@ -15,6 +15,8 @@ Questa consegna include la correzione locale `464f08bb3e30` descritta nella voce
 
 L’alias storico `qwen38-uncensored-gufo` riserva 8.192 token per l’uscita e 1.024 per il margine, con 252.928 token disponibili per l’ingresso. La prova di ripristino in ambiente isolato usa il precedente pacchetto pubblicato. Il verbale distingue questo pacchetto dalla build operativa presente prima della consegna. Per un eventuale ripristino in esercizio conservare anche la configurazione dei profili associata alla build operativa.
 
+Il runtime pubblicato in `58221a5b47c6` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
+
 **Consegne precedenti**
 
 **22 dicembre 2026 · Finestre dei modelli locali di 01-EVO-X3**
