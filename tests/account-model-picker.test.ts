@@ -182,11 +182,14 @@ for (const native of [false, true]) test(`reasoning choices follow the model and
   assert.equal(control.hidden, false);
   assert.deepEqual(available(), [['none', 'Nessuno'], ['low', 'Basso'], ['medium', 'Medio'], ['xhigh', 'Extra alto']]);
   assert.equal(effort.value, 'low');
+  assert.equal(effort.querySelector('option[data-peak]')?.getAttribute('aria-label'),'Extra alto · Massimo');
+  assert.match(effort.title,/Extra alto/);
   effort.value = 'xhigh';
   effort.dispatchEvent(new ui.dom.window.Event('change'));
   await selectModel('other-effort');
   assert.deepEqual(available(), [['', 'Predefinito'], ['minimal', 'Minimo'], ['high', 'Alto']]);
   assert.equal(effort.value, '');
+  assert.equal(effort.querySelector('option[data-peak]')?.getAttribute('aria-label'),'Alto · Massimo');
   await selectModel('no-effort');
   assert.equal(control.hidden, true);
   await selectModel('qwen');

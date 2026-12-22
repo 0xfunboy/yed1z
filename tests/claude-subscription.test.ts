@@ -491,18 +491,24 @@ test('only incomplete WebSearch turns qualify for independent research, never ac
     assert.deepEqual(f.output,[]);
 });
 
-test('Claude refresh can introduce a versioned route and dispatch it with a supported low effort', async t => {
+test('Claude refresh dispatches a versioned route with each advertised effort through max', async t => {
     const f = await fixture(t);
+    const levels = ['low', 'high', 'xhigh', 'max'];
     await writeFile(f.catalogPath, JSON.stringify([
-        { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.6 · Fast', supportedEffortLevels: ['low', 'high'] }
+        { value: 'haiku', displayName: 'Haiku', description: 'Haiku 5.6 · Fast', supportedEffortLevels: levels }
     ]));
     const [model] = (await inspectClaudeSubscription(f.connection, f.request.signal)).models;
     assert.equal(model.id, 'claude-haiku-5-6');
     assert.equal(model.label, 'Claude Haiku 5.6');
-    await completeClaudeSubscription({ ...f.request, model: { id: model.id, reasoningEffort: 'low' } });
-    const { args } = JSON.parse(await readFile(f.logPath, 'utf8'));
-    assert.equal(args[args.indexOf('--model') + 1], model.id);
-    assert.equal(args[args.indexOf('--effort') + 1], 'low');
+    assert.deepEqual(model.supportedReasoningEfforts, levels);
+    for (const reasoningEffort of levels)
+        await completeClaudeSubscription({ ...f.request, model: { id: model.id, reasoningEffort } });
+    const calls = (await readFile(f.logPath, 'utf8')).trim().split('\n');
+    assert.deepEqual(calls.map(line => {
+        const { args } = JSON.parse(line);
+        assert.equal(args[args.indexOf('--model') + 1], model.id);
+        return args[args.indexOf('--effort') + 1];
+    }), levels);
     await writeFile(f.catalogPath, JSON.stringify([{ value: 'haiku', description: 'No version provided' }]));
     const incomplete = await inspectClaudeSubscription(f.connection, f.request.signal);
     assert.equal(incomplete.catalogComplete, false);
@@ -666,4 +672,14 @@ test('Claude rejects residual structured data when the CLI is terminated by a si
     await assert.rejects(completeClaudeSubscription({...f.request,outputSchema:workspaceProposalSchema([],false)}),
         {providerCode:'CLAUDE_PROCESS_INTERRUPTED'});
     assert.deepEqual(f.output,[]);
+});
+
+test('Claude Code accepts a long high-effort event stream without exposing private delta bodies', async t => {
+    const f = await fixture(t);
+    const event = { type:'stream_event', event:{ type:'content_block_delta',
+        delta:{ type:'thinking_delta', thinking:'fixture'.repeat(145) } } };
+    await writeFile(f.turnPath, JSON.stringify([...Array(8_000).fill(event), reply]));
+    const result = await completeClaudeSubscription({...f.request,model:{...f.request.model,reasoningEffort:'max',maxOutputTokens:65536}});
+    assert.equal(result.text,'native reply');
+    assert.doesNotMatch(f.output.join(''),/fixture/);
 });

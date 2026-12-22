@@ -63,7 +63,7 @@ async function httpFixture(t: test.TestContext, handler: RequestListener): Promi
   return `http://127.0.0.1:${address.port}`;
 }
 
-async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[]; tag?: string; providerId?: string; model?: string } = {}) {
+async function fixture(t: test.TestContext, options: { completion?: Completion; baseUrl?: string; capabilities?: string[]; tag?: string; providerId?: string; model?: string; contextWindow?: number } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'yed1z-facade-')), workspace = path.join(root, 'workspace');
   await mkdir(workspace);
   const config: Config = {
@@ -74,7 +74,7 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
       id: options.providerId ?? 'fixture-provider', label: 'Fixture inference', kind: 'openai-compatible', enabled: true,
       tag: options.tag,
       baseUrl: options.baseUrl ?? 'http://127.0.0.1:1/v1', nodeIds: [], resourceGroupIds: ['fixture-resource'],
-        models: [{ model: options.model ?? 'fixture-model', label: 'Fixture model', contextWindow: 8192, capabilities: options.capabilities ?? ['chat', 'tools'] }],
+        models: [{ model: options.model ?? 'fixture-model', label: 'Fixture model', contextWindow: options.contextWindow ?? 8192, capabilities: options.capabilities ?? ['chat', 'tools'] }],
     }],
     targets: [{ id: 'fixture-target', nodeId: 'fixture-node', kind: 'local', workspaceRoot: workspace, commands: [], deployments: [] }],
   };
@@ -97,17 +97,17 @@ async function fixture(t: test.TestContext, options: { completion?: Completion; 
 
 test('Nixlab publishes all native levels and forwards each explicit choice to the engine',async t=>{
   const messages=[{role:'user',content:'Reply OK.'}];
-  const received:string[]=[];
+  const received:string[]=[], limits:number[]=[];
   const engine=await httpFixture(t,async(req,res)=>{
     const parts:Buffer[]=[];
     for await(const part of req) parts.push(Buffer.from(part));
     const payload=JSON.parse(Buffer.concat(parts).toString());
-    received.push(payload.reasoning_effort);
+    received.push(payload.reasoning_effort); limits.push(payload.max_tokens);
     res.setHeader('content-type','application/json');
     res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]}));
   });
   const model='deepseek-v4.1-flash-1214-strixfold';
-  const f=await fixture(t,{providerId:'strix-nixlab1214',model,tag:'cluster',baseUrl:engine+'/v1'});
+  const f=await fixture(t,{providerId:'strix-nixlab1214',model,tag:'cluster',contextWindow:1_048_558,baseUrl:engine+'/v1'});
   const levels=['none','minimal','low','medium','high','xhigh','max'];
   const catalog=await (await f.request('/v1/models')).json();
   assert.deepEqual(catalog.data.find((r:{underlying_model:string})=>r.underlying_model===model).supported_reasoning_efforts,levels);
@@ -119,6 +119,16 @@ test('Nixlab publishes all native levels and forwards each explicit choice to th
   assert.deepEqual(received,levels);
   assert.equal((await f.request('/v1/chat/completions',{model,messages,reasoning_effort:'beyond'})).status,400);
   assert.equal(received.length,levels.length);
+  assert.deepEqual(limits,[4096,4096,4096,8192,16384,32768,65536]);
+  for (const [url,body,expected] of [
+    ['/v1/chat/completions',{messages,reasoning_effort:'max',max_completion_tokens:432},432],
+    ['/v1/responses',{input:'Reply OK.',reasoning:{effort:'max'}},65536],
+    ['/v1/responses',{input:'Reply OK.',reasoning:{effort:'max'},max_output_tokens:512},512],
+  ] as const) {
+    const reply=await f.request(url,{model:f.route.id,...body});
+    assert.equal(reply.status,200,await reply.text());
+    assert.equal(limits.at(-1),expected);
+  }
 });
 
 test('public Qwen leaves reasoning to the engine by default and forwards an explicit budget', async t => {
@@ -133,11 +143,12 @@ test('public Qwen leaves reasoning to the engine by default and forwards an expl
     res.end(JSON.stringify({ choices: [{ message: { content: answer }, finish_reason: 'stop' }] }));
   });
   const model = 'qwen38-uncensored-gufo';
-  const f = await fixture(t, { providerId: 'strix-qwen', model, tag: 'cluster', baseUrl: engine + '/v1' });
+  const f = await fixture(t, { providerId: 'strix-qwen', model, tag: 'cluster', contextWindow:262144, baseUrl: engine + '/v1' });
   const tools = [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object', properties: {} } } }];
 
   for (const [options, expected] of [
     [{}, { output: 8192 }],
+    [{ reasoning_effort: 'xhigh' }, { topLevel: 'xhigh', output: 8192 }],
     [{ reasoning_effort: 'xhigh', max_tokens: 100 }, { topLevel: 'xhigh', output: 100 }],
     [{ reasoning_budget_tokens: 75, max_tokens: 100, chat_template_kwargs: { reasoning_effort: 'medium' } }, { budget: 75, template: 'medium', output: 100 }],
     [{ reasoning_budget_tokens: -1 }, { budget: -1, output: 8192 }],

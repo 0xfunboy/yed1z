@@ -10,7 +10,9 @@ import { accountsForModel } from '../model-accounts.ts';
 import { localInferenceSource } from '../inference-sources.ts';
 import { aliasRoutes, historicalOutputBudget, isLegacyModelName, legacyCatalogEntries, matchApiModel } from '../model-aliases.ts';
 import { chatMessages, chatTools, generationOptions } from '../chat-wire.ts';
-import { templateGenerationOptions } from '../model-reasoning.ts';
+import { promptTokenBudget } from '../shared/context-budget.ts';
+import { activityDeadline } from '../adapters/activity-deadline.ts';
+import { reasoningOutputTarget, templateGenerationOptions } from '../model-reasoning.ts';
 import { routingPreferences } from '../request-policy.ts';
 import { LARGE_WINDOW_TOKENS, qualifiedQwenWindow, STANDARD_MESSAGE_CHARS } from '../message-limits.ts';
 import { fromResponses, ResponsesOutput } from '../responses-facade.ts';
@@ -136,7 +138,33 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     res.once('close', () => controller.abort());
     const longPromptTimeout = managed && largeWindow && textSize > STANDARD_CONTEXT_CHARS
         ? configured.activation?.longPromptTimeoutMs : undefined;
-    const signal = AbortSignal.any([controller.signal, context.shutdown, AbortSignal.timeout(longPromptTimeout ?? 600_000)]);
+    const options = generationOptions(b, tools);
+    const qwenReasoningBudget = !responses && isQwenGufo(route) ? b.reasoning_budget_tokens ?? undefined : undefined;
+    assert(qwenReasoningBudget === undefined || (typeof qwenReasoningBudget === 'number' &&
+        Number.isInteger(qwenReasoningBudget) && qwenReasoningBudget >= -1 && qwenReasoningBudget <= 2_147_483_647),
+    400, 'REASONING_BUDGET', 'reasoning_budget_tokens richiede un intero da -1 a 2147483647.');
+    const preferredId = route.id;
+    const local = configured?.tag === 'local' || configured?.tag === 'cluster';
+    const limit = Math.min(route.maxOutputTokens ?? Infinity, local ? Math.max(32000, route.contextWindow ?? 32000) : 32000);
+    const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
+    const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
+    // Admission can exclude an underfunded account before switching hardware.
+    // Each individual adapter call is priced again with its selected model.
+    const creditInput = Math.ceil((Buffer.byteLength(JSON.stringify([messages,tools]))+formatBytes) / 3);
+    // Explicit client limits and published legacy alias contracts (e.g. Copilot)
+    // take priority. Do not transfer a larger allowance to another model.
+    const effort = options.templateReasoningEffort ?? options.reasoningEffort;
+    const target = configured && localInferenceSource(configured) && remaining.length === 1 && !family &&
+        !isLegacyModelName(route.providerId, selected) && options.enableThinking !== false
+        ? reasoningOutputTarget(route, effort) : 0;
+    const availableOutput = promptTokenBudget(route.contextWindow ?? 0, creditInput);
+    const extraBudget = maxOutputTokens === undefined ? Math.min(target, availableOutput) : 0;
+    const extendOnProgress = target > 0 && (maxOutputTokens ?? extraBudget) > 4096;
+    const parent = AbortSignal.any([controller.signal, context.shutdown]);
+    // Long local thinking can take more than ten minutes. Only parsed generation
+    // deltas renew the idle timer. A heartbeat or a queued job cannot renew it.
+    const idle = extendOnProgress ? activityDeadline(parent, longPromptTimeout ?? 600_000, () => parent.throwIfAborted(), 'Local inference') : undefined;
+    const signal = idle?.signal ?? AbortSignal.any([parent, AbortSignal.timeout(longPromptTimeout ?? 600_000)]);
     const assertRequest = () => {
         signal.throwIfAborted();
         try {
@@ -147,20 +175,9 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             throw error;
         }
     };
-    const options = generationOptions(b, tools);
-    const qwenReasoningBudget = !responses && isQwenGufo(route) ? b.reasoning_budget_tokens ?? undefined : undefined;
-    assert(qwenReasoningBudget === undefined || (typeof qwenReasoningBudget === 'number' &&
-        Number.isInteger(qwenReasoningBudget) && qwenReasoningBudget >= -1 && qwenReasoningBudget <= 2_147_483_647),
-    400, 'REASONING_BUDGET', 'reasoning_budget_tokens richiede un intero da -1 a 2147483647.');
-    const preferredId = route.id;
-    const local = configured?.tag === 'local' || configured?.tag === 'cluster';
-    const limit = local ? Math.max(32000, route.maxOutputTokens ?? route.contextWindow ?? 32000) : 32000;
-    const requestedLimit = b.max_completion_tokens ?? b.max_tokens;
-    const maxOutputTokens = requestedLimit == null ? undefined : integer(requestedLimit, 4096, 1, limit);
-    // Admission can exclude an underfunded account before switching hardware.
-    // Each individual adapter call is priced again with its selected model.
-    const creditInput = Math.ceil((Buffer.byteLength(JSON.stringify([messages,tools]))+formatBytes) / 3);
-    const creditTokens = creditInput + (maxOutputTokens ?? (outputSchema ? historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096 : 1));
+    const apiDefault = (model: ModelRoute) => historicalOutputBudget(model) ??
+        (model.observedMaxOutputTokens ? Math.min(4096, model.maxOutputTokens ?? 4096) : model.maxOutputTokens ?? 4096);
+    const creditTokens = creditInput + (maxOutputTokens ?? Math.max(extraBudget, outputSchema ? apiDefault(route) : 1));
     const largeOutput = maxOutputTokens !== undefined && maxOutputTokens > 32000 ? maxOutputTokens : 0;
     const minimumContextTokens = Math.max(needsLargeWindow ? windowFloor : 0, largeOutput, outputSchema ? creditTokens : 0) || undefined;
     const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === 'pinned' && req.headers['cf-ray']
@@ -285,13 +302,14 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             assertRequest();
             inferenceStarted = true;
             const legacyProvider = isLegacyModelName(route.providerId, selected) ? route.providerId : undefined;
-            const defaultBudget = historicalOutputBudget(route) ?? route.maxOutputTokens ?? 4096;
-            const outputBudget = maxOutputTokens ?? defaultBudget;
+            const defaultBudget = apiDefault(route);
+            const outputBudget = maxOutputTokens ?? Math.max(defaultBudget, extraBudget);
             const qwenChat = !responses && isQwenGufo(route);
             const defaultDeepSeek = legacyProvider === 'strix-deepseek' && options.reasoningEffort === undefined &&
                 options.templateReasoningEffort === undefined && options.enableThinking !== false;
             const inferenceRequest: InferenceRequest = { connection: resolved.connection, ...(outputSchema && {outputSchema}),
                 ...(longPromptTimeout && {timeoutMs: longPromptTimeout}),
+                ...(idle && {onProgress: idle.progress}),
                 model: { ...engineOptions, ...(defaultDeepSeek ? {enableThinking:true, templateReasoningEffort:'xhigh'} : {}), id: route.model, contextWindow: route.contextWindow, maxOutputTokens: outputBudget,
                     ...(qwenChat && qwenReasoningBudget !== undefined ? { reasoningBudgetTokens: qwenReasoningBudget } : {}) },
                 secret: resolved.secret, messages: qwenChat ? [{ role: 'system', content: qwenChatGuidance }, ...messages] : messages, tools, signal, onText: text => {

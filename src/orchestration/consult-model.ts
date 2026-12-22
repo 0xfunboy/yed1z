@@ -3,7 +3,7 @@ import type { Account, ModelRoute, Provider, User } from '../contracts.ts';
 import type { Catalog } from '../catalog.ts';
 import { localInferenceSource } from '../inference-sources.ts';
 import { inferenceOrigin } from '../model-identity.ts';
-import { reasoningDispatch, validReasoningEffort } from '../model-reasoning.ts';
+import { reasoningDispatch, reasoningOutputTarget, validReasoningEffort } from '../model-reasoning.ts';
 import { accessPolicyDenial } from '../provider-access.ts';
 import { RouteRouter, type RouteRequirements } from '../routing.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
@@ -66,11 +66,13 @@ export function selectModel(ctx:ConsultContext,target:Target,embedding:boolean,a
     requireConsult(ctx.background || status!=='busy','Modello occupato. Riprova più tardi o usa delegate_task.','busy');
     requireConsult(['available','unknown','busy'].includes(status),
         'Il profilo o la capacità richiesta non è disponibile. Controlla quota, accessi e compatibilità.','unavailable');
-    const limit=route.maxOutputTokens ?? 8192;
+    const external=!localInferenceSource(provider);
+    const targetOutput=external || embedding ? 0 : reasoningOutputTarget(route,target.reasoning);
+    const limit=route.maxOutputTokens ?? Math.max(8192,targetOutput);
     const maximum=embedding ? 0 : args.maxOutputTokens ?? Math.min(4096,reservedResponseTokens(route.contextWindow ?? DEFAULT_CONTEXT_WINDOW,limit));
     requireConsult(maximum<=limit,'Limite di generazione superiore al massimo del modello.');
     return {route,model:{source,modelId:route.model,...(target.reasoning && {reasoning:target.reasoning})},
-        external:!localInferenceSource(provider),binding:binding(route,provider),maximum,req,embedding};
+        external,binding:binding(route,provider),maximum,targetOutput,req,embedding};
 }
 
 export type SelectedModel=ReturnType<typeof selectModel>;

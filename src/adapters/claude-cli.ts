@@ -48,7 +48,7 @@ async function call(connection: AdapterConnection, auth: { secret: string } | { 
             let streamFailure: Error | undefined;
             const processHandle = execFile(connection.command ?? 'claude', args, {
                 // stream-json includes a separate SDK envelope for every partial delta.
-                cwd, signal, encoding: 'utf8', maxBuffer: (onLine ? 8 : 2) * 1024 * 1024, killSignal: 'SIGKILL',
+                cwd, signal, encoding: 'utf8', maxBuffer: (!onLine ? 2 : (maxTokens ?? 0) > 16_384 ? 32 : 8) * 1024 * 1024, killSignal: 'SIGKILL',
                 env: { PATH: 'secret' in auth ? connection.env?.PATH ?? process.env.PATH : process.env.PATH, ...credentials,
                     CLAUDE_CODE_MAX_RETRIES: '0', DISABLE_AUTOUPDATER: '1',
                     ...('profileDirectory' in auth && (auth.usageOnly ? usagePrivacy : { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })),

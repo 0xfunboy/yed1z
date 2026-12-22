@@ -81,7 +81,7 @@ import { modelCapacityError, providerAtCapacity } from '../provider-capacity.ts'
 import { matchesConfiguredModel } from '../shared/team-models.ts';
 import { defaultReasoningEffort } from '../shared/reasoning.ts';
 import { observedQuotaReservePercent } from '../shared/account-routing-policy.ts';
-import { reasoningDispatch, validateReasoningSelection } from '../model-reasoning.ts';
+import { reasoningDispatch, reasoningOutputTarget, validateReasoningSelection } from '../model-reasoning.ts';
 import { inferenceProvenance } from '../model-identity.ts';
 import { asksForFileSearch, asksForToolInventory, namedWorkspacePaths } from '../shared/workspace-lookup.ts';
 import { workspaceObservationAnswer, workspaceReadAnswer } from './workspace-observation.ts';
@@ -1384,7 +1384,12 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const allowance = continuation && workspaceTextTools && provider.kind==='claude-cli'
                 ? Math.min(route.maxOutputTokens ?? 16_384, 16_384, Math.floor(window / 3)) : base;
             const toolChat = isChat && tools.length>0 && (canInspect || workspaceActions || continuation || !!run.webQuery || checkMedia || consultationRequested);
-            const requested = toolChat ? toolResponseAllowance(allowance,window,route.maxOutputTokens,localToolProtocol(provider),continuation || !!lengthRepairs,lastLimitRound===round-1) : allowance;
+            const ordinary = toolChat ? toolResponseAllowance(allowance,window,route.maxOutputTokens,localToolProtocol(provider),continuation || !!lengthRepairs,lastLimitRound===round-1) : allowance;
+            // Keep the original context-packing minimum. A larger thinking allowance
+            // may consume only unused space, including on the first tool call.
+            const extended = localInferenceSource(provider) || provider.kind === 'claude-cli' || provider.kind === 'anthropic' ||
+                (route.maxOutputTokens && (provider.kind === 'openai-compatible' || provider.kind === 'openai-responses'));
+            const requested = extended ? Math.max(ordinary, reasoningOutputTarget(route, explicitEffort)) : ordinary;
             const reserved = initialCalls.length ? 0 : this.reserveOutput(run, requested, task);
             let dispatchedMaximum = reserved;
             const recoverLimit = () => {
@@ -1470,7 +1475,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     checkAssignment(route.id);
                     this.reserveCall(run, task);
                     if (isChat || selectedWriter) task.inference = inferenceProvenance(route, provider);
-                    this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort }, task.id);
+                    this.emit(run, 'inference.started', provider.label, { routeId: route.id, queueMs, loadMs, reasoningEffort: explicitEffort, maxOutputTokens: maximum }, task.id);
                     startedHttp = true;
                     const bufferWebCompletion=needsWebPage();
                     // In any tool-enabled chat, a text delta can still be the

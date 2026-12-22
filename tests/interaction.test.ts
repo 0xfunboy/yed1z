@@ -967,13 +967,15 @@ test('one Claude connection serves three named yed1z users with separate convers
     const secret = 'fixture-claude-team-secret';
     const model = 'claude-sonnet-5-5';
     const requests: string[] = [];
+    const outputConfigs: unknown[] = [];
     const endpoint = await http(t, async (req, res) => {
         assert.equal(req.headers.authorization, 'Bearer ' + secret);
         assert.equal(req.headers['anthropic-version'], '2026-10-21');
         res.setHeader('content-type', 'application/json');
         if (req.url === '/v1/models') {
-            res.end(JSON.stringify({ data: [{ id: model, max_input_tokens: 200000,
-                capabilities: { effort: { supported:true, low:{supported:true}, high:{supported:true} } } }], has_more: false }));
+            res.end(JSON.stringify({ data: [{ id: model, max_input_tokens: 200000, max_tokens: 24576,
+                capabilities: { effort: { supported:true, low:{supported:true}, medium:{supported:false},
+                    high:{supported:true}, xhigh:{supported:true}, max:{supported:true} } } }], has_more: false }));
             return;
         }
         assert.equal(req.url, '/v1/messages');
@@ -981,7 +983,8 @@ test('one Claude connection serves three named yed1z users with separate convers
         for await (const chunk of req) chunks.push(Buffer.from(chunk));
         const sent = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         assert.equal(sent.model, model);
-        assert.deepEqual(sent.output_config, { effort: requests.length === 2 ? 'high' : 'low' });
+        outputConfigs.push(sent.output_config);
+        assert.equal(sent.max_tokens,requests.length ? 24576 : 4096);
         const request = sent.messages.at(-1).content.map((part: { text: string }) => part.text).join('');
         requests.push(request);
         res.setHeader('anthropic-ratelimit-requests-remaining', String(20 - requests.length));
@@ -996,9 +999,10 @@ test('one Claude connection serves three named yed1z users with separate convers
     assert.equal(connected.status, 200);
     assert.equal(connected.data.status, 'ready');
     const route = connected.data.models.find((m: ModelRoute) => m.model === model) as ModelRoute;
+    assert.deepEqual(route.supportedReasoningEfforts, ['low', 'high', 'xhigh', 'max']);
     const access = '/api/accounts/' + route.accountId + '/delegates';
     assert.equal((await f.api(access, { userIds: [cooper.user.id, math.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
-    for (const actor of [f.owner, cooper, math]) {
+    for (const [actor, effort] of [[f.owner, undefined], [cooper, 'xhigh'], [math, 'max']] as const) {
         const bootstrap = await f.api('/api/bootstrap', undefined, actor.token);
         assert.ok(bootstrap.data.models.some((m: ModelRoute) => m.id === route.id));
         assert.ok(!JSON.stringify(bootstrap.data).includes(secret));
@@ -1006,13 +1010,14 @@ test('one Claude connection serves three named yed1z users with separate convers
         assert.equal(opened.status, 201);
         const message = 'Spiega il contratto per ' + actor.user.name;
         const started = await f.api('/api/conversations/' + opened.data.id + '/messages', { text: message, mode: 'chat',
-            ...(actor === math && { routeId: route.id, reasoningEffort: 'high' }) }, actor.token);
+            ...(effort && { routeId: route.id, reasoningEffort: effort }) }, actor.token);
         assert.equal(started.status, 202);
         const run = await f.done(started.data);
         assert.equal(run.status, 'succeeded', run.error);
         assert.equal(run.ownerId, actor.user.id);
         assert.equal(run.routeId, route.id);
         assert.ok(requests.at(-1)?.includes(message));
+        assert.deepEqual(outputConfigs.at(-1), { effort: effort ?? 'low' });
     }
     assert.equal(requests.length, 3);
     assert.equal(f.app.store.require<Account>('account', route.accountId).quota?.remainingRequests, 17);
@@ -2674,4 +2679,57 @@ test('intelligent queue can resume after releasing a leased model for a committe
         assert.match(JSON.stringify(f.calls[1].messages),/proof\.txt/);
         assert.ok(task.timeline?.some(s=>s.kind==='switch' && s.afterActions===1));
     } finally { (await unlock)?.(); }
+});
+
+test('high local reasoning borrows only spare context and retains explicit project and route ceilings',async t=>{
+    const f=await fixture(t,{workspace:false});
+    const profile=f.config.providers[0].models![0];
+    Object.assign(profile,{contextWindow:106_496,supportedReasoningEfforts:['none','low','high','xhigh'],reasoningEffortFormat:'template'});
+    const primary=f.routes['primary-provider'];
+    f.app.store.put('model',{...primary,contextWindow:f.config.providers[0].models![0].contextWindow});
+    const routeId=f.routes['primary-provider'].id;
+    const send=async (reasoningEffort:string,text='What is a compiler?')=>{
+        const accepted=await f.send(await f.conversation(),{mode:'chat',routeId,reasoningEffort,text});
+        assert.equal(accepted.status,202,JSON.stringify(accepted.data));
+        const run=await f.done(accepted.data);
+        assert.equal(run.status,'succeeded',run.error);
+        const sent=f.calls.at(-1)!;
+        assert.equal(sent.model.templateReasoningEffort,reasoningEffort);
+        assert.equal(sent.model.enableThinking,true);
+        const report=run.tasks[0].context!;
+        assert.ok(report.requestTokens!+sent.model.maxOutputTokens!<=Math.floor(106_496*0.85));
+        assert.equal(report.reservedOutputTokens,sent.model.maxOutputTokens);
+        return sent.model.maxOutputTokens!;
+    };
+    assert.equal(await send('low'),4096);
+    assert.equal(await send('high'),16_384);
+    assert.equal(await send('xhigh'),65_536);
+    const long='orig '.repeat(19_000)+'Keep this exact ending.';
+    const available=await send('xhigh',long);
+    assert.ok(available>=4096 && available<65_536, String(available));
+    assert.ok(f.calls.at(-1)!.messages.some(m=>m.content.includes(long)));
+    const model=f.app.store.require<ModelRoute>('model',routeId);
+    f.app.store.put('model',{...model,maxOutputTokens:12_000});
+    assert.equal(await send('xhigh'),12_000);
+    const profileLimits=projectTeamProfile(f.project);
+    f.app.store.put('project',{...f.project,teamProfile:{...profileLimits,source:'configured',limits:{...profileLimits.limits,maxOutputTokens:6_000}}});
+    assert.equal(await send('xhigh'),6_000);
+});
+
+test('the first local tool proposal and the continuation have the same maximum effort and generation room',async t=>{
+    let n=0;
+    const f=await fixture(t,{complete:async()=>++n===1
+        ? answer('',[{id:'read',name:'read_file',arguments:'{"path":"sample.gd"}'}])
+        : answer('Ho letto il file.')});
+    Object.assign(f.config.providers[0].models![0],{contextWindow:262144,supportedReasoningEfforts:['none','low','xhigh','max'],reasoningEffortFormat:'chat-completions'});
+    const primary=f.routes['primary-provider'];
+    f.app.store.put('model',{...primary,contextWindow:f.config.providers[0].models![0].contextWindow});
+    await writeFile(path.join(f.workspace,'sample.gd'),'func demo(): pass');
+    const routeId=f.routes['primary-provider'].id;
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId})).data.conversation;
+    const sent=await f.send(chat,{mode:'chat',routeId,reasoningEffort:'max',text:'Leggi il file sample.gd.'});
+    assert.equal(sent.status,202,JSON.stringify(sent.data));
+    const run=await f.done(sent.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.deepEqual(f.calls.map(c=>[c.model.reasoningEffort,c.model.maxOutputTokens]),[['max',65536],['max',65536]]);
 });

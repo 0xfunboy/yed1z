@@ -54,6 +54,7 @@ export const consultAgentsTool:ToolDefinition={
 };
 
 interface Assignment {
+    local:boolean;
     route:ModelRoute;
     groups:string[];
 }
@@ -130,8 +131,13 @@ function identity(q:Question) {
     return hash(JSON.stringify(['consult_agents',q.category,q.difficulty,q.question,...extra]));
 }
 
-async function execute(ctx:Context,q:Question,index:number,route:ModelRoute):Promise<Answer> {
+async function execute(ctx:Context,q:Question,index:number,{route,local}:Assignment):Promise<Answer> {
     const {host,user,task,run,signal,checkAuthority}=ctx;
+    // Keep difficult local follow-ups at the requested level only when the
+    // selected helper supports it. Cheap checks and cloud retain their limits.
+    const effort=run.reasoningEffort;
+    const deep=local && q.difficulty==='hard' && effort && ['high','xhigh','max'].includes(effort)
+        && route.supportedReasoningEfforts?.includes(effort);
     const result=await consult({orchestrator:host,user,task,run,signal,exactRouteId:route.id,
         readFile:ctx.readFile,approveCloud:ctx.approveCloud,
         checkAuthority:()=>{
@@ -143,7 +149,7 @@ async function execute(ctx:Context,q:Question,index:number,route:ModelRoute):Pro
         digest:identity(q)
     },'ask_model',{modelId:route.model,prompt:q.question,system:roles[q.category].instruction,
         ...(q.files && {files:q.files}),...(q.images && {images:q.images}),
-        maxOutputTokens:Math.min(route.maxOutputTokens??2048,tokens[q.difficulty]),timeoutMs:90_000});
+        ...(deep ? {reasoning:effort} : {maxOutputTokens:Math.min(route.maxOutputTokens??2048,tokens[q.difficulty]),timeoutMs:90_000})});
     return {index,category:q.category,ok:result.ok,status:result.status,model:result.model,evidenceId:result.evidenceId,
         ...(result.ok && typeof result.output==='string' && {answer:result.output})};
 }
@@ -200,7 +206,7 @@ export async function consultAgents(ctx:Context):Promise<ExecutionResult> {
                     continue;
                 }
                 seen.add(key);
-                active.set(index,{...choice,done:execute(ctx,q,index,choice.route)});
+                active.set(index,{...choice,done:execute(ctx,q,index,choice)});
             }
             if (active.size) {
                 const result=await Promise.race(jobs());

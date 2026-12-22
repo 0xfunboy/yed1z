@@ -391,6 +391,7 @@ export class Catalog {
         delete stored.harnessToolTransport;
         delete stored.searchAliases;
         delete stored.configuredContextWindow;
+        if (stored.observedMaxOutputTokens) stored.maxOutputTokens = Math.min(stored.maxOutputTokens ?? Infinity, stored.observedMaxOutputTokens);
         const provider = this.store.get<Provider>('provider', route.providerId);
         const claude = provider?.claudeSubscription && claudeModelVersion(stored.model);
         if (claude && (stored.label === claude.familyLabel || stored.label === claude.id ||
@@ -885,7 +886,9 @@ export class Catalog {
                         ? configured?.capabilities ?? old?.capabilities : undefined;
                     return this.store.put<ModelRoute>('model', { ...old, id: old?.id ?? id('mdl'), providerId: provider.id, accountId, label, model: m.id, ...(!old?.reasoningEffortsOverridden ? {supportedReasoningEfforts: m.supportedReasoningEfforts, defaultReasoningEffort: m.defaultReasoningEffort} : {}), mayaAbliteration: configured?.mayaAbliteration, ...routeTopology(old, provider),
                         ...(m.acpContextWindow && !old?.archived && {acpContextWindow:m.acpContextWindow}),
-                        contextWindow: profileWindow(seed, configured ?? {model:m.id}, old, m.contextWindow), maxOutputTokens: old?.maxOutputTokens, capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
+                        contextWindow: profileWindow(seed, configured ?? {model:m.id}, old, m.contextWindow),
+                        maxOutputTokens: old?.maxOutputTokens, observedMaxOutputTokens: m.maxOutputTokens ?? old?.observedMaxOutputTokens,
+                        capabilities: result.declaredOnly ? ['chat'] : declared ?? m.capabilities, capabilitySource: result.declaredOnly || declared ? 'operator' : m.capabilitySource, discoveryStatus: isAuthenticated && !result.declaredOnly ? 'present' : 'unverified', enabled: provider.enabled && isAuthenticated && !old?.archived });
                 });
             }
             return this.store.all<ModelRoute>('model').filter(m => m.accountId === accountId);

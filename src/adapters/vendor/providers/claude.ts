@@ -36,9 +36,10 @@ export function claudeBody(request: CompletionRequest, history: Message[]): Json
     if (profile.toolChoice && request.tools.length) body.tool_choice = typeof profile.toolChoice === 'string'
         ? { type: profile.toolChoice === 'required' ? 'any' : profile.toolChoice }
         : { type: 'tool', name: profile.toolChoice.function.name };
-    if (profile.reasoningEffort && ['low', 'medium', 'high'].includes(profile.reasoningEffort)) {
+    // The coordinator validates the choice against this model's advertised levels.
+    if (profile.reasoningEffort) {
         body.output_config = { effort: profile.reasoningEffort };
-        if (/^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile.model))
+        if (profile.reasoningEffort !== 'none' && /^claude-(?:haiku-5|sonnet-(?:5|4-6)|opus-(?:5|4-[678]))(?:-|$)/u.test(profile.model))
             body.thinking = { type: 'adaptive' };
     }
     if (profile.stop) body.stop_sequences = profile.stop;

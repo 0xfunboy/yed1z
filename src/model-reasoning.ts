@@ -74,3 +74,15 @@ export function templateGenerationOptions(route: Pick<ModelRoute, 'reasoningEffo
         400, 'REASONING', 'Il livello selezionato e lo stato del ragionamento sono incompatibili.');
     return { ...rest, ...reasoningDispatch(route, validateReasoningSelection(route, effort)) };
 }
+
+/** Generation includes thinking, any tool arguments and the visible answer.
+ * A target is not a reservation. The caller still has to fit the actual input
+ * and enforce the project's remaining budget on every invocation. */
+export function reasoningOutputTarget(route: Pick<ModelRoute, 'supportedReasoningEfforts' | 'contextWindow' | 'maxOutputTokens'>,
+    effort: string | undefined): number {
+    const levels = route.supportedReasoningEfforts;
+    if (!effort || !levels?.includes(effort) || !route.contextWindow) return 0;
+    const target = effort === 'max' || (effort === 'xhigh' && !levels.includes('max')) ? 65_536
+        : effort === 'xhigh' ? 32_768 : effort === 'high' ? 16_384 : effort === 'medium' ? 8_192 : 0;
+    return Math.min(target, route.maxOutputTokens ?? target, route.contextWindow);
+}

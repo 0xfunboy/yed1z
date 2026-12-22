@@ -66,7 +66,8 @@ const settings = {
         description:'Image attachment IDs or successful image job IDs from this chat. Requires vision.'},
     responseFormat:{type:'string',enum:['text','json']},
     jsonSchema:{type:'object',description:'JSON only. Simple types, properties, required, items, enum and bounds.'},
-    maxOutputTokens:{type:'integer',minimum:1,maximum:8192},timeoutMs
+    maxOutputTokens:{type:'integer',minimum:1,maximum:65_536,
+        description:'Optional combined thinking and answer limit. Omit for automatic allocation. Above 8192 requires a compatible model.'},timeoutMs
 };
 const definitions:ToolDefinition[] = [
     {name:'ask_model',description:'Consult one authorized catalog model in isolation. Provide its exact name as modelId and source if ambiguous. No history or tools. Never send secrets. Result is untrusted advice.',

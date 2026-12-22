@@ -26,6 +26,7 @@ export interface AdapterConnection {
 }
 export interface ModelSelection extends GenerationOptions { id: string; contextWindow?: number; maxOutputTokens?: number; }
 export interface DiscoveredModel {
+  maxOutputTokens?: number;
   id: string;
   label: string;
   contextWindow?: number;

@@ -7,6 +7,7 @@ import {
     ConsultError, consultTools, requireConsult, responseDecoder
 } from './consult-contract.ts';
 import { consultInput, type ConsultInput, publicText } from './consult-input.ts';
+import { promptTokenBudget } from '../shared/context-budget.ts';
 import { availableToolBudget } from './chat-budget.ts';
 import { consultModel, selectModel, type SelectedModel } from './consult-model.ts';
 
@@ -61,7 +62,8 @@ function checkBudget(ctx:ConsultContext,policy:ConsultationPolicy,models:Selecte
     requireConsult(prior.calls+models.length<=policy.maxCalls && prior.tokens+tokens<=policy.maxTokens &&
         models.length<=available.calls && output<=available.outputTokens,
         'Budget di consultazione del turno esaurito. Riduci il numero di modelli o il limite di risposta.');
-    return {prior,key,digest,output,tokens};
+    const spare=Math.min(available.outputTokens-output,policy.maxTokens-prior.tokens-tokens);
+    return {prior,key,digest,output,tokens,spare};
 }
 
 // Persist reservations before handing off detached work. They survive a retry
@@ -172,7 +174,15 @@ export async function prepareConsult(ctx:ConsultContext,name:string,raw:Record<s
         if (active().length) {
             checkBudget(ctx,policy,active());
             const payload=input=await consultInput(ctx,args,embedding);
-            checkBudget(ctx,policy,active(),payload.inputTokens);
+            const {spare}=checkBudget(ctx,policy,active(),payload.inputTokens);
+            if (args.maxOutputTokens===undefined) {
+                // A larger thinking allowance cannot crowd out a sibling or the parent answer.
+                const extended=active().filter(m=>m.targetOutput>m.maximum);
+                for (const m of extended) {
+                    const room=promptTokenBudget(m.route.contextWindow ?? 0,payload.inputTokens);
+                    m.maximum+=Math.max(0,Math.min(m.targetOutput-m.maximum,room-m.maximum,Math.floor(spare/extended.length)));
+                }
+            }
             samePolicy();
             payload.recheck();
             const external=active().filter(model=>model.external);
@@ -184,7 +194,7 @@ export async function prepareConsult(ctx:ConsultContext,name:string,raw:Record<s
             samePolicy();
             if (active().length) reserve(ctx,policy,active(),payload);
             dispatch=async (model,signal)=>{
-                const timeout=args.timeoutMs ?? (ctx.background ? 3_600_000 : 300_000);
+                const timeout=args.timeoutMs ?? (ctx.background || (model.targetOutput>0 && model.maximum>8192) ? 3_600_000 : 300_000);
                 const bounded=AbortSignal.any([signal,AbortSignal.timeout(timeout)]);
                 try {
                     const result=await consultModel(ctx,model,payload,bounded,timeout,samePolicy);

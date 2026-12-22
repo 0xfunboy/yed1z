@@ -451,3 +451,31 @@ test('assistant reservations respect native web output in flight and leave space
     assert.equal(run.budget.outputTokensUsed,7);
     assert.equal(calls.length,1);
 });
+
+test('isolated high-effort advice fits spare policy tokens and preserves explicit response limits',async t=>{
+    const {app,ctx,route,calls,project}=await fixture(t);
+    app.store.put('model',{...route,contextWindow:262144,supportedReasoningEfforts:['low','max']});
+    app.store.put('project',{...project,consultation:{dataPolicy:'local-only',maxCalls:4,maxTokens:40000}});
+    assert.equal((await consult(ctx,'ask_model',{...ask,reasoning:'max'})).status,'succeeded');
+    assert.equal(calls[0].model.reasoningEffort,'max');
+    assert.ok(calls[0].model.maxOutputTokens!>39000 && calls[0].model.maxOutputTokens!<40000);
+    assert.equal((await consult(ctx,'ask_model',{...ask,reasoning:'max',maxOutputTokens:12345})).status,'succeeded');
+    assert.equal(calls[1].model.maxOutputTokens,12345);
+    assert.equal(ctx.run.budget.outputTokensUsed,14);
+});
+
+test('hard advice on a compatible local model inherits the requested effort without inflating easy checks',async t=>{
+    const {app,ctx,route,calls}=await fixture(t);
+    app.store.put('model',{...route,contextWindow:262144,supportedReasoningEfforts:['low','max']});
+    ctx.run.reasoningEffort='max';
+    const askAgent=async(difficulty:string)=>{
+        const questions=[{question:'Review '+difficulty,category:'code',difficulty}];
+        const reply=await consultAgents({...ctx,host:app.orchestrator,routeId:route.id,args:{questions}});
+        assert.ok(reply.ok,reply.output);
+        return calls.at(-1)!.model;
+    };
+    const hard=await askAgent('hard');
+    assert.equal(hard.reasoningEffort,'max');
+    assert.equal(hard.maxOutputTokens,65536);
+    assert.equal((await askAgent('easy')).maxOutputTokens,512);
+});

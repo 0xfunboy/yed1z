@@ -268,6 +268,8 @@ export interface ModelRoute {
     /** Derived on lookup only when no explicit window was configured or advertised. */
     contextWindowSource?: 'codex-catalog' | 'claude-default' | 'antigravity-session' | 'antigravity-ceiling';
     maxOutputTokens?: number;
+    /** Last provider-advertised generation ceiling, independent of the operator limit. */
+    observedMaxOutputTokens?: number;
     capabilities: string[];
     capabilitySource?: 'provider' | 'operator' | 'unknown';
     discoveryStatus?: 'present' | 'missing' | 'unverified';

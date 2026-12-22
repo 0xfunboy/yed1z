@@ -1,5 +1,5 @@
 /**
- * A single invocation owns its clock. Only chat opts into extending it on
+ * A single invocation owns its clock. The caller can opt into extending it on
  * model progress. Cancellation and the coordinator's outer deadline always win.
  * Adapters report activity, never the model content that triggered it.
  */
