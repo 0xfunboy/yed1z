@@ -165,22 +165,24 @@ test('exclusive node keeps a silent tool generation alive only for its own advan
 test('generation sampling ignores stalls, stale generations, other jobs, overflows and cancellation',async t=>{
     const {watchGeneration,repetitionGuard}=await import('../src/adapters/generation-watch.ts');
     let polls=0, advances=0;
+    const abort=new AbortController();
     const id='infer_f260ef98e7ab4d40',values=[1,1,1,2,100,3,4,0,4], seen:number[]=[];
     const base=await listen(t,createServer((req,res)=>{
         assert.equal(req.headers['x-yed1z-observe-job'],id);
         const i=polls++,generation=i===5?2:1;
+        // Abort inside the tenth request while the watcher is still reading.
+        // An external timer can fire after dispatch but before server arrival.
+        if (polls===10) abort.abort();
         res.end(JSON.stringify({protocol:'yed1z-node/1',activeRequests:1,generation,
             inference:{id:i===3?'other':id,running:i!==6,generation,generated:values[i]}}));
     }));
-    const abort=new AbortController();
     const stop=watchGeneration({id,maximum:10,probe:{kind:'json',url:base+'/load'},observed:n=>seen.push(n)},abort.signal,()=>advances++,25);
     t.after(stop);
     const deadline=Date.now()+5000;
     while(polls<10 && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,25));
-    abort.abort();
-    const atAbort=polls;
+    assert.equal(abort.signal.aborted,true);
     await new Promise(resolve=>setTimeout(resolve,120));
-    assert.deepEqual(seen,[1,4]);assert.equal(advances,2);assert.equal(polls,atAbort);
+    assert.deepEqual(seen,[1,4]);assert.equal(advances,2);assert.equal(polls,10);
     const guard=repetitionGuard();
     assert.equal(guard('normal sequence'),false);
     assert.equal(guard('exact repeated pattern '.repeat(210)),true);
