@@ -1,5 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Arresto dei comandi e passaggi della chat**
+
+Sorgenti `bf902e613d69`, runtime `88f2cc30dc1d`, VSIX `38d285a78dcd`. Il [verbale di verifica](release/evidence/yed1z-command-result-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
+
+Dopo un timeout, la conferma di arresto permette al modello di usare i risultati parziali e proseguire con verifiche indipendenti. Le suite e le build dirette riconosciute dispongono di 25 minuti, salvo limiti espliciti più brevi. Il recupero dei turni SSH interrotti usa il registro di esecuzione. Una ricevuta senza prove sufficienti mantiene la protezione della risorsa e la chat resta disponibile.
+
+Ogni passaggio numerato ha una spiegazione. L’attività è indicata sulla singola riga e con un punto quando l’elenco è chiuso. La verifica manuale facoltativa è nei dettagli dell’operazione.
+
+Per la distribuzione verificare il recupero del timeout, i runner SSH, la webapp e il VSIX.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Chiusura della scaletta dei passaggi**
 
 Sorgenti `f8cffc76d6e8`, runtime `279adc88e5f6`, VSIX `6502faedb24a`. Il [verbale di verifica](release/evidence/yed1z-step-footer-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
@@ -7,8 +19,6 @@ Sorgenti `f8cffc76d6e8`, runtime `279adc88e5f6`, VSIX `6502faedb24a`. Il [verbal
 In webapp e in VS Code, **Comprimi** segue direttamente la lista anche oltre otto passaggi. Lo stato resta sulla destra di ciascuna azione e il riepilogo della scaletta indica il passaggio attivo. **Vai al passaggio attivo** resta accanto ad **Attività**. Con più azioni in corso si può premere più volte per scorrerle.
 
 La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/d69853924940d8bf878c8607dfbc3f2e88300adb) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/d69853924940d8bf878c8607dfbc3f2e88300adb/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. Il runner SSH è invariato. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51107730687) della pubblicazione sono superate.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Avanzamento e ripresa delle chat locali**
 

@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-22T16:33:54+00:00",
-  "revision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
-  "qualificationRevision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
-  "sourceRevision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
-  "sourceTree": "ed0c8cd2a9e7c9781077181a83496ab393d51691",
+  "generatedAt": "2026-12-22T17:41:37.048Z",
+  "revision": "bf902e613d697427ab80cc045f1430fce37809ec",
+  "qualificationRevision": "bf902e613d697427ab80cc045f1430fce37809ec",
+  "sourceRevision": "bf902e613d697427ab80cc045f1430fce37809ec",
+  "sourceTree": "3b1a577bf302562cd805550bbe740a58291c0300",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+  "runtimeArtifactDigest": "88f2cc30dc1d31c993ebd597c899410ed4a0744729475c6bc890495874dd7ec9",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30",
-  "vsixBytes": 2073764,
+  "vsixSha256": "38d285a78dcdb9da365b5b1c561e30c207dbe87d46aab9bd5e720dd12214a060",
+  "vsixBytes": 2075396,
   "validation": {
     "tests": {
-      "tests": 2452,
-      "pass": 2452,
+      "tests": 2461,
+      "pass": 2461,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,40 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-step-footer-2026-12-22/validation.json"
+    "detail": "release/evidence/yed1z-command-result-2026-12-22/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
-    "previousLiveDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "previousLiveDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+    "head": "bf902e613d697427ab80cc045f1430fce37809ec",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-step-footer-2026-12-22/validation.json"
+    "release/evidence/yed1z-command-result-2026-12-22/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-step-footer-2026-12-22",
-  "operationalIncrement": "Chiusura della scaletta subito dopo l’ultimo passaggio in webapp e VS Code",
+  "evidenceDirectory": "release/evidence/yed1z-command-result-2026-12-22",
+  "operationalIncrement": "Prosecuzione del turno dopo timeout con arresto verificato e spiegazioni per ogni passaggio in webapp e VS Code",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-step-footer-2026-12-22/validation.json",
+  "verification": "release/evidence/yed1z-command-result-2026-12-22/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "3128a2ae4bb55d693dbbb67f87a452a510e3845e",
-    "runtimeArtifactDigest": "d7bf57d867c2e501123731646b09d02022efce357a59791ca3683d2b257697eb",
-    "vsixSha256": "1b6a932fb954daa01e33b30324330c82ecd6087e53ac6e2b0b47c640c9e980bb",
-    "evidence": "release/evidence/yed1z-recovery-2026-12-22/validation.json"
+    "sourceRevision": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+    "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "vsixSha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30",
+    "evidence": "release/evidence/yed1z-step-footer-2026-12-22/validation.json"
   },
   "limits": [
     "Prove interattive con Chromium e VS Code per Linux in profili isolati. Stati delle azioni e destinazioni SSH simulati, senza consumare quote di inferenza.",
     "Il controllo automatico di accessibilità copre le regole axe-core eseguite sui layout di prova.",
+    "Le prove del timeout usano processi controllati. La verifica di arresto non prova il completamento della suite o il ripristino dei file.",
     "Il ripristino SQLite usa uno stato di prova e il pacchetto della precedente pubblicazione."
   ],
   "priorArchive": {
@@ -121,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "f8cffc76d6e838128e597e8e8d6d1632f69b4dc4",
+    "sourceCommit": "bf902e613d697427ab80cc045f1430fce37809ec",
     "status": "qualified",
-    "runtimeArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
-    "commit": "d69853924940d8bf878c8607dfbc3f2e88300adb"
+    "runtimeArtifactDigest": "88f2cc30dc1d31c993ebd597c899410ed4a0744729475c6bc890495874dd7ec9"
   },
   "ci": {
-    "status": "success",
-    "commit": "d69853924940d8bf878c8607dfbc3f2e88300adb",
-    "observedAt": "2026-12-22T16:33:54+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51107730687"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "step-footer",
+  "qualificationScope": "command-result",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

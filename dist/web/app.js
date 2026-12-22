@@ -664,11 +664,14 @@
   }
 
   // web/chat/action-description.ts
+  function stopConfirmed(receipt) {
+    return receipt.nativeStopConfirmed === true || receipt.sandboxStopConfirmed === true;
+  }
   function describeAction(action, live) {
     const name = action.title.replace(/^yed1z_/, "").split(" \xB7 ", 1)[0];
     const listing = action.invocation?.startsWith("browse-directory(") ? action.invocation : void 0;
     const command = action.terminal || action.proposedCommand || action.kind === "command";
-    const tool = listing ? "list_files" : command ? "run_command" : name === "Consultazione parallela" ? "consult_agents" : name === "Ricevuta" || name === "Indice ricevute della revisione" ? "read_turn_evidence" : name === "search_web" || name === "webSearch" ? "web_search" : name;
+    const tool = listing ? "list_files" : command ? "run_command" : name === "Consultazione parallela" ? "consult_agents" : name === "Ricevuta" || name === "Indice ricevute della revisione" || name === "Indice ricevute del turno" ? "read_turn_evidence" : name === "search_web" || name === "webSearch" ? "web_search" : name;
     const status = action.status === "completed" ? "succeeded" : action.status === "inProgress" ? "running" : action.status;
     const active = !!status && ["pending", "dispatched", "running", "awaiting_approval"].includes(status);
     const waiting = active && live;
@@ -714,6 +717,7 @@
       case "npm test":
       case "npm run test":
       case "pnpm test":
+      case "pnpm run test":
       case "yarn test":
       case "node --test":
       case "pytest":
@@ -731,7 +735,7 @@
     const en = recipe ? " the configured command \u201C" + recipe + "\u201D" : shell ? " the command with " + shell : " the terminal command";
     return ["Eseguo" + it2, "eseguire" + it2, "run" + en];
   }
-  function actionGoal(action, { tool, prior, listing }) {
+  function actionGoal(action, { name, tool, prior, listing }) {
     const args = selectors(prior);
     const file = label(args.get("path"), true);
     const dir = listing ? file : label(args.get("directory"), true);
@@ -846,6 +850,8 @@
         return ["Consulto " + it2, "consultare " + it2, "read " + (source ? "web source " + source : "the selected web page")];
       }
       case "read_turn_evidence":
+        if (name === "Indice ricevute del turno") return ["Controllo quali azioni hanno gi\xE0 un risultato registrato nel turno", "controllare i risultati registrati nel turno", "check which actions already have a recorded result in this turn"];
+        if (name === "Indice ricevute della revisione") return ["Consulto i risultati disponibili per la revisione", "consultare i risultati disponibili per la revisione", "check the results available for review"];
         return ["Ricontrollo il risultato di un\u2019azione precedente", "ricontrollare il risultato di un\u2019azione precedente", "review a previous action\u2019s result"];
       case "run_command":
         return terminalGoal(action, label(args.get("executable"), true), label(args.get("recipeId")));
@@ -872,6 +878,9 @@
   }
   function actionExplanation(action, info, en) {
     const [present, infinitive, english] = actionGoal(action, info);
+    if (action.terminal?.interruption === "timeout" && stopConfirmed(action.terminal)) {
+      return en ? "The command to " + english + " timed out. The machine confirmed that the process stopped." : "Il tempo per " + infinitive + " \xE8 scaduto. La macchina ha confermato l\u2019arresto del processo.";
+    }
     const state = action.proposedCommand && !action.terminal && info.waiting && info.state !== "awaiting_approval" ? "proposed" : info.state;
     switch (state) {
       case "awaiting_approval":
@@ -879,7 +888,7 @@
       case "proposed":
       case "pending":
       case "dispatched":
-        return (en ? "I plan to " + english : "Mi preparo a " + infinitive) + ".";
+        return (en ? "I plan to " + english : (infinitive.startsWith("a") ? "Mi preparo ad " : "Mi preparo a ") + infinitive) + ".";
       case "denied":
         return (en ? "The request to " + english + " was denied" : "La richiesta di " + infinitive + " \xE8 stata rifiutata") + ".";
       case "expired":
@@ -1648,9 +1657,9 @@
     if (terminal?.interruption === "timeout") parts.push(en ? "Timed out" : "Tempo scaduto");
     else if (terminal?.interruption === "cancelled") parts.push(en ? "Cancelled" : "Annullato");
     else if (terminal && Number.isSafeInteger(terminal.exitCode)) parts.push((en ? "Exit code " : "Codice di uscita ") + terminal.exitCode);
-    if (terminal?.nativeStopConfirmed === true) parts.push(en ? "Process stopped" : "Processo terminato");
+    if (terminal && stopConfirmed(terminal)) parts.push(en ? "Process stopped" : "Processo terminato");
     if (parts.length) return parts.join(" \xB7 ");
-    if (state === "uncertain") return en ? "Check before retrying" : "Verifica prima di riprovare";
+    if (state === "uncertain") return en ? "Outcome not confirmed by the machine" : "Esito non confermato dalla macchina";
   }
 
   // web/chat/action-preview.ts
@@ -1754,7 +1763,7 @@
       source,
       receipt.cwd,
       interrupted,
-      receipt.nativeStopConfirmed && (en ? "Process stopped" : "Processo terminato"),
+      stopConfirmed(receipt) && (en ? "Process stopped" : "Processo terminato"),
       typeof receipt.exitCode === "number" ? "exit " + receipt.exitCode : ""
     ].filter(Boolean).join(" \xB7 ");
     if (metadata) row.append(outcomeBox(ui, metadata, true));
@@ -1873,7 +1882,9 @@
       !action.terminal && !!action.proposedCommand
     );
     const tone = display === "recovered" ? "succeeded" : display === "final" ? "failed" : display === "dispatched" ? "running" : display === "retrying" || display === "awaiting_approval" ? "pending" : display === "pending" ? "queued" : display;
-    header.append(caption, preview, ui.pill(tone, outcomes.get(display)?.[index] ?? (en ? "Recorded" : "Osservato")));
+    const timedOut = (display === "failed" || display === "final") && action.terminal?.interruption === "timeout" && stopConfirmed(action.terminal);
+    const status = timedOut ? en ? "Timed out" : "Tempo scaduto" : outcomes.get(display)?.[index];
+    header.append(caption, preview, ui.pill(tone, status ?? (en ? "Recorded" : "Osservato")));
     card.append(header);
     const mount = (previousMedia) => {
       if (card.childElementCount > 1) return;
@@ -4253,50 +4264,27 @@
     });
     return button;
   }
-  function revealStep(target, expand) {
+  function revealStep(target) {
     const panel = target.closest("details.model-progress");
     const button = panel?.closest(".message-activity-panel")?.querySelector(".activity-failures");
     if (panel && button && target.hidden) filterSteps(panel, button, false);
     if (panel) panel.open = true;
     const card = target.querySelector("details");
-    if (card && expand) card.open = true;
+    if (card) card.open = true;
     target.querySelector("summary")?.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "nearest" });
-  }
-  function activeStepButton(ui, panel) {
-    const en = ui.document.documentElement.lang === "en";
-    const multiple = panel.querySelectorAll("[data-phase]").length > 1;
-    const label3 = en ? "Go to active step" : "Vai al passaggio attivo";
-    const title = multiple ? en ? "Cycle through active steps" : "Scorri i passaggi attivi" : label3;
-    return ui.button(label3, () => {
-      const targets = [
-        ...panel.querySelectorAll("[data-executing]"),
-        ...panel.querySelectorAll("[data-phase]:not([data-executing])")
-      ];
-      const last = targets.findIndex((target2) => target2.dataset.step === panel.dataset.lastStep);
-      const target = targets[last + 1] ?? targets[0];
-      if (target) {
-        panel.dataset.lastStep = target.dataset.step;
-        revealStep(target, false);
-      }
-    }, { className: "message-footer-action activity-jump", icon: "down", title });
   }
   function stepReference(ui, target, recovered, retrying) {
     const en = ui.document.documentElement.lang === "en";
     const label3 = recovered ? en ? "Recovered in step " : "Recuperato al passaggio " : retrying ? en ? "Retry in step " : "Nuovo tentativo al passaggio " : en ? "File updated in step " : "File aggiornato al passaggio ";
-    return ui.button(label3 + target.value, () => revealStep(target, true), { className: "message-footer-action attempt-reference", icon: "down" });
+    return ui.button(label3 + target.value, () => revealStep(target), { className: "message-footer-action attempt-reference", icon: "down" });
   }
   function restoreActivityFilter(current2, replacement) {
     if (current2.dataset.messageId !== replacement.dataset.messageId) return;
-    const jump = current2.querySelector(".activity-jump");
-    const nextJump = replacement.querySelector(".activity-jump");
     const old = current2.querySelector(".activity-failures");
     const button = replacement.querySelector(".activity-failures");
     const panel = replacement.querySelector("details.model-progress");
-    const last = current2.querySelector("details.model-progress")?.dataset.lastStep;
-    if (last && panel) panel.dataset.lastStep = last;
     if (button && panel?.open && old?.getAttribute("aria-pressed") === "true") filterSteps(panel, button, true);
-    if (jump && jump === current2.ownerDocument.activeElement) return nextJump;
     if (old && old === current2.ownerDocument.activeElement) return button;
   }
 
@@ -8162,7 +8150,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Su Questo PC il filtro aggiuntivo per le cartelle di sistema \xE8 disattivato di default. Puoi attivarlo nelle impostazioni di VS Code con yed1z.enableFolderGuard. Il filtro si attiva anche se aggiungi percorsi a yed1z.protectedFolders o richiedi comandi isolati con yed1z.requireIsolatedCommands. Queste scelte restano valide dopo l\u2019aggiornamento.", "On This PC the additional system folder filter is off by default. You can enable it in VS Code settings with yed1z.enableFolderGuard. Adding paths to yed1z.protectedFolders or requiring isolated commands with yed1z.requireIsolatedCommands also turns it on. These choices survive updates."),
         c("Il filtro attivo controlla modifiche, cestino e comandi distruttivi riconoscibili in Manuale e Automatica. Uno script pu\xF2 aggirarlo. Controlla il motivo di un blocco in Attivit\xE0 \u2192 Passaggi.", "When enabled, the filter checks edits, moves to trash and recognizable destructive commands in both Manual and Automatic mode. A script can bypass it. See Activity \u2192 Steps to find out why a request was blocked.")
       ],
-      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout trovi il risultato parziale in Attivit\xE0 \u2192 Passaggi. Se l\u2019esito \xE8 incerto, controlla il processo e i file sul PC prima di usare Verifica esito e Chiudi turno.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. Check the start folder and executable separately. After a timeout, look for partial output in Activity \u2192 Steps. If the result is uncertain, check the process and files on the PC before verifying the outcome and closing the turn.")
+      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout, se il runner SSH o VS Code conferma l\u2019arresto del comando, trovi l\u2019output parziale in Attivit\xE0 \u2192 Passaggi. YED1Z prosegue con i controlli indipendenti senza rilanciare il comando. Sul disco possono restare modifiche parziali.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. Check the start folder and executable separately. After a timeout, if the SSH runner or VS Code confirms the command stopped, look for partial output in Activity \u2192 Steps. YED1Z continues with independent checks without rerunning the command. Partial changes may remain on disk.")
     },
     {
       id: "ssh-alias-import",
@@ -8282,7 +8270,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Per continuare l\u2019ultimo turno, controlla i passaggi e scegli \xABRiprendi turno\xBB. I risultati salvati restano nello stesso messaggio e puoi riaprire le risposte parziali. Se il budget \xE8 esaurito, la ripresa ne autorizza uno nuovo. Le bozze restano separate.", "To continue the latest turn, review its steps and select \u201CResume turn\u201D. The saved results stay in the same message and you can expand earlier partial replies. Resuming with an exhausted budget authorizes a new allowance. Drafts stay separate."),
         c("Se raggiungi la quota o il turno si interrompe, scegli \xABRiprendi con altro modello\xBB. Seleziona un modello cloud o locale, poi conferma con \xABRiprendi turno\xBB. Il nuovo modello riceve la richiesta e i progressi salvati. La scelta vale soltanto per questo turno.", "If you reach a quota limit or the turn stops, choose \u201CResume with another model\u201D. Select a cloud or local model, then confirm with \u201CResume turn\u201D. The new model receives the request and saved progress. Your choice applies only to this turn."),
         c("Usa \xABChiudi turno\xBB se preferisci proseguire con una nuova domanda. Per i vecchi turni senza dati sufficienti puoi scegliere \xABPrepara continuazione\xBB e inviare la bozza dopo averla controllata.", "Choose \u201CClose turn\u201D to move on to a new question. For older turns with missing records, use \u201CDraft a continuation\u201D and review the draft before sending it."),
-        c("Se manca la conferma di un\u2019operazione, puoi continuare in chat. Quando modifichi quella richiesta, \xABInvia come nuovo messaggio\xBB mantiene lo storico. Prima di ripetere l\u2019operazione controlla cosa \xE8 cambiato sulla macchina e registra solo ci\xF2 che hai osservato con \xABVerifica esito\xBB.", "If an operation has no confirmation, you can continue chatting. When editing that request, \u201CSend as new message\u201D preserves the original turn. Before repeating the operation, check what changed on the machine and use \u201CVerify outcome\u201D to record only what you observed."),
+        c("Se manca la conferma di un\u2019operazione puoi inviare subito una nuova richiesta. YED1Z evita di ripetere l\u2019operazione e tiene sospese le modifiche in conflitto. Quando modifichi la richiesta, \xABInvia come nuovo messaggio\xBB mantiene lo storico. Il proprietario autorizzato pu\xF2 registrare quanto verificato sulla macchina in \xABDettagli operazione\xBB \u2192 \xABVerifica esito\xBB, anche dopo aver chiuso il turno.", "If an operation has no confirmation, you can send a new request immediately. YED1Z avoids repeating the operation and holds conflicting changes. When editing the request, \u201CSend as new message\u201D preserves the original turn. The authorized owner can optionally record what they verified on the machine under \u201COperation details\u201D \u2192 \u201CVerify outcome\u201D, even after closing the turn."),
         c("Se una risposta si interrompe prima di eseguire modifiche, usa Recupera domanda per riaprire la bozza. L\u2019invio resta a te. Se sono gi\xE0 partiti comandi o scritture, verifica le ricevute prima di continuare.", "If a response stops before any changes, use Recover question to restore your draft. You decide when to send it. If commands or writes have already started, review the receipts before continuing."),
         c("Apri il dettaglio del task per leggere scelta effettiva, account, attesa e stima registrata. In presenza di contenuto o effetti parziali controlla il tentativo prima di riprendere.", "Open task details to see the actual route, account, wait and recorded estimate. If there is partial output or an uncertain effect, inspect the attempt before resuming.")
       ],
@@ -16756,6 +16744,46 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return en ? `YED1Z automatically selected \u201C${model}\u201D for ${purpose2[1]}.` : `YED1Z ha selezionato automaticamente \xAB${model}\xBB per ${purpose2[0]}.`;
     return en ? `\u201C${model}\u201D is the initial choice for this request.` : `\xAB${model}\xBB \xE8 la prima scelta per questa richiesta.`;
   }
+  function eventExplanation(event, en, live) {
+    const active = live && (event.state === "running" || event.state === "waiting" || event.state === "retrying");
+    switch (event.kind) {
+      case "selection":
+        return selectionSentence(event, en);
+      case "queue":
+        return active ? en ? "I\u2019m waiting for the model to become available." : "Attendo che il modello sia disponibile." : en ? "The request waited for a free model slot." : "La richiesta \xE8 rimasta in coda in attesa di un posto libero.";
+      case "switch":
+        return event.title === "Cambio account" ? en ? "I\u2019ll keep the same model and use another authorized account." : "Mantengo lo stesso modello e passo a un altro account autorizzato." : en ? "I\u2019ll continue the turn with another authorized model." : "Proseguo il turno con un altro modello autorizzato.";
+      case "resume":
+        return en ? "I\u2019ll pick up from the results saved in this turn." : "Riparto dai risultati salvati in questo turno.";
+      case "compact":
+        return en ? "I\u2019ll summarize earlier work to make room for the next steps." : "Riassumo il lavoro svolto per lasciare spazio ai prossimi passaggi.";
+      case "delegate":
+        return en ? "I\u2019ll assign this part of the work to another agent." : "Affido questa parte del lavoro a un altro agente.";
+      case "verify":
+        return en ? "I\u2019ll compare the reported results with the actions recorded in this turn." : "Confronto i risultati dichiarati con le azioni registrate nel turno.";
+      case "activate":
+        return en ? "I\u2019ll prepare the model to handle this request." : "Preparo il modello per elaborare la richiesta.";
+      case "checkpoint":
+        return en ? "I\u2019ll save the current results so the work can resume from here." : "Salvo i risultati ottenuti per poter ripartire da qui.";
+      case "recover":
+        if (event.title === "Revisione del piano")
+          return en ? "The last attempt yielded no new information. I\u2019ll try a different approach." : "L\u2019ultimo tentativo non ha aggiunto informazioni. Cerco un\u2019altra strada.";
+        if (event.title === "Nuovo tentativo di lettura")
+          return en ? "I\u2019ll check whether I can now read the requested data." : "Controllo se ora riesco a leggere i dati richiesti.";
+        if (event.reason?.startsWith("Limite di generazione raggiunto.") || event.reason?.startsWith("Generazione ripetitiva scartata."))
+          return en ? "I\u2019ll discard the incomplete proposal and ask for a shorter step." : "Scarto la proposta incompleta e chiedo un passaggio pi\xF9 breve.";
+        return en ? "I\u2019ll check how to continue from the available results." : "Valuto come proseguire dai risultati disponibili.";
+      default:
+        return en ? "YED1Z recorded an update to this turn." : "YED1Z ha registrato un aggiornamento del turno.";
+    }
+  }
+  var englishTitles = /* @__PURE__ */ new Map([
+    ["Cambio account", "Account switch"],
+    ["Revisione del piano", "Plan review"],
+    ["Nuovo tentativo di lettura", "Read retry"],
+    ["Controllo delle ricevute", "Receipt check"],
+    ["Ripresa con un altro modello", "Resumed with another model"]
+  ]);
   function taskEvents(timeline) {
     return timeline?.filter((step) => names.has(step.kind) && Number.isSafeInteger(step.afterActions) && step.afterActions >= 0).sort((a, b) => a.afterActions - b.afterActions) ?? [];
   }
@@ -16775,7 +16803,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     const label3 = state && labels.get(state);
     const model = visibleToolText([...new Set([event.previous, event.model].filter(Boolean))].join(" \u2192 "));
-    const caption = !en && event.title ? visibleToolText(event.title) : en && event.title === "Cambio account" ? "Account switch" : title;
+    const caption = event.title ? en ? englishTitles.get(event.title) ?? title : visibleToolText(event.title) : title;
     header.append(
       ui.el("strong", "trace-tool-title", caption),
       ui.el("span", "trace-tool-preview", model),
@@ -16794,14 +16822,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     field2(en ? "Model" : "Modello", event.model);
     field2(en ? "Reason" : "Motivo", event.reason);
     card.append(header, data);
-    if (event.kind === "selection" && !group.previousElementSibling) {
-      const explanation = ui.el("div", "progress-step progress-explanation");
-      explanation.title = en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z";
-      explanation.setAttribute("role", "group");
-      explanation.setAttribute("aria-label", explanation.title);
-      explanation.append(ui.el("p", "", selectionSentence(event, en)));
-      group.append(explanation);
-    }
     group.append(card);
   }
 
@@ -16813,7 +16833,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function standalone(ui, text, append2) {
     let heading;
     function put(block) {
+      if (!block.textContent?.trim()) return;
       const content2 = block.tagName === "LI" ? Array.from(block.childNodes) : [block];
+      if (!heading && block.matches("pre,.message-table-scroll")) {
+        const en = ui.document.documentElement.lang === "en";
+        const intro = block.matches("pre") ? en ? "The model shared this excerpt." : "Il modello ha condiviso questo estratto." : en ? "The model provided this table." : "Il modello ha fornito questa tabella.";
+        content2.unshift(ui.el("p", "", intro));
+      }
       append2(heading ? [heading, ...content2] : content2);
       heading = void 0;
     }
@@ -16836,15 +16862,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const groups2 = /* @__PURE__ */ new Map();
     const approvedIds = new Set(progress.authorized?.map((op) => op.id));
     const approvedReceipts = new Set(progress.authorized?.map((op) => op.evidenceId));
-    const newGroup = () => {
+    const item = (source, content2) => {
       const group = ui.el("li", "progress-item");
       group.value = list.childElementCount + 1;
       group.dataset.step = String(group.value);
       list.append(group);
-      return group;
-    };
-    const item = (source, content2) => {
-      const group = newGroup();
       const step = ui.el("div", "progress-step progress-" + source);
       step.title = source === "explanation" ? en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z" : en ? "Model update" : "Aggiornamento del modello";
       step.setAttribute("role", "group");
@@ -16873,7 +16895,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function insertEvents(before) {
       while (cursor < events.length && events[cursor].afterActions <= before) {
         const event = events[cursor++];
-        const group = newGroup();
+        const group = item("explanation", [ui.el("p", "", eventExplanation(event, en, live))]);
         taskEvent(ui, group, event, progress.taskId, live);
         if (event.kind === "recover") recovery.set(event.id, group);
       }
@@ -16949,40 +16971,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     row.append(label3);
     if (liveStatus) {
       const status = ui.el("span", "model-progress-state");
-      const caption = ui.el("span", "model-progress-label", liveStatus);
-      status.append(caption);
-      const running = list.querySelectorAll(":scope > [data-executing]");
-      const waiting = list.querySelectorAll(":scope > [data-phase]:not([data-executing])");
-      const current2 = running[0] ?? waiting[0];
-      if (current2) {
-        const counts = [];
-        if (running.length) counts.push(running.length + (en ? " running" : " in corso"));
-        if (waiting.length) counts.push(waiting.length + (en ? " waiting" : " in attesa"));
-        caption.textContent = counts.join(" \xB7 ");
-        if (!running.length) {
+      const running = list.querySelector(":scope > [data-executing]");
+      if (running) {
+        status.dataset.activeStep = "";
+        status.setAttribute("aria-label", en ? "Action in progress" : "Azione in corso");
+      } else {
+        const waiting = list.querySelectorAll(":scope > [data-phase]");
+        const current2 = waiting[0];
+        const caption = ui.el("span", "model-progress-label", liveStatus);
+        status.append(caption);
+        if (current2) {
           status.dataset.waiting = "";
-          if (current2.dataset.phase === "awaiting_approval") caption.textContent = en ? "Awaiting approval" : "Da approvare";
-          else if (current2.dataset.phase === "retrying") caption.textContent = en ? "Retrying" : "Nuovo tentativo";
+          caption.textContent = current2.dataset.phase === "awaiting_approval" ? en ? "Awaiting approval" : "Da approvare" : current2.dataset.phase === "retrying" ? en ? "Retrying" : "Nuovo tentativo" : en ? "Waiting" : "In attesa";
         }
-        const name = current2.querySelector(".trace-tool-title")?.textContent;
-        status.append(" ", ui.el("strong", "model-progress-current", "#" + current2.value + (name ? " \xB7 " + name : "")));
-      } else if (progress.showLastAction) {
-        const last = list.lastElementChild;
-        const header = last?.querySelector(".progress-record .trace-tool-header");
-        const name = header?.querySelector(".trace-tool-title")?.textContent;
-        const outcome = header?.querySelector(".pill")?.textContent;
-        if (last && name && outcome) status.append(" ", ui.el(
-          "span",
-          "model-progress-last",
-          (en ? "Last step #" : "Ultimo passaggio #") + last.getAttribute("data-step") + " \xB7 " + name + " \xB7 " + outcome
-        ));
-      }
-      if (!current2 || waiting.length === 1 && current2.dataset.phase === "waiting" && current2.querySelector(".trace-event")) {
-        status.dataset.inference = caption.textContent;
-        const reading = ui.el("span", "model-progress-reading");
-        reading.hidden = true;
-        reading.setAttribute("aria-live", "off");
-        caption.after(" ", reading);
+        if (!current2 || waiting.length === 1 && current2.dataset.phase === "waiting" && current2.querySelector(".trace-event")) {
+          status.dataset.inference = caption.textContent;
+          const reading = ui.el("span", "model-progress-reading");
+          reading.hidden = true;
+          reading.setAttribute("aria-live", "off");
+          caption.after(" ", reading);
+        }
       }
       status.setAttribute("role", "status");
       row.append(status);
@@ -17467,7 +17475,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       runId: message.runId,
       taskId: chatTask?.id,
       authorized,
-      showLastAction: live && !answer.trim() && chatTask?.status === "running",
       timeline: revoked ? void 0 : chatTask?.timeline,
       finished: message.status === "complete" || currentRun?.status === "failed",
       liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
@@ -17539,9 +17546,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (currentRun?.delivery?.status === "partial" || currentRun?.delivery?.status === "blocked") heading.dataset.tone = "warning";
       }
       heading.append(description);
-      if (live && progress?.matches("details") && progress.querySelector("[data-phase]")) {
-        heading.append(activeStepButton(ui, progress));
-      }
       if ((live || delivery) && currentRun && !revoked && ui.workStatus)
         heading.append(ui.button(
           english ? "Status" : "Stato",
@@ -17582,8 +17586,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
       const limit = reachedChatLimit(ui.run);
       const notice = ui.el("div", "chat-failure");
-      const title = partial ? english ? "Partial delivery" : "Consegna parziale" : ui.run?.errorCode === "QUOTA" || ui.run?.errorCode === "QUOTA_RESERVE" ? english ? "Model quota limit reached" : "Limite di quota del modello raggiunto" : limit ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "No recent model updates" : "Nessun aggiornamento recente dal modello" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : modelWaitEnded ? english ? "Model wait ended" : "Attesa del modello interrotta" : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
-      const description = ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === "editor") : partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : ui.run?.errorCode === "EXTERNAL_BUSY" ? english ? "The engine was busy when the wait ended." : "Il motore era occupato al termine dell\u2019attesa." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
+      const stopped = ui.run?.errorCode === "COMMAND_STOPPED";
+      const unconfirmed = ui.run?.errorCode === "EXECUTION_UNCERTAIN" && ui.run.operations?.some((item) => item.kind === "command" && item.state === "uncertain");
+      const title = stopped ? english ? "Command stopped" : "Comando interrotto" : partial ? english ? "Partial delivery" : "Consegna parziale" : ui.run?.errorCode === "QUOTA" || ui.run?.errorCode === "QUOTA_RESERVE" ? english ? "Model quota limit reached" : "Limite di quota del modello raggiunto" : limit ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "No recent model updates" : "Nessun aggiornamento recente dal modello" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : modelWaitEnded ? english ? "Model wait ended" : "Attesa del modello interrotta" : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const description = unconfirmed ? english ? "The machine did not confirm the command outcome. YED1Z will keep the affected workspace protected from repeat execution." : "La macchina non ha confermato l\u2019esito del comando. YED1Z protegge la cartella da nuove esecuzioni." : stopped && english ? "The server confirmed that the process stopped. Only partial results are available." : ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === "editor") : partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : ui.run?.errorCode === "EXTERNAL_BUSY" ? english ? "The engine was busy when the wait ended." : "Il motore era occupato al termine dell\u2019attesa." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       if (ui.resumeTurn && ui.run?.error) {
         notice.append(ui.el("p", "", resumeHint(ui.run, english, ui.resumeTurn === "editor")));
@@ -17741,7 +17747,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         timeline: task.timeline,
         finished: closedRunStatuses.has(run.status),
         authorized: run.operations?.filter((op) => op.taskId === task.id && op.fullAccessApproved),
-        showLastAction: live && !task.output && task.status === "running",
         liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
       if (panel) {
@@ -25690,7 +25695,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             open: (ref, origin) => void this.openChatFile(target, ref, origin, message.id)
           } : void 0;
           const workspace = run?.spec?.editorWorkspace ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find((p) => p.id === conversation.projectId)?.editorFolder]) : workspaceLabel;
-          const verifyLater = !reader && run?.mode === "chat" && closedRunStatuses.has(run.status) && lastTurnByRun.get(run.id) === message.id && this.operator && run.ownerId === this.data?.user.id ? run.operations?.find((item) => item.state === "uncertain") : void 0;
+          const verifyLater = !reader && run?.mode === "chat" && run.conversationId === conversation.id && !activeRunStatuses.has(run.status) && lastTurnByRun.get(run.id) === message.id && this.operator && run.ownerId === this.data?.user.id ? run.operations?.find((item) => item.state === "uncertain") : void 0;
           const key = JSON.stringify([
             { ...message, text: void 0 },
             restoreTurn,
@@ -25728,12 +25733,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
             const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt, resume, media, messageLinks);
             if (verifyLater && run) {
-              const heading = element.querySelector(".message-operation-summary") ?? element;
-              heading.append(this.button(
-                this.english ? "Verify outcome" : "Verifica esito",
-                () => this.reconcileDialog(run, verifyLater),
-                { className: "message-footer-action operation-summary-details chat-turn-verify", icon: "check" }
-              ));
+              const details = this.el("details", "chat-operation-details");
+              details.append(
+                this.el("summary", "fine-print", this.english ? "Operation details" : "Dettagli operazione"),
+                this.el("p", "fine-print", verifyLater.label),
+                this.button(
+                  this.english ? "Verify outcome" : "Verifica esito",
+                  () => this.reconcileDialog(run, verifyLater),
+                  { className: "button small subtle chat-turn-verify", icon: "check" }
+                )
+              );
+              (element.querySelector(".chat-failure") ?? element.querySelector(".message-footer") ?? element).append(details);
             }
             if (rendered) replaceMessagePreservingTables(rendered.element, element, rendered.workspace === workspace);
             rendered = { key, text: message.text, element, workspace };
@@ -26548,16 +26558,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (this.composerBlockerKey !== blockerKey) {
         next.replaceChildren();
         if (notice) next.append(this.el("span", "", notice.text));
-        next.classList.toggle("has-turn-actions", !!(notice?.resume || notice?.verify));
-        if (notice?.turn && (notice.action || notice.verify || notice.resume)) {
+        next.classList.toggle("has-turn-actions", !!(notice?.turn && (notice.action || notice.resume)));
+        if (notice?.turn && (notice.action || notice.resume)) {
           const actions = this.el("div", "chat-turn-actions");
           if (notice.resume) actions.append(resumeButton(this.viewControls(), this.english, notice.resume));
           if (notice.resumeWithModel) actions.append(resumeWithModelButton(this.viewControls(), this.english, notice.resumeWithModel));
-          if (notice.verify) actions.append(this.button(
-            this.english ? "Verify outcome" : "Verifica esito",
-            notice.verify,
-            { className: "button small subtle chat-turn-verify", icon: "check" }
-          ));
           if (notice.action) actions.append(this.button(notice.label, notice.action, { className: "button small subtle chat-turn-close", icon: "close" }));
           next.append(actions);
         } else if (notice?.action) next.append(this.button(notice.label, notice.action, { className: "button small subtle" }));
@@ -26726,14 +26731,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const run = this.stoppedChat;
       const operation = run?.operations?.find((item) => item.state === "uncertain");
       if (!run || !operation) return;
-      const canVerify = this.operator && run.ownerId === this.data?.user.id;
       const canClose = this.canControlRun(run);
       return {
         turn: true,
-        text: this.english ? "No confirmation from the machine. You can send a new request. Check what changed before repeating the operation." : "Manca la conferma dalla macchina. Puoi inviare una nuova richiesta. Verifica cosa \xE8 cambiato prima di ripetere l\u2019operazione.",
+        text: this.english ? "Outcome unconfirmed. You can send a new request. YED1Z won\u2019t retry this operation automatically." : "Esito non confermato. Puoi inviare una nuova richiesta. YED1Z non ripeter\xE0 l\u2019operazione in automatico.",
         label: this.english ? "Close turn" : "Chiudi turno",
-        key: JSON.stringify([run.id, operation.id, run.updatedAt, canVerify, canClose]),
-        verify: canVerify ? () => this.reconcileDialog(run, operation) : void 0,
+        key: JSON.stringify([run.id, operation.id, run.updatedAt, canClose]),
         action: canClose ? () => this.changeStoppedTurn(run, "cancel") : void 0
       };
     }

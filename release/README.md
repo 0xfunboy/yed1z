@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Arresto dei comandi e passaggi](evidence/yed1z-command-result-2026-12-22/validation.json) | Risultati parziali, controllo automatico del processo e descrizioni nella scaletta di webapp e VS Code. |
 | [Chiusura della scaletta](evidence/yed1z-step-footer-2026-12-22/validation.json) | Stato per azione, collegamento in alto e **Comprimi** subito sotto la lista in webapp e VS Code. |
 | [Avanzamento e ripresa delle chat locali](evidence/yed1z-recovery-2026-12-22/validation.json) | Attesa del motore, passaggio tra modelli locali autorizzati, ripresa con ricevute e dipendenze pnpm in sola lettura. |
 | [Livelli di ragionamento e spazio per la risposta](evidence/yed1z-thinking-2026-12-22/validation.json) | Verifiche dei limiti di generazione nella chat condivisa, dei livelli selezionabili per profilo e della compatibilità con i client API. |

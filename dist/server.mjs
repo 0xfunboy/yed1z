@@ -3404,6 +3404,18 @@ async function stopStrataEngine(spec, signal, legacySecret, control) {
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID8 } from "node:crypto";
 
+// src/execution/process-limit.ts
+var MAX_PROCESS_MS = 25 * 6e4;
+var processTimingHint = "Omit timeoutMs for complete test suites and builds. They default to 25 minutes. For a known slow check allow up to 1500000 ms or split independent checks. Never rerun an interrupted command to obtain its result.";
+function processTimeout(op) {
+  if (op.timeoutMs !== void 0) return op.timeoutMs;
+  const bin = op.executable.split(/[\\/]/u).at(-1).toLowerCase().replace(/\.(?:cmd|exe)$/u, "");
+  const [first, second] = op.args;
+  const script = first === "run" || first === "run-script" ? second : first;
+  const suite = ["npm", "pnpm", "yarn", "bun", "deno", "cargo", "go", "dotnet", "make", "gradle", "gradlew", "mvn"].includes(bin) && /^(?:test|tests|build|check|verify|typecheck|lint)(?:$|:)/u.test(script ?? "") || bin === "node" && op.args.includes("--test") || /^python(?:3(?:\.\d+)?)?$/u.test(bin) && first === "-m" && (second === "pytest" || second === "unittest") || ["pytest", "jest", "tsc"].includes(bin) || bin === "vitest" && first === "run";
+  return suite && !op.args.some((arg) => /^--watch(?:$|=)/u.test(arg)) ? MAX_PROCESS_MS : 9e4;
+}
+
 // src/execution/download.ts
 import { lookup as lookup2 } from "node:dns/promises";
 import { isIP as isIP3 } from "node:net";
@@ -5660,14 +5672,19 @@ function processResourceScope(command, node, timeoutMs2, descriptors) {
     ...command
   ] };
 }
-async function stopProcessScope(unit) {
-  if (!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit)) throw new Error("Invalid command scope.");
-  await promisify(execFile)("/usr/bin/systemctl", ["--user", "stop", unit], {
+async function systemctl(args2) {
+  const { stdout } = await promisify(execFile)("/usr/bin/systemctl", ["--user", ...args2], {
     env: { PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: "/run/user/" + process.getuid() },
     timeout: 3e3,
     maxBuffer: 16e3
-  }).catch(() => {
   });
+  return stdout.trim();
+}
+async function stopProcessScope(unit) {
+  if (!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit)) throw new Error("Invalid command scope.");
+  await systemctl(["stop", unit]).catch(() => {
+  });
+  return await systemctl(["show", unit, "--property=ActiveState", "--value"]).catch(() => void 0) === "inactive";
 }
 
 // src/shared/turn-trace.ts
@@ -5911,7 +5928,7 @@ async function commandSandboxAvailable(signal) {
 }
 function validateProposedProcess(value2) {
   assert(
-    typeof value2.executable === "string" && value2.executable.length > 0 && value2.executable.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value2.executable) && Array.isArray(value2.args) && value2.args.length <= 99 && value2.args.every((arg) => typeof arg === "string" && arg.length <= 16384 && !arg.includes("\0")) && JSON.stringify(value2.args).length <= 65536 && (value2.cwd === void 0 || typeof value2.cwd === "string") && (value2.timeoutMs === void 0 || Number.isSafeInteger(value2.timeoutMs) && value2.timeoutMs >= 50 && value2.timeoutMs <= 3e5),
+    typeof value2.executable === "string" && value2.executable.length > 0 && value2.executable.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value2.executable) && Array.isArray(value2.args) && value2.args.length <= 99 && value2.args.every((arg) => typeof arg === "string" && arg.length <= 16384 && !arg.includes("\0")) && JSON.stringify(value2.args).length <= 65536 && (value2.cwd === void 0 || typeof value2.cwd === "string") && (value2.timeoutMs === void 0 || Number.isSafeInteger(value2.timeoutMs) && value2.timeoutMs >= 50 && value2.timeoutMs <= MAX_PROCESS_MS),
     400,
     "COMMAND_ARGUMENTS",
     "Specifica eseguibile, argomenti e directory entro i limiti del terminale."
@@ -6094,7 +6111,7 @@ async function executeControlledCommand(request2, workspace2, op) {
       if (request2.target.id.startsWith("editor:") || !(error instanceof AppError && error.code === "COMMAND_WORKSPACE_LIMIT")) throw error;
       return { ok: false, output: largeWorkspace, data: { notStarted: true, reason: "workspace_limit" }, evidence: [] };
     }
-    const timeoutMs2 = op.timeoutMs ?? 9e4;
+    const timeoutMs2 = processTimeout(op);
     const detail = `Target: ${request2.target.id}
 Workspace: ${root}
 Directory: ${cwd}
@@ -6184,16 +6201,17 @@ Executable identity: ${exeIdentity}`;
     await check3();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs2, handles.length);
-    let observed2;
+    let observed2, scopeStopped = false;
     try {
       observed2 = await runProcess(scoped.argv, { signal: request2.signal, timeoutMs: timeoutMs2, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request2.recordProcess });
     } finally {
-      await stopProcessScope(scoped.unit);
+      scopeStopped = await stopProcessScope(scoped.unit);
     }
     const terminal3 = terminalReceipt([op.executable, ...op.args], cwd, observed2.output, observed2.truncated, observed2.exitCode);
     if (dependencyLinks) terminal3.dependencyLinks = dependencyLinks;
     const visibility = commandView(root, cwd, op.args, homeDirectories, hidden2);
-    const evidence = { ...observed2, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal: terminal3, visibility };
+    const stopped = (observed2.timedOut || observed2.cancelled) && scopeStopped && !!request2.operationId;
+    const evidence = { ...observed2, ...stopped && { sandboxStopConfirmed: true, operationId: request2.operationId }, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal: terminal3, visibility };
     const sandbox = { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, visibility };
     const result2 = { ok: observed2.ok, output: observed2.output, exitCode: observed2.exitCode, evidence: [evidence], data: { ...sandbox, fileChangesUnavailable: true } };
     if (observed2.cancelled || observed2.timedOut) return result2;
@@ -7996,6 +8014,13 @@ ${rollbackHealth.output}`);
   }
 }
 
+// src/execution/process-outcome.ts
+function confirmedSandboxStop(entries3, targetId, workspace2, operationId) {
+  const e = entries3?.[0];
+  if (!targetId || !operationId || entries3?.length !== 1 || e?.kind !== "process" || e.uncertain || e.operationId !== operationId || e.targetId !== targetId || e.workspace !== (workspace2 || ".") || e.sandboxStopConfirmed !== true || e.recipeId || !(e.timedOut === true || e.cancelled === true) || !e.terminal?.command || !e.terminal.cwd || e.terminal.exitCode !== e.exitCode || !(Number.isInteger(e.exitCode) || e.exitCode === null && !!e.signal) || !(Date.parse(e.finishedAt) >= Date.parse(e.startedAt))) return;
+  return e;
+}
+
 // src/execution/approval-window.ts
 var CHAT_APPROVAL_MS = 60 * 6e4;
 var RUNNER_APPROVAL_MS = CHAT_APPROVAL_MS + 6e4;
@@ -8176,11 +8201,15 @@ function executeRemoteAsset(request2, read) {
   const asset = new AssetSender(request2, read);
   return executeRemote({ ...request2, operation: asset.intent }, asset);
 }
-async function confirmedUnstartedProcess(target2, workspace2, operationId, signal) {
-  if (target2.kind !== "ssh" || !target2.resourceMachineId || !validOperationId(operationId)) return false;
+async function inspectRemoteProcess(target2, workspace2, operationId, signal) {
+  if (target2.kind !== "ssh" || !target2.resourceMachineId || !validOperationId(operationId)) return;
   const resource = await canonicalWorkspaceResource(target2, workspace2);
-  const proof = await executeRemoteOnce({ target: target2, workspace: workspace2, signal, operation: { kind: "inspect_process", operationId, resource }, approve: async () => false });
-  return proof.ok && isDeepStrictEqual5(proof.data, { notStarted: true, operationId, generation: target2.runnerGeneration ?? 1, targetId: target2.id, workspace: workspace2, resource });
+  const proof = await executeRemoteOnce({ target: target2, workspace: workspace2, signal, operation: { kind: "inspect_process", operationId, resource, includeStopped: true }, approve: async () => false });
+  if (!proof.ok || !proof.data || signal.aborted) return;
+  const { stopped, notStarted, ...binding5 } = proof.data;
+  if (!isDeepStrictEqual5(binding5, { operationId, generation: target2.runnerGeneration ?? 1, targetId: target2.id, workspace: workspace2, resource })) return;
+  if (notStarted === true && !stopped) return { notStarted: true };
+  if (notStarted === false && stopped?.ok === false && !stopped.denied && typeof stopped.output === "string" && confirmedSandboxStop(stopped.evidence, target2.id, workspace2, operationId)) return { notStarted: false, stopped };
 }
 async function executeRemote(request2, asset) {
   if (request2.operation.kind === "process" && request2.operationId && !asset) {
@@ -8189,8 +8218,9 @@ async function executeRemote(request2, asset) {
     } catch (error) {
       if (!(error instanceof RemoteExecutionUncertainError) || request2.signal.aborted || error.operationId !== request2.operationId) throw error;
       const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(12e3)]);
-      const stopped = await confirmedUnstartedProcess(request2.target, request2.workspace ?? ".", request2.operationId, signal).catch(() => false);
+      const stopped = await inspectRemoteProcess(request2.target, request2.workspace ?? ".", request2.operationId, signal).catch(() => void 0);
       if (!stopped) throw error;
+      if (!stopped.notStarted) return stopped.stopped;
       return {
         ok: false,
         output: "Comando non avviato. Il registro del server conferma che il processo non \xE8 partito.",
@@ -11679,7 +11709,7 @@ function toolDefinitions(target2, readOnly = false, editorRoot = false, allowReg
         executable: { type: "string", minLength: 1, maxLength: 4096, description: "Executable name or path; a shell is used only when explicitly selected here." },
         args: { type: "array", maxItems: 99, items: { type: "string", maxLength: 16384 } },
         cwd: { type: "string", description: "Relative working directory inside the authorized workspace; defaults to ." },
-        timeoutMs: { type: "integer", minimum: 50, maximum: 3e5 }
+        timeoutMs: { type: "integer", minimum: 50, maximum: MAX_PROCESS_MS, description: processTimingHint }
       };
       const description2 = native ? "Propose one native process on the connected VS Code host. The coordinator and editor verify approval for each process under the current turn policy. The process runs with local user rights outside a sandbox. Pass separate arguments, and use a relative cwd. For shell syntax use " + JSON.stringify({
         executable: target2.editorShell,
@@ -27225,7 +27255,7 @@ var EditorWorkspaces = class {
       }
       assert(channel && channel.id === session && (request2.target.commandSandbox === "linux-bwrap-v1" ? channel.commandSandbox === request2.target.commandSandbox : editorNativeAvailable(request2.target) && channel.nativeShell === request2.target.editorShell && !channel.commandSandbox), 409, "COMMAND_SANDBOX_UNAVAILABLE", "La sessione o la modalit\xE0 di esecuzione \xE8 cambiata. Riapri la cartella in VS Code.");
     } : void 0;
-    const lifetime = operation.kind === "export-asset" ? 18e4 : operation.kind === "process" ? Math.min(3e5, Math.max(50, operation.timeoutMs ?? 9e4)) + 2e4 : 25e3;
+    const lifetime = operation.kind === "export-asset" ? 18e4 : operation.kind === "process" ? Math.min(MAX_PROCESS_MS, Math.max(50, processTimeout(operation))) + 2e4 : 25e3;
     const dispatch = async (approvalDigest) => {
       request2.signal.throwIfAborted();
       const channel = this.channels.get(projectId);
@@ -44651,6 +44681,7 @@ ${role.instructions}`);
         instructions.push("Use the current tools even if a past message reported missing access. For requested execution, propose run_command and wait for its receipt instead of asking the user to run it. Each native process requires approval of its exact executable, arguments and directory even under automatic grants. Stay within the requested task and workspace. Never attempt elevation or access credentials.");
       } else if (target2?.kind === "editor" && !target2.commandSandbox) instructions.push("Use only the offered tools. No native command execution is available for this turn. File changes require coordinator authorization.");
       else instructions.push("Use the offered workspace tools to implement and verify. Commands use an offered recipe ID, or an explicit executable and argument array only when that alternative is present in run_command. The verified runner sandbox and turn policy govern each proposed process. Full Access can authorize eligible project commands. No network, host credentials or files outside the mounted workspace are available to that sandbox. Every side effect is a proposal subject to coordinator authorization and approval. A proposed call is not a completed action.");
+      if (tools.some((tool) => tool.name === "run_command")) instructions.push(processTimingHint);
       if (nativeCommands && target2?.editorPlatform === "win32") instructions.push("Use PowerShell syntax for Windows shell commands. Pass a pipeline or script as one argument after -Command. Use forward slashes for relative file tool paths and cwd. The interpreter path is independent of the working directory. To locate software, try Get-Command and targeted Test-Path -LiteralPath checks first. Avoid recursive scans of system and user directories. Split slow checks and keep useful partial results.");
       if (serialTools) instructions.push("Operate sequentially. Check each outcome before advancing to the next independent step.");
       if (!serialTools && tools.length && !planning && !workspaceTextReview) instructions.push("Group independent actions in one tool batch. Start long tasks first. Use separate file tools for disjoint changes. Continue independent work while calls are pending. Wait for receipts before depending on results. Never poll, reissue or repeat an effect via another tool.");
@@ -46277,13 +46308,14 @@ ${m.content}`).join("\n\n");
           }) });
           return;
         }
-        const nativeCommand = nativeShell && isChat && call3.name === "run_command" ? JSON.stringify([args2.executable, args2.args ?? [], args2.cwd || "."]) : void 0;
-        if (nativeCommand && stoppedCommands.has(nativeCommand)) {
+        const commandKey = isChat && call3.name === "run_command" && typeof args2.executable === "string" ? sha256(JSON.stringify([args2.executable, args2.args ?? [], args2.cwd || "."])) : void 0;
+        const interrupted = commandKey && run2.operations?.find((op) => op.kind === "command" && op.state === "failed" && (op.commandFingerprint === commandKey || !op.commandFingerprint && (op.digest === preparedAction.digest || op.executionWorkspace === (args2.cwd || ".") && proposedCommand(args2, [])?.command === task.actions?.find((a) => a.id === op.id)?.terminal?.command)) && task.actions?.some((a) => a.id === op.id && a.terminal?.interruption));
+        if (commandKey && (interrupted || stoppedCommands.has(commandKey))) {
           respond({ role: "tool", toolCallId: call3.id, content: JSON.stringify({
             ok: false,
             notRepeated: true,
-            evidenceId: stoppedCommands.get(nativeCommand),
-            instruction: "This interrupted command was not run again. Report the partial result and any missing checks."
+            evidenceId: interrupted ? interrupted.evidenceId : stoppedCommands.get(commandKey),
+            instruction: "This interrupted command was not run again. Use its partial output and run only independent, narrower checks. Report incomplete verification."
           }) });
           return;
         }
@@ -46306,6 +46338,7 @@ ${m.content}`).join("\n\n");
         const operation = effect && !completed ? this.beginOperation(run2, task, effect, label3, digest6, void 0, "op", resource, download) : void 0;
         if (operation && storage?.verify) operation.executionWorkspace = storage.workspace;
         if (operation && child) operation.executionWorkspace = child.workspace;
+        if (operation && commandKey) operation.commandFingerprint = commandKey;
         const action = {
           id: operation?.id ?? id("act"),
           title: label3,
@@ -46498,7 +46531,7 @@ ${m.content}`).join("\n\n");
           }
           const noProcess = call3.name === "run_command" && !resultTool.ok && !resultTool.evidence.length && !resultTool.changedFiles?.length && resultTool.data?.notStarted === true;
           if (operation && !noProcess) mutatingToolCompleted = true;
-          const stopped = nativeCommand && operation && !resultTool.ok ? confirmedEditorStop(resultTool.evidence, target2?.id, project.workspace, operation.id) : void 0;
+          const stopped = commandKey && operation && !resultTool.ok && !resultTool.denied ? nativeShell ? confirmedEditorStop(resultTool.evidence, target2.id, project.workspace, operation.id) : confirmedSandboxStop(resultTool.evidence, target2.id, operation.executionWorkspace ?? project.workspace, operation.id) : void 0;
           const uncertain = Boolean(operation && !stopped && resultTool.evidence.some((e) => e.cancelled || e.timedOut || e.uncertain));
           const approvalExpired = !!(operation?.approvalExpired && resultTool.denied && !uncertain);
           if (approvalExpired) resultTool = { ...resultTool, output: EXPIRED_APPROVAL_MESSAGE };
@@ -46509,7 +46542,8 @@ ${m.content}`).join("\n\n");
             action.terminal = resultTool.evidence.find((entry) => entry.terminal)?.terminal;
           }
           if (action.terminal) {
-            if (stopped) action.terminal.nativeStopConfirmed = true;
+            if (stopped?.sandboxStopConfirmed) action.terminal.sandboxStopConfirmed = true;
+            else if (stopped) action.terminal.nativeStopConfirmed = true;
             delete action.proposedCommand;
           }
           const fileReceipt = (call3.name === "write_file" || call3.name === "apply_patch" || call3.name === "download_file") && resultTool.changedFiles?.length === 1 ? { path: resultTool.changedFiles[0], ...resultTool.data } : void 0;
@@ -46574,14 +46608,14 @@ ${m.content}`).join("\n\n");
           }
           if (operation) this.finishOperation(run2, operation, uncertain ? "uncertain" : resultTool.denied ? "denied" : resultTool.ok ? "succeeded" : "failed", evidence2.id);
           if (objective.recovery && (call3.name === "inspect_file" || operation)) updateDelivery();
-          if (uncertain) throw new AppError(409, "EXECUTION_UNCERTAIN", call3.name === "service_restart" ? "Esito del riavvio incerto. Verifica lo stato del servizio prima di proseguire." : "Il comando \xE8 scaduto o \xE8 stato interrotto. Verifica lo stato prima di continuare.");
+          if (uncertain) throw new AppError(409, "EXECUTION_UNCERTAIN", call3.name === "service_restart" ? "Esito del riavvio incerto. Verifica lo stato del servizio prima di proseguire." : "La macchina non ha confermato l\u2019arresto del comando. YED1Z protegge la risorsa da nuove esecuzioni.");
           if (approved && !operation?.approvalIds?.includes(approved.approval.id)) this.expireParkedApproval(approved.approval);
           if (resultTool.denied && run2.background && operation?.approvalIds?.some((key3) => this.store.get("approval", key3)?.status === "pending"))
             throw new AppError(409, "APPROVAL_PARKED", "In attesa di approvazione. La missione pu\xF2 proseguire dopo la decisione.");
           const directory3 = call3.name === "create_directory" && resultTool.ok ? resultTool.data : void 0;
           if (directoryRequest && directory3?.path === directoryRequest && directory3.created === true && reply.calls.length === 1 && this.operationReceipts(run2).length === 1)
             return finishReply(`Cartella ${directoryRequest} creata nel workspace.`, round, last);
-          if (nativeCommand && (stopped || resultTool.denied)) stoppedCommands.set(nativeCommand, evidence2.id);
+          if (commandKey && (stopped || resultTool.denied)) stoppedCommands.set(commandKey, evidence2.id);
           if (missingKey && executableUnavailable(resultTool)) {
             missingCommands.set(missingKey, evidence2.id);
             missingProgram = missingProgramMessage(args2.executable, !!nativeShell);
@@ -46603,12 +46637,12 @@ ${m.content}`).join("\n\n");
             ...observedFile && !resultTool.ok && { instruction: "Hash mismatch. Report the observed digest and preserve this file. Never overwrite it without authorization." },
             ...inspectingFiles && !observedFile && { instruction: 'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.' },
             ...stopped && {
-              nativeStopConfirmed: true,
+              ...stopped.sandboxStopConfirmed ? { sandboxStopConfirmed: true } : { nativeStopConfirmed: true },
               timedOut: stopped.timedOut,
               cancelled: stopped.cancelled,
               exitCode: stopped.exitCode,
               outputPartial: true,
-              instruction: "Process stopped. Changes may persist. Never repeat this command. Use partial observations, clearly report the interruption and missing checks. Only use a narrower independent check if necessary."
+              instruction: "Process stopped. Changes may persist. Never repeat this command. Use partial observations, continue independent work and split remaining checks into smaller groups. Report the interruption and missing checks. Do not ask the user to confirm the outcome."
             },
             output: previous && resultTool.output.length > 1024 ? "Identical output to " + previous + ". Use the earlier result and choose another step." : resultTool.output,
             changedFiles: resultTool.changedFiles,
@@ -47487,7 +47521,59 @@ async function inspectStoppedCommand(host2, run2, op, signal) {
   if (!scope3) return;
   const { target: target2, workspace: workspace2 } = scope3;
   if ((await canonicalWorkspaceResource(target2, workspace2)).path !== op.resource.path) return;
-  if (!await confirmedUnstartedProcess(target2, workspace2, op.id, signal) || !authorized()) return;
+  const check3 = await inspectRemoteProcess(target2, workspace2, op.id, signal);
+  if (!check3 || !authorized() || signal.aborted || host2.active.has(run2.id)) return;
+  if (!check3.notStarted) {
+    const latest = host2.store.require("run", run2.id);
+    const operation = latest.operations?.find((o) => o.id === op.id);
+    if (!operation || operation.kind !== "command" || !needsOperationCheck(operation) || operation.resource?.path !== op.resource.path || operation.resource.machineId !== op.resource.machineId || operation.taskId !== op.taskId || operation.executionWorkspace !== op.executionWorkspace || operation.digest !== op.digest || operation.evidenceId !== op.evidenceId || latest.ownerId !== run2.ownerId || latest.projectId !== run2.projectId || latest.conversationId !== run2.conversationId) return;
+    const task = latest.tasks.find((t) => t.id === operation.taskId);
+    if (!task) return;
+    const stopped = check3.stopped;
+    const observed2 = stopped.evidence[0];
+    if (operation.evidenceId) {
+      const saved = host2.store.require("evidence", operation.evidenceId);
+      const [process2] = saved.details?.execution ?? [];
+      if (saved.ok || saved.runId !== latest.id || saved.taskId !== task.id || saved.details?.operationId !== operation.id || !process2 || process2.targetId !== target2.id || process2.workspace !== workspace2 || process2.outputSha256 !== observed2.outputSha256 || process2.startedAt !== observed2.startedAt || process2.finishedAt !== observed2.finishedAt || process2.timedOut !== observed2.timedOut || process2.cancelled !== observed2.cancelled || process2.terminal?.command !== observed2.terminal?.command) return;
+    }
+    const chat = host2.store.require("conversation", run2.conversationId);
+    const terminal3 = workspaceActionResult("run_command", stopped).terminal;
+    terminal3.sandboxStopConfirmed = true;
+    const note = observed2.timedOut ? "Tempo scaduto. Il server ha confermato l\u2019arresto del comando. I risultati sono parziali." : "Il server ha confermato l\u2019arresto del comando interrotto. I risultati sono parziali.";
+    if (!operation.evidenceId) operation.evidenceId = host2.evidence(
+      latest,
+      task,
+      "tool",
+      "run_command",
+      false,
+      stopped.output,
+      { execution: stopped.evidence, operationId: op.id }
+    ).id;
+    host2.store.transaction(() => {
+      for (const row of [task, ...chat.messages.filter((m) => m.runId === run2.id && m.role === "assistant")]) {
+        const action = row.actions?.find((a) => a.id === op.id);
+        if (action) {
+          action.status = "failed";
+          action.terminal = terminal3;
+          action.evidenceId = operation.evidenceId;
+          delete action.proposedCommand;
+        }
+      }
+      operation.state = "failed";
+      operation.fileChangesUnavailable = true;
+      if (!latest.operations.some((o) => o.state === "uncertain") && latest.status === "interrupted") {
+        latest.phase = latest.error = note;
+        latest.errorCode = "COMMAND_STOPPED";
+        if (task.error && run2.error?.endsWith(task.error)) task.error = note;
+      }
+      chat.updatedAt = new Date(Math.max(Date.now(), Date.parse(chat.updatedAt) + 1)).toISOString();
+      host2.store.put("conversation", chat);
+      host2.store.put("run", latest);
+    });
+    host2.emit(latest, "operation.updated", note, { operationId: op.id, state: "failed", evidenceId: operation.evidenceId, stopConfirmed: true }, task.id);
+    host2.save(latest);
+    return;
+  }
   record5(host2, run2, op, signal, {
     outcome: "not_applied",
     actorId: "system:command-inspector",
@@ -56383,8 +56469,8 @@ var Store = class {
             const task = run2.tasks.find((item) => item.id === operation.taskId);
             const evidence = task?.evidenceIds.map((key3) => this.get("evidence", key3)).find((item) => item?.details?.operationId === operation.id);
             const execution = evidence?.details?.execution;
-            const stopped = operation.kind === "command" && run2.mode === "chat" && evidence?.ok === false && confirmedEditorStop(execution, run2.spec?.targetId, run2.spec?.workspace, operation.id);
-            const interrupted = !stopped && execution?.some((item) => item.timedOut || item.cancelled) && !execution.some((item) => item.rollback === "succeeded");
+            const stopped = operation.kind === "command" && run2.mode === "chat" && evidence?.ok === false && (confirmedEditorStop(execution, run2.spec?.targetId, run2.spec?.workspace, operation.id) || confirmedSandboxStop(execution, run2.spec?.targetId, operation.executionWorkspace ?? run2.spec?.workspace, operation.id));
+            const interrupted = !stopped && execution?.some((item) => item.timedOut || item.cancelled || item.uncertain) && !execution.some((item) => item.rollback === "succeeded");
             if (evidence && !interrupted) {
               operation.state = evidence.ok ? "succeeded" : evidence.details?.denied ? "denied" : "failed";
               operation.evidenceId = evidence.id;

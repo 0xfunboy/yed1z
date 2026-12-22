@@ -1,0 +1,302 @@
+{
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "88f2cc30dc1d31c993ebd597c899410ed4a0744729475c6bc890495874dd7ec9",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2075396,
+  "vsixSha256": "38d285a78dcdb9da365b5b1c561e30c207dbe87d46aab9bd5e720dd12214a060",
+  "scope": "command-result",
+  "sourceRevision": "bf902e613d697427ab80cc045f1430fce37809ec",
+  "sourceTree": "3b1a577bf302562cd805550bbe740a58291c0300",
+  "qualifiedAt": "2026-12-22T17:41:37.048Z",
+  "declaredLimits": [
+    "Prove interattive con Chromium e VS Code per Linux in profili isolati. Stati delle azioni e destinazioni SSH simulati, senza consumare quote di inferenza.",
+    "Il controllo automatico di accessibilità copre le regole axe-core eseguite sui layout di prova.",
+    "Le prove del timeout usano processi controllati. La verifica di arresto non prova il completamento della suite o il ripristino dei file.",
+    "Il ripristino SQLite usa uno stato di prova e il pacchetto della precedente pubblicazione."
+  ],
+  "cancellationProbe": {
+    "runs": 36,
+    "passed": 36,
+    "coordinatedWithInFlightRequest": true
+  },
+  "sshRecoveryRehearsal": {
+    "isolatedReceiptCopy": true,
+    "originalReceiptUnchanged": true,
+    "readOnlyCoordinator": true,
+    "resumeSimulated": true,
+    "originalCommandExecuted": false
+  },
+  "sourceTests": {
+    "tests": 2461,
+    "pass": 2461,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "runtimeArtifactDigest": "88f2cc30dc1d31c993ebd597c899410ed4a0744729475c6bc890495874dd7ec9",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "previousArtifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+  "runner": {
+    "sha256": "d33406cacd64df2dac98e2d9be98e2209fb071dff66ca5a886ab32680ee60711",
+    "previousSha256": "db0fd6d6baaf25fd39f7e98f0547c290c60c5b9c3f683674a6ac23d2d1452f85",
+    "changed": true
+  },
+  "previousDirectDeployment": {
+    "matchesPublishedRuntime": true,
+    "artifactDigest": "279adc88e5f62307d16a2865be0e88b62c9f6acf8112f6e4da2b97357b3dcdfe",
+    "observedAt": "2026-12-22T17:25:22+00:00",
+    "vsixSha256": "6502faedb24ace2c425b62849ed24201dbabad82d7167ac4de92afbfdab48c30"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "0fb0b1ae0ce0f48320cd8dd1b5a7879b73e631ff5c20490767f06ca45ee48cb7",
+      "style.css": "19e39d3024d84d711356c0679303ba7904e52f6b9a9acbddc2eb301d81af508b",
+      "index.html": "80a6576e8a36eae5faca2050fb8bd8493cf75cc4b6415502014a249ac7c47276"
+    },
+    "widths": [
+      1366,
+      360
+    ],
+    "finishedAt": "2026-12-22T17:41:30.815Z"
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "interactionChecks": {
+    "checkedAt": "2026-12-22T17:39:34.472Z",
+    "cases": [
+      {
+        "name": "pc",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "native",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "mounted",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "local",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 1380,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "mobile",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 375,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "ssh",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 1380,
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      }
+    ]
+  }
+}

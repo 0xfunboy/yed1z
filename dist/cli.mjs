@@ -10694,6 +10694,17 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
   };
 }
 
+// src/execution/process-limit.ts
+var MAX_PROCESS_MS = 25 * 6e4;
+function processTimeout(op) {
+  if (op.timeoutMs !== void 0) return op.timeoutMs;
+  const bin = op.executable.split(/[\\/]/u).at(-1).toLowerCase().replace(/\.(?:cmd|exe)$/u, "");
+  const [first, second] = op.args;
+  const script = first === "run" || first === "run-script" ? second : first;
+  const suite = ["npm", "pnpm", "yarn", "bun", "deno", "cargo", "go", "dotnet", "make", "gradle", "gradlew", "mvn"].includes(bin) && /^(?:test|tests|build|check|verify|typecheck|lint)(?:$|:)/u.test(script ?? "") || bin === "node" && op.args.includes("--test") || /^python(?:3(?:\.\d+)?)?$/u.test(bin) && first === "-m" && (second === "pytest" || second === "unittest") || ["pytest", "jest", "tsc"].includes(bin) || bin === "vitest" && first === "run";
+  return suite && !op.args.some((arg) => /^--watch(?:$|=)/u.test(arg)) ? MAX_PROCESS_MS : 9e4;
+}
+
 // src/execution/runner-capabilities.ts
 var adminExplorerCapability = "admin-explorer-read-v1";
 var fileReservationCapability = "file-reservations-v1";
@@ -11179,14 +11190,19 @@ function processResourceScope(command, node, timeoutMs, descriptors) {
     ...command
   ] };
 }
-async function stopProcessScope(unit) {
-  if (!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit)) throw new Error("Invalid command scope.");
-  await promisify4(execFile6)("/usr/bin/systemctl", ["--user", "stop", unit], {
+async function systemctl(args) {
+  const { stdout } = await promisify4(execFile6)("/usr/bin/systemctl", ["--user", ...args], {
     env: { PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: "/run/user/" + process.getuid() },
     timeout: 3e3,
     maxBuffer: 16e3
-  }).catch(() => {
   });
+  return stdout.trim();
+}
+async function stopProcessScope(unit) {
+  if (!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit)) throw new Error("Invalid command scope.");
+  await systemctl(["stop", unit]).catch(() => {
+  });
+  return await systemctl(["show", unit, "--property=ActiveState", "--value"]).catch(() => void 0) === "inactive";
 }
 
 // src/execution/controlled-command.ts
@@ -11287,7 +11303,7 @@ async function commandSandboxAvailable(signal) {
 }
 function validateProposedProcess(value2) {
   assert(
-    typeof value2.executable === "string" && value2.executable.length > 0 && value2.executable.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value2.executable) && Array.isArray(value2.args) && value2.args.length <= 99 && value2.args.every((arg) => typeof arg === "string" && arg.length <= 16384 && !arg.includes("\0")) && JSON.stringify(value2.args).length <= 65536 && (value2.cwd === void 0 || typeof value2.cwd === "string") && (value2.timeoutMs === void 0 || Number.isSafeInteger(value2.timeoutMs) && value2.timeoutMs >= 50 && value2.timeoutMs <= 3e5),
+    typeof value2.executable === "string" && value2.executable.length > 0 && value2.executable.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value2.executable) && Array.isArray(value2.args) && value2.args.length <= 99 && value2.args.every((arg) => typeof arg === "string" && arg.length <= 16384 && !arg.includes("\0")) && JSON.stringify(value2.args).length <= 65536 && (value2.cwd === void 0 || typeof value2.cwd === "string") && (value2.timeoutMs === void 0 || Number.isSafeInteger(value2.timeoutMs) && value2.timeoutMs >= 50 && value2.timeoutMs <= MAX_PROCESS_MS),
     400,
     "COMMAND_ARGUMENTS",
     "Specifica eseguibile, argomenti e directory entro i limiti del terminale."
@@ -11470,7 +11486,7 @@ async function executeControlledCommand(request2, workspace, op) {
       if (request2.target.id.startsWith("editor:") || !(error instanceof AppError && error.code === "COMMAND_WORKSPACE_LIMIT")) throw error;
       return { ok: false, output: largeWorkspace, data: { notStarted: true, reason: "workspace_limit" }, evidence: [] };
     }
-    const timeoutMs = op.timeoutMs ?? 9e4;
+    const timeoutMs = processTimeout(op);
     const detail = `Target: ${request2.target.id}
 Workspace: ${root}
 Directory: ${cwd}
@@ -11560,16 +11576,17 @@ Executable identity: ${exeIdentity}`;
     await check3();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
-    let observed2;
+    let observed2, scopeStopped = false;
     try {
       observed2 = await runProcess(scoped.argv, { signal: request2.signal, timeoutMs, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request2.recordProcess });
     } finally {
-      await stopProcessScope(scoped.unit);
+      scopeStopped = await stopProcessScope(scoped.unit);
     }
     const terminal = terminalReceipt([op.executable, ...op.args], cwd, observed2.output, observed2.truncated, observed2.exitCode);
     if (dependencyLinks) terminal.dependencyLinks = dependencyLinks;
     const visibility = commandView(root, cwd, op.args, homeDirectories, hidden);
-    const evidence = { ...observed2, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal, visibility };
+    const stopped = (observed2.timedOut || observed2.cancelled) && scopeStopped && !!request2.operationId;
+    const evidence = { ...observed2, ...stopped && { sandboxStopConfirmed: true, operationId: request2.operationId }, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal, visibility };
     const sandbox = { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, visibility };
     const result2 = { ok: observed2.ok, output: observed2.output, exitCode: observed2.exitCode, evidence: [evidence], data: { ...sandbox, fileChangesUnavailable: true } };
     if (observed2.cancelled || observed2.timedOut) return result2;
@@ -13372,6 +13389,13 @@ ${rollbackHealth.output}`);
   }
 }
 
+// src/execution/process-outcome.ts
+function confirmedSandboxStop(entries3, targetId, workspace, operationId) {
+  const e = entries3?.[0];
+  if (!targetId || !operationId || entries3?.length !== 1 || e?.kind !== "process" || e.uncertain || e.operationId !== operationId || e.targetId !== targetId || e.workspace !== (workspace || ".") || e.sandboxStopConfirmed !== true || e.recipeId || !(e.timedOut === true || e.cancelled === true) || !e.terminal?.command || !e.terminal.cwd || e.terminal.exitCode !== e.exitCode || !(Number.isInteger(e.exitCode) || e.exitCode === null && !!e.signal) || !(Date.parse(e.finishedAt) >= Date.parse(e.startedAt))) return;
+  return e;
+}
+
 // src/execution/approval-window.ts
 var CHAT_APPROVAL_MS = 60 * 6e4;
 var RUNNER_APPROVAL_MS = CHAT_APPROVAL_MS + 6e4;
@@ -13449,11 +13473,15 @@ function sshArguments(target) {
   argv.push("--", host, remote);
   return argv;
 }
-async function confirmedUnstartedProcess(target, workspace, operationId, signal) {
-  if (target.kind !== "ssh" || !target.resourceMachineId || !validOperationId(operationId)) return false;
+async function inspectRemoteProcess(target, workspace, operationId, signal) {
+  if (target.kind !== "ssh" || !target.resourceMachineId || !validOperationId(operationId)) return;
   const resource = await canonicalWorkspaceResource(target, workspace);
-  const proof = await executeRemoteOnce({ target, workspace, signal, operation: { kind: "inspect_process", operationId, resource }, approve: async () => false });
-  return proof.ok && isDeepStrictEqual3(proof.data, { notStarted: true, operationId, generation: target.runnerGeneration ?? 1, targetId: target.id, workspace, resource });
+  const proof = await executeRemoteOnce({ target, workspace, signal, operation: { kind: "inspect_process", operationId, resource, includeStopped: true }, approve: async () => false });
+  if (!proof.ok || !proof.data || signal.aborted) return;
+  const { stopped, notStarted, ...binding4 } = proof.data;
+  if (!isDeepStrictEqual3(binding4, { operationId, generation: target.runnerGeneration ?? 1, targetId: target.id, workspace, resource })) return;
+  if (notStarted === true && !stopped) return { notStarted: true };
+  if (notStarted === false && stopped?.ok === false && !stopped.denied && typeof stopped.output === "string" && confirmedSandboxStop(stopped.evidence, target.id, workspace, operationId)) return { notStarted: false, stopped };
 }
 async function executeRemote(request2, asset) {
   if (request2.operation.kind === "process" && request2.operationId && !asset) {
@@ -13462,8 +13490,9 @@ async function executeRemote(request2, asset) {
     } catch (error) {
       if (!(error instanceof RemoteExecutionUncertainError) || request2.signal.aborted || error.operationId !== request2.operationId) throw error;
       const signal = AbortSignal.any([request2.signal, AbortSignal.timeout(12e3)]);
-      const stopped = await confirmedUnstartedProcess(request2.target, request2.workspace ?? ".", request2.operationId, signal).catch(() => false);
+      const stopped = await inspectRemoteProcess(request2.target, request2.workspace ?? ".", request2.operationId, signal).catch(() => void 0);
       if (!stopped) throw error;
+      if (!stopped.notStarted) return stopped.stopped;
       return {
         ok: false,
         output: "Comando non avviato. Il registro del server conferma che il processo non \xE8 partito.",
@@ -17036,8 +17065,8 @@ var Store = class {
             const task = run2.tasks.find((item) => item.id === operation.taskId);
             const evidence = task?.evidenceIds.map((key2) => this.get("evidence", key2)).find((item) => item?.details?.operationId === operation.id);
             const execution = evidence?.details?.execution;
-            const stopped = operation.kind === "command" && run2.mode === "chat" && evidence?.ok === false && confirmedEditorStop(execution, run2.spec?.targetId, run2.spec?.workspace, operation.id);
-            const interrupted = !stopped && execution?.some((item) => item.timedOut || item.cancelled) && !execution.some((item) => item.rollback === "succeeded");
+            const stopped = operation.kind === "command" && run2.mode === "chat" && evidence?.ok === false && (confirmedEditorStop(execution, run2.spec?.targetId, run2.spec?.workspace, operation.id) || confirmedSandboxStop(execution, run2.spec?.targetId, operation.executionWorkspace ?? run2.spec?.workspace, operation.id));
+            const interrupted = !stopped && execution?.some((item) => item.timedOut || item.cancelled || item.uncertain) && !execution.some((item) => item.rollback === "succeeded");
             if (evidence && !interrupted) {
               operation.state = evidence.ok ? "succeeded" : evidence.details?.denied ? "denied" : "failed";
               operation.evidenceId = evidence.id;

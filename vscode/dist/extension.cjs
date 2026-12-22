@@ -3312,6 +3312,17 @@ function showPersonalTerminal(name, cwd, executable, overrides, args, model = ""
   terminal.show();
 }
 
+// src/execution/process-limit.ts
+var MAX_PROCESS_MS = 25 * 6e4;
+function processTimeout(op) {
+  if (op.timeoutMs !== void 0) return op.timeoutMs;
+  const bin = op.executable.split(/[\\/]/u).at(-1).toLowerCase().replace(/\.(?:cmd|exe)$/u, "");
+  const [first, second] = op.args;
+  const script = first === "run" || first === "run-script" ? second : first;
+  const suite = ["npm", "pnpm", "yarn", "bun", "deno", "cargo", "go", "dotnet", "make", "gradle", "gradlew", "mvn"].includes(bin) && /^(?:test|tests|build|check|verify|typecheck|lint)(?:$|:)/u.test(script ?? "") || bin === "node" && op.args.includes("--test") || /^python(?:3(?:\.\d+)?)?$/u.test(bin) && first === "-m" && (second === "pytest" || second === "unittest") || ["pytest", "jest", "tsc"].includes(bin) || bin === "vitest" && first === "run";
+  return suite && !op.args.some((arg) => /^--watch(?:$|=)/u.test(arg)) ? MAX_PROCESS_MS : 9e4;
+}
+
 // vscode/src/editor-session.ts
 var import_node_crypto15 = require("node:crypto");
 var import_promises30 = require("node:fs/promises");
@@ -4665,14 +4676,19 @@ function processResourceScope(command, node, timeoutMs, descriptors) {
     ...command
   ] };
 }
-async function stopProcessScope(unit) {
-  if (!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit)) throw new Error("Invalid command scope.");
-  await (0, import_node_util3.promisify)(import_node_child_process3.execFile)("/usr/bin/systemctl", ["--user", "stop", unit], {
+async function systemctl(args) {
+  const { stdout } = await (0, import_node_util3.promisify)(import_node_child_process3.execFile)("/usr/bin/systemctl", ["--user", ...args], {
     env: { PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: "/run/user/" + process.getuid() },
     timeout: 3e3,
     maxBuffer: 16e3
-  }).catch(() => {
   });
+  return stdout.trim();
+}
+async function stopProcessScope(unit) {
+  if (!/^yed1z-command-[a-f0-9-]+\.scope$/u.test(unit)) throw new Error("Invalid command scope.");
+  await systemctl(["stop", unit]).catch(() => {
+  });
+  return await systemctl(["show", unit, "--property=ActiveState", "--value"]).catch(() => void 0) === "inactive";
 }
 
 // src/shared/turn-trace.ts
@@ -4792,7 +4808,7 @@ async function commandSandboxAvailable(signal) {
 }
 function validateProposedProcess(value2) {
   assert(
-    typeof value2.executable === "string" && value2.executable.length > 0 && value2.executable.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value2.executable) && Array.isArray(value2.args) && value2.args.length <= 99 && value2.args.every((arg) => typeof arg === "string" && arg.length <= 16384 && !arg.includes("\0")) && JSON.stringify(value2.args).length <= 65536 && (value2.cwd === void 0 || typeof value2.cwd === "string") && (value2.timeoutMs === void 0 || Number.isSafeInteger(value2.timeoutMs) && value2.timeoutMs >= 50 && value2.timeoutMs <= 3e5),
+    typeof value2.executable === "string" && value2.executable.length > 0 && value2.executable.length <= 4096 && !/[\x00-\x1f\x7f]/u.test(value2.executable) && Array.isArray(value2.args) && value2.args.length <= 99 && value2.args.every((arg) => typeof arg === "string" && arg.length <= 16384 && !arg.includes("\0")) && JSON.stringify(value2.args).length <= 65536 && (value2.cwd === void 0 || typeof value2.cwd === "string") && (value2.timeoutMs === void 0 || Number.isSafeInteger(value2.timeoutMs) && value2.timeoutMs >= 50 && value2.timeoutMs <= MAX_PROCESS_MS),
     400,
     "COMMAND_ARGUMENTS",
     "Specifica eseguibile, argomenti e directory entro i limiti del terminale."
@@ -4975,7 +4991,7 @@ async function executeControlledCommand(request2, workspace9, op) {
       if (request2.target.id.startsWith("editor:") || !(error instanceof AppError && error.code === "COMMAND_WORKSPACE_LIMIT")) throw error;
       return { ok: false, output: largeWorkspace, data: { notStarted: true, reason: "workspace_limit" }, evidence: [] };
     }
-    const timeoutMs = op.timeoutMs ?? 9e4;
+    const timeoutMs = processTimeout(op);
     const detail = `Target: ${request2.target.id}
 Workspace: ${root}
 Directory: ${cwd}
@@ -5065,16 +5081,17 @@ Executable identity: ${exeIdentity}`;
     await check4();
     assert(runtime, 409, "COMMAND_SANDBOX_UNAVAILABLE", "Il runtime Node del sandbox non \xE8 disponibile.");
     const scoped = processResourceScope(command, runtime.node, timeoutMs, handles.length);
-    let observed;
+    let observed, scopeStopped = false;
     try {
       observed = await runProcess(scoped.argv, { signal: request2.signal, timeoutMs, userSystemd: true, passFiles: handles.map((handle) => handle.fd), onProcess: request2.recordProcess });
     } finally {
-      await stopProcessScope(scoped.unit);
+      scopeStopped = await stopProcessScope(scoped.unit);
     }
     const terminal = terminalReceipt([op.executable, ...op.args], cwd, observed.output, observed.truncated, observed.exitCode);
     if (dependencyLinks) terminal.dependencyLinks = dependencyLinks;
     const visibility = commandView(root, cwd, op.args, homeDirectories, hidden);
-    const evidence = { ...observed, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal, visibility };
+    const stopped = (observed.timedOut || observed.cancelled) && scopeStopped && !!request2.operationId;
+    const evidence = { ...observed, ...stopped && { sandboxStopConfirmed: true, operationId: request2.operationId }, output: void 0, kind: "process", targetId: request2.target.id, workspace: request2.workspace ?? ".", terminal, visibility };
     const sandbox = { sandbox: COMMAND_SANDBOX, resources: PROCESS_RESOURCES, network: false, visibility };
     const result2 = { ok: observed.ok, output: observed.output, exitCode: observed.exitCode, evidence: [evidence], data: { ...sandbox, fileChangesUnavailable: true } };
     if (observed.cancelled || observed.timedOut) return result2;
@@ -7153,7 +7170,7 @@ async function executeEditorNativeCommand(request2, shell, guard2) {
     "Comando privo di una sessione e di un\u2019operazione autorizzabili."
   );
   validateProposedProcess(op);
-  const args = [...op.args], timeoutMs = op.timeoutMs ?? 9e4;
+  const args = [...op.args], timeoutMs = processTimeout(op);
   assert(
     ![op.executable, ...args, op.cwd ?? ""].some((text) => /[\u202a-\u202e\u2066-\u2069]/u.test(text)),
     400,
@@ -8150,7 +8167,7 @@ var EditorSessions = class {
     const execute = async (job) => {
       const processJob = job.operation.kind === "process", jobStop = new AbortController();
       const consentMs = processJob && job.automaticTurn === void 0 && job.approvalDigest && mount.nativeShell && job.consentMs && Number.isSafeInteger(job.consentMs) && job.consentMs > 0 ? Math.min(job.consentMs, EDITOR_NATIVE_CONSENT_MS) : 0;
-      const lifetime2 = job.operation.kind === "export-asset" ? 175e3 : job.operation.kind === "process" ? Math.min(3e5, Math.max(50, job.operation.timeoutMs ?? 9e4)) + 15e3 + consentMs : 2e4;
+      const lifetime2 = job.operation.kind === "export-asset" ? 175e3 : job.operation.kind === "process" ? Math.min(MAX_PROCESS_MS, Math.max(50, processTimeout(job.operation))) + 15e3 + consentMs : 2e4;
       const remaining = Number.isSafeInteger(job.expiresAt) ? Math.max(0, job.expiresAt - Date.now()) : 0;
       const signal = AbortSignal.any([stop.signal, jobStop.signal, AbortSignal.timeout(Math.min(lifetime2, remaining))]);
       let confirmed = false, checking = false, awaitingConsent = false;
