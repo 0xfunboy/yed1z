@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Avanzamento e ripresa delle chat locali](evidence/yed1z-recovery-2026-12-22/validation.json) | Attesa del motore, passaggio tra modelli locali autorizzati, ripresa con ricevute e dipendenze pnpm in sola lettura. |
 | [Livelli di ragionamento e spazio per la risposta](evidence/yed1z-thinking-2026-12-22/validation.json) | Verifiche dei limiti di generazione nella chat condivisa, dei livelli selezionabili per profilo e della compatibilità con i client API. |
 | [Catalogo locale, contesto e livelli di ragionamento](evidence/yed1z-catalog-effort-2026-12-22/validation.json) | Verifiche del selettore di ragionamento in chat, delle finestre dei profili locali e della compatibilità degli alias API. |
 | [Avvio del modello scelto e recupero dei turni in chat](evidence/yed1z-turn-recovery-2026-12-21/validation.json) | Avvio da standby, ricevute dei comandi SSH e invio di una copia modificata senza perdere la verifica precedente. |

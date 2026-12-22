@@ -7669,6 +7669,14 @@ fieldset.choice-panel {
 }
 .model-progress-last { min-width: 0; color: var(--muted); border-inline-start: 1px solid var(--line); padding-inline-start: 7px; }
 .model-progress[open] > summary .model-progress-last { display: none; }
+.model-progress-state[data-sample] { flex-wrap: wrap; row-gap: 3px; padding-inline-start: 13px; }
+.model-progress-state[data-sample]::before { margin-inline-start: -13px; }
+.model-progress-state[data-sample] .model-progress-last { display: none; }
+.model-progress-reading {
+  color: var(--muted); font-variant-numeric: tabular-nums; min-inline-size: 0;
+  border-inline-start: 1px solid var(--line); padding-inline-start: 7px;
+}
+.model-progress-state[data-sample]:not([data-sample=generating]) { color: var(--amber); }
 .model-progress-state::before { content: ""; flex: 0 0 6px; height: 6px; background: currentColor; border-radius: 50%; }
 @media (prefers-reduced-motion: no-preference) {
   [data-motion=on] .model-progress-state::before { animation: model-pulse 1.6s ease-in-out infinite; }
@@ -7712,7 +7720,8 @@ fieldset.choice-panel {
 .progress-item[data-executing] .trace-tool-header > .pill {
   background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--accent); font-weight: 600;
 }
-.model-progress-state[data-waiting]::before { animation: none; }
+.model-progress-state[data-waiting]::before,
+.model-progress-state[data-sample]:not([data-sample=generating])::before { animation: none; }
 @keyframes step-orbit {
   0%,100% { border-color: currentColor var(--line) var(--line) var(--line); }
   25% { border-color: var(--line) currentColor var(--line) var(--line); }

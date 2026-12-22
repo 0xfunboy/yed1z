@@ -1367,6 +1367,23 @@ function inferenceOutput(response) {
     }
   });
 }
+async function generatedTokens(selected, secret, parent) {
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(900)]);
+  try {
+    const url2 = new URL(selected);
+    url2.pathname = url2.pathname.replace(/\/(?:v1|api)\/?$/, "").replace(/\/$/, "") + "/metrics";
+    const response = await pinnedFetch(url2, { signal, headers: secret ? { authorization: "Bearer " + secret } : {} });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return;
+    }
+    const text = await readBoundedText(response, signal, 128 * 1024);
+    const running = /^tensorfold:requests_running[ \t]+1(?:\.0+)?\r?$/m;
+    const generated = /^tensorfold:generation_tokens_running[ \t]+(\d{1,9})\r?$/m.exec(text);
+    if (running.test(text) && generated) return Number(generated[1]);
+  } catch {
+  }
+}
 function createNodeBridge(options) {
   if (!["openai", "ollama"].includes(options.kind)) throw new Error("Protocollo nodo non valido.");
   const upstream = endpoint(options.upstream);
@@ -1386,6 +1403,7 @@ function createNodeBridge(options) {
   const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
   const native = options.nativeAdmission && nativeAdmissionServer(admission, options.nativeAdmission);
   const active2 = /* @__PURE__ */ new Map();
+  const monitors = /* @__PURE__ */ new Map();
   const server = createServer2(async (req, res) => {
     const fail = (status, code, message, extra) => {
       if (!res.headersSent) res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...code === "NODE_BUSY" ? { "Retry-After": "1" } : {} });
@@ -1411,7 +1429,12 @@ function createNodeBridge(options) {
     let lifecycleAttempt;
     try {
       if (req.method === "GET" && (req.url === "/health" || req.url === "/load")) {
-        json({ ok: true, kind: options.kind, scope: "registered-ingress", ...admission.snapshot() });
+        const id = req.headers["x-yed1z-observe-job"];
+        const monitor = req.url === "/load" && typeof id === "string" && monitors.get(id);
+        const generated = monitor ? await monitor.sample() : void 0;
+        const current = admission.snapshot();
+        const inference = monitor && monitors.get(monitor.job.id) === monitor && admission.get(monitor.job.id)?.status === "running" ? { id: monitor.job.id, generation: monitor.job.generation, running: true, generated } : void 0;
+        json({ ok: true, kind: options.kind, scope: "registered-ingress", ...current, inference });
         return;
       }
       if (req.method === "GET" && req.url === "/telemetry") {
@@ -1526,6 +1549,18 @@ function createNodeBridge(options) {
         }
         job = result.job;
         active2.set(job.id, controller);
+        if (job.kind === "inference" && mount && typeof req.headers["x-yed1z-job-id"] === "string") {
+          const engine = selected, credential = secret;
+          const exclusive = admission.snapshot().resources.some((r) => job.resources.includes(r.id) && r.capacity === 1);
+          let reading, sampledAt = 0;
+          monitors.set(job.id, { job, sample: () => {
+            if (exclusive && (!reading || Date.now() - sampledAt >= 1e3)) {
+              sampledAt = Date.now();
+              reading = generatedTokens(engine, credential, signal);
+            }
+            return reading ?? Promise.resolve(void 0);
+          } });
+        }
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
       }
@@ -1603,6 +1638,7 @@ function createNodeBridge(options) {
       } else if (!res.destroyed) res.destroy();
     } finally {
       if (job) {
+        monitors.delete(job.id);
         active2.delete(job.id);
         native?.revoke(job);
       }

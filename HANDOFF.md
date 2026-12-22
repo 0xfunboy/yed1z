@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**22 dicembre 2026 · Avanzamento e ripresa delle chat locali**
+
+Sorgenti `3128a2ae4bb5`, runtime `d7bf57d867c2`, VSIX `1b6a932fb954`. Il [verbale di verifica](release/evidence/yed1z-recovery-2026-12-22/validation.json) distingue le prove isolate dai controlli sui server.
+
+L’ammissione distingue l’intervallo di rivalutazione dalla scadenza esplicita. Una chat in attesa può ripartire dalle ricevute dopo un errore di occupazione. Il nodo Strix comunica solo contatori riferibili alla richiesta in corso. Il coordinatore rinnova il tempo di inattività quando la generazione avanza. In presenza di una proposta troncata tenta passi più brevi. Il passaggio automatico con dati infrastrutturali privati resta confinato ai motori locali gestiti e autorizzati.
+
+Il runner SSH espone alla sandbox copie temporanee in sola lettura delle dipendenze pnpm verificate. Dopo un aggiornamento centralizzato, la ripresa richiede l’attestazione della transizione tra bundle nel record amministrativo del target. Una variazione di macchina, cartella o regole invalida la corrispondenza.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Livelli di ragionamento e spazio per la risposta**
 
 Sorgenti `7fb80f6254c6`, runtime `15367dd29095`, VSIX `414726235017`. Il [verbale di verifica](release/evidence/yed1z-thinking-2026-12-22/validation.json) distingue le prove isolate dai controlli sui server.
@@ -15,8 +25,6 @@ L’alias storico `qwen38-uncensored-gufo` conserva 252.928 token in ingresso, 8
 Le prove in produzione hanno coperto 19 combinazioni di profilo e livello. Per ciascuno dei quattro profili locali due richieste aritmetiche al livello più alto hanno restituito il risultato corretto. La prima ha usato il budget automatico e la seconda ha richiesto un limite di 65.536 token. Le prove brevi verificano l’accettazione del limite. Il conteggio comprende ragionamento e risposta. La soglia interna del profilo GLM Flash Maya-XS resta di 8.192 token di ragionamento, con un margine di 512 per concludere.
 
 Il runtime pubblicato in `133a5d4af8a2` è attivo. Gli ingressi locali e pubblici espongono lo stesso digest. Il runner sui quattro nodi SSH è rimasto invariato. Le identità e i registri dei runner sono stati preservati. La CI ha superato i controlli su Linux, Windows e macOS. Sui cinque server è registrata una copia dell’estensione, verificata file per file. Le finestre già aperte possono richiedere **Developer: Reload Window**.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Catalogo locale, contesto e ragionamento**
 
