@@ -1,3 +1,4 @@
+import { lineMatches } from './text-matches.ts';
 import { executeServerCommand, supportsServerCommand } from './server-command.ts';
 import { executeDownload } from './download.ts';
 import { compareFileSnapshots, previousTextSnapshot, observedPatches } from './file-changes.ts';
@@ -60,30 +61,32 @@ function result(request: ExecutionRequest, startedAt: string, output: string, da
 
 /** Match and seal only the requested lines, including when a legacy host supplies the text. */
 export async function searchText(request: ExecutionRequest, startedAt: string, query: string,
-    scope: string | Awaited<ReturnType<Workspace['list']>>, read: (file: string) => Promise<string>): Promise<ExecutionResult> {
+    scope: string | Awaited<ReturnType<Workspace['list']>>,
+    read: (file:string,consume:(chunk:string)=>void)=>Promise<unknown>): Promise<ExecutionResult> {
   const matches: string[] = [];
+  let omitted=0;
   for (const file of typeof scope === 'string' ? [scope] : scope.files) {
     request.signal.throwIfAborted();
-    let text: string;
-    try { text = await read(file); }
+    // Observe one extra result to distinguish an exact limit from truncation.
+    const scan=lineMatches(query,101-matches.length);
+    try { await read(file,scan.consume); }
     catch (error) {
       request.signal.throwIfAborted();
-      // Directory scans skip unreadable entries. A failed explicit read is not a zero-match result.
       if (typeof scope === 'string') throw error;
+      omitted++;
       continue;
     }
-    for (const [index,line] of text.split('\n').entries()) {
-      if (line.includes(query)) matches.push(`${file}:${index+1}: ${line.slice(0,600)}`);
-      if (matches.length >= 100) break;
-    }
-    if (matches.length >= 100) break;
+    for (const hit of scan.finish()) matches.push(file+':'+hit.line+': '+hit.text);
+    if (matches.length>100) break;
   }
   request.signal.throwIfAborted();
   await request.assertReadable?.();
-  const truncated = (typeof scope !== 'string' && scope.truncated) || matches.length >= 100;
-  const output = matches.join('\n') || 'No matches in the bounded scan.';
-  return result(request, startedAt, output + (truncated ? '\n[Search truncated]' : ''), {
-    matches:matches.length,bounded:true,truncated,...(typeof scope === 'string' && {searchedFile:scope})
+  const truncated = (typeof scope !== 'string' && scope.truncated) || omitted>0 || matches.length>100;
+  const rows=matches.slice(0,100);
+  const output = rows.join('\n') || 'No matches in the bounded scan.';
+  const skipped=omitted ? '\n['+omitted+' file(s) omitted. Search a specific readable text file directly for larger logs.]' : '';
+  return result(request, startedAt, output + skipped + (truncated ? '\n[Search truncated]' : ''), {
+    matches:rows.length,bounded:true,truncated,...(omitted && {omitted}),...(typeof scope === 'string' && {searchedFile:scope})
   });
 }
 function denied(): ExecutionResult { return { ok: false, denied: true, output: 'Action denied. Do not retry it through another tool or target.', evidence: [] }; }
@@ -213,7 +216,11 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
   if (op.kind === 'read') {
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
     const {data,text}=await workspace.readLines(op.path,start,end,op.startLine!==undefined || op.endLine!==undefined);
-    const output = `SHA256 ${data.sha256} · lines ${start}-${data.lastLine} / ${data.totalLines}\n` + text;
+    const description = start>data.totalLines
+      ? 'Requested line '+start+' is past the end of the file ('+data.totalLines+' lines).'
+      : 'lines '+start+'-'+data.lastLine+' / '+data.totalLines+
+        (data.completeLines ? '' : ' [Text truncated. Request fewer lines or use search_files for a long line.]');
+    const output = 'SHA256 '+data.sha256+' · '+description+'\n'+text;
     return result(request, startedAt, output, data);
   }
   if (op.kind === 'search' || op.kind === 'search-workbench-text') {
@@ -230,7 +237,7 @@ export async function executeLocal(request: ExecutionRequest): Promise<Execution
     const scope = directory && directory !== '.' ? await lstat(await workspace.resolve(directory)) : undefined;
     if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error('Search requires a directory or a regular text file.');
     const singleFile = scope?.isFile() && directory ? path.posix.normalize(directory) : undefined;
-    return searchText(request, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded), file => workspace.read(file));
+    return searchText(request, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded), (file,consume) => workspace.scanText(file,!!singleFile,consume));
   }
   if (op.kind === 'create-directory') {
     let destination: string;

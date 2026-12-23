@@ -953,3 +953,60 @@ test('mission steps keep unassigned execution receipts distinct and drop the tra
   await app.refresh();
   assert.equal(section()?.querySelector('.progress-record') ?? null,null);
 });
+
+for (const native of [false,true]) test('reconnected steps follow their own parallel receipt and release the live indicator in '+(native?'VS Code':'Web'), async t=>{
+  const api=new FixtureApi(), run=runFixture('executing'), task=run.tasks[0]!;
+  api.native=native;
+  run.mode='chat';
+  run.tasks=[task];
+  task.status='running';
+  const base={taskId:task.id,kind:'command' as const,startedAt:now,label:'run_command · bash',digest:'abc'};
+  run.operations=[{...base,id:'second',state:'running'},{...base,id:'first',state:'running'}];
+  task.actions=['first','second'].map(id=>({id,title:'run_command',kind:'command',status:'running',
+    proposedCommand:{command:'bash -c "pwd"'}}));
+  api.state.runs.push(run);
+  Object.assign(api.state.conversations[0]!.messages[1]!,{runId:run.id,status:'streaming',text:''});
+  const {root,app,flush}=await setup(t,api);
+  const steps=()=>actionSteps(root);
+  const labels=()=>Array.from(steps().querySelectorAll('li.progress-item .pill'),el=>el.textContent);
+  steps().open=true;
+  await flush();
+  assert.deepEqual(labels(),['In corso','In corso']);
+  run.operations[0]!.state='awaiting_approval';
+  await app.refresh();
+  assert.deepEqual(labels(),['In corso','In attesa di approvazione']);
+  Object.assign(run.operations[0]!,{state:'succeeded',evidenceId:'receipt-second'});
+  await app.refresh();
+  assert.deepEqual(labels(),['In corso','Completato']);
+  assert.equal(steps().querySelectorAll('[data-executing]').length,1);
+  Object.assign(run.operations[1]!,{state:'failed',evidenceId:'receipt-first'});
+  await app.refresh();
+  assert.deepEqual(labels(),['Tentativo fallito','Completato']);
+  assert.equal(steps().querySelector('[data-executing]'),null);
+  assert.doesNotMatch(root.querySelector('.message-operation-summary')!.textContent!,/Azione in corso/);
+  assert.match(steps().querySelector('summary')!.textContent!,/Elaborazione del modello/);
+  assert.equal(task.actions[0]!.status,'running');
+  assert.equal(task.actions[1]!.evidenceId,undefined);
+});
+
+test('parallel refresh ignores ambiguous receipts, foreign tasks and conflicts with a saved result',async()=>{
+  const {withReconciliations}=await import('../web/chat/operation-summary.ts');
+  const run=runFixture('executing'), task=run.tasks[0]!;
+  const base={taskId:task.id,kind:'command' as const,state:'failed' as const,startedAt:now,label:'run_command',digest:'abc'};
+  run.operations=[
+    {...base,id:'a',evidenceId:'same'},
+    {...base,id:'b',evidenceId:'same'},
+    {...base,id:'c',taskId:'other',state:'reconciled'},
+    {...base,id:'d',evidenceId:'prev',state:'reconciled'},
+    {...base,id:'e',evidenceId:'ok',state:'succeeded'},
+  ];
+  const items=[
+    {evidenceId:'same',status:'running'},
+    {id:'b',evidenceId:'same',status:'running'},
+    {id:'c',status:'uncertain'},
+    {id:'d',evidenceId:'other',status:'uncertain'},
+    {id:'e',evidenceId:'ok',status:'uncertain'},
+  ].map(item=>({...item,title:'run_command'}));
+  const rendered=withReconciliations(items,run,undefined,task.id)!;
+  assert.deepEqual(rendered.map(a=>a.status),['running','failed','uncertain','uncertain','uncertain']);
+});

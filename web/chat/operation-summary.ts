@@ -1,4 +1,4 @@
-import type { Approval, ChatMessage, ChatMessageAction, Evidence, Run } from '../../src/contracts.ts';
+import type { Approval, ChatMessage, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import { failedAttempts, type RecordedStep, type Attempt } from './attempts.ts';
 import { activeRunStatuses } from '../agents/status.ts';
 
@@ -11,19 +11,45 @@ export interface OperationSummary {
     recovered: number;
 }
 
+/** A tool name, argv or timestamp cannot distinguish identical parallel calls.
+ * An older action may have only a receipt. Conflicting identifiers never link. */
+export function operationMatcher(operations: readonly RunOperation[]) {
+    const byId = new Map(operations.map(op => [op.id,op]));
+    const byReceipt = new Map<string, RunOperation | undefined>();
+    for (const op of operations) {
+        if (op.evidenceId) byReceipt.set(op.evidenceId,byReceipt.has(op.evidenceId) ? undefined : op);
+    }
+    return (action: ChatMessageAction) => {
+        const exact = action.id ? byId.get(action.id) : undefined;
+        if (!action.evidenceId) return exact;
+        if (exact?.evidenceId) return exact.evidenceId === action.evidenceId ? exact : undefined;
+        const receipt = byReceipt.get(action.evidenceId);
+        return exact && receipt && receipt !== exact ? undefined : exact ?? receipt;
+    };
+}
+
 // Preserve the original receipt. A later verification applies only to its exact operation.
-export function withReconciliations(actions: ChatMessageAction[] | undefined, run?: Run, approvals?: readonly Approval[]) {
-    if (!actions || !run?.operations?.some(op => op.state === 'reconciled' || op.state === 'denied')) return actions;
+export function withReconciliations(actions: ChatMessageAction[] | undefined, run?: Run, approvals?: readonly Approval[], taskId?: string) {
+    if (!actions?.length || !run?.operations?.length) return actions;
+    const match = operationMatcher(taskId === undefined ? run.operations : run.operations.filter(op=>op.taskId===taskId));
     // Older turns persisted a generic denial even when the approval timed out.
     // Match the exact proposal, not nearby timestamps or the wording of a model reply.
     const expired = new Map(approvals?.filter(a => a.runId === run.id && a.status === 'expired' && !a.decidedBy &&
         !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map(a=>[a.id,a.operationId]));
-    const overrides = new Map<string,string>();
-    for (const op of run.operations) {
-        if (op.state === 'reconciled') overrides.set(op.id,'reconciled');
-        if (op.state === 'denied' && (op.approvalExpired || op.approvalIds?.some(id=>expired.get(id)===op.id))) overrides.set(op.id,'expired');
-    }
-    return actions.map(action => action.id && overrides.has(action.id) ? {...action,status:overrides.get(action.id)} : action);
+    return actions.map(action => {
+        const op = match(action);
+        if (!op || action.kind === 'status') return action;
+        // A refresh can include the runner receipt before the matching task
+        // snapshot. Advance only provisional states, never reopen a closed step.
+        const provisional = !action.status || ['pending','dispatched','running','inProgress','awaiting_approval'].includes(action.status);
+        let status = action.status;
+        if (op.state === 'reconciled') status = 'reconciled';
+        else if (op.state === 'denied' && (op.approvalExpired || op.approvalIds?.some(id=>expired.get(id)===op.id))) status = 'expired';
+        else if (!status || provisional && (op.evidenceId || ['failed','denied','uncertain','awaiting_approval'].includes(op.state) ||
+            status === 'awaiting_approval' && op.state === 'running')) status = op.state;
+        const evidenceId = action.evidenceId ?? op.evidenceId;
+        return status === action.status && evidenceId === action.evidenceId ? action : {...action,status,evidenceId};
+    });
 }
 
 /** Describe coordinator records only. Model prose never establishes an effect. */
@@ -31,7 +57,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const recorded = new Set<string>();
     const proofs = new Map(evidence.filter(proof => proof.runId === message.runId).map(proof => [proof.id, proof]));
     const operations = run?.operations?.filter(operation => ['write', 'command', 'verify', 'deploy'].includes(operation.kind)) ?? [];
-    const byId = new Map(operations.map(op => [op.id,op]));
+    const match = operationMatcher(operations);
     const steps: RecordedStep[] = [];
     const failures = new Set<string>();
     const shown = new Set<string>();
@@ -66,7 +92,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     }
     actions.forEach((action, index) => {
         if (action.kind === 'status') return;
-        const operation = action.id ? byId.get(action.id) : undefined;
+        const operation = match(action);
         const key = action.evidenceId ?? action.id ?? 'saved-terminal-' + index;
         if (action.status==='expired') expiredIds.add(action.id ?? key);
         if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind==='tool')

@@ -1937,3 +1937,65 @@ test('native SSH terminal reuses its verified session and rejects stale, cancele
   await last;
   assert.deepEqual(shown,[1,1,2]);
 });
+
+test('VS Code discards a late SSH project opening when another folder was selected first',async t=>{
+  const h=await host(t);
+  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'yed1z-late-folder-')));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const project=path.join(root,'first'), other=path.join(root,'second');
+  await mkdir(project); await mkdir(other);
+  const authority='ssh-remote+fixture';
+  const remote=(p:string)=>({...h.uri(p),scheme:'vscode-remote',authority});
+  const mounted={...remote(root),with:({path}:{path:string})=>remote(path)};
+  h.vscode.workspace.workspaceFolders=[{name:'Root',uri:mounted}];
+  h.vscode.env.remoteName='ssh-remote';
+  h.connect('https://fixture.example');
+  let finish:((response:Response)=>void)|undefined;
+  t.mock.method(globalThis,'fetch',()=>new Promise<Response>(resolve=>{finish=resolve;}));
+  Object.assign(h.vscode.window,{showOpenDialog:async()=>[remote(other)]});
+  const first=h.send({type:'openProjectFolder',id:'slow-ssh',projectId:'one'});
+  await h.wait(()=>!!finish);
+  assert.equal((await h.send({type:'chooseEditorFolder',id:'newer'})).data,'requested');
+  finish!(Response.json({path:project}));
+  const reply=await first;
+  assert.deepEqual(h.commandCalls.map(call=>(call.args[0] as {path:string}).path),[other]);
+  assert.equal(reply.data,'cancelled');
+});
+
+test('VS Code ignores native picks and attachments left pending across logout',async t=>{
+  const h=await host(t);
+  h.connect('https://fixture.example','first');
+  Object.assign(h.vscode.workspace,{getWorkspaceFolder:()=>undefined});
+  let pick:((files:unknown[])=>void)|undefined, save:((file:unknown)=>void)|undefined;
+  let focus:(()=>void)|undefined;
+  Object.assign(h.vscode.window,{
+    showOpenDialog:()=>new Promise(resolve=>{pick=resolve;}),
+    showSaveDialog:()=>new Promise(resolve=>{save=resolve;}),
+    activeTextEditor:{selection:{isEmpty:false},document:{getText:()=> 'first-session-selection',uri:h.uri('/file')}},
+  });
+  Object.assign(h.vscode.commands,{executeCommand:(id:string)=>{
+    h.commands.push(id);
+    return id==='haloforge.chat.focus'?new Promise<void>(resolve=>{focus=resolve;}):Promise.resolve();
+  }});
+  h.receive({type:'chooseEditorFolder',id:'ui-1'});
+  h.receive({type:'saveFile',name:'file.txt',content:'first-session-file'});
+  const selection=h.instance.addSelection();
+  await h.wait(()=>!!pick&&!!save&&!!focus);
+  await h.send({type:'api',id:'logout',method:'POST',path:'/api/logout'});
+  h.connect('https://fixture.example','second');
+  pick!([h.uri('/old-folder')]); save!(h.uri('/old-save')); focus!();
+  await selection;
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.deepEqual(h.commands,['haloforge.chat.focus']);
+  assert.deepEqual(h.writes,[]);
+  assert.deepEqual(h.posts.map(p=>p.type),['savedFile','api.result']);
+  assert.equal(h.posts[0].ok,false);
+  assert.equal(h.posts[1].id,'logout');
+  Object.assign(h.vscode.window,{showSaveDialog:async()=>h.uri('/fresh-save')});
+  h.receive({type:'saveFile',name:'file.txt',content:'second-session-file'});
+  await h.wait(()=>h.posts.some(p=>p.type==='savedFile' && p.ok===true));
+  assert.deepEqual(h.writes,[{path:'/fresh-save',content:'second-session-file'}]);
+  Object.assign(h.vscode.window,{showOpenDialog:async()=>[h.uri('/current')]});
+  assert.equal((await h.send({type:'chooseEditorFolder',id:'ui-1'})).data,'requested');
+  assert.deepEqual(h.commands,['haloforge.chat.focus','vscode.openFolder']);
+});

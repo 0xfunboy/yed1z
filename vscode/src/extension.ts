@@ -45,6 +45,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   private readonly chatFiles = new ChatFiles();
   private chatFileRequest = 0;
   private terminalRequest = 0;
+  private panelLifetime = new AbortController();
+  private folderOpen?: AbortController;
   private readonly nativeTerminals = new NativeTerminals();
   private readonly terminals: DesktopTerminals;
   constructor(context:vscode.ExtensionContext){
@@ -63,7 +65,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     });
     if (github) context.subscriptions.push(github);
     const secretChanges = context.secrets.onDidChange?.(event => {
-      if (event.key === keyName(this.endpoint())) { this.terminals.dispose(); this.editorSessions.dispose(); }
+      if (event.key === keyName(this.endpoint())) { this.resetHandoffs(); this.terminals.dispose(); this.editorSessions.dispose(); }
     });
     if (secretChanges) context.subscriptions.push(secretChanges);
   }
@@ -97,9 +99,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if(request===this.hostRequest && this.view===view)return this.post({type:'host-context',...context});
   }
   async resolveWebviewView(view:vscode.WebviewView){
+    if (this.view && this.view !== view) { this.view=undefined; this.abortAll(); }
     this.view=view;const assets=vscode.Uri.joinPath(this.context.extensionUri,'web');
-    const subscription=view.webview.onDidReceiveMessage(raw=>{void this.message(raw);});
-    view.onDidDispose(()=>{subscription.dispose();if(this.view===view){this.abortAll();this.view=undefined;}});
+    const subscription=view.webview.onDidReceiveMessage(raw=>{if (this.view===view) void this.message(raw);});
+    view.onDidDispose(()=>{subscription.dispose();if(this.view===view){this.view=undefined;this.abortAll();}});
     view.webview.options={enableScripts:true,localResourceRoots:[assets]};
     const raw=Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(assets,'index.html'))).toString('utf8');
     const nonce=randomBytes(18).toString('base64');
@@ -108,48 +111,71 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       .replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g,(_all,attribute:string,file:string,version?:string)=>`${attribute}="${view.webview.asWebviewUri(vscode.Uri.joinPath(assets,file))}${version ?? ''}"`)
       .replace(/<script\b/g,`<script nonce="${nonce}"`);
   }
-  private abortAll(){++this.hostRequest;++this.chatFileRequest;++this.terminalRequest;this.nativeTerminals.clear();this.terminals.dispose();for(const controller of this.requests.values())controller.abort();this.requests.clear();this.stream?.abort();this.stream=undefined;}
+  private resetHandoffs(){
+    ++this.hostRequest;
+    ++this.chatFileRequest;
+    ++this.terminalRequest;
+    this.nativeTerminals.clear();
+    this.panelLifetime.abort();
+    this.panelLifetime=new AbortController();
+    this.folderOpen=undefined;
+  }
+  private abortAll(){
+    this.resetHandoffs();
+    this.terminals.dispose();
+    for(const controller of this.requests.values())controller.abort();
+    this.requests.clear();
+    this.stream?.abort();
+    this.stream=undefined;
+  }
+  private nextFolderOpen(){
+    // A delayed SSH proof or picker must never undo a newer window change.
+    this.folderOpen?.abort();
+    this.folderOpen=new AbortController();
+    return AbortSignal.any([this.panelLifetime.signal,this.folderOpen.signal]);
+  }
   private async client(){const endpoint=this.endpoint(),token=await this.context.secrets.get(keyName(endpoint));if(!token)throw new GatewayNotConfigured('Accedi a YED1Z con la tua chiave personale.');return new GatewayClient(endpoint,token);}
-  private async openDesktopRoot(path: unknown) {
-    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path));
-    if (opened === 'unchanged') await vscode.commands.executeCommand('workbench.view.explorer');
+  private async openDesktopRoot(path: unknown, signal: AbortSignal) {
+    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path),signal);
+    if (!signal.aborted && opened === 'unchanged') await vscode.commands.executeCommand('workbench.view.explorer');
     return opened;
   }
-  private async openProjectFolder(value: unknown) {
+  private async openProjectFolder(value: unknown, signal: AbortSignal) {
     if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value)) throw new Error('Progetto non valido.');
     const client = await this.client();
     const linked = await this.editorSessions.folder(client,value);
-    if (linked) return openVerifiedProjectFolder(linked);
+    signal.throwIfAborted();
+    if (linked) return openVerifiedProjectFolder(linked,signal);
     const response = await client.request('POST', `/api/projects/${value}/workspace/editor`,
-      { machineIdentity: await editorMachineIdentity() }, AbortSignal.timeout(35_000));
+      { machineIdentity: await editorMachineIdentity() }, AbortSignal.any([signal,AbortSignal.timeout(35_000)]));
     const directory = await boundedJson(response) as { path?: string; error?: string } | null;
     if (!response.ok || typeof directory?.path !== 'string')
       throw new Error(directory?.error || 'La cartella del progetto non è disponibile da questa finestra. Controlla la connessione Remote SSH.');
-    return openVerifiedProjectFolder(directory.path);
+    return openVerifiedProjectFolder(directory.path,signal);
   }
-  private async localProjectFolder(projectId: unknown, action: unknown): Promise<string | undefined> {
+  private async localProjectFolder(projectId: unknown, action: unknown, signal: AbortSignal): Promise<string | undefined> {
     if (!supportsLocalProjectFolders()) throw new Error('Apri YED1Z in una finestra VS Code locale per scegliere una cartella del PC.');
     if (typeof projectId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId) ||
         typeof action !== 'string' || !['get','choose','create','open'].includes(action)) throw new Error('Progetto o azione non valida.');
     const endpoint = this.endpoint(), authKey = keyName(endpoint), token = await this.context.secrets.get(authKey);
     if (!token) throw new GatewayNotConfigured('Accedi a YED1Z con la tua chiave personale.');
     const response = await new GatewayClient(endpoint,token).request('GET', `/api/projects/${projectId}/local-editor`,
-      undefined,AbortSignal.timeout(15000));
+      undefined,AbortSignal.any([signal,AbortSignal.timeout(15000)]));
     const access = await boundedJson(response) as { userId?:string; canChoose?:boolean; error?:string } | null;
     if (!response.ok || !access?.userId) throw new Error(access?.error || 'Progetto non disponibile.');
     const pref = 'yed1z.localProjectFolder.' + createHash('sha256').update(JSON.stringify([endpoint,access.userId,projectId])).digest('hex');
     const checkSession = async () => {
-      if (this.endpoint() !== endpoint || await this.context.secrets.get(authKey) !== token) throw new Error('L’accesso a YED1Z è cambiato. Ripeti la scelta.');
+      if (this.endpoint() !== endpoint || await this.context.secrets.get(authKey) !== token || signal.aborted) throw new Error('L’accesso a YED1Z è cambiato. Ripeti la scelta.');
     };
     await checkSession();
     const saved = this.context.globalState.get<string | undefined>(pref,undefined);
     if (action === 'get') return saved;
     if (action === 'open') {
-      if (saved) await openLocalProjectFolder(saved);
+      if (saved) await openLocalProjectFolder(saved,signal);
       return saved;
     }
     if (access.canChoose !== true) throw new Error('La scelta di una cartella su questo PC richiede un progetto senza destinazione e il permesso di scrittura.');
-    const selected = await chooseLocalProjectFolder(action === 'create');
+    const selected = await chooseLocalProjectFolder(action === 'create',undefined,signal);
     if (selected === undefined) return saved;
     await checkSession();
     await this.context.globalState.update(pref,selected);
@@ -157,6 +183,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
   }
   private async message(raw:unknown):Promise<void>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return;const message=raw as Record<string,unknown>;
+    // Native dialogs can outlive a logout, gateway change or webview reload.
+    // Request IDs are local to the panel, so only answer the initiating session.
+    const lifetime=this.panelLifetime.signal;
+    const reply=(value:unknown)=>lifetime.aborted ? undefined : this.post(value);
     if(message.type==='configure'){await this.configure(message.portal === true ? 'portal' : 'custom');return;}
     if(message.type==='host-context'){await this.postHost();return;}
     if (message.type === 'chooseEditorProjectFolder' && typeof message.id === 'string' && message.id.length <= 120) {
@@ -166,23 +196,23 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
           throw new Error('Percorso della cartella aperta non valido.');
         const client = await this.client();
         const data = await this.editorSessions.choose(client, expected);
-        await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
+        await reply({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {
-        await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{error:error instanceof Error ? error.message : 'Scelta cartella non riuscita.'}});
+        await reply({type:'api.result',id:message.id,ok:false,status:400,data:{error:error instanceof Error ? error.message : 'Scelta cartella non riuscita.'}});
       }
       return;
     }
     if (message.type === 'claudeHostStatus' && typeof message.id === 'string' && message.id.length <= 120) {
       const data = await claudeHostStatus().catch(() => 'unknown');
-      await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data });
+      await reply({ type: 'api.result', id: message.id, ok: true, status: 200, data });
       return;
     }
     if (message.type === 'openClaudeSignIn' && typeof message.id === 'string' && message.id.length <= 120) {
       try {
         await openClaudeSignIn();
-        await this.post({ type: 'api.result', id: message.id, ok: true, status: 200 });
+        await reply({ type: 'api.result', id: message.id, ok: true, status: 200 });
       } catch (error) {
-        await this.post({ type: 'api.result', id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : 'Apertura del terminale non riuscita.' } });
+        await reply({ type: 'api.result', id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : 'Apertura del terminale non riuscita.' } });
       }
       return;
     }
@@ -193,9 +223,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (message.remoteControl !== undefined && (!claude || typeof message.remoteControl !== 'boolean'))
           throw new Error('Opzione Controllo remoto non valida.');
         const opened = await openPersonalCli(claude ? 'claude' : 'codex', message.model, message.remoteControl === true);
-        await this.post({ type: 'api.result', id: message.id, ok: true, status: 200, data: opened });
+        await reply({ type: 'api.result', id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
-        await this.post({ type: 'api.result', id: message.id, ok: false, status: 400, data: {
+        await reply({ type: 'api.result', id: message.id, ok: false, status: 400, data: {
           error: error instanceof Error ? error.message : 'Apertura del terminale non riuscita.',
         } });
       }
@@ -206,9 +236,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         const data = message.type === 'ideSurfaces' ? await ideSurfaces()
           : message.type === 'openIdeSurface' ? await openIdeSurface(message.surface)
           : await openControlRoom(this.endpoint(), message.context);
-        await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
+        await reply({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {
-        await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{
+        await reply({type:'api.result',id:message.id,ok:false,status:400,data:{
           code:error instanceof IdeHandoffError ? error.code : 'editor_handoff',
           error:error instanceof IdeHandoffError ? error.message : 'Apertura della vista non riuscita.',
         }});
@@ -223,7 +253,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       const request = message.type === 'openChatFile' ? ++this.chatFileRequest : nativeTerminal ? ++this.terminalRequest : undefined;
       try {
         const client = await this.client();
-        if (!view || this.view !== view || !vscode.workspace.isTrusted) throw new Error('Apri una finestra attendibile di VS Code.');
+        if (lifetime.aborted || !view || this.view !== view || !vscode.workspace.isTrusted) throw new Error('Apri una finestra attendibile di VS Code.');
         let data: unknown;
         if (message.type === 'openChatFile')
           data = await this.chatFiles.open(client,this.editorSessions,message,
@@ -235,7 +265,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client,message.target);
           const target = message.target as {userId:string; choiceId?:string};
-          const current = () => this.view===view && this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId);
+          const current = () => !lifetime.aborted && this.view===view && this.editorSessions.desktopTargetCurrent(client.endpoint,target.userId,target.choiceId);
           if (message.type === 'desktopGit') {
             data = await desktopGit(vscode,root,message.action,message.repositoryId,current,
               message.action === 'scan' ? message.cursor : message.relativePath);
@@ -249,27 +279,35 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
             if (data && !current()) throw new Error('La cartella è cambiata. Aggiorna la vista.');
           }
         }
-        if (this.view === view) await this.post({type:'api.result',id:message.id,ok:true,status:200,data});
+        if (this.view === view) await reply({type:'api.result',id:message.id,ok:true,status:200,data});
       } catch (error) {
         if (message.type === 'openChatFile') {
-          if (this.view === view) await this.post({type:'api.result',id:message.id,ok:false,status:400,
+          if (this.view === view) await reply({type:'api.result',id:message.id,ok:false,status:400,
             data:chatFileFailure(error)});
           return;
         }
-        if (this.view === view) await this.post({type:'api.result',id:message.id,ok:false,status:400,
+        if (this.view === view) await reply({type:'api.result',id:message.id,ok:false,status:400,
           data:{code:'desktop_workspace',error:error instanceof Error ? error.message : 'Operazione locale non riuscita.'}});
       }
       return;
     }
     if((message.type==='editorFolder'||message.type==='importSshConfig'||message.type==='chooseEditorFolder'||message.type==='chooseDesktopWorkspace'||message.type==='openDesktopRoot'||message.type==='openProjectFolder'||message.type==='localProjectFolder')&&typeof message.id==='string'&&message.id.length<=120){
-      try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action)
+      const opening=message.type==='openDesktopRoot' || message.type==='openProjectFolder' || message.type==='chooseEditorFolder' ||
+        message.type==='localProjectFolder' && message.action==='open';
+      const signal=opening ? this.nextFolderOpen() : lifetime;
+      try { const data = message.type === 'localProjectFolder' ? await this.localProjectFolder(message.projectId,message.action,signal)
         : message.type === 'chooseDesktopWorkspace' ? await this.editorSessions.chooseDesktopWorkspace(await this.client(),message.action)
-        : message.type === 'openDesktopRoot' ? await this.openDesktopRoot(message.path)
-        : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId)
-        : message.type === 'chooseEditorFolder' ? await chooseEditorFolder()
+        : message.type === 'openDesktopRoot' ? await this.openDesktopRoot(message.path,signal)
+        : message.type === 'openProjectFolder' ? await this.openProjectFolder(message.projectId,signal)
+        : message.type === 'chooseEditorFolder' ? await chooseEditorFolder(signal)
         : message.type === 'editorFolder' ? await editorFolder(message.interactive !== false) : await importSshConfig();
-        await this.post({type:'api.result',id:message.id,ok:true,status:200,data}); }
-      catch(error){await this.post({type:'api.result',id:message.id,ok:false,status:400,data:{code:'editor_observation',error:error instanceof Error?error.message:'Osservazione dell’editor non riuscita.'}});}
+        await reply({type:'api.result',id:message.id,ok:true,status:200,data}); }
+      catch(error){
+        if (opening && signal.aborted) {
+          await reply({type:'api.result',id:message.id,ok:true,status:200,data:message.type==='localProjectFolder' ? undefined : 'cancelled'});
+          return;
+        }
+        await reply({type:'api.result',id:message.id,ok:false,status:400,data:{code:'editor_observation',error:error instanceof Error?error.message:'Osservazione dell’editor non riuscita.'}});}
       return;
     }
     if(message.type==='open-portal'){await this.openPortal();return;}
@@ -283,15 +321,15 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       try {
         if (typeof message.text !== 'string' || Buffer.byteLength(message.text) > 16_000_000) throw new Error('Invalid clipboard payload');
         await vscode.env.clipboard.writeText(message.text);
-        if (id) await this.post({type:'api.result', id, ok:true, status:200});
+        if (id) await reply({type:'api.result', id, ok:true, status:200});
       } catch {
-        if (id) await this.post({type:'api.result', id, ok:false, status:400, data:{code:'clipboard',error:'Copia negli appunti non riuscita.'}});
+        if (id) await reply({type:'api.result', id, ok:false, status:400, data:{code:'clipboard',error:'Copia negli appunti non riuscita.'}});
       }
       return;
     }
     if (message.type === 'openDiff' && typeof message.text === 'string' && Buffer.byteLength(message.text) <= 2_000_000) {
       const document = await vscode.workspace.openTextDocument({ language: 'diff', content: message.text });
-      await vscode.window.showTextDocument(document, { preview: true });
+      if (!lifetime.aborted) await vscode.window.showTextDocument(document, { preview: true });
       return;
     }
     if(message.type==='attachSelection'){
@@ -303,6 +341,10 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
       return;
     }
     if(message.type==='saveFile'){
+      // The panel allows a single export and has no timeout for the native
+      // save dialog. Settle it on sign-out before any new session starts.
+      const cancel=()=>{void this.post({type:'savedFile',ok:false,error:'La sessione è cambiata. Verifica il file prima di riprovare.'});};
+      lifetime.addEventListener('abort',cancel,{once:true});
       try{
         if(typeof message.name!=='string'||typeof message.content!=='string'||Buffer.byteLength(message.content)>16_000_000)throw new Error('File da esportare non valido o troppo grande.');
         const name=path.basename(message.name.replace(/\\/g,'/')).replace(/[\x00-\x1f\x7f]/g,'').slice(0,180);
@@ -311,10 +353,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
           throw new Error('Immagine non valida per questo formato.');
         const destination=await vscode.window.showSaveDialog({title:'Salva esportazione YED1Z',defaultUri:vscode.Uri.joinPath(currentEditorFolder()?.uri ?? vscode.Uri.file(homedir()),downloadFilename(name))});
-        if(!destination){await this.post({type:'savedFile',ok:false,error:'Esportazione annullata.'});return;}
+        if (lifetime.aborted) return;
+        if(!destination){await reply({type:'savedFile',ok:false,error:'Esportazione annullata.'});return;}
         await vscode.workspace.fs.writeFile(destination,Buffer.from(message.content,image ? 'base64' : 'utf8'));
-        await this.post({type:'savedFile',ok:true});
-      }catch(error){await this.post({type:'savedFile',ok:false,error:error instanceof Error?error.message:'Esportazione non riuscita.'});}return;
+        await reply({type:'savedFile',ok:true});
+      }catch(error){await reply({type:'savedFile',ok:false,error:error instanceof Error?error.message:'Esportazione non riuscita.'});}
+      finally{lifetime.removeEventListener('abort',cancel);}
+      return;
     }
     if(message.type==='unsubscribe'){this.stream?.abort();this.stream=undefined;return;}
     if(message.type==='subscribe'){void this.subscribe(typeof message.after==='number'?message.after:0);return;}
@@ -611,6 +656,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     if (!this.view) await vscode.commands.executeCommand('haloforge.chat.focus');
   }
   async addSelection(requestId?: string){
+    const lifetime=this.panelLifetime.signal;
     const missing = async () => {
       if (requestId !== undefined) await this.post({type:'selection',requestId,name:'',content:''});
     };
@@ -618,6 +664,8 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     const editor=vscode.window.activeTextEditor;if(!editor||editor.selection.isEmpty)return missing();
     const content=editor.document.getText(editor.selection);if(Buffer.byteLength(content)>1_000_000){void vscode.window.showErrorMessage('La selezione supera 1 MB.');return missing();}
     await vscode.commands.executeCommand('haloforge.chat.focus');
+    if (lifetime.aborted) return;
+    if (!vscode.workspace.isTrusted) return missing();
     await this.post({type:'selection',name:vscode.workspace.asRelativePath(editor.document.uri),content,
       ...(requestId !== undefined && {requestId})});
   }

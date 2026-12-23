@@ -2,7 +2,7 @@ import { checkReplay } from './project-check.ts';
 import { bindServerCommand,serverCommandBinding } from '../execution/server-command.ts';
 import { approvalLevel, approvalWorkspace, nativeServerTurn, fullAccessActive, assertFullAccess, turnLevel } from '../full-access.ts';
 import { requestedMediaOutput } from '../shared/intent.ts';
-import { delivery as assessDelivery, deliveryFacts, deliveryGoal, partialMessage, wantsDownloads } from './delivery.ts';
+import { delivery as assessDelivery, deliveryFacts, deliveryGoal, partialMessage, softwareRequirements, needsFullSuite, wantsDownloads } from './delivery.ts';
 import { consultAgents, consultAgentsTool } from './consult-agents.ts';
 import { ChatObjective, asksForTransferRecovery, manualHandoff } from './chat-objective.ts';
 import { refusedTransfer, transferOutcomes } from './download-outcomes.ts';
@@ -216,6 +216,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         const objective = new ChatObjective(workspaceActions && !run.spec?.mediaRequest && !run.spec?.workspaceLookup && (asksForTransferRecovery(run.goal) || wantsDownloads(run.goal)));
         const requestedMedia=run.spec?.mediaRequest ?? (isChat && this.catalog.media ? requestedMediaOutput(run.goal) : undefined);
         const workspaceChangeRequired = workspaceActions && !run.spec?.mediaRequest && !objective.recovery && requestsWorkspaceChange(run.goal);
+        // A direct test request can produce useful receipts without editing a file.
+        const fullSuiteRequest=workspaceActions && !requestedMedia && !objective.recovery && run.permissions.commands &&
+            softwareRequirements(run.goal).fullSuite &&
+            (workspaceChangeRequired || /^(?:(?:please|per favore)[, ]+)?(?:(?:ri)?esegui|(?:ri)?lancia|avvia|(?:re)?run)\b/iu.test(run.goal.trim()));
         const toolReadOnly = readOnly && !workspaceActions;
         const workspaceInspection = isChat && run.spec?.workspaceInspection === true;
         const serverReadTools = isChat && !!project.serverConversationHome && !!run.spec?.serverId && !run.spec.terminal;
@@ -1139,10 +1143,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const receipt=resume?.byId.get(id) ?? this.store.get<Evidence>('evidence',id);return receipt ? [receipt] : [];
         }),resume?.byId);
         const updateDelivery=()=>{
-            if(!isChat || !(objective.recovery || workspaceChangeRequired || requestedMedia)) return;
+            if(!isChat || !(objective.recovery || workspaceChangeRequired || fullSuiteRequest || requestedMedia)) return;
             const state=completionState();
             run.delivery=assessDelivery(run,state.current,state.completed,{
-                transfer:objective.recovery,files:workspaceChangeRequired ? assessWorkspaceDelivery(run,state).applied : undefined,
+                transfer:objective.recovery,files:workspaceChangeRequired ? assessWorkspaceDelivery(run,state).applied : fullSuiteRequest ? [] : undefined,
                 media:id=>{
                     try {return this.catalog.media?.get(this.store.require<User>('user',user.id),id);}
                     catch {return undefined;}
@@ -1233,6 +1237,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         // Refresh the scope at replan and synthesis, including after context compaction.
         // Never promote scripts, tool output or filenames to system instructions.
         let skippedCheck = '';
+        let suiteReminder=false;
         const verificationContext = () => [
             directServer && !toolReadOnly && 'This turn uses the registered Linux account directly. Earlier sandbox errors are historical. Distinguish operations not attempted from current, verified access failures. Stay within the authorized task.',
             skippedCheck
@@ -1942,6 +1947,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (!reply.calls.length) {
                 await assertReadsCurrent();
                 const report=updateDelivery();
+                if(fullSuiteRequest && !suiteReminder && report?.items.some(i=>i.kind==='test' && i.status==='pending') &&
+                    !reply.text.trimEnd().endsWith('?') && anotherRound(round) && registry.some(tool=>tool.name==='run_command') &&
+                    run.operations?.every(op=>op.taskId!==task.id || op.state==='succeeded' || op.state==='failed' && !op.reconciliation && task.actions?.some(a=>a.id===op.id && a.terminal && !a.terminal.interruption && Number.isInteger(a.terminal.exitCode))) &&
+                    needsFullSuite(completionState().current,reply.text) && objective.canRepair(reply.text)) {
+                    suiteReminder=true;
+                    output='';
+                    replanBoundary=run.operations.length;
+                    messages.push({role:'system',content:'A targeted check ran. The requested full suite still needs its own successful receipt. Run the distinct full suite within current permissions using direct arguments and project cwd. Never replay a previous effect or bypass approvals. Report a concrete blocker if unavailable.'});
+                    this.emit(run,'task.objective_replan','Ho una verifica mirata. Controllo la suite completa richiesta.',{round},task.id);
+                    continue;
+                }
                 const pendingRecovery=objective.recovery && (report?.items.some(item=>item.status==='pending' &&
                     (item.kind==='download' || item.kind==='test' && report.items.every(i=>i.kind!=='download' || i.status==='verified'))) || objective.reportsMissing(reply.text));
                 const handoffTransfer=!!pendingRecovery && manualHandoff(reply.text) &&

@@ -33,12 +33,21 @@ export async function execute(request:ExecutionRequest):Promise<ExecutionResult>
     requireInfrastructureOperation(request.operation,request.target.infrastructure);
   }
   if(isWorkspaceMutation(request.operation.kind))await request.assertWritable?.();
+  // The caller can change session while a file is being decoded or returned
+  // by a host. Do not publish even a successful read into a revoked scope.
+  const checkRead=['read','read-output','list'].includes(request.operation.kind);
+  if(checkRead) await request.assertReadable?.();
+  let result:ExecutionResult;
   if(request.target.kind==='editor') {
     if(request.operation.kind==='hash-file') throw new Error('File hashing requires a registered workspace target.');
     if(!request.target.editorExecute) throw new Error('The editor session is not available.');
-    return await request.target.editorExecute(request);
+    result=await request.target.editorExecute(request);
+  } else result=request.target.kind==='local'?await executeLocal(request):await executeRemote(request);
+  if(checkRead) {
+    await request.assertReadable?.();
+    request.signal.throwIfAborted();
   }
-  return request.target.kind==='local'?await executeLocal(request):await executeRemote(request);
+  return result;
 }
 const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});
 const string=(description:string)=>({type:'string',description});
@@ -56,7 +65,7 @@ export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot
     parameters:schema({path:{...string('Relative file path'),minLength:1,maxLength:4096},
       sha256:{...string('Optional expected SHA-256 in hexadecimal'),pattern:'^[a-fA-F0-9]{64}$'}},['path'])
   });
-  tools.push({name:'search_files',description:'Search for literal text in a workspace directory or one text file, up to 100 matches.',parameters:schema({query:string('Literal text'),directory:string('Relative directory or exact relative file path. Defaults to the workspace root.')},['query'])});
+  tools.push({name:'search_files',description:'Search for literal text in a workspace directory or one text file, up to 100 matching lines. For large logs search the exact file path. A truncated search cannot prove absence.',parameters:schema({query:string('Literal text'),directory:string('Relative directory or exact relative file path. Defaults to the workspace root.')},['query'])});
   if(target.kind==='editor' ? editorRoot && target.editorFindFiles===true : true) tools.push({
     name:'find_files',description:'Find visible files and directories by name using the server Explorer search. Results have workspace-relative paths. The search skips protected, dependency and generated directories and reports traversal limits.',
     parameters:schema({query:{type:'string',minLength:2,maxLength:120,description:'Case-insensitive fragment of the file or directory name'},directory:string('Relative search directory; defaults to .')},['query'])
@@ -118,7 +127,7 @@ async function executeTextSearch(request: Omit<ExecutionRequest,'operation'>,
     request.signal.throwIfAborted();
     await request.assertReadable?.();
     const relative = path.posix.normalize(relativePath(file));
-    return searchText(search, startedAt, operation.query, relative, async path => {
+    return searchText(search, startedAt, operation.query, relative, async (path,consume) => {
       // The legacy text transport verifies the file on the same host. Its delivery
       // body must never become model context, a tool receipt or part of the chat.
       const observed = await execute({...request,operationId:undefined,operation:{kind:'read-output',path}});
@@ -127,7 +136,7 @@ async function executeTextSearch(request: Omit<ExecutionRequest,'operation'>,
           Buffer.byteLength(data.content) > MAX_FILE_BYTES || data.content.includes('\0') ||
           Buffer.from(data.content).toString('utf8') !== data.content || sha256(data.content) !== data.sha256)
         throw new Error('The host could not verify the requested text file for search.');
-      return data.content;
+      consume(data.content);
     });
   }
 }

@@ -1,3 +1,4 @@
+import { operationMatcher } from './operation-summary.ts';
 import { transferSample } from './work-status.ts';
 import { eventExplanation, taskEvent, taskEvents } from './task-step.ts';
 import { stepReference } from './activity-filter.ts';
@@ -87,8 +88,7 @@ function stepList(ui: Controls, progress: Progress) {
     const operations = run?.operations?.filter(op => progress.taskId !== undefined
         ? op.taskId === progress.taskId
         : run.mode !== 'mission' || !run.tasks.some(task => task.id === op.taskId)) ?? [];
-    const byId = new Map(operations.map(op => [op.id,op]));
-    const byReceipt = new Map(operations.filter(op => op.evidenceId).map(op => [op.evidenceId,op]));
+    const match = operationMatcher(operations);
     const linkedOperations = new Set<RunOperation>();
     const item = (source:'public'|'update'|'explanation', content:Node[]) => {
         const group = ui.el('li','progress-item');
@@ -130,14 +130,9 @@ function stepList(ui: Controls, progress: Progress) {
             if (event.kind === 'recover') recovery.set(event.id,group);
         }
     }
-    for (const {action:recorded,ordinal} of calls) {
-        const exact = recorded.id ? byId.get(recorded.id) : undefined;
-        const receipt = recorded.evidenceId ? byReceipt.get(recorded.evidenceId) : undefined;
-        const conflicting = recorded.evidenceId && exact?.evidenceId && recorded.evidenceId !== exact.evidenceId;
-        const operation = receipt ?? (conflicting ? undefined : exact);
+    for (const {action,ordinal} of calls) {
+        const operation = match(action);
         if (operation) linkedOperations.add(operation);
-        const action = operation && (!recorded.status || !recorded.evidenceId && operation.evidenceId)
-            ? {...recorded, evidenceId:recorded.evidenceId ?? operation.evidenceId, status:recorded.status ?? operation.state} : recorded;
         insertEvents(ordinal);
         if (ordinal > lastPosition) remaining();
         const offset = action.progressOffset;

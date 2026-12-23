@@ -3,7 +3,10 @@ import type { AgentTask, RunOperation } from '../contracts.ts';
 import { visibleToolText } from '../shared/turn-trace.ts';
 
 const relative=(value:string)=>/^[a-zA-Z0-9._][a-zA-Z0-9._/-]*$/u.test(value) && !value.split('/').includes('..');
-const testFile=(value:string)=>relative(value.replaceAll('*','x')) && /\.[cm]?js$/u.test(value);
+const testFile=(value:string)=>relative(value.replaceAll('*','x')) && /\.[cm]?[jt]s$/u.test(value);
+const packageManager=(exe:string)=>['npm','pnpm','yarn','bun'].includes(exe);
+const scriptPrefix=(argument:string)=>argument==='run' || argument==='run-script';
+const nativeProject=(exe:string)=>['go','cargo','dotnet'].includes(exe);
 
 /** Only a literal, standalone check can furnish proof or be proposed again.
  * Recognize the prefix of a compound shell script for guidance only. Never
@@ -31,11 +34,15 @@ export function projectCheck(args:Record<string,unknown>) {
         }
         [exe,...argv]=script.trim().split(/[ \t]+/u);
     }
-    const scripts=['npm','pnpm','yarn','bun'].includes(exe);
-    const command=scripts && ['run','run-script'].includes(argv[0]) ? argv.slice(1) : argv;
-    if((scripts || ['cargo','go','dotnet'].includes(exe)) && command.length===1 &&
-        ['test','check','build','typecheck'].includes(command[0])) {
-        return {kind:command[0],cwd,compound,summary:[exe,...argv].join(' ')};
+    const scripts=packageManager(exe);
+    const command=scripts && scriptPrefix(argv[0]) ? argv.slice(1) : argv;
+    const [kind]=command;
+    // `cargo run test` runs an application. Only package managers use a
+    // script prefix, and only Cargo has a built-in check among native tools.
+    if(command.length===1 && (scripts && (kind==='test' || (exe!=='npm' || scriptPrefix(argv[0])) &&
+        ['check','build','typecheck'].includes(kind)) ||
+        nativeProject(exe) && (kind==='test' || kind==='build' || exe==='cargo' && kind==='check'))) {
+        return {kind,cwd,compound,summary:[exe,...argv].join(' ')};
     }
     if(exe!=='node')return;
     let i=0;
@@ -47,8 +54,42 @@ export function projectCheck(args:Record<string,unknown>) {
     if(filter>=0)compound=true;
     const selection=files.slice(0,filter>=0?filter:files.length);
     if(!selection.every(testFile))return;
+    // A name glob can narrow a run just like an explicit list of files.
+    const all=selection.length===1 && /^(?:\.\/)?(?:tests?\/)?(?:\*\*\/)?\*(?:\.(?:test|spec))?\.[cm]?[jt]s$/u.test(selection[0]);
+    const glob=selection.some(file=>file.includes('*'));
     return {kind:'test',cwd,compound,summary:visibleToolText(['node',...argv.slice(0,i),...selection].join(' ')).slice(0,360),
-        filtered:filter>=0,files:selection.length && !selection.some(file=>file.includes('*')) ? selection.length : undefined};
+        filtered:filter>=0 || glob && !all,files:selection.length && !glob ? selection.length : undefined};
+}
+
+/** A test runner with extra arguments can still prove a targeted check.
+ * Keep this broader classification separate from the strict replay policy.
+ * Never split argv on spaces or infer a result from a shell pipeline. */
+export function checkEvidence(args:Record<string,unknown>,exe:string,argv:string[]) {
+    const preview=argv.some(part=>part!=='--watch=false' && /^(?:--help|-h|--version|--dry-run|--list(?:-tests)?|--collect(?:-only)?|--listTests|--no-run|--showConfig|--print-config|--test-list|--watch|--list-files|-list)(?:=|$)/u.test(part));
+    const none={test:false,build:false,targeted:false,preview};
+    if(preview || args.recipeId) return none;
+    const bin=exe.replace(/\.(?:cmd|exe)$/iu,'').toLowerCase();
+    const check=projectCheck({...args,executable:bin,args:argv});
+    if(check && !check.compound)
+        return {test:check.kind==='test',build:check.kind==='build',targeted:!!(check.files || check.filtered),preview};
+
+    const scripts=packageManager(bin);
+    const [verb,...rest]=scripts && scriptPrefix(argv[0]) ? argv.slice(1) : argv;
+    if(scripts || nativeProject(bin)) {
+        if(verb==='build' && (bin!=='npm' || scriptPrefix(argv[0])))return {...none,build:true};
+        if(verb!=='test' && !(scripts && /^test:[\w.-]+$/u.test(verb)))return none;
+        const targeted=verb!=='test' || rest.some(arg=>!(bin==='go' && arg==='./...') &&
+            !['--','--runInBand','--verbose','-v','--quiet','-q','--coverage','--watch=false'].includes(arg));
+        return {...none,test:true,targeted};
+    }
+    const python=/^python(?:\d+(?:\.\d+)?)?$/u.test(bin) && verb==='-m';
+    if(['pytest','unittest'].includes(python ? rest[0] : bin))
+        return {...none,test:true,targeted:(python?rest.slice(1):argv).some(arg=>!['-q','-v','-vv','--quiet','--verbose'].includes(arg))};
+    if(bin==='node' && verb==='--test')return {...none,test:true,targeted:true};
+    if(bin==='make' && (!argv.length || argv.length===1 && ['all','build'].includes(verb)) ||
+        bin==='cmake' && verb==='--build' && rest.length && !rest.some(arg=>['--target','-t','--'].includes(arg)))
+        return {...none,build:true};
+    return none;
 }
 
 /** The latest attempt consumes all edits before it. Only an observed later

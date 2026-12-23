@@ -95,13 +95,27 @@ export class WorkspaceReader {
     });
     return output??Buffer.alloc(0);
   }
+  /** Streaming text consumers must keep data local until validation finishes. */
+  async scanText(relative:string,explicit:boolean,append:(chunk:string)=>void) {
+    const digest=createHash('sha256');
+    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+    const decode=(part?:Buffer)=>{
+      try { return decoder.decode(part,{stream:!!part}); }
+      catch { throw new Error('Workspace text must be valid UTF-8.'); }
+    };
+    await this.scan(relative,explicit?32*1024*1024:MAX_FILE_BYTES,explicit?'32 MiB':'500 KB',part=>{
+      if (part.includes(0)) throw new Error('Binary files are not text context.');
+      digest.update(part);
+      append(decode(part));
+    });
+    append(decode());
+    return digest.digest('hex');
+  }
   /** An explicit line window may address large logs. The hash and total
    * refer to the complete file, but only the bounded selection is retained. */
   async readLines(relative:string,start:number,end:number,explicit:boolean) {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start<1 || end<start || end-start>2000)
       throw new Error('Invalid bounded line range.');
-    const digest=createHash('sha256');
-    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
     const limit=96_000;
     let line=1,selected=start===1?'1: ':'';
     const append=(text:string)=>{
@@ -116,18 +130,10 @@ export class WorkspaceReader {
         if (line>=start && line<=end && selected.length<=limit) selected+=(line===start?'':'\n')+line+': ';
       }
     };
-    const decode=(part?:Buffer)=>{
-      try { return decoder.decode(part,{stream:!!part}); }
-      catch { throw new Error('Workspace text must be valid UTF-8.'); }
-    };
-    await this.scan(relative,explicit?32*1024*1024:MAX_FILE_BYTES,explicit?'32 MiB':'500 KB',part=>{
-      if (part.includes(0)) throw new Error('Binary files are not text context.');
-      digest.update(part);
-      append(decode(part));
-    });
-    append(decode());
-    const data={sha256:digest.digest('hex'),totalLines:line,firstLine:start,lastLine:Math.min(line,end),completeLines:selected.length<=limit};
-    return {data,text:selected.slice(0,limit)};
+    const hash=await this.scanText(relative,explicit,append);
+    const data={sha256:hash,totalLines:line,firstLine:start,lastLine:Math.min(line,end),completeLines:start<=line && selected.length<=limit};
+    const cut=/[\uD800-\uDBFF]/u.test(selected[limit-1]??'')?limit-1:limit;
+    return {data,text:selected.slice(0,cut)};
   }
   async read(relative: string): Promise<string> {
     const bytes = await this.readBytes(relative, MAX_FILE_BYTES, '500 KB');

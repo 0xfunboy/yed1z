@@ -849,6 +849,19 @@ for (const native of [false,true]) test('measured model activity stays in one di
     api.emit({...event,type:'route.queued',data:{position:1,waitedMs:42125}});
     api.emit({...event,type:'route.selected'});
     assert.equal(group().querySelector('[data-sample]'),null);
+    // A snapshot can skip the prior generation's completion event. Old
+    // telemetry must not reappear after a tool finishes on the same task.
+    api.emit(event);
+    task.actions.at(-1)!.status='running';
+    await app.refresh();
+    assert.ok(group().querySelector('[data-active-step]'));
+    assert.equal(group().querySelector('[data-sample]'),null);
+    api.emit(event);
+    task.actions.at(-1)!.status='succeeded';
+    await app.refresh();
+    assert.equal(group().querySelector('[data-active-step]'),null);
+    assert.equal(group().querySelector('[data-sample]'),null);
+
     t.mock.timers.enable({apis:['setTimeout']});
     api.emit(event);
     t.mock.timers.tick(10000);

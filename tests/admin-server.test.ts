@@ -20,7 +20,7 @@ import {now} from '../src/util.ts';
 const cwd='projects/example';
 type Command={executable:string; args:string[]; before?:()=>Promise<void>; serverExecution?:unknown};
 
-async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:Command[]=[]) {
+async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:(Command|undefined)[]=[]) {
     const dir=await mkdtemp(path.join(tmpdir(),'yed1z-admin-server-'));
     const root=path.join(dir,'home'), child=path.join(root,cwd), oldPath=process.env.PATH, oldHome=process.env.HOME;
     let active: Application|undefined;
@@ -96,8 +96,8 @@ async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:Command[]=
         assert.equal(grant.serverExecution,mode);
         return grant;
     };
-    const send=(fullAccessGrantId:string,status=202)=>api<Run>(base+'/messages',{
-        text:'Controlla Git e la configurazione nella cartella projects/example.',mode:'chat',routeId,
+    const send=(fullAccessGrantId:string,status=202,text='Controlla Git e la configurazione nella cartella projects/example.')=>api<Run>(base+'/messages',{
+        text,mode:'chat',routeId,
         expectedWorkspace,permissions:{write:true,commands:true,deploy:false},fullAccessGrantId,webSearch:false,
         routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
     },status);
@@ -150,7 +150,7 @@ test('revoking Full Access while the model is preparing a command prevents a nat
 for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt an isolated grant into server execution '+String(mode),
     {timeout:30_000},async t=>{
     if(!await commandSandboxAvailable(AbortSignal.timeout(8000)))return t.skip('Requires the Linux runner sandbox');
-    const commands:Command[]=[];
+    const commands:(Command|undefined)[]=[];
     const {app,grant,send,child}=await fixture(t,'ssh',commands);
     const issued=await grant(mode);
     commands.push({executable:'bash',args:['-c','test ! -e ../marker.txt || echo changed > proof.txt'],
@@ -198,7 +198,7 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs Gi
 
 test('direct server guidance requires matching consent and leaves subsequent commands usable',
     {timeout:20_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
-    const commands:Command[]=[];
+    const commands:(Command|undefined)[]=[];
     const {app,api,grant,send,base}=await fixture(t,'local',commands);
     const issued=await grant('native-v1');
     commands.push({executable:'git',args:['status','--short'],before:async()=>{
@@ -353,4 +353,20 @@ test('Replanning distinguishes a skipped targeted pipeline from a host permissio
     assert.match(prompts.at(-1)!,/Earlier sandbox errors are historical/);
     assert.match(prompts.at(-1)!,/tests on 1 selected file/);
     assert.match(prompts.at(-1)!,/wrapper exit code alone/);
+});
+
+test('An explicit full suite request gets a distinct run after a successful targeted test',
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const small={executable:'node',args:['--test','one.test.js']};
+    const full={executable:'node',args:['--test']};
+    const {app,grant,send,child,prompts}=await fixture(t,'local',[small,undefined,full]);
+    await writeFile(path.join(child,'one.test.js'),'');
+    await writeFile(path.join(child,'two.test.js'),'');
+    const accepted=await send((await grant('native-v1')).id,202,'Esegui la suite completa nella cartella projects/example.');
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.deepEqual(run.operations?.map(op=>op.state),['succeeded','succeeded'],run.error);
+    assert.match(prompts[2],/full suite/i);
+    assert.equal(run.delivery?.status,'verified');
+    assert.equal(run.delivery?.items[0]?.evidenceId,run.operations?.at(-1)?.evidenceId);
 });

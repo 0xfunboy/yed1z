@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, link, readdir, symlink, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, link, readdir, symlink, truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execute, executeTool, type ExecutionTarget } from '../src/execution/index.ts';
@@ -53,12 +53,13 @@ test('file-scoped search rejects unsafe or unreadable files instead of reporting
     await symlink(path.join(f.root,'outside'),path.join(f.workspaceRoot,'link.txt'));
     await writeFile(path.join(f.workspaceRoot,'.env'),'marker');
     await writeFile(path.join(f.workspaceRoot,'binary'),Buffer.from([0]));
-    await writeFile(path.join(f.workspaceRoot,'large'),Buffer.alloc(MAX_FILE_BYTES+1));
+    await writeFile(path.join(f.workspaceRoot,'large'),'');
+    await truncate(path.join(f.workspaceRoot,'large'),32*1024*1024+1);
     await assert.rejects(search('../outside'),/inside the configured workspace/);
     await assert.rejects(search('link.txt'),/symlink/i);
     await assert.rejects(search('.env'),/protected/);
     await assert.rejects(search('binary'),/Binary/);
-    await assert.rejects(search('large'),/500 KB/);
+    await assert.rejects(search('large'),/32 MiB/);
     await assert.rejects(search('missing'),{code:'ENOENT'});
 });
 
@@ -171,4 +172,78 @@ test('read_file streams large UTF-8 logs by line with the full hash and bounded 
     await assert.rejects(read(1,1),/Binary/);
     await writeFile(path.join(f.workspaceRoot,'large.log'),Buffer.concat([Buffer.alloc(600000,97),Buffer.from([0xc3])]));
     await assert.rejects(read(1,1),/valid UTF-8/);
+});
+
+test('search_files shows the actual literal across buffer boundaries in a large log on both transports',async t=>{
+    const f=await fixture(t);
+    const query='collegamento 🐦 completato';
+    const data='preface\n'+'a'.repeat(65520)+query+'b'.repeat(600000)+'\n'+query+'\n';
+    await writeFile(path.join(f.workspaceRoot,'trace.log'),data);
+    for(const editorRoot of [false,true]) {
+        const observed=await executeTool({name:'search_files',arguments:{query,directory:'trace.log'}},f.request,true,editorRoot);
+        assert.equal(observed.output.split('\n').filter(row=>row.includes(query)).length,2);
+        assert.ok(observed.output.length<1400);
+        assert.match(observed.output,/^trace.log:2: ….*completato.*…\ntrace.log:3: /u);
+        assert.equal(observed.evidence[0]?.outputSha256,sha256(observed.output));
+    }
+});
+
+test('directory search reports gaps and discards early matches in files that fail late validation',async t=>{
+    const f=await fixture(t);
+    await writeFile(path.join(f.workspaceRoot,'ok.txt'),'valid hit');
+    await writeFile(path.join(f.workspaceRoot,'invalid.txt'),'sensitive hit\n'+'a'.repeat(80000)+'\0');
+    await writeFile(path.join(f.workspaceRoot,'huge.txt'),'hit\n'+'x'.repeat(MAX_FILE_BYTES));
+    const find=(query:string)=>executeTool({name:'search_files',arguments:{query}},f.request,true);
+    const result=await find('hit');
+    assert.match(result.output,/ok.txt:1: valid hit/);
+    assert.doesNotMatch(result.output,/sensitive|huge.txt/);
+    assert.deepEqual(result.data,{matches:1,bounded:true,truncated:true,omitted:2});
+    const empty=await find('missing');
+    assert.match(empty.output,/Search truncated/);
+    assert.match(empty.output,/2 file/i);
+});
+
+test('search_files distinguishes exactly 100 matching lines from an incomplete result',async t=>{
+    const f=await fixture(t);
+    const file=path.join(f.workspaceRoot,'one.txt');
+    const search=()=>executeTool({name:'search_files',arguments:{directory:'one.txt',query:'hit'}},f.request,true);
+    await writeFile(file,'hit\n'.repeat(100));
+    assert.equal(((await search()).data as {truncated:boolean}).truncated,false);
+    await writeFile(file,'hit\n'.repeat(101));
+    assert.match((await search()).output,/Search truncated/);
+});
+
+test('workspace reads on local and editor targets check current access before dispatch and again before returning content',async t=>{
+    const f=await fixture(t);
+    await writeFile(path.join(f.workspaceRoot,'source.ts'),'public at launch');
+    for (const kind of ['local','editor'] as const) {
+        let dispatched=0;
+        const target:ExecutionTarget={...f.request.target,kind,editorExecute:async job=>{
+            dispatched++;
+            return execute({...job,target:f.request.target,assertReadable:undefined});
+        }};
+        for(const operation of [{kind:'read',path:'source.ts'},{kind:'list',directory:'.'},{kind:'read-output',raw:true,path:'source.ts'}] as const) {
+            for (const revoke of [1,2]) {
+                let checks=0;
+                dispatched=0;
+                await assert.rejects(execute({...f.request,operation,target,assertReadable:()=>{
+                    if(++checks===revoke) throw new Error('Access revoked');
+                }}),/Access revoked/);
+                if(kind==='editor') assert.equal(dispatched,revoke-1);
+            }
+        }
+    }
+});
+
+test('read_file reports a past-end request and keeps a clipped Unicode excerpt valid',async t=>{
+    const f=await fixture(t);
+    await writeFile(path.join(f.workspaceRoot,'line.txt'),'x'.repeat(95996)+'🐦\nsecond');
+    const read=(startLine:number)=>executeTool({name:'read_file',arguments:{path:'line.txt',startLine}},f.request,true);
+    const clipped=await read(1);
+    assert.equal(Buffer.from(clipped.output).toString('utf8'),clipped.output);
+    assert.match(clipped.output,/truncated/i);
+    assert.match((await read(2)).output,/2: second$/);
+    const past=await read(300);
+    assert.match(past.output,/past the end.*2 lines/);
+    assert.doesNotMatch(past.output,/300-2/);
 });

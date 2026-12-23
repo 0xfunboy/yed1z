@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { RunOperation, AgentTask, Evidence } from '../src/contracts.ts';
 import { checkReplay,projectCheck } from '../src/orchestration/project-check.ts';
-import { deliveryFacts,softwareItems } from '../src/orchestration/delivery.ts';
+import { deliveryFacts,softwareItems,needsFullSuite } from '../src/orchestration/delivery.ts';
 
 const argv=['--require','./tests/bootstrap.cjs','--test','--test-concurrency=4','tests/*.test.js'];
 const suite='node '+argv.join(' ');
@@ -70,4 +70,53 @@ test('A successful rerun on selected files cannot complete an explicitly request
     assert.equal(status('Esegui i test mirati',[small]),'verified');
     assert.equal(status('Esegui la suite completa',[small]),'pending');
     assert.equal(status('Esegui la suite completa',[small,receipt(suite)]),'verified');
+});
+
+const observed=(executable:string,...args:string[])=>({id:'ev',ok:true,
+    details:deliveryFacts('run_command',{executable,args},{ok:true,output:'',evidence:[],exitCode:0})}) as Evidence;
+const verification=(goal:string,...rows:Evidence[])=>softwareItems(goal,rows,new Set(),[])[0]?.status;
+
+test('Only a matching command can verify a suite or build, not a preview or a similarly named command',()=>{
+    for(const args of [['cargo','run','test'],['node','--test-name-pattern=foo'],['pnpm','run','check'],
+        ['npm','test','--help'],['node','--test-reporter=spec'],['npm','run test'],['cargo','check'],['test'],
+        ['pytest','--collect-only'],['go','test','-list','.'],['cargo','test','--no-run']]) {
+        assert.equal(verification('Esegui i test',observed(args[0],...args.slice(1))),'pending',args.join(' '));
+    }
+    for(const args of [['make','clean'],['make','-n'],['make','--help'],['cmake','--build','.','--target','clean'],
+        ['cargo','run','build'],['npm','run','build','--help'],['npm','run','build:docs']])
+        assert.equal(verification('Verifica la build',observed(args[0],...args.slice(1))),'pending',args.join(' '));
+    for(const cmd of ['go typecheck','go check','cargo typecheck','dotnet check','dotnet typecheck','npm build'])
+        assert.ok(!check(shell(cmd))?.fresh,cmd);
+});
+
+test('Selectors, partial globs and name filters never certify the full suite, including on Windows',()=>{
+    for(const row of [observed('node','--test','tests/partial*.test.js'),observed('node','--test','--test-only'),
+        observed('node','--test','--test-name-pattern=selected'),observed('node','--test','tests/one.ts'),
+        observed('pnpm','run','test','--','--filter','single'),observed('npm','run','test:one'),
+        observed('pytest','-k','one'),observed('python3','-m','pytest','tests/file.py'),
+        observed('C:\\nodejs\\node.exe','--test','one.js'),observed('bash','-c','node --test tests/unit/*.test.js')]) {
+        assert.equal(verification('Esegui i test mirati',row),'verified');
+        assert.equal(verification('Rilancia la suite completa',row),'pending');
+    }
+    for(const row of [observed('npm.cmd','run','test'),observed('node','--test'),observed('pytest','-q'),
+        observed('pnpm','test','--','--runInBand'),observed('go','test','./...')])
+        assert.equal(verification('Run the full test suite',row),'verified');
+});
+
+test('A later edit to a module or project manifest invalidates old checks until a new full run',()=>{
+    const full=observed('npm','test'), goal='Esegui tutti i test';
+    for(const path of ['tests/entry.mjs','bootstrap.cjs','package.json','tsconfig.json','src/a.go','src/entry.mts']) {
+        const edit={id:'edit',ok:true,details:{fileChanges:[{path,kind:'modified'}]}} as Evidence;
+        assert.equal(verification(goal,full,edit,observed('node','--test','one.test.js')),'pending',path);
+        assert.equal(verification(goal,full,edit,full),'verified',path);
+    }
+});
+
+test('A later full test failure or a concrete blocker does not trigger a repeat',()=>{
+    const small=observed('node','--test','one.js');
+    const failed={...observed('node','--test'),ok:false};
+    assert.equal(needsFullSuite([small],'Finito.'),true);
+    assert.equal(needsFullSuite([small,failed],'Finito.'),false);
+    assert.equal(needsFullSuite([small],'Bloccato per permessi.'),false);
+    assert.equal(needsFullSuite([small],'Missing dependency.'),false);
 });

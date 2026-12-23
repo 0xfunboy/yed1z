@@ -89,17 +89,18 @@ async function openFolder(uri: vscode.Uri): Promise<EditorFolderHandoff> {
   return opened === false ? 'cancelled' : 'requested';
 }
 
-export async function openVerifiedProjectFolder(directory: string): Promise<EditorFolderHandoff> {
+export async function openVerifiedProjectFolder(directory: string, signal: AbortSignal): Promise<EditorFolderHandoff> {
   if (!runsOnEditorHost()) throw new Error('Apri YED1Z nell’host remoto di questa finestra di VS Code.');
   const canonical = await realpath(directory);
   if (canonical !== directory || !(await stat(canonical)).isDirectory()) throw new Error('La cartella del progetto è cambiata. Riapri la destinazione dalla chat.');
   const remote = vscode.workspace.workspaceFolders?.find(folder => folder.uri.scheme === 'vscode-remote')?.uri;
+  signal.throwIfAborted();
   return openFolder(remote ? remote.with({ path: canonical, query: '', fragment: '' }) : vscode.Uri.file(canonical));
 }
 
-export async function chooseEditorFolder(): Promise<EditorFolderHandoff> {
+export async function chooseEditorFolder(signal: AbortSignal): Promise<EditorFolderHandoff> {
   const chosen = await pickEditorWorkspaceFolder();
-  if (!chosen) return 'cancelled';
+  if (!chosen || signal.aborted) return 'cancelled';
   return openFolder(chosen);
 }
 
@@ -107,7 +108,7 @@ export function supportsLocalProjectFolders(): boolean {
   return !vscode.env.remoteName && !!vscode.UIKind && vscode.env.uiKind === vscode.UIKind.Desktop;
 }
 
-export async function chooseLocalProjectFolder(create: boolean, scope?: {root:string;validate:(directory:string,name?:string)=>Promise<void>}): Promise<string | undefined> {
+export async function chooseLocalProjectFolder(create: boolean, scope?: {root:string;validate:(directory:string,name?:string)=>Promise<void>}, signal?:AbortSignal): Promise<string | undefined> {
   const [picked] = await vscode.window.showOpenDialog({
     title: create ? 'YED1Z · Dove creare la cartella?' : 'YED1Z · Cartella di lavoro su questo PC',
     openLabel: create ? 'Scegli cartella superiore' : 'Usa questa cartella',
@@ -116,6 +117,7 @@ export async function chooseLocalProjectFolder(create: boolean, scope?: {root:st
   }) ?? [];
   if (!picked) return;
   if (picked.scheme !== 'file' || picked.authority) throw new Error('Scegli una cartella di questo computer.');
+  signal?.throwIfAborted();
   await scope?.validate(picked.fsPath);
   // Keep the original path for the final scoped identity and symlink check.
   if (scope && !create) return picked.fsPath;
@@ -123,6 +125,7 @@ export async function chooseLocalProjectFolder(create: boolean, scope?: {root:st
   const before = await stat(parent);
   if (!before.isDirectory()) throw new Error('Scegli una cartella di questo computer.');
   if (!create) return parent;
+  signal?.throwIfAborted();
   const name = await vscode.window.showInputBox({
     title: 'YED1Z · Nuova cartella', prompt: parent, ignoreFocusOut: true,
     validateInput: value => validFolderName(value) ? undefined : 'Inserisci un nome, senza percorso.',
@@ -134,13 +137,15 @@ export async function chooseLocalProjectFolder(create: boolean, scope?: {root:st
     throw new Error('La cartella superiore è cambiata. Sceglila di nuovo.');
   await scope?.validate(parent,name);
   const directory = path.join(parent,name);
+  signal?.throwIfAborted();
   await mkdir(directory,{mode:0o700});
   return scope ? directory : await realpath(directory);
 }
 
-export async function openLocalProjectFolder(directory: string): Promise<void> {
+export async function openLocalProjectFolder(directory: string, signal: AbortSignal): Promise<void> {
   const canonical = await realpath(directory);
   if (canonical !== directory || !(await stat(canonical)).isDirectory()) throw new Error('La cartella salvata è cambiata. Sceglila di nuovo.');
+  signal.throwIfAborted();
   const uri = vscode.Uri.file(canonical), folders = vscode.workspace.workspaceFolders ?? [];
   if (!folders.length) { await openFolder(uri); return; }
   if (!folders.some(folder => folder.uri.toString() === uri.toString()) &&

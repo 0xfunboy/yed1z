@@ -125,7 +125,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     message.text.trim() === ui.run?.error?.trim();
   const revoked = ui.run?.errorCode === 'WORKSPACE_READ_REVOKED';
   const currentRun = ui.previousAttempt ? undefined : ui.run;
-  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun, ui.approvals);
+  const recorded = revoked ? undefined : withReconciliations(message.status === 'streaming' ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun, ui.approvals, chatTask?.id);
   const conclusion = assistant && !service && message.status === 'complete' && ui.localInference &&
     !failed && ui.run?.mode !== 'mission' && !hadLegacyToolBlocks &&
     (recorded?.length ?? 0) > 1 && recorded?.some(action=>action.kind !== 'status' && action.evidenceId)
@@ -220,7 +220,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, executionRun,
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
-      ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
+      ? progressLabel(ui.run, chatTask, recorded, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
   }) : undefined;
   const images = messageImages(message, ui);
   const body = ui.el('div', 'message-body message-content message-section');
@@ -471,18 +471,18 @@ function messageFooter(message: ChatMessage, ui: MessageViewContext, metrics?: C
 type ActivityControls = Pick<MessageViewContext, 'document'|'el'|'button'|'t'|'time'|'pill'|'readEvidence'|'openArtifact'|'targetName'|'copyText'>;
 
 /** Keep waiting, tool use and response streaming distinct from a reasoning signal. */
-function progressLabel(run: Run | undefined, task: Run['tasks'][number] | undefined, en: boolean, writing: boolean, reasoning: boolean, summary: boolean): string {
+function progressLabel(run: Run | undefined, task: Run['tasks'][number] | undefined, actions: ChatMessage['actions'], en: boolean, writing: boolean, reasoning: boolean, summary: boolean): string {
   const operations = run?.operations?.filter(op => op.taskId === task?.id);
   if (operations?.some(op => op.state === 'awaiting_approval')) return en ? 'Awaiting approval' : 'In attesa di approvazione';
-  if (run?.phase === 'Ricerca sul web' || task?.actions?.some(a => a.title === 'web_search' && a.status === 'running'))
+  if (run?.phase === 'Ricerca sul web' || actions?.some(a => a.title === 'web_search' && a.status === 'running'))
     return en ? 'Searching the web' : 'Ricerca sul web';
   if (run?.phase === 'Lettura del terminale' || run?.phase === 'Esecuzione comando') return en ? 'Running in the terminal' : 'Esecuzione nel terminale';
   if (operations?.some(op => op.state === 'running' || op.state === 'dispatched') ||
-      task?.actions?.some(a => a.status === 'running' || a.status === 'inProgress'))
+      actions?.some(a => a.status === 'running' || a.status === 'inProgress'))
     return en ? 'Using tools' : 'Uso degli strumenti';
   if (task?.status === 'queued') return en ? 'Waiting for model' : 'In attesa del modello';
   if (writing) return en ? 'Writing reply' : 'Scrittura della risposta';
-  if (summary || task?.actions?.length) return en ? 'Model processing' : 'Elaborazione del modello';
+  if (summary || actions?.length) return en ? 'Model processing' : 'Elaborazione del modello';
   if (reasoning) return en ? 'Reasoning' : 'Ragionamento in corso';
   return en ? 'Preparing reply' : 'Preparazione della risposta';
 }
@@ -501,11 +501,12 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   for (const task of run.tasks) {
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
-    const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
+    const actions = withReconciliations(task.actions, run, undefined, task.id);
+    const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
       executionRun: run,
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length)
-        ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
+        ? progressLabel(run, task, actions, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
     if (panel) {
       panel.dataset.traceKey = 'summary-' + task.id;
       section.append(panel);
