@@ -10,7 +10,7 @@ Il coordinatore rivaluta una volta il lavoro indipendente che il modello offre d
 
 Nella scaletta aperta lo stato rimane a sinistra e **Comprimi** a destra, anche tra due letture dei token. Il controllo interattivo copre il passaggio 156 in esecuzione su browser ed editor.
 
-Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/af7836e2ecc987efa0ef9cdd3f97dbc949f8068c) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/af7836e2ecc987efa0ef9cdd3f97dbc949f8068c/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Due ulteriori prove isolate con modello simulato hanno verificato il completamento senza client collegato durante tre errori del controllo di carico. Il comando ha prodotto una sola ricevuta sia in locale sia con il protocollo SSH di prova. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51347243809) della pubblicazione sono superate.
 
 **Consegne precedenti**
 

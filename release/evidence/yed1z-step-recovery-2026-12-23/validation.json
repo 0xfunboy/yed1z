@@ -822,5 +822,175 @@
         "completionChecked": true
       }
     ]
+  },
+  "installedExtension": {
+    "numberOfServers": 5,
+    "sha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+    "verifiedFilesPerHost": 29,
+    "singleRegistrationPerHost": true,
+    "gatewayMatchedOnAllHosts": true,
+    "serverVersions": [
+      "1.150.0",
+      "1.151.0",
+      "1.151.1"
+    ],
+    "checkedAt": "2026-12-23T13:45:37.197532+00:00",
+    "existingWindowsMayNeedReload": true
+  },
+  "verifiedDownload": {
+    "url": "https://raw.githubusercontent.com/0xfunboy/yed1z/af7836e2ecc987efa0ef9cdd3f97dbc949f8068c/artifacts/yed1z-1.0.0-rc.6.vsix",
+    "sha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+    "byteIdentical": true
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-23T13:45:20+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "publicHealthDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "apiHealthDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "inferenceHealthDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "gracefulStop": true,
+    "normalTimeoutRestored": true,
+    "coherentStateBackup": true,
+    "masterUnchanged": true,
+    "idlePtysClosedByRestart": 0,
+    "runnerSha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10",
+    "updatedHosts": 4,
+    "refreshedSshTargets": 6,
+    "verifiedHosts": 4,
+    "verifiedSshTargets": 6,
+    "configUnchanged": false,
+    "effortConfiguration": {
+      "provider": "strix-nixlab1214",
+      "previous": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "current": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "soloPlacementVerified": true,
+    "configChangeScoped": true,
+    "otherTargetsUnchanged": true,
+    "chatHistoryPreserved": true,
+    "coordinatorDownloads": {
+      "durable": true,
+      "allowlistedHosts": 13,
+      "existingHostListMatched": true,
+      "modelRootVerified": true,
+      "sameVolume": true,
+      "exampleDirectoryVerified": true,
+      "validatedWithLoadConfig": true
+    },
+    "lastVerifiedAt": "2026-12-23T13:45:29+00:00",
+    "remoteLookups": 8,
+    "remoteLookupsAt": "2026-12-23T13:45:34.779Z",
+    "runnerJournalGenerationsPreserved": true,
+    "previousLiveDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376"
+  },
+  "runnerLogRead": {
+    "synthetic": true,
+    "verifiedHosts": 5,
+    "fixtureBytes": 752404,
+    "firstLine": 75240,
+    "lastLine": 75240,
+    "fullFileDigestMatched": true,
+    "exactFileSearch": true,
+    "omittedFileReported": true,
+    "workspaceCleaned": true
+  },
+  "unattendedChatVerification": {
+    "simulatedProvider": true,
+    "temporaryWorkspace": true,
+    "targets": [
+      "local",
+      "ssh-protocol-fixture"
+    ],
+    "consecutiveProbeFailures": 3,
+    "commandReceiptsPerTurn": 1,
+    "automaticCompletion": true,
+    "manualResumes": 0,
+    "passed": 2
+  },
+  "ci": {
+    "status": "success",
+    "commit": "af7836e2ecc987efa0ef9cdd3f97dbc949f8068c",
+    "observedAt": "2026-12-23T13:53:05+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51347243809"
+  },
+  "ciJobs": [
+    {
+      "name": "verify",
+      "id": 158633570012,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "macos-editor",
+      "id": 158633570518,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "windows-editor",
+      "id": 158633570811,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "sshServerExecution": {
+    "capability": "admin-server-process-v1",
+    "capabilitySource": "bundle-marker",
+    "verifiedHosts": 4,
+    "verifiedTargets": 6,
+    "checkedAt": "2026-12-23T13:45:34.779Z",
+    "runnerSha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10"
+  },
+  "nativeCommandProbe": {
+    "checkedAt": "2026-12-23T13:45:59+00:00",
+    "verifiedHosts": 5,
+    "checks": 14,
+    "protocol": 2,
+    "runnerSha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10",
+    "temporaryConfigurationAndJournal": true,
+    "cleanup": true,
+    "coverage": [
+      "server user identity",
+      "user service manager",
+      "one Git working tree",
+      "configuration file types only",
+      "one user service state"
+    ]
+  },
+  "publicLoginCheck": {
+    "widths": [
+      390,
+      1440
+    ],
+    "status": 200,
+    "clientErrors": 0,
+    "overflow": false,
+    "assetsMatched": [
+      "app.js",
+      "style.css"
+    ]
   }
 }
