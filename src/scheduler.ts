@@ -15,6 +15,8 @@ export interface QueueWait {
     /** External engine occupancy has no observable position in our local queue. */
     positionKnown?: boolean;
     source?: 'coordinator' | 'engine';
+    /** A probe is being refreshed. Occupancy and queue position are unknown. */
+    refreshingLoad?: true;
     candidateIds: string[];
     busyResourceIds: string[];
 }

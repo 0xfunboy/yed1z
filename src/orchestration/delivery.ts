@@ -19,6 +19,19 @@ const sha=(s:unknown)=>typeof s==='string' && /^[a-f0-9]{64}$/iu.test(s) ? s.toL
 export const deliveryGoal=(run:Run)=>[run.goal,...(run.guidance??[]).map(row=>row.text)].join('\n');
 const segment=/^(.*?)(\d{5})-of-(\d{5})(\.\w+)$/iu;
 
+/** Skip only interpreter switches known to take no inline code or path.
+ * A shell string or test glob can itself contain a name such as test.js. */
+function commandProgram(exe:string,argv:string[]) {
+    const bin=exe.replace(/\.exe$/iu,'').toLowerCase();
+    const options=/^python(?:[23](?:\.\d+)?)?$/u.test(bin) ? /^-[uOIB]+$/u :
+        bin==='node' ? /^--(?:experimental-strip-types|enable-source-maps|no-warnings)$/u :
+        bin==='pwsh' ? /^-(?:nologo|noprofile|noninteractive|file)$/iu :
+        ['bash','sh'].includes(bin) ? /^-[eux]+$/u : undefined;
+    if(!options)return exe;
+    const script=argv.find(part=>!options.test(part));
+    return typeof script==='string' && !script.startsWith('-') ? path.posix.basename(script.replaceAll('\\','/')) : exe;
+}
+
 /** Attach machine facts, never URLs, prompts, executable arguments or provider text. */
 export function deliveryFacts(name:string,args:Record<string,unknown>,result:ExecutionResult) {
     if (name==='run_command') {
@@ -26,12 +39,13 @@ export function deliveryFacts(name:string,args:Record<string,unknown>,result:Exe
         const argv=Array.isArray(args.args)?args.args:[];
         const {test,build,preview,targeted}=checkEvidence(args,exe,argv);
         const launch=!preview && /\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : undefined;
-        const script=/^(?:python(?:[23](?:\.\d+)?)?|node|bash|sh|pwsh)(?:\.exe)?$/iu.test(exe)
-            ? argv.find(part=>typeof part==='string' && !part.startsWith('-')) : undefined;
-        const program=typeof script==='string' && !argv.some(part=>['-c','-e','-Command','--eval'].includes(part))
-            ? path.posix.basename(script.replaceAll('\\','/')) : exe;
+        const program=commandProgram(exe,argv);
         const benchmark=!preview && program!=='test' && /(?:^|[._-])(?:bench(?:mark)?s?|smoke|eval|test|inference)(?:$|[._-])/iu.test(program);
-        return {commandCheck:{test,build,launch,...(targeted && {targeted:true}),...(benchmark && {benchmark:true}),passed:result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
+        // A wrapper can exit successfully despite cancellations reported by
+        // the test runner. A later isolated run cannot clear this result.
+        const cancelled=test && /^(?:#|ℹ)\s+cancelled\s+[1-9]\d*\s*$/imu.test(result.output);
+        return {commandCheck:{test,build,launch,...(targeted && {targeted:true}),...(benchmark && {benchmark:true}),
+            ...(cancelled && {cancelled:true}),passed:!cancelled && result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
     }
     if (!['download_file','inspect_file'].includes(name) || typeof args.path!=='string') return {};
     const data=result.data as {matches?:boolean;verified?:boolean;sha256?:string}|undefined;

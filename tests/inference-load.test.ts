@@ -376,3 +376,44 @@ test('node uncertainty never enters automatic external retry or silently release
   await assert.rejects(f.router.reserve({user:f.owner,preferredRouteId:f.routes.local.id,purpose:'chat',signal:signal(),maxWaitMs:1000,waitForExternal:true,onQueued:()=>assert.fail('Uncertainty is not an ordinary queue.')}),{code:'NODE_QUARANTINED'});
   assert.equal(requests,before);assert.equal(f.scheduler.snapshot().gpu??0,0);
 });
+
+test('chat rechecks stale shared probes without holding a slot or admitting quarantined work',async t=>{
+    let probes=0,uncertainRequests=0;
+    const url=await http(t,(_,res)=>{
+        probes++;
+        res.end(JSON.stringify({activeRequests:0,capacity:1,uncertainRequests}));
+    });
+    const f=await routingFixture(t,url);
+    await f.monitor.refresh(f.config.providers,signal());
+    const stale=()=>{f.monitor.observations.get('local')!.expiresAt='2000-01-01T00:00:00.000Z';};
+    stale();
+    const request={user:f.owner,preferredRouteId:f.routes['another-engine'].id,purpose:'chat' as const,
+        signal:signal(),waitForExternal:true,refreshUnavailableLoad:true};
+    await assert.rejects(f.router.reserve({...request,maxWaitMs:0}),code('LOAD_UNAVAILABLE'));
+    assert.equal(probes,1);
+    let observed=-1;
+    const lease=await f.router.reserve({...request,onQueued:wait=>{
+        if(wait.refreshingLoad) observed=f.scheduler.snapshot().gpu ?? 0;
+    }});
+    assert.equal(probes,2);
+    assert.equal(observed,0);
+    lease.release();
+    uncertainRequests=1;
+    await assert.rejects(f.router.reserve(request),code('NODE_QUARANTINED'));
+    assert.equal(probes,3);
+    assert.equal(f.scheduler.snapshot().gpu ?? 0,0);
+});
+
+test('missing telemetry cannot bypass chat deadlines, cancellation or probe failures',async t=>{
+    let probes=0;
+    const url=await http(t,(_,res)=>{ probes++; res.writeHead(503); res.end(); });
+    const f=await routingFixture(t,url);
+    const request={user:f.owner,preferredRouteId:f.routes.local.id,purpose:'chat' as const,
+        signal:signal(),waitForExternal:true,refreshUnavailableLoad:true};
+    await assert.rejects(f.router.reserve({...request,maxWaitMs:180}),code('LOAD_UNAVAILABLE'));
+    assert.equal(probes,1);
+    const abort=new AbortController();
+    await assert.rejects(f.router.reserve({...request,signal:abort.signal,onQueued:()=>abort.abort()}),{name:'AbortError'});
+    assert.equal(probes,1);
+    assert.equal(f.scheduler.snapshot().gpu ?? 0,0);
+});

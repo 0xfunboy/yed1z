@@ -28,7 +28,34 @@ test('project checks have transport headroom and explicit short timeouts are hon
         assert.equal(processTimeout({executable,args,timeoutMs:1000}),1000);
     }
     assert.ok(MAX_PROCESS_MS<1_800_000);
-    for (const [executable,...args] of [['bash','-c','pnpm test'],['node','-v'],['pnpm','test','--watch']])
+    for (const [executable,...args] of [['node','app.js','--test'],['node','-v'],['pnpm','test','--watch']])
+        assert.equal(processTimeout({executable,args}),90_000);
+});
+
+test('literal shell checks retain the project deadline through log capture without changing argv',()=>{
+    const suite='node --require ./tests/bootstrap.cjs --test --test-concurrency=4 tests/*.test.js';
+    for (const [executable,...args] of [
+        ['bash','-c','pnpm test'],['/bin/bash','-lc',suite+' 2>&1 | tail -60'],
+        ['bash','-lc','cd BOT/project && '+suite+' > /tmp/rh-suite.log 2>&1; echo "EXIT=$?"; tail -40 /tmp/rh-suite.log'],
+        ['sh','-c',suite+'; echo EXIT=$?'],['zsh','-lc',"cd 'My App' && npm run build | tee build.log"],
+        ['pwsh.exe','-NoProfile','-Command','pnpm.cmd run build'],['cmd.exe','/c','npm test'],
+        ['sh','-c','python3 -m pytest'],['bash','-c','cargo test'],['sh','-c','vitest run'],
+    ]) {
+        const original=[...args];
+        assert.equal(processTimeout({executable,args}),MAX_PROCESS_MS,args.join(' '));
+        assert.equal(processTimeout({executable,args,timeoutMs:1000}),1000);
+        assert.deepEqual(args,original);
+    }
+});
+
+test('shell arguments, unrelated scripts and watches keep the short deadline',()=>{
+    for (const script of ['echo npm test','echo "node --test"','node app.js --test','node --eval payload --test',
+        'node --test --watch','npm test -- --watchAll','pnpm run test:watch','tsc -w','cargo run test',
+        'cd repo && echo pnpm test','echo ok; npm test','npm test && npm publish','npm test | tail -f',
+        'npm test; sleep 12','npm test \n other','npm test $(echo ok)','pnpm test > "$LOG"'])
+        assert.equal(processTimeout({executable:'bash',args:['-lc',script]}),90_000,script);
+    for (const [executable,...args] of [['bash','file.sh','npm test'],['sh','-c','npm test','extra'],
+        ['powershell','-File','pnpm test'],['cmd','/k','npm test'],['node','-e','npm test']])
         assert.equal(processTimeout({executable,args}),90_000);
 });
 

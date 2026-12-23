@@ -2,10 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Run,Evidence,MediaJob } from '../src/contracts.ts';
 import { delivery, deliveryFacts, verifiedMedia, partialMessage, wantsDownloads } from '../src/orchestration/delivery.ts';
-import { ChatObjective } from '../src/orchestration/chat-objective.ts';
+import { ChatObjective, defersIndependentWork } from '../src/orchestration/chat-objective.ts';
 import { hash } from '../src/util.ts';
 
 const run={id:'run',conversationId:'chat',goal:'Completa i download dei cinque shard.'} as Run;
+test('A status question, a constraint or a separate authorization is not an independent handoff',()=>{
+    const offer='Intanto posso preparare la parte indipendente. Vuoi che inizi?';
+    const goal='Chiudi i punti aperti.';
+    assert.ok(defersIndependentWork(goal,offer));
+    assert.ok(defersIndependentWork('Finish the remaining tasks.','Meanwhile I can work on the tests.'));
+    for (const request of ['Quali punti restano?', 'Aspetta prima di procedere.', 'Completa solo il riepilogo.', 'Finisci, ma prima chiedimi.'])
+        assert.ok(!defersIndependentWork(request,offer),request);
+    for (const answer of ['Serve la tua scelta. Vuoi che proceda?', 'Intanto non posso procedere.', 'Nel frattempo posso procedere solo se autorizzi.',
+        'Intanto posso preparare il deploy in produzione.', 'Esempio `'+offer+'`'])
+        assert.ok(!defersIndependentWork(goal,answer),answer);
+});
 const read=(i:number,revision='original',denied=false):Evidence=>{
     const file='m-0000'+i+'-of-00005.gguf';
     const result={ok:!denied && revision==='original',denied,output:'',evidence:[],data:{sha256:hash(revision),matches:revision==='original'}};
@@ -93,9 +104,10 @@ test('a model requires the complete shard set and a successful post-transfer tes
     assert.equal(check(parts[0]).expected,6);
     assert.equal(check(bench,...parts).status,'partial');
     for(const decoy of [cmd('test','-e','scripts/benchmark.py'),cmd('echo','scripts/benchmark.py'),
-        cmd('python3','bench.py','--help'),cmd('pytest','--collect-only')])
+        cmd('python3','bench.py','--help'),cmd('pytest','--collect-only'),cmd('bash','-lc','node --test tests/*.test.js | tail')])
         assert.equal(check(...parts,decoy).status,'partial');
     assert.equal(check(...parts,{...bench,ok:false}).items.at(-1)?.status,'failed');
     assert.equal(check(...parts,bench).status,'verified');
+    assert.equal(check(...parts,cmd('python3','-u','scripts/model_bench.py')).status,'verified');
     assert.equal(check(...parts,bench,read(4,'wrong')).status,'partial');
 });

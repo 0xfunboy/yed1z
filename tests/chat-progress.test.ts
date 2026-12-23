@@ -783,6 +783,55 @@ test('runner measurements keep hash work, transfers and stale rates distinct',as
         'SHA-256 · 1.0 MiB / 2.0 MiB');
 });
 
+for (const native of [false,true]) test('steps keep an informative footer through execution, silence and interruption in '+(native?'VS Code':'Web'), async t=>{
+    const api=new FixtureApi();
+    api.native=native;
+    const run=runFixture('executing'), task=run.tasks[0]!;
+    run.mode='chat'; run.tasks=[task]; task.status='running';
+    const action={id:'work',kind:'tool' as const,title:'read_file',status:'running'};
+    task.actions=[action];
+    api.state.runs.push(run);
+    const reply=api.state.conversations[0]!.messages[1]!;
+    Object.assign(reply,{status:'streaming',text:'',runId:run.id});
+    const {root,app}=await setup(t,api);
+    const panel=()=>root.querySelector<HTMLDetailsElement>('[data-message-id=m2] details.model-progress')!;
+    const footer=()=>panel().querySelector<HTMLButtonElement>(':scope > button.turn-collapse:last-child')!;
+    const phase=(text:string)=>{
+        assert.deepEqual(Array.from(footer().querySelectorAll('.model-progress-label'),el=>el.textContent),[text]);
+        assert.equal(footer().getAttribute('aria-description'),text);
+        assert.equal(footer().lastElementChild?.matches('.collapse-label'),true);
+        assert.equal(footer().lastElementChild?.textContent,'Comprimi');
+    };
+    const event={type:'inference.progress',runId:run.id,taskId:task.id,data:{phase:'generating',elapsedMs:5000,outputTokens:42}};
+    phase('In corso · Lettura file');
+    action.status='awaiting_approval';
+    await app.refresh();
+    api.emit(event);
+    phase('Da approvare');
+    action.status='succeeded';
+    await app.refresh();
+    phase('Elaborazione del modello');
+    assert.equal(panel().querySelector('[data-sample]'),null);
+    t.mock.timers.enable({apis:['setTimeout']});
+    api.emit(event);
+    phase('Generazione in corso');
+    assert.match(footer().textContent!,/42 token/);
+    t.mock.timers.tick(15000);
+    phase('Elaborazione del modello');
+    assert.doesNotMatch(footer().textContent!,/42 token/);
+    t.mock.timers.reset();
+    run.status='interrupted';
+    reply.status='error';
+    await app.refresh();
+    await openAction(panel());
+    phase('Turno interrotto');
+    run.status=task.status='succeeded';
+    reply.status='complete';
+    task.actions=[{...action,evidenceId:'ok'}];
+    await app.refresh();
+    phase('Completato');
+});
+
 for (const native of [false,true]) test('measured model activity stays in one disclosure across silent rounds in '+(native?'VS Code':'Web'), async t=>{
     const api=new FixtureApi();
     api.native=native;

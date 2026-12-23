@@ -25,9 +25,12 @@ export function positionReading(status:HTMLElement) {
   const heading=panel.querySelector(':scope > summary .model-progress-heading');
   const footer=panel.querySelector(':scope > button.turn-collapse');
   if (!heading || !footer) return;
-  const bottom=panel.hasAttribute('open') && status.hasAttribute('data-sample');
+  // The phase survives a silent inference interval. Only its counters expire.
+  const bottom=panel.hasAttribute('open');
   if (bottom && status.parentElement!==footer) footer.prepend(status);
   if (!bottom && status.parentElement!==heading) heading.append(status);
+  const phase=status.querySelector('.model-progress-label')?.textContent;
+  if (bottom && phase && footer.getAttribute('aria-description')!==phase) footer.setAttribute('aria-description',phase);
 }
 
 /** Only top-level groups get a footer, never each individual command or diff.
@@ -37,15 +40,27 @@ export function addTurnCollapse(ui: Controls, ...groups: HTMLElement[]) {
     const heading = panel.firstElementChild;
     if (panel.tagName === 'DETAILS' && heading?.tagName === 'SUMMARY') {
       const button=collapseButton(ui, heading as HTMLElement);
-      const status=heading.querySelector<HTMLElement>('.model-progress-state[data-inference]');
-      if (status) {
+      panel.append(button);
+      if (panel.classList.contains('model-progress')) {
         const label=ui.document.createElement('span');
         label.className='collapse-label';
         label.append(...button.childNodes);
         button.append(label);
-        panel.addEventListener('toggle',()=>positionReading(status));
+        const status=heading.querySelector<HTMLElement>('.model-progress-state');
+        if (status && !status.hasAttribute('data-active-step')) {
+          panel.addEventListener('toggle',()=>positionReading(status));
+          positionReading(status);
+        } else {
+          // A running tool has just a dot when collapsed. The explicit phase
+          // belongs in the open footer, including when revisiting a past turn.
+          const phase=ui.document.createElement('span');
+          phase.className='model-progress-label';
+          phase.textContent=status?.getAttribute('aria-label') || panel.getAttribute('data-outcome');
+          if (phase.textContent) button.setAttribute('aria-description',phase.textContent);
+          if (status) phase.setAttribute('role','status');
+          button.prepend(phase);
+        }
       }
-      panel.append(button);
     }
   }
 }

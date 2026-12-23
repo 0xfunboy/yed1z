@@ -219,6 +219,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
   const progress = assistant && (!service || recorded?.length || executionRun?.operations?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
     summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, executionRun,
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
+    messageStatus:message.status, observation:observed?.state,
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
       ? progressLabel(ui.run, chatTask, recorded, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
   }) : undefined;

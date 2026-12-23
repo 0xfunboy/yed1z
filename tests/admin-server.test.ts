@@ -20,7 +20,7 @@ import {now} from '../src/util.ts';
 const cwd='projects/example';
 type Command={executable:string; args:string[]; before?:()=>Promise<void>; serverExecution?:unknown};
 
-async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:(Command|undefined)[]=[]) {
+async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:(Command|string|undefined)[]=[]) {
     const dir=await mkdtemp(path.join(tmpdir(),'yed1z-admin-server-'));
     const root=path.join(dir,'home'), child=path.join(root,cwd), oldPath=process.env.PATH, oldHome=process.env.HOME;
     let active: Application|undefined;
@@ -59,7 +59,8 @@ async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:(Command|u
             baseUrl:'http://127.0.0.1:1/v1',models:[{model:'chat',label:'Chat',contextWindow:32000,capabilities:['chat','tools']}]}]
     },complete:async request=>{
         prompts.push(JSON.stringify(request.messages));
-        const command=commands[index++];
+        const reply=commands[index++];
+        const command=typeof reply==='string' ? undefined : reply;
         if (command) {
             const tool=request.tools?.find(tool=>tool.name==='run_command');
             assert.ok(tool,'Missing server command tool');
@@ -67,7 +68,7 @@ async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:(Command|u
             await command.before?.();
         }
         return {
-            text:command?'':'Verifica conclusa.',
+            text:typeof reply==='string' ? reply : command?'':'Verifica conclusa.',
             toolCalls:command?[{id:'command'+index,name:'run_command',arguments:JSON.stringify({...command,cwd})}]:[],
             usage:{inputTokens:10,outputTokens:10},quota:{state:'unknown',source:'unknown',observedAt:now()},
             metrics:{totalMs:1,sources:{usage:'provider',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}
@@ -369,4 +370,38 @@ test('An explicit full suite request gets a distinct run after a successful targ
     assert.match(prompts[2],/full suite/i);
     assert.equal(run.delivery?.status,'verified');
     assert.equal(run.delivery?.items[0]?.evidenceId,run.operations?.at(-1)?.evidenceId);
+});
+
+test('A request to finish open items reviews independent work once and preserves earlier effects',
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const first={executable:'bash',args:['-c','echo proof >> first.txt']};
+    const deferred='Per il benchmark serve un indirizzo. Nel frattempo posso partire dal modulo senza attendere la scelta. Vuoi che lo disegni?';
+    const check={executable:'node',args:['--version']};
+    const {app,grant,send,child,prompts}=await fixture(t,'local',[first,deferred,first,check,deferred]);
+    const accepted=await send((await grant('native-v1')).id,202,'Chiudi i punti aperti ora dovresti riuscirci');
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(prompts.length,5,run.error);
+    assert.match(prompts[2],/INDEPENDENT WORK REVIEW/);
+    assert.match(prompts[3],/notRepeated/);
+    assert.equal(await readFile(path.join(child,'first.txt'),'utf8'),'proof\n');
+    assert.deepEqual(run.operations?.map(op=>op.state),['succeeded','succeeded']);
+    assert.equal(run.tasks[0].timeline?.filter(step=>step.title==='Verifica dei punti aperti').length,1);
+    assert.equal(run.summary,deferred);
+});
+
+test('failed model readmission drains a running server command and preserves its single receipt',
+    {timeout:30_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const command={executable:'node',args:['-e','setTimeout(()=>require("node:fs").appendFileSync("settled.txt","once"),4200)'],
+        before:async()=>{app.config.providers[0].loadProbe={kind:'json',url:'http://127.0.0.1:1/load'};}};
+    const {app,grant,send,child,prompts}=await fixture(t,'local',[command]);
+    const accepted=await send((await grant('native-v1')).id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(prompts.length,1);
+    assert.deepEqual(run.operations?.map(op=>op.state),['succeeded'],run.error);
+    assert.equal(await readFile(path.join(child,'settled.txt'),'utf8'),'once');
+    assert.equal(run.tasks[0].actions?.length,1);
+    assert.ok(run.operations?.[0].evidenceId);
+    assert.equal(run.errorCode,'LOAD_UNAVAILABLE',run.error);
 });

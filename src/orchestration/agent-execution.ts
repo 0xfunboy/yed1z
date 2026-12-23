@@ -4,7 +4,7 @@ import { approvalLevel, approvalWorkspace, nativeServerTurn, fullAccessActive, a
 import { requestedMediaOutput } from '../shared/intent.ts';
 import { delivery as assessDelivery, deliveryFacts, deliveryGoal, partialMessage, softwareRequirements, needsFullSuite, wantsDownloads } from './delivery.ts';
 import { consultAgents, consultAgentsTool } from './consult-agents.ts';
-import { ChatObjective, asksForTransferRecovery, manualHandoff } from './chat-objective.ts';
+import { ChatObjective, asksForTransferRecovery, defersIndependentWork, manualHandoff } from './chat-objective.ts';
 import { refusedTransfer, transferOutcomes } from './download-outcomes.ts';
 import { taskStep } from './task-timeline.ts';
 import { replacementReady } from './chat-handover.ts';
@@ -318,9 +318,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 maxWaitMs: run.routing?.maxWaitMs ?? (smart || localQueue || continuingChat ? LOCAL_QUEUE_MS : isChat ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
-                    const waitingForPrevious = wait.source==='engine' && previousActive();
+                    const waitingForPrevious = !wait.refreshingLoad && wait.source==='engine' && previousActive();
                     if (waitingForPrevious && task.timeline?.at(-1)?.kind==='queue') task.timeline.at(-1)!.reason='La richiesta precedente è ancora in esecuzione.';
-                    run.phase = waitingForPrevious ? 'Attendo la fine della richiesta precedente sul motore.' : wait.positionKnown === false
+                    run.phase = wait.refreshingLoad ? 'Verifico di nuovo la disponibilità del motore.' :
+                        waitingForPrevious ? 'Attendo la fine della richiesta precedente sul motore.' : wait.positionKnown === false
                         ? `Attesa modello · ${wait.source === 'engine' ? 'motore occupato da altre richieste' : 'commutazione in corso'}. Posizione non disponibile; puoi interrompere o scegliere un’alternativa.`
                         : `Attesa modello · posizione ${wait.position}. Puoi interrompere o scegliere un’alternativa.`;
                     this.store.put('run', run);
@@ -1348,7 +1349,25 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 // Rebuild from the complete ordered list after resume or context compaction.
                 if (run.guidance?.length) frozenContextInput!.goal=task.instruction+run.guidance.map(item=>'\n\nUSER CLARIFICATION ('+item.createdAt+'):\n'+item.text).join('');
             }
-            if (!reservation) reservation = await selectRoute(route.id, false);
+            if (!reservation) {
+                try {
+                    reservation = await selectRoute(route.id, false);
+                } catch (error) {
+                    // Re-admission can fail before HTTP dispatch. Don't abort a
+                    // command already running in parallel because a probe failed.
+                    if (isChat && pipeline.size && !signal.aborted && error instanceof AppError && capacityWait.has(error.code)) {
+                        assertRoundAuthorized(round);
+                        this.emit(run,'tool.status','Attendo il risultato degli strumenti già avviati prima di proseguire.',{},task.id);
+                        await pipeline.collect(messages,'all');
+                        signal.throwIfAborted();
+                        assertRoundAuthorized(round);
+                    }
+                    throw error;
+                }
+                // A result may have arrived while admission was waiting.
+                if (isChat && pipeline.size) await pipeline.collect(messages,'ready');
+                assertRoundAuthorized(round);
+            }
             const snapshots = webAllowed ? webSources() : [];
             // Replan stalled work while the original authorized tools and provider
             // are still available. A fingerprint is scoped to this turn only.
@@ -1957,6 +1976,25 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     messages.push({role:'system',content:'A targeted check ran. The requested full suite still needs its own successful receipt. Run the distinct full suite within current permissions using direct arguments and project cwd. Never replay a previous effect or bypass approvals. Report a concrete blocker if unavailable.'});
                     this.emit(run,'task.objective_replan','Ho una verifica mirata. Controllo la suite completa richiesta.',{round},task.id);
                     continue;
+                }
+                // A proposal in prose is never dispatched. Give an explicitly
+                // requested follow-up one review, even across a resumed attempt.
+                if (workspaceActions && !lookup && !objective.recovery && !requestedMedia && !run.spec?.terminal &&
+                    registry.length && anotherRound(round) && !partialOutput.trim() &&
+                    defersIndependentWork(run.guidance?.at(-1)?.text ?? run.goal,reply.text) &&
+                    !this.store.hasRunEvent(run,'task.independent_work_review',task.id) &&
+                    !run.operations?.some(op=>op.taskId===task.id && (op.state!=='succeeded' && op.state!=='failed' ||
+                        !op.evidenceId || op.approvalExpired || op.reconciliation))) {
+                    const receipts=completionState().current;
+                    if (receipts.some(row=>row.ok) && !receipts.some(row=>row.details?.denied || row.details?.approvalExpired)) {
+                        output='';
+                        replanBoundary=run.operations?.length ?? 0;
+                        messages.push({role:'system',content:'INDEPENDENT WORK REVIEW. Check the original user request against receipts. Your offer is not authorization. Complete only already requested, safe, independent work now. Leave privileged, consequential or ambiguous actions for explicit authorization. If no such work remains, answer now. Map each requested item to its result or specific blocker. Avoid unsupported totals. '+objective.instruction});
+                        const reason='Controllo quali attività posso completare senza attendere la decisione sui punti bloccati.';
+                        taskStep(task,'recover',{title:'Verifica dei punti aperti',reason});
+                        this.emit(run,'task.independent_work_review',reason,{round},task.id);
+                        continue;
+                    }
                 }
                 const pendingRecovery=objective.recovery && (report?.items.some(item=>item.status==='pending' &&
                     (item.kind==='download' || item.kind==='test' && report.items.every(i=>i.kind!=='download' || i.status==='verified'))) || objective.reportsMissing(reply.text));
@@ -2672,7 +2710,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             ['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE','OUTPUT_LIMIT'].includes(code);
         // A known limit is not a lost execution acknowledgement. A pending
         // or uncertain operation still requires the existing review gate.
-        const settledLimit = run.mode==='chat' && (code==='BUDGET' || code==='TOOL_LIMIT' || code==='OUTPUT_LIMIT') &&
+        const settledLimit = run.mode==='chat' && (code==='BUDGET' || code==='TOOL_LIMIT' || code==='OUTPUT_LIMIT' ||
+            code==='LOAD_UNAVAILABLE' && !partialOutput && !pipeline.size) &&
             (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied','reconciled'].includes(op.state));
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
         const canHandOver = smart?.switchModel && smart.resume && run.mode==='chat' && !partialOutput && !pipeline.size &&

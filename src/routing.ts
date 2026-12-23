@@ -72,6 +72,8 @@ export interface RoutingRequest extends RouteRequirements {
     inputTokensEstimate?: number;
     outputTokensEstimate?: number;
     waitForExternal?: boolean;
+    /** Only the coordinator's automatic chat wait may refresh missing telemetry. */
+    refreshUnavailableLoad?: boolean;
     pauseForWorker?: boolean;
     automaticSwitch?: boolean;
     /** Coordinator-only, bound to the user's selection, never an inferred fallback. */
@@ -347,6 +349,9 @@ export class RouteRouter {
         const maxWaitMs = request.maxWaitMs ?? (request.purpose === 'chat' ? 8000 : 30000);
         if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 300000) throw new AppError(400, 'ROUTING', 'Attesa massima non valida.');
         const started = Date.now();
+        const refreshLoad = request.purpose==='chat' && request.waitForExternal && request.refreshUnavailableLoad;
+        const maxRefreshes = 8;
+        let refreshes = 0;
         const family = request.accountSelection === 'same-model';
         if (family && (strategy !== 'auto' || request.alternativeRouteIds?.length)) throw new AppError(400, 'ROUTING', 'La selezione del modello consente solo i suoi account.');
         const automaticSwitch=request.automaticSwitch ?? (strategy==='auto' && !family);
@@ -431,6 +436,26 @@ export class RouteRouter {
             eligible = immediateOnly ? [preferred] : order(candidates.filter(candidate => !candidate.unavailable));
             if (!eligible.length) {
                 const issue = candidates.find(c => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
+                // A stale reading is neither a busy engine nor a free slot.
+                // Probe only permitted candidates, outside any GPU reservation.
+                // Re-enter candidate selection after each sample to recheck ACL,
+                // quota, lifecycle, release barriers and the full hardware group.
+                const missing = candidates.filter(c=>c.unavailable?.code==='LOAD_UNAVAILABLE');
+                const left = maxWaitMs - (Date.now() - started);
+                if (refreshLoad && missing.length && refreshes < maxRefreshes && left > 0) {
+                    const backoff = refreshes ? Math.min(8000, 500 * 2 ** (refreshes-1)) : 0;
+                    refreshes++;
+                    try { request.onQueued?.({queuedAt:new Date(started).toISOString(),waitedMs:Date.now()-started,
+                        position:0,positionKnown:false,source:'engine',refreshingLoad:true,
+                        candidateIds:missing.map(c=>c.route.id),busyResourceIds:[]}); } catch {}
+                    const bounded = AbortSignal.any([signal,AbortSignal.timeout(left)]);
+                    try {
+                        if (backoff) await delay(backoff,undefined,{signal:bounded});
+                        const targets = missing.flatMap(c=>this.relatedLoadTargets(c.provider.id,c.groups));
+                        await this.catalog.loadMonitor.sampleNow(targets,bounded);
+                    } catch(error) { signal.throwIfAborted(); if (!bounded.aborted) throw error; }
+                    if (Date.now() - started < maxWaitMs) continue;
+                }
                 if (request.waitForExternal && candidates.some(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? '')) && Date.now() - started < maxWaitMs) {
                     const waiting = candidates.filter(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? ''));
                     const remaining = maxWaitMs - (Date.now() - started);
@@ -442,6 +467,8 @@ export class RouteRouter {
                     } catch(error) { signal.throwIfAborted(); if (!bounded.aborted) throw error; }
                     if (Date.now()-started < maxWaitMs) continue;
                 }
+                if (refreshLoad && issue?.code==='LOAD_UNAVAILABLE' && refreshes)
+                    throw new AppError(503,'LOAD_UNAVAILABLE','Il motore non ha fornito un dato di carico valido entro il tempo di attesa. I risultati già ricevuti sono salvati.');
                 if (issue) throw new AppError(['QUOTA', 'QUOTA_RESERVE'].includes(issue.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
@@ -511,6 +538,8 @@ export class RouteRouter {
             } catch (error) {
                 lease.release();
                 if (signal.aborted) throw error;
+                if (refreshLoad && error instanceof AppError && error.code==='LOAD_UNAVAILABLE' &&
+                    refreshes < maxRefreshes && Date.now()-started < maxWaitMs) continue;
                 if (request.waitForExternal && error instanceof AppError && error.code === 'EXTERNAL_BUSY' && Date.now()-started < maxWaitMs) continue;
                 if (strategy !== 'auto' || !(error instanceof AppError) || !['QUOTA', 'QUOTA_RESERVE', 'DISABLED', 'CONNECTION', 'CAPABILITY', 'CONTEXT', 'NOT_FOUND', 'NATIVE_TARGET', 'TRUSTED_EXECUTION', 'READ_ONLY_UNSUPPORTED', 'QUALITY_TIER', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(error.code)) throw error;
                 lastFailure = error;

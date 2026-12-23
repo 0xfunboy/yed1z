@@ -2379,7 +2379,17 @@ try {
                 assert.ok(await marker.isVisible());
                 assert.equal(await marker.textContent(),'');
                 await panel.locator(':scope > summary').press('Enter');
-                assert.equal(await panel.locator(':scope > ol.trace-summary + button.turn-collapse:last-child').count(),1);
+                const footer=panel.locator(':scope > ol.trace-summary + button.turn-collapse:last-child');
+                assert.equal(await footer.count(),1);
+                assert.ok(await footer.evaluate((button:HTMLElement)=>{
+                    const phase=button.querySelector('.model-progress-label');
+                    const collapse=button.querySelector('.collapse-label');
+                    if(!phase?.textContent?.trim() || !collapse?.textContent?.trim()) return false;
+                    const box=button.getBoundingClientRect(), left=phase.getBoundingClientRect(), right=collapse.getBoundingClientRect();
+                    return button.scrollWidth<=button.clientWidth+1 && left.width>0 && right.width>0 &&
+                        left.right<right.left && left.left-box.left<25 && box.right-right.right<25 &&
+                        right.top<left.bottom && left.top<right.bottom;
+                }));
                 assert.equal(await panel.locator('.model-progress-state').count(),1);
                 assert.ok(await marker.isHidden());
                 assert.ok(await panel.locator('[data-executing] summary .pill').isVisible());

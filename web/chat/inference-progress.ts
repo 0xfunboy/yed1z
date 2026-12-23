@@ -56,7 +56,7 @@ export class LiveInference {
         // A reconnect can cross an entire inference boundary. While a tool
         // owns the indicator, discard previous ticks and wait for fresh data.
         if (!run || !task || !article?.hasAttribute('data-turn-pending') || task.control==='paused' ||
-            article.querySelector('.model-progress-state[data-active-step]') ||
+            article.querySelector('.model-progress-state:not([data-inference])') ||
             run.operations?.some(op=>op.taskId===task.id && op.state==='awaiting_approval')) {
             this.clear();
             this.article=this.runId=this.taskId=undefined;

@@ -22,7 +22,7 @@ const outcomes = new Map<string,[string,string]>([
     ['uncertain',['Esito incerto','Outcome unknown']], ['reconciled',['Verificato','Reconciled']],
 ]);
 
-const toolNames = new Map<string, [string,string]>([
+export const toolNames: ReadonlyMap<string, [string,string]> = new Map([
     ['consult_agents',['Consultazione parallela','Parallel consultation']],
     ['ask_model',['Consultazione modello','Model consultation']],
     ['ask_models',['Confronto tra modelli','Model comparison']],

@@ -44,11 +44,13 @@ export async function smartAdmission(catalog:Catalog,router:RouteRouter,run:Run,
         let waited=false;
         try {
             const result=await router.reserve({...request,maxWaitMs,localOnly:request.localOnly || policy?.preference==='local-only',
+                refreshUnavailableLoad:automaticWait && run.mode==='chat' && (policy?.resume ?? true),
                 reservePercent:policy?.saveQuota ? policy.reservePercent : request.reservePercent,
                 alternativeRouteIds:restricted ? request.alternativeRouteIds?.filter(isLocal) : request.alternativeRouteIds,
                 onQueued:wait=>{
                     waited=true;
-                    const reason=(restricted ? 'Priorità locale. ' : reconsidered ? 'Alternative rivalutate. ' : '') +
+                    const reason=wait.refreshingLoad ? 'Aggiorno la disponibilità del motore prima di proseguire.' :
+                        (restricted ? 'Priorità locale. ' : reconsidered ? 'Alternative rivalutate. ' : '') +
                         (wait.positionKnown===false?'Motore occupato.':'Posizione in coda '+wait.position+'.');
                     // Keep the live position, but don't persist the complete
                     // transcript on every 250 ms sample of a busy engine.

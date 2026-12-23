@@ -120,3 +120,15 @@ test('A later full test failure or a concrete blocker does not trigger a repeat'
     assert.equal(needsFullSuite([small],'Bloccato per permessi.'),false);
     assert.equal(needsFullSuite([small],'Missing dependency.'),false);
 });
+
+test('Cancelled tests followed by isolated successes cannot certify a complete run',()=>{
+    const goal='Esegui tutti i test';
+    const small=observed('node','--test','one.js');
+    for (const marker of ['#','ℹ']) {
+        const output=marker+' fail 0\n'+marker+' cancelled 17\n'+marker+' skipped 1';
+        const interrupted={id:'full',ok:true,details:deliveryFacts('run_command',{executable:'npm',args:['test']},
+            {ok:true,output,evidence:[],exitCode:0})} as Evidence;
+        assert.equal(verification(goal,interrupted,small),'pending');
+        assert.equal(verification(goal,interrupted,small,observed('node','--test')),'verified');
+    }
+});

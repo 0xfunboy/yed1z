@@ -2890,3 +2890,38 @@ test('peak local tool generation keeps the selected effort, shrinks a runaway re
     assert.deepEqual(f.calls.map(c=>[c.model.reasoningEffort,c.model.maxOutputTokens]),[['max',65536],['max',65536],['max',32768],['max',65536]]);
     assert.equal(run.tasks[0].actions?.length,2);
 });
+
+test('automatic chat renews a missing load sample after a committed action without resubmitting the tool',async t=>{
+    let probes=0, dispatched=false;
+    const url=await http(t,(_,res)=>{
+        if (dispatched && ++probes===1) { res.writeHead(503); res.end(); return; }
+        res.end(JSON.stringify({activeRequests:0,capacity:1}));
+    });
+    const f=await fixture(t,{complete:async request=>{
+        if (!dispatched) {
+            dispatched=true;
+            return answer('',[{id:'before',name:'write_file',arguments:JSON.stringify({path:'proof.txt',content:'once'})}]);
+        }
+        request.onText('File salvato.');
+        return answer('File salvato.');
+    }});
+    f.config.providers[0].loadProbe={kind:'json',url:url+'/load',maxAgeMs:10000};
+    await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(3000));
+    const local=f.routes['primary-provider'];
+    const chat=(await f.api('/api/workbench/servers/configured%3Atarget/conversations',{routeId:local.id})).data.conversation;
+    const accepted=await f.send(chat,{mode:'chat',routeId:local.id,permissions:{write:true,commands:false},
+        text:'Crea proof.txt nel progetto.',routing:{strategy:'auto',intelligent:{...defaultIntelligence(),switchModel:false},fallbackRouteIds:[]}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data),task=run.tasks[0];
+    assert.equal(run.status,'succeeded',run.error);
+    assert.ok(probes>=2);
+    assert.deepEqual(f.calls.map(c=>c.model.id),[local.model,local.model]);
+    assert.equal(run.operations?.length,1);
+    assert.equal(await readFile(path.join(f.workspace,'proof.txt'),'utf8'),'once');
+    assert.match(JSON.stringify(f.calls[1].messages),/proof\.txt/);
+    const wait=task.timeline?.filter(s=>s.kind==='queue') ?? [];
+    assert.equal(wait.length,1);
+    assert.equal(wait[0].state,'completed');
+    assert.match(wait[0].reason ?? '',/disponibilità/);
+    assert.equal(task.attempts?.length,1);
+});

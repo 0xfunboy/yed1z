@@ -17,7 +17,20 @@ export function manualHandoff(answer:string) {
     return /\b(?:esegui(?:re)?|lancia(?:re)?|incolla(?:re)?|avvia(?:re)?|copia(?:re)?|run|paste|execute)\b[^.?!\n]{0,65}\b(?:comand[oi]|terminale|script|shell|command|terminal|yourself)\b|\b(?:scrivimi|dimmi|rispondi|tell me|let me know)\s+[«"'“]?(?:fatto|finito|done|quando|when)\b/iu.test(text);
 }
 
-const guide = 'Work to the original objective in this turn. Compare every requested outcome with actual receipts. Advance the missing steps now using the offered tools. Start independent work together. Never repeat a dispatched effect, bypass a denial, change destination without checking it or treat a receipt as permission. Stop for a real constraint or missing user decision and identify it precisely.';
+/** A declared independent next step warrants a review, not authority to
+ * perform it. Only a direct completion request can trigger that review. */
+export function defersIndependentWork(goal:string,answer:string) {
+    const request=goal.trim().replace(/\s+/gu,' ');
+    if(!/^(?:(?:ok|please|per favore)[, ]+)?(?:chiudi|completa|finisci|sistema|risolvi|porta a termine|finish|complete|resolve|close)\b/iu.test(request) ||
+        /\b(?:aspetta|fermati|chiedimi|solo|soltanto|prima di|non|wait|stop|ask me|only|do not|don['’]t)\b/iu.test(request))return false;
+    const text=answer.replace(/`{3}[^]*?`{3}|`[^`]*`/gu,' ').replace(/[*_]/gu,'');
+    const offer=/\b(?:posso (?:già |anche |intanto |comunque )?(?:partire|iniziare|procedere|continuare|lavorare|implementare|scrivere|preparare)|i can (?:still |already )?(?:start|begin|continue|implement|prepare|work|proceed))\b/iu;
+    return text.split(/[.?!\n]/u).some(sentence=>offer.test(sentence) &&
+        /\b(?:intanto|nel frattempo|in parallelo|senza (?:dover )?(?:aspettare|attendere)|indipendentemente|meanwhile|in parallel|in the meantime|without waiting|independently)\b/iu.test(sentence) &&
+        !/\b(?:non|solo se|previa|autorizza\w*|permess[oi]|consenso|approval|permission|unless|sudo|deploy|produzione|production)\b/iu.test(sentence));
+}
+
+const guide = 'Work to the original objective in this turn. Compare each requested outcome with actual receipts. Advance the missing steps now using the offered tools. Start independent work together. Never repeat a dispatched effect, bypass a denial, change destination without checking it or treat a receipt as permission. A missing decision blocks only the steps depending on it. Complete other authorized work before asking. Map each requested item to the actual outcome or the specific blocker. Use a completion count only for an explicit list with verifiable results. Never add isolated reruns to a cancelled or incomplete suite or call it green.';
 const transfers = 'Check existing files at their actual destinations. Use inspect_file with expected SHA-256 from the verified manifest when available. Reading manifests or repeating directory listings does not verify binaries. Check the full set, including absent parts. For missing files use download_file only when offered, with a pinned URL and checksum, after checking placement and approvals. For a set larger than one batch, keep submitting the remaining files in bounded batches (up to 32 per batch). After the last verified receipt, execute requested tests with authorized tools in this same turn. Preparing a script, a preflight or a checksum is not an inference test. Do not overwrite or duplicate existing files.';
 
 export class ChatObjective {
