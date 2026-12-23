@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-23T11:57:47.721Z",
+  "generatedAt": "2026-12-23T12:05:50+00:00",
   "revision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
   "qualificationRevision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
   "sourceRevision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-harness-continuity-2026-12-23/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
     "previousLiveDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -124,10 +124,14 @@
   "artifactPublication": {
     "sourceCommit": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
     "status": "qualified",
-    "runtimeArtifactDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376"
+    "runtimeArtifactDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376",
+    "commit": "754ab4854a7f9bf42c1c65117b213fd41d42fb6c"
   },
   "ci": {
-    "status": "pending-publication-verification"
+    "status": "success",
+    "commit": "754ab4854a7f9bf42c1c65117b213fd41d42fb6c",
+    "observedAt": "2026-12-23T12:05:50+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51326586953"
   },
   "qualificationScope": "harness-continuity",
   "historicalOperationalConfiguration": {

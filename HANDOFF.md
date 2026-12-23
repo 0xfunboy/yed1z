@@ -8,7 +8,7 @@ Dopo la riconnessione, le operazioni parallele vengono associate alle rispettive
 
 Per una richiesta esplicita di suite completa, il coordinatore distingue i test filtrati, le anteprime e le build dalle verifiche pertinenti. La ricerca di testo su un percorso esplicito legge file fino a 32 MiB e mostra la corrispondenza anche su righe molto lunghe. Le ricerche in cartella mantengono i limiti di scansione e segnalano eventuali file omessi.
 
-Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/754ab4854a7f9bf42c1c65117b213fd41d42fb6c) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/754ab4854a7f9bf42c1c65117b213fd41d42fb6c/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51326586953) della pubblicazione sono superate.
 
 **Consegne precedenti**
 
