@@ -233,16 +233,16 @@
     }
     const registeredNode = (id) => byNode.get(id)?.label ?? (data.nodeDisplayNames && Object.hasOwn(data.nodeDisplayNames, id) ? data.nodeDisplayNames[id] : void 0);
     const editorLabel = (folder) => folder.deviceRoot ? (language === "en" ? "This PC" : "Questo PC") + " \xB7 " + folder.host : folder.host;
-    const runTarget = (run, id = run?.spec?.targetId) => {
-      const proof = run?.spec?.editorWorkspace;
+    const runTarget = (run2, id = run2?.spec?.targetId) => {
+      const proof = run2?.spec?.editorWorkspace;
       if (id) {
         const registered = byTarget.get(id)?.label;
         if (registered || !id.startsWith("editor:")) return registered;
       }
       if (!id && !proof) return;
-      if (!run || id && id !== "editor:" + run.projectId) return "VS Code";
-      const folder = editorFolders.get(run.projectId);
-      const device = folder?.device ?? data.editorArchiveDevices?.[run.projectId];
+      if (!run2 || id && id !== "editor:" + run2.projectId) return "VS Code";
+      const folder = editorFolders.get(run2.projectId);
+      const device = folder?.device ?? data.editorArchiveDevices?.[run2.projectId];
       if (!folder || !device || proof?.machineIdentity !== "machine-sha256:" + device) return "VS Code";
       return editorLabel(folder);
     };
@@ -427,7 +427,7 @@
   }
 
   // web/status-orchestration.ts
-  function turnOrchestration(doc, english, run, catalog) {
+  function turnOrchestration(doc, english, run2, catalog) {
     const t = (it2, en) => english ? en : it2;
     const count3 = new Intl.NumberFormat(english ? "en" : "it");
     const panel = doc.createElement("section");
@@ -436,12 +436,12 @@
     const providers = new Map(catalog.providers.map((provider) => [provider.id, provider]));
     const header = doc.createElement("strong");
     header.textContent = [
-      run.mode === "mission" ? t("Squadra", "Team") : t("Chat", "Chat"),
-      run.routing?.intentRouting ? t("Scelta automatica", "Automatic choice") : void 0,
-      run.routing?.intelligent?.saveQuota ? t("Risparmio quote", "Quota protection") : void 0
+      run2.mode === "mission" ? t("Squadra", "Team") : t("Chat", "Chat"),
+      run2.routing?.intentRouting ? t("Scelta automatica", "Automatic choice") : void 0,
+      run2.routing?.intelligent?.saveQuota ? t("Risparmio quote", "Quota protection") : void 0
     ].filter(Boolean).join(" \xB7 ");
     panel.append(header);
-    for (const task of run.tasks) {
+    for (const task of run2.tasks) {
       const row = doc.createElement("div");
       const title = doc.createElement("strong");
       const selected = byId.get(task.routeId);
@@ -473,8 +473,8 @@
     }
     const metrics = doc.createElement("small");
     metrics.textContent = [
-      t("Chiamate al modello", "Model calls") + " \xB7 " + count3.format(run.budget.callsUsed),
-      t("Token in uscita", "Output tokens") + " \xB7 " + count3.format(run.budget.outputTokensUsed)
+      t("Chiamate al modello", "Model calls") + " \xB7 " + count3.format(run2.budget.callsUsed),
+      t("Token in uscita", "Output tokens") + " \xB7 " + count3.format(run2.budget.outputTokensUsed)
     ].join("   /   ");
     panel.append(metrics);
     return panel;
@@ -620,7 +620,7 @@
   function historicalWorkspaceInvocation(title, proof) {
     const separator = title.indexOf(" \xB7 ");
     const tool = (separator < 0 ? title : title.slice(0, separator)).replace(/^yed1z_/, "");
-    const subject2 = separator < 0 ? void 0 : title.slice(separator + 3);
+    const subject3 = separator < 0 ? void 0 : title.slice(separator + 3);
     const details = proof?.title === tool ? proof.details : void 0;
     if (details?.actionRejected) return;
     const args = {};
@@ -639,12 +639,12 @@
           if (typeof page.directory === "string") args.directory = page.directory;
           if (tool === "find_files" && typeof page.query === "string") args.query = page.query;
         }
-        if (subject2) args[tool === "list_files" ? "directory" : "query"] ??= subject2;
+        if (subject3) args[tool === "list_files" ? "directory" : "query"] ??= subject3;
         break;
       }
       case "search_web":
       case "search_files":
-        if (subject2) args.query = subject2;
+        if (subject3) args.query = subject3;
         break;
       case "read_file":
       case "download_file":
@@ -653,7 +653,7 @@
       case "create_directory":
       case "query_typescript": {
         const read = details?.sourceRead;
-        const path = read?.path ?? details?.requestedPath ?? details?.path ?? subject2;
+        const path = read?.path ?? details?.requestedPath ?? details?.path ?? subject3;
         if (typeof path === "string") args.path = path;
         break;
       }
@@ -661,6 +661,140 @@
         return;
     }
     return workspaceInvocation(tool, args, true);
+  }
+
+  // web/chat/command-description.ts
+  function words(text, argv = false) {
+    const rows = [[]];
+    const token = /[ \t\r]+|[;&|\n]+|"(?:[^"\\]|\\.)*"|'[^']*'|[^ \t\r\n;&|<>"'`]+/y;
+    let match;
+    while (match = token.exec(text)) {
+      const part = match[0];
+      if (/^[ \r\t]/.test(part)) continue;
+      if (/^[;&|\n]/.test(part)) {
+        if (argv) break;
+        if (rows.at(-1).length) rows.push([]);
+        continue;
+      }
+      if (part.startsWith("#") || part.includes("$(")) break;
+      let value = part;
+      if (part.startsWith('"') && argv) {
+        try {
+          value = JSON.parse(part);
+        } catch {
+          value = part.slice(1, -1);
+        }
+      } else if (/^["']/.test(part)) value = part.slice(1, -1);
+      rows.at(-1).push(value);
+    }
+    return rows.filter((row) => row.length);
+  }
+  var basename = (value) => value.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
+  var program = (value) => basename(value).replace(/\.exe$/i, "").toLowerCase();
+  var shells = /* @__PURE__ */ new Set(["bash", "zsh", "sh", "dash", "ksh", "pwsh", "powershell", "cmd"]);
+  function subject(value) {
+    if (!value || value.length > 96 || value.startsWith("-") || /[\p{Cc}\p{Cf}]/u.test(value) || /(?:password|passwd|private|secret|bearer|auth(?:orization)?|token|cookie|credential|api[_-]?key|redacted|[a-z\d]{28,})/i.test(value) || !/^[\p{L}\p{N}_. *?()^|+\\-]+$/u.test(value) || visibleToolText(value) !== value) return "";
+    return value;
+  }
+  function fileName(value) {
+    if (!value || /[:@$`=]/.test(value.replace(/^[a-z]:[\\/]/i, ""))) return "";
+    return subject(basename(value));
+  }
+  function simpleGoal(argv) {
+    const name = basename(argv[0]);
+    const bin = program(name);
+    const args = argv.slice(1);
+    const [first, second] = args;
+    const operands = args.filter((arg) => !arg.startsWith("-"));
+    const target = fileName(operands.at(-1));
+    if (bin === "git") {
+      const verb = first === "-C" ? args[2] : first;
+      if (verb === "status") return ["Controllo lo stato del repository con git status", "controllare lo stato del repository con git status", "check the working tree with git status"];
+      if (verb === "diff") return ["Confronto le modifiche con git diff", "confrontare le modifiche con git diff", "inspect changes with git diff"];
+      if (/^(?:log|show|branch|fetch|pull|push|add|restore|switch|checkout|commit|rev-parse|ls-files)$/.test(verb)) return run("git " + verb);
+    }
+    if (["npm", "pnpm", "yarn", "bun", "cargo", "go", "dotnet", "make", "deno"].includes(bin)) {
+      const script = first === "run" || first === "run-script" ? second : first;
+      if (script && /^[\w.-]+(?::[\w.-]+)*$/.test(script) && subject(script.replaceAll(":", "-"))) {
+        const cmd = bin + " " + (script === first ? "" : first + " ") + script;
+        if (/^(?:test|tests)(?:$|:)/.test(script)) return tests(cmd);
+        if (/^build(?:$|:)/.test(script)) return ["Avvio la build del progetto con " + cmd, "avviare la build del progetto con " + cmd, "build the project with " + cmd];
+        return run(cmd);
+      }
+    }
+    if (bin === "node" && args.includes("--test") || ["pytest", "jest", "vitest"].includes(bin) || /^python[\d.]*$/.test(bin) && first === "-m" && (second === "pytest" || second === "unittest")) {
+      const file = operands.find((arg) => /\.(?:[cm]?[jt]sx?|py)$/.test(arg) && /(?:test|spec)/i.test(basename(arg)));
+      return tests(bin === "node" ? "node --test" : first === "-m" ? bin + " -m " + second : bin, fileName(file));
+    }
+    if (["grep", "egrep", "fgrep", "rg", "select-string"].includes(bin)) {
+      const values = args.filter((arg, i) => !arg.startsWith("-") && !/^(?:-[ABCgmt]|--(?:glob|type|include|exclude|max-count|context))$/.test(args[i - 1]) && !/^-(?:literal)?path$/i.test(args[i - 1]));
+      const pattern = subject(values[0]);
+      const selector = args.findIndex((a) => /^-(?:literal)?path$/i.test(a));
+      const path = selector >= 0 ? fileName(args[selector + 1]) : values.length > 1 ? fileName(values.at(-1)) : "";
+      const it2 = (pattern ? "\xAB" + pattern + "\xBB" : "le corrispondenze") + (path && path !== "." ? " in \xAB" + path + "\xBB" : "") + " con " + name;
+      const en = (pattern ? "for \u201C" + pattern + "\u201D" : "the text") + (path && path !== "." ? " in \u201C" + path + "\u201D" : "") + " with " + name;
+      return ["Cerco " + it2, "cercare " + it2, "search " + en];
+    }
+    if (bin === "sed" && first === "-n") {
+      const range = /^(\d+)(?:,(\d+))?p$/.exec(second);
+      if (range) {
+        const span = range[2] ? range[1] + "\u2013" + range[2] : range[1];
+        const it2 = (range[2] ? "le righe " : "la riga ") + span + (args.length > 2 && target ? " di \xAB" + target + "\xBB" : "") + " con sed";
+        const en = (range[2] ? "lines " : "line ") + span + (args.length > 2 && target ? " of \u201C" + target + "\u201D" : "") + " with sed";
+        return ["Leggo " + it2, "leggere " + it2, "read " + en];
+      }
+    }
+    if (["cd", "pushd", "set-location"].includes(bin) && target) return run(name + " " + target);
+    if (bin === "pwd" || bin === "get-location") return ["Verifico la cartella corrente con " + bin, "verificare la cartella corrente con " + bin, "check the current folder with " + bin];
+    if (["ls", "dir", "get-childitem", "cat", "get-content", "head", "tail", "find", "wc", "stat"].includes(bin)) {
+      const flags = bin === "ls" && /^-[aAlhtrSdF1]+$/.test(first) ? " " + first : "";
+      return run(name + flags + (target ? " " + target : ""));
+    }
+    if (bin === "systemctl" || bin === "journalctl") {
+      const verb = bin === "systemctl" && /^(?:status|show|is-active|is-enabled|start|stop|restart|reload|list-units)$/.test(operands[0]) ? " " + operands[0] : "";
+      return run(bin + (args.includes("--user") ? " --user" : "") + verb + (target.endsWith(".service") ? " " + target : ""));
+    }
+    if (shells.has(bin) || /^(?:node|python[.\d]*|ruby|perl|php|tsx|deno)$/.test(bin)) {
+      const script = first?.toLowerCase() === "-file" ? second : first;
+      const file = fileName(script);
+      if (file && /\.(?:sh|zsh|bash|ps1|bat|cmd|[cm]?[jt]s|py|rb|php|pl)$/i.test(file)) return run(bin + " " + file);
+    }
+    if (subject(bin) && /^[a-z][a-z0-9._-]*$/i.test(bin)) {
+      if (first === "--version" || first === "-v") return run(name + " " + first);
+      if (shells.has(bin) && first && !first.startsWith("-") && fileName(first)) return run(name + " " + fileName(first));
+      return run(name);
+    }
+  }
+  function tests(cmd, file) {
+    const it2 = (file ? "i test di \xAB" + file + "\xBB" : "i test del progetto") + " con " + cmd;
+    const en = (file ? "the tests in \u201C" + file + "\u201D" : "the project tests") + " with " + cmd;
+    return ["Avvio " + it2, "avviare " + it2, "run " + en];
+  }
+  function run(cmd) {
+    return ["Eseguo \xAB" + cmd + "\xBB", "eseguire \xAB" + cmd + "\xBB", "run \u201C" + cmd + "\u201D"];
+  }
+  function commandGoal(command) {
+    const [argv] = words(visibleToolText(command.slice(0, 2049)).trim(), true);
+    if (!argv) return;
+    const shell = program(argv[0]);
+    if (shells.has(shell)) {
+      const power = shell === "powershell" || shell === "pwsh";
+      const index = argv.findIndex((arg) => power ? /^-(?:command|c)$/i.test(arg) : shell === "cmd" ? /^\/c$/i.test(arg) : /^-[a-zA-Z]{0,8}c[a-zA-Z]{0,8}$/.test(arg));
+      if (index > 0) {
+        const script = power || shell === "cmd" ? argv.slice(index + 1).join(" ") : argv[index + 1];
+        const rows = words(script ?? "");
+        const wrapper = shell + " " + (subject(argv[index].slice(1)) ? argv[index] : "-c");
+        for (const row of rows) {
+          if (/^(?:cd|pushd|set-location|set|export)$/i.test(row[0]) && row !== rows.at(-1)) continue;
+          if (power && /^(?:\[console\]::OutputEncoding|\$\w+Preference)/i.test(row[0])) continue;
+          if (row[0] === "env") row.shift();
+          while (row.length && /^[a-z_]\w*=/i.test(row[0])) row.shift();
+          if (row.length) return simpleGoal(row) ?? run(wrapper);
+        }
+        return run(wrapper);
+      }
+    }
+    return simpleGoal(argv);
   }
 
   // web/chat/action-description.ts
@@ -698,41 +832,21 @@
   function label(value, path = false) {
     if (typeof value !== "string") return "";
     const text = visibleToolText(value).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
-    const subject2 = path ? text.split(/[\\/]/).filter(Boolean).at(-1) : text;
-    if (!subject2 || subject2 === "." || subject2 === "[redacted]") return "";
-    const chars = Array.from(subject2);
-    if (chars.length <= 64) return subject2;
+    const subject3 = path ? text.split(/[\\/]/).filter(Boolean).at(-1) : text;
+    if (!subject3 || subject3 === "." || subject3 === "[redacted]") return "";
+    const chars = Array.from(subject3);
+    if (chars.length <= 64) return subject3;
     return chars.slice(0, 40).join("") + "\u2026" + (path ? chars.slice(-20).join("") : "");
   }
   function terminalGoal(action, executable, recipe) {
     const command = action.terminal?.command ?? action.proposedCommand?.command ?? "";
-    switch (command.trim()) {
-      case "git status":
-      case "git status --short":
-      case "git status -sb":
-        return ["Controllo lo stato del repository Git", "controllare lo stato del repository Git", "check the Git working tree"];
-      case "git diff":
-      case "git diff --stat":
-        return ["Confronto le modifiche locali con Git", "confrontare le modifiche locali con Git", "inspect the local changes with Git"];
-      case "npm test":
-      case "npm run test":
-      case "pnpm test":
-      case "pnpm run test":
-      case "yarn test":
-      case "node --test":
-      case "pytest":
-        return ["Avvio i test del progetto", "avviare i test del progetto", "run the project tests"];
-      case "npm run build":
-      case "pnpm build":
-      case "pnpm run build":
-      case "yarn build":
-        return ["Avvio la build del progetto", "avviare la build del progetto", "build the project"];
-    }
+    const goal = commandGoal(command);
+    if (goal) return goal;
     const first = /^(?:"([^"]+)"|(\S+))/.exec(command.trim());
-    const program = executable || label(first?.[1] ?? first?.[2], true);
-    const shell = /^(?:powershell|pwsh)(?:\.exe)?$/i.test(program) ? "PowerShell" : /^(?:bash|zsh|sh|cmd|node|python3?|git|npm|pnpm|yarn)(?:\.exe)?$/i.test(program) ? program : "";
-    const it2 = recipe ? " il comando configurato \xAB" + recipe + "\xBB" : shell ? " il comando con " + shell : " il comando nel terminale";
-    const en = recipe ? " the configured command \u201C" + recipe + "\u201D" : shell ? " the command with " + shell : " the terminal command";
+    const program2 = executable || label(first?.[1] ?? first?.[2], true);
+    const shell = /^(?:powershell|pwsh)(?:\.exe)?$/i.test(program2) ? "PowerShell" : /^(?:bash|zsh|sh|cmd|node|python3?|git|npm|pnpm|yarn)(?:\.exe)?$/i.test(program2) ? program2 : "";
+    const it2 = recipe ? " il comando configurato \xAB" + recipe + "\xBB" : shell ? " \xAB" + shell + "\xBB (argomenti non disponibili)" : " il comando nel terminale";
+    const en = recipe ? " the configured command \u201C" + recipe + "\u201D" : shell ? " \u201C" + shell + "\u201D (arguments unavailable)" : " the terminal command";
     return ["Eseguo" + it2, "eseguire" + it2, "run" + en];
   }
   function actionGoal(action, { name, tool, prior, listing }) {
@@ -973,20 +1087,20 @@
   }
 
   // web/chat/operation-summary.ts
-  function withReconciliations(actions, run, approvals) {
-    if (!actions || !run?.operations?.some((op) => op.state === "reconciled" || op.state === "denied")) return actions;
-    const expired = new Map(approvals?.filter((a) => a.runId === run.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
+  function withReconciliations(actions, run2, approvals) {
+    if (!actions || !run2?.operations?.some((op) => op.state === "reconciled" || op.state === "denied")) return actions;
+    const expired = new Map(approvals?.filter((a) => a.runId === run2.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
     const overrides = /* @__PURE__ */ new Map();
-    for (const op of run.operations) {
+    for (const op of run2.operations) {
       if (op.state === "reconciled") overrides.set(op.id, "reconciled");
       if (op.state === "denied" && (op.approvalExpired || op.approvalIds?.some((id) => expired.get(id) === op.id))) overrides.set(op.id, "expired");
     }
     return actions.map((action) => action.id && overrides.has(action.id) ? { ...action, status: overrides.get(action.id) } : action);
   }
-  function operationSummary(message, run, evidence, english, actions) {
+  function operationSummary(message, run2, evidence, english, actions) {
     const recorded = /* @__PURE__ */ new Set();
     const proofs = new Map(evidence.filter((proof) => proof.runId === message.runId).map((proof) => [proof.id, proof]));
-    const operations = run?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
+    const operations = run2?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
     const byId = new Map(operations.map((op) => [op.id, op]));
     const steps = [];
     const failures = /* @__PURE__ */ new Set();
@@ -1038,24 +1152,24 @@
       if (timedOut) expiredIds.add(operation.id);
       observe(timedOut ? "expired" : operation.state, operation.evidenceId, operation.id);
     }
-    const requestedQuery = run?.webQuery;
-    const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run?.webResearch?.query === requestedQuery ? run.webResearch : void 0;
+    const requestedQuery = run2?.webQuery;
+    const research = message.webResearch && (!requestedQuery || message.webResearch.query === requestedQuery) ? message.webResearch : requestedQuery && run2?.webResearch?.query === requestedQuery ? run2.webResearch : void 0;
     if (research?.evidenceId) observe("succeeded", research.evidenceId, research.evidenceId);
-    if (run?.phase === "Ricerca sul web" && activeRunStatuses.has(run.status)) {
+    if (run2?.phase === "Ricerca sul web" && activeRunStatuses.has(run2.status)) {
       running = true;
       hasActivity = true;
     }
     for (const id of failures) recorded.delete(id);
-    const timeline = run?.mode === "chat" ? run.tasks.at(-1)?.timeline : void 0;
+    const timeline = run2?.mode === "chat" ? run2.tasks.at(-1)?.timeline : void 0;
     const attempts = failures.size ? failedAttempts(steps, timeline) : /* @__PURE__ */ new Map();
     const recovered = [...attempts.values()].filter((item) => item.recoveredBy !== void 0).length;
-    const closedAfterError = run?.status === "cancelled" && message.status === "error";
-    const turnFailed = run?.status === "failed" || message.status === "error" && !closedAfterError;
-    const turnInterrupted = run?.status === "interrupted";
-    const turnCancelled = run?.status === "cancelled" || message.status === "cancelled";
-    const active = message.status === "streaming" || !!run && activeRunStatuses.has(run.status);
+    const closedAfterError = run2?.status === "cancelled" && message.status === "error";
+    const turnFailed = run2?.status === "failed" || message.status === "error" && !closedAfterError;
+    const turnInterrupted = run2?.status === "interrupted";
+    const turnCancelled = run2?.status === "cancelled" || message.status === "cancelled";
+    const active = message.status === "streaming" || !!run2 && activeRunStatuses.has(run2.status);
     const warnings = uncertain || denied || expired || failures.size > recovered || rejected || cancelled || unreceipted;
-    const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running && message.status === "complete" && (!run || run.status === "succeeded") && hasActivity;
+    const complete = !turnInterrupted && !turnFailed && !turnCancelled && !active && !waiting && !queued && !running && message.status === "complete" && (!run2 || run2.status === "succeeded") && hasActivity;
     const parts = [];
     if (uncertain) parts.push(english ? "Uncertain outcome" : "Esito incerto");
     if (turnInterrupted) parts.push(english ? "Turn interrupted" : "Turno interrotto");
@@ -1063,7 +1177,7 @@
     else if (turnFailed) parts.push(english ? "Turn failed" : "Turno non riuscito");
     else if (turnCancelled) parts.push(english ? "Turn cancelled" : "Turno annullato");
     else if (complete && !uncertain) {
-      if (run?.delivery?.status === "partial" || run?.delivery?.status === "blocked") parts.push(english ? "Turn ended" : "Turno concluso");
+      if (run2?.delivery?.status === "partial" || run2?.delivery?.status === "blocked") parts.push(english ? "Turn ended" : "Turno concluso");
       else if (warnings) parts.push(english ? "Turn completed with warnings" : "Turno completato con avvisi");
       else parts.push(english ? "Turn completed" : "Turno completato");
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? "In progress" : "In corso");
@@ -1084,7 +1198,7 @@
     if (recorded.size && attempts.size) parts.push(english ? `${recorded.size} successful ${recorded.size === 1 ? "action" : "actions"}` : `${recorded.size} ${recorded.size === 1 ? "azione riuscita" : "azioni riuscite"}`);
     else if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? "action" : "actions"} with receipts` : `${recorded.size} ${recorded.size === 1 ? "azione con ricevuta" : "azioni con ricevuta"}`);
     if (unreceipted) parts.push(english ? "Activity without a receipt" : "Attivit\xE0 senza ricevuta");
-    const unavailable = !run && message.actions === void 0;
+    const unavailable = !run2 && message.actions === void 0;
     if (!hasActivity) parts.push(unavailable ? english ? "Turn activity not loaded" : "Attivit\xE0 del turno non caricata" : message.status === "streaming" ? english ? "No tools executed yet" : "Nessuno strumento eseguito finora" : english ? "No tools executed" : "Nessuno strumento eseguito");
     return {
       text: parts.join(" \xB7 "),
@@ -1103,12 +1217,12 @@
     return /^(?:(?:adesso|ora) )?(?:(?:come (?:va|procede)(?: |[,?!.]+ ?))?(?:hai|ha|avete) finito|a che punto (?:siamo|sei|è)|quanto manca|(?:stato|avanzamento) (?:del lavoro|dei download|del download|della build)|come (?:va|procede)|are you done|is it done|how far along are you|how is it going|download status|work status)(?: adesso| ora)?[?!.]*$/iu.test(request);
   }
   var isDownload = (a) => a.kind === "tool" && describeAction(a, true).tool === "download_file";
-  function hasWorkStatus(text, run) {
-    if (/\bdownload\b/iu.test(text)) return run.tasks.some((task) => task.actions?.some(isDownload));
-    return activeRunStatuses.has(run.status);
+  function hasWorkStatus(text, run2) {
+    if (/\bdownload\b/iu.test(text)) return run2.tasks.some((task) => task.actions?.some(isDownload));
+    return activeRunStatuses.has(run2.status);
   }
-  function executionNotice(run, en, transferring) {
-    const spec = run.spec;
+  function executionNotice(run2, en, transferring) {
+    const spec = run2.spec;
     if (spec?.editorWorkspace || spec?.editorChatFolder) return;
     if (transferring) return en ? "YED1Z downloads continue on the server when you close the terminal, VS Code or the browser. Approvals can expire." : "I download di YED1Z proseguono sul server se chiudi il terminale, VS Code o il browser. Le conferme possono scadere.";
     if (spec?.terminal) return;
@@ -1182,40 +1296,40 @@
       checked > 0 && (en ? "SHA-256 verified" : "SHA-256 verificato") + " \xB7 " + size(checked)
     ].filter(Boolean).join(" \xB7 ");
   }
-  function deliveryLabel(run, en) {
-    const delivery = run.delivery;
+  function deliveryLabel(run2, en) {
+    const delivery = run2.delivery;
     if (!delivery || !delivery.expected) return;
     const label3 = delivery.status === "verified" ? en ? "Delivery verified" : "Consegna verificata" : delivery.status === "blocked" ? en ? "Action required" : "Intervento richiesto" : delivery.status === "partial" ? en ? "Partial delivery" : "Consegna parziale" : en ? "Verified results" : "Risultati verificati";
     return label3 + " \xB7 " + delivery.verified + "/" + delivery.expected;
   }
-  function expiredDownloadPaths(run, approvals, history) {
+  function expiredDownloadPaths(run2, approvals, history) {
     const wanted = /* @__PURE__ */ new Set(), excluded = /* @__PURE__ */ new Set();
-    for (const entry of [run, ...history]) {
-      if (entry !== run && (entry.id === run.id || entry.ownerId !== run.ownerId || entry.projectId !== run.projectId || entry.conversationId !== run.conversationId || entry.createdAt < run.createdAt)) continue;
+    for (const entry of [run2, ...history]) {
+      if (entry !== run2 && (entry.id === run2.id || entry.ownerId !== run2.ownerId || entry.projectId !== run2.projectId || entry.conversationId !== run2.conversationId || entry.createdAt < run2.createdAt)) continue;
       const actions = withReconciliations(entry.tasks.flatMap((task) => task.actions ?? []), entry, approvals) ?? [];
       for (const action of actions) {
         if (action.kind !== "tool" || describeAction(action, false).tool !== "download_file") continue;
         const path = selectors(action.invocation).get("path");
         if (typeof path !== "string" || !path || /[\p{Cc}\p{Cf}…]|\[redacted\]/iu.test(path) || path.split(/[\\/]/u).some((part) => !part || part === "." || part === "..")) continue;
-        if (entry === run && action.status === "expired") wanted.add(path);
+        if (entry === run2 && action.status === "expired") wanted.add(path);
         else excluded.add(path);
       }
     }
     for (const a of approvals) {
-      if (a.runId === run.id && a.status !== "expired" && a.download) excluded.add(a.download.path);
+      if (a.runId === run2.id && a.status !== "expired" && a.download) excluded.add(a.download.path);
     }
     return [...wanted].filter((path) => !excluded.has(path));
   }
-  function workStatus(ui, run, en, review) {
+  function workStatus(ui, run2, en, review) {
     const box = ui.el("section", "work-snapshot");
-    const active = activeRunStatuses.has(run.status);
-    const title = deliveryLabel(run, en);
-    const recorded = withReconciliations(run.tasks.flatMap((t) => t.actions ?? []), run) ?? [];
+    const active = activeRunStatuses.has(run2.status);
+    const title = deliveryLabel(run2, en);
+    const recorded = withReconciliations(run2.tasks.flatMap((t) => t.actions ?? []), run2) ?? [];
     const files = recorded.filter(isDownload);
-    const notice = active && executionNotice(run, en, files.some((a) => a.status === "running"));
+    const notice = active && executionNotice(run2, en, files.some((a) => a.status === "running"));
     const done = files.filter((a) => a.evidenceId && (a.status === "succeeded" || a.status === "completed")).length;
     const expired = files.filter((a) => a.status === "expired").length;
-    const text = files.length ? (en ? "Completed downloads" : "Download completati") + " \xB7 " + done + "/" + files.length : active ? en ? "In progress" : "In corso" : run.status === "succeeded" ? en ? "Turn ended" : "Turno concluso" : en ? "Turn interrupted" : "Turno interrotto";
+    const text = files.length ? (en ? "Completed downloads" : "Download completati") + " \xB7 " + done + "/" + files.length : active ? en ? "In progress" : "In corso" : run2.status === "succeeded" ? en ? "Turn ended" : "Turno concluso" : en ? "Turn interrupted" : "Turno interrotto";
     box.append(ui.el("strong", "", text));
     const bytes = totals(files, en, active);
     if (bytes) box.append(ui.el("p", "transfer-sample", bytes));
@@ -1241,10 +1355,10 @@
       items.append(line);
     }
     if (items.childElementCount) box.append(items);
-    else if (active) box.append(ui.el("p", "", run.phase));
-    if (run.delivery?.items.length) {
+    else if (active) box.append(ui.el("p", "", run2.phase));
+    if (run2.delivery?.items.length) {
       const list = ui.el("ul");
-      for (const item of run.delivery.items) {
+      for (const item of run2.delivery.items) {
         if (item.kind === "download" && files.length) continue;
         const label3 = item.status === "verified" ? en ? "Verified" : "Verificato" : en ? "Not verified" : "Da verificare";
         const row = ui.el("li");
@@ -1253,7 +1367,7 @@
       }
       if (list.childElementCount) box.append(list);
     }
-    box.append(ui.el("small", "fine-print", (en ? "Last saved update" : "Ultimo aggiornamento registrato") + " \xB7 " + new Date(run.updatedAt).toLocaleString(en ? "en-GB" : "it-IT")));
+    box.append(ui.el("small", "fine-print", (en ? "Last saved update" : "Ultimo aggiornamento registrato") + " \xB7 " + new Date(run2.updatedAt).toLocaleString(en ? "en-GB" : "it-IT")));
     return box;
   }
 
@@ -1506,14 +1620,14 @@
   function isAdmissionContention(code) {
     return code === "QUEUE_TIMEOUT" || code === "EXTERNAL_BUSY" || code === "LIFECYCLE_BUSY" || code === "RESIDENCY_WAIT";
   }
-  function chatCanResume(run) {
-    if (run.mode !== "chat" || run.spec?.terminal?.kind === "trash") return false;
-    if (run.operations?.some((op) => !["succeeded", "failed", "reconciled", "denied"].includes(op.state))) return false;
-    if (run.status === "paused" || run.status === "interrupted") return true;
-    if (run.status === "failed" && run.errorCode === "CONTEXT") return !!run.tasks.at(-1)?.evidenceIds?.length;
-    if (run.status !== "failed") return false;
-    if (!run.errorCode) return /^(?:(?:Codex|Claude Code) ha raggiunto un limite del provider\.|(?:Provider|Ollama) returned HTTP 429[.:])/u.test(run.error ?? "");
-    return isAdmissionContention(run.errorCode) || [
+  function chatCanResume(run2) {
+    if (run2.mode !== "chat" || run2.spec?.terminal?.kind === "trash") return false;
+    if (run2.operations?.some((op) => !["succeeded", "failed", "reconciled", "denied"].includes(op.state))) return false;
+    if (run2.status === "paused" || run2.status === "interrupted") return true;
+    if (run2.status === "failed" && run2.errorCode === "CONTEXT") return !!run2.tasks.at(-1)?.evidenceIds?.length;
+    if (run2.status !== "failed") return false;
+    if (!run2.errorCode) return /^(?:(?:Codex|Claude Code) ha raggiunto un limite del provider\.|(?:Provider|Ollama) returned HTTP 429[.:])/u.test(run2.error ?? "");
+    return isAdmissionContention(run2.errorCode) || [
       "TOOL_LIMIT",
       "BUDGET",
       "MODEL_STREAM_INCOMPLETE",
@@ -1526,10 +1640,10 @@
       "INCLUDED_USAGE_ONLY",
       "MODEL_CAPACITY",
       "LOAD_UNAVAILABLE"
-    ].includes(run.errorCode);
+    ].includes(run2.errorCode);
   }
-  function chatResumeNeedsBudget(run) {
-    const b = run.budget;
+  function chatResumeNeedsBudget(run2) {
+    const b = run2.budget;
     return b.callsUsed >= b.maxModelCalls || b.maxOutputTokens - b.outputTokensUsed < 128;
   }
 
@@ -1861,7 +1975,11 @@
     }
     return focus;
   }
-  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus), media, display = info.state, fullAccessApproved = false) {
+  function fileChangesWarning(ui) {
+    return ui.el("small", "fine-print", ui.document.documentElement.lang === "en" ? "File changes could not be measured for this command." : "Il runner non ha potuto rilevare i file cambiati da questo comando.");
+  }
+  function actionPreview(ui, action, scope, ordinal, info = describeAction(action, !!scope.liveStatus), media, display = info.state, operation) {
+    const { fullAccessApproved, fileChangesUnavailable, kind } = operation ?? {};
     const en = ui.document.documentElement.lang === "en";
     const index = en ? 1 : 0;
     const card = ui.el("details", "trace-tool");
@@ -1903,6 +2021,7 @@
           "fine-print full-access-receipt",
           en ? "Approved with Full Access" : "Approvazione con Full Access"
         ));
+        if (fileChangesUnavailable) body.append(fileChangesWarning(ui));
         if (!listing && terminal?.command) {
           setPreview(terminal.command);
           body.append(terminalRow(terminal, ui, source, waiting));
@@ -1936,11 +2055,12 @@
       };
       const showPreview = () => render(action.terminal, action.output);
       showPreview();
-      const { runId, taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
+      const { runId, taskId = operation?.taskId } = scope, read = ui.readEvidence, id = action.evidenceId;
       if (!id || !read || !runId) return;
       const existing = action.terminal ? action.terminal.output : action.output;
       const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
-      if (existing !== void 0 && (!partial || action.terminal?.interruption)) return;
+      const missingCommand = kind === "command" && !action.terminal;
+      if (!missingCommand && existing !== void 0 && (!partial || action.terminal?.interruption)) return;
       const fetch = async () => {
         const notice = existing === void 0 ? ui.el("small", "fine-print", en ? "Loading output\u2026" : "Caricamento output\u2026") : void 0;
         if (notice) body.append(notice);
@@ -1955,6 +2075,7 @@
           const source = next?.targetId ? ui.targetName?.(next.targetId) : void 0;
           const showFull = () => render(terminal, next?.output, historical, source);
           if (existing === void 0) return showFull();
+          if (missingCommand && terminal) return render({ ...terminal, output: terminal.output ?? existing }, void 0, historical, source);
           const visible = visibleToolText(existing);
           const longer = next?.output;
           if (!longer || longer.length <= visible.length || !!terminal !== !!action.terminal || !(terminal ? longer.endsWith(visible) : longer.startsWith(visible))) return;
@@ -1990,7 +2111,7 @@
       void fetch();
     };
     const key = JSON.stringify([scope.runId, scope.taskId, action.id ?? [ordinal, action.title, action.evidenceId]]);
-    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, fullAccessApproved, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
+    disclosures.set(card, { key, mediaKey: media?.key, signature: JSON.stringify([en, waiting, display, fullAccessApproved, fileChangesUnavailable, kind, !!ui.readEvidence, !!ui.copyText, action, media?.key]), mount });
     card.addEventListener("toggle", () => {
       if (card.open) mount();
       else if (media) {
@@ -3657,8 +3778,8 @@
     return /^\/api\/artifacts\/[a-zA-Z0-9_-]+\/download$/.test(path) || /^\/api\/studio\/(?:godot|rpg|platformer|puzzle)\/download$/.test(path) || isMediaManifest(path) || isMediaFile(path) || /^\/api\/conversations\/[a-zA-Z0-9_-]+\/deliveries\/download\?revision=[a-f0-9]{64}$/.test(path);
   }
   function downloadFilename(input) {
-    const basename = input.replaceAll("\\", "/").split("/").pop() ?? "";
-    const name = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "download";
+    const basename2 = input.replaceAll("\\", "/").split("/").pop() ?? "";
+    const name = basename2.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").trim().replace(/[. ]+$/g, "") || "download";
     if (name.length <= 180) return name;
     const extension = name.match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] ?? "";
     return name.slice(0, 180 - extension.length) + extension;
@@ -6640,30 +6761,30 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (text !== void 0) element.textContent = text;
       return element;
     };
-    const run = options.run;
-    const waiting = !!run && (run.status === "queued" || working.has(run.status)) && run.phase.startsWith("Attesa modello") && !run.tasks.some((task) => task.status === "running");
-    const active = !!run && working.has(run.status) && !waiting;
-    const sources = new Set(run?.tasks.flatMap((task) => task.context?.sources.filter((source) => source.included).map((source) => source.id) ?? []) ?? []);
+    const run2 = options.run;
+    const waiting = !!run2 && (run2.status === "queued" || working.has(run2.status)) && run2.phase.startsWith("Attesa modello") && !run2.tasks.some((task) => task.status === "running");
+    const active = !!run2 && working.has(run2.status) && !waiting;
+    const sources = new Set(run2?.tasks.flatMap((task) => task.context?.sources.filter((source) => source.included).map((source) => source.id) ?? []) ?? []);
     const memories = data.memories.filter((memory) => memory.projectId === options.project?.id && memory.status === "approved").length;
     const files = data.artifacts.filter((artifact) => artifact.projectId === options.project?.id && artifact.kind === "attachment" && artifact.attachmentScope === "project").length;
-    const running = run?.tasks.filter((task) => task.status === "running").length ?? 0;
-    const done = run?.tasks.filter((task) => task.status === "succeeded").length ?? 0;
-    const evidence = data.evidence.filter((item) => item.runId === run?.id);
-    const runningTasks = run?.tasks.filter((task) => task.status === "running") ?? [];
+    const running = run2?.tasks.filter((task) => task.status === "running").length ?? 0;
+    const done = run2?.tasks.filter((task) => task.status === "succeeded").length ?? 0;
+    const evidence = data.evidence.filter((item) => item.runId === run2?.id);
+    const runningTasks = run2?.tasks.filter((task) => task.status === "running") ?? [];
     const usedRoutes = [...new Set(runningTasks.filter((task) => task.routeId !== "service" && !["tester", "release"].includes(task.role)).map((task) => task.routeId))];
     const serviceWork = options.serviceReply || runningTasks.length > 0 && usedRoutes.length === 0;
     const modelLabels = usedRoutes.map((id) => data.models.find((model) => model.id === id)?.label ?? t("Modello precedente"));
-    const title = run?.mode === "chat" && run.status === "succeeded" ? t("Risposta ricevuta") : waiting ? run.phase : run ? phases[run.status] ? t(phases[run.status]) : run.phase : t("Il tuo sistema, pronto a lavorare");
-    const section = create("section", `hud-activity ${options.expanded ? "expanded" : ""}${!options.expanded && run?.mode === "chat" ? " direct" : ""}`);
-    section.dataset.activityKey = run?.id ?? "idle:" + (options.project?.id ?? "");
-    section.dataset.phase = waiting ? "queued" : run?.status ?? "idle";
+    const title = run2?.mode === "chat" && run2.status === "succeeded" ? t("Risposta ricevuta") : waiting ? run2.phase : run2 ? phases[run2.status] ? t(phases[run2.status]) : run2.phase : t("Il tuo sistema, pronto a lavorare");
+    const section = create("section", `hud-activity ${options.expanded ? "expanded" : ""}${!options.expanded && run2?.mode === "chat" ? " direct" : ""}`);
+    section.dataset.activityKey = run2?.id ?? "idle:" + (options.project?.id ?? "");
+    section.dataset.phase = waiting ? "queued" : run2?.status ?? "idle";
     section.setAttribute("aria-label", t("Flusso osservato di contesto, orchestratore, modelli, agenti ed evidenze"));
     const head = create("header", "hud-section-head");
     const caption = create("span", "hud-section-label", document2.documentElement.lang === "en" ? "ACTIVITY" : "ATTIVIT\xC0");
     const state = create("span", "hud-phase", title);
-    state.prepend(create("i", `status-dot ${active ? "active" : run?.status === "failed" ? "error" : ""}`));
+    state.prepend(create("i", `status-dot ${active ? "active" : run2?.status === "failed" ? "error" : ""}`));
     head.append(caption, state);
-    if (!options.expanded && run?.mode === "chat") {
+    if (!options.expanded && run2?.mode === "chat") {
       const compact = create("div", "activity-compact");
       compact.append(state);
       const model = create("button", "activity-compact-model", serviceWork ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"));
@@ -6680,10 +6801,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const knowledgeDetail = [memories === 1 ? t("1 metodo") : t`${memories} metodi`, files === 1 ? t("1 documento") : t`${files} documenti`].join(" \xB7 ");
     const nodes = [
       { id: "knowledge", index: "01", label: t("Conoscenza").toLocaleUpperCase(document2.documentElement.lang || "it"), value: knowledgeSummary, detail: knowledgeDetail, state: sources.size ? "linked" : "", glyph: "book" },
-      { id: "orchestrator", index: "02", label: t("ORCHESTRATORE"), value: options.serviceReply ? t("Risposta del servizio") : waiting ? t("Attende una risorsa") : run ? run.mode === "chat" ? t("Risposta diretta") : t("Coordina la squadra") : t("In ascolto"), detail: title, state: active ? "live" : waiting || run?.status === "queued" ? "waiting" : "", glyph: "layers" },
+      { id: "orchestrator", index: "02", label: t("ORCHESTRATORE"), value: options.serviceReply ? t("Risposta del servizio") : waiting ? t("Attende una risorsa") : run2 ? run2.mode === "chat" ? t("Risposta diretta") : t("Coordina la squadra") : t("In ascolto"), detail: title, state: active ? "live" : waiting || run2?.status === "queued" ? "waiting" : "", glyph: "layers" },
       { id: "models", index: "03", label: t("INFERENZA"), value: serviceWork ? t("Nessuna inferenza") : modelLabels[0] ?? options.routeLabel ?? t("Scegli un modello"), detail: serviceWork ? "Coordinator" : modelLabels.length > 1 ? t`${modelLabels.length} modelli coinvolti` : t("Modello e account selezionati"), state: "", glyph: "chip" },
-      { id: "team", index: "04", label: t("AGENTI"), value: running ? t`${running} al lavoro` : run?.tasks.length ? t`${done}/${run.tasks.length} completati` : t("Su richiesta"), detail: run?.mode === "chat" ? t("Chat diretta, senza pianificazione") : t("Dipendenze e controllo dei task"), state: active && running ? "live" : "", glyph: "people" },
-      { id: "evidence", index: "05", label: t("EVIDENZE"), value: evidence.length ? t`${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : t("Nessuna verifica"), detail: run?.releasedAt ? t("Rilascio registrato") : t("Test, review e risultati reali"), state: run?.status === "verifying" || run?.status === "deploying" ? "live" : "", glyph: "checkSquare" }
+      { id: "team", index: "04", label: t("AGENTI"), value: running ? t`${running} al lavoro` : run2?.tasks.length ? t`${done}/${run2.tasks.length} completati` : t("Su richiesta"), detail: run2?.mode === "chat" ? t("Chat diretta, senza pianificazione") : t("Dipendenze e controllo dei task"), state: active && running ? "live" : "", glyph: "people" },
+      { id: "evidence", index: "05", label: t("EVIDENZE"), value: evidence.length ? t`${evidence.filter((item) => item.ok).length}/${evidence.length} positive` : t("Nessuna verifica"), detail: run2?.releasedAt ? t("Rilascio registrato") : t("Test, review e risultati reali"), state: run2?.status === "verifying" || run2?.status === "deploying" ? "live" : "", glyph: "checkSquare" }
     ];
     for (const node of nodes) {
       const button = create("button", `activity-node ${node.state}`);
@@ -6700,7 +6821,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       flow.append(button);
     }
     const footer = create("footer", "activity-caption");
-    footer.append(create("span", "", data.demo ? t("DATI DI ESEMPIO") : t("STATO OSSERVATO DAL COORDINATOR")), create("span", "", run ? `RUN ${run.id.slice(-8).toUpperCase()}` : t("L\u2019attivit\xE0 compare quando avvii una richiesta")));
+    footer.append(create("span", "", data.demo ? t("DATI DI ESEMPIO") : t("STATO OSSERVATO DAL COORDINATOR")), create("span", "", run2 ? `RUN ${run2.id.slice(-8).toUpperCase()}` : t("L\u2019attivit\xE0 compare quando avvii una richiesta")));
     if (options.expanded) section.append(head, flow, footer);
     else {
       const details = create("details", "activity-disclosure");
@@ -7425,12 +7546,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const prior = research.query?.trim().replace(leadIn, "").replace(continuation, "").replace(lookupPrefix, "").trim();
     return prior && !namesLocalScope(prior) ? prior : void 0;
   }
-  function previousPublicQuery(words, history, browse = false) {
+  function previousPublicQuery(words2, history, browse = false) {
     const intervening = [];
     for (const message of history.slice(-12).reverse()) {
       if (message.role === "user") {
         intervening.push(message.text ?? "");
-        if (intervening.length >= (words.length || browse ? 3 : 1)) return;
+        if (intervening.length >= (words2.length || browse ? 3 : 1)) return;
       }
       const research = message.webResearch;
       if (message.role !== "assistant" || message.status && message.status !== "complete" || !research?.query || !research.sources.length && !isNativeWebProvider(research.provider)) continue;
@@ -7446,9 +7567,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const identifiers = subjectWords(topic ?? prior).filter((word2) => word2.length > 2 && !referenceWords.has(word2));
         if (!intervening.every((text) => continuesDocumentation(text, identifiers))) return;
       }
-      if (words.length) {
+      if (words2.length) {
         const vocabulary = new Set(subjectWords([prior, ...research.sources.map((source) => source.title)].join(" ")));
-        if (!words.every((word2) => vocabulary.has(word2))) return;
+        if (!words2.every((word2) => vocabulary.has(word2))) return;
       }
       return prior;
     }
@@ -7459,8 +7580,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const browse = browseDocs.exec(request);
     if (browse && !request.slice(browse[0].length).split(browsePurpose, 1)[0].trim()) return true;
     if (/^(?:ok|continua|prosegui|approfondisci|puoi approfondire|più dettagli|continue|go on|tell me more)$/iu.test(request)) return true;
-    const words = subjectWords(request);
-    return identifiers.some((word2) => words.includes(word2));
+    const words2 = subjectWords(request);
+    return identifiers.some((word2) => words2.includes(word2));
   }
   function browseDocumentation(request, action, history) {
     if (namesLocalScope(request)) return;
@@ -7487,10 +7608,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const basis = documentationBasis.exec(request);
     if (!basis) return;
     const explanation = request.slice(0, basis.index);
-    const subject2 = explanation.replace(documentationExplanation, "").trim();
-    if (subject2 === explanation || !subject2) return;
-    const words = subjectWords(subject2).filter((word2) => !referenceWords.has(word2));
-    const prior = previousPublicQuery(words, history);
+    const subject3 = explanation.replace(documentationExplanation, "").trim();
+    if (subject3 === explanation || !subject3) return;
+    const words2 = subjectWords(subject3).filter((word2) => !referenceWords.has(word2));
+    const prior = previousPublicQuery(words2, history);
     return prior && (documentationTopic(prior) ? prior : `documentation for ${prior}`);
   }
   function searchParagraphs(text) {
@@ -7591,8 +7712,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (onlinePrefix.test(tail) && ["cerca", "cercami", "cercare", "trova", "search"].some((verb) => oneTypo(word2.toLowerCase(), verb))) lookup = tail;
     }
     const isLookup = lookup !== body || body !== userText;
-    const subject2 = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
-    let query = subject2.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
+    const subject3 = splitRequestSteps(isLookup ? lookup : request)[0].replace(/[?!.]+$/u, "").trim();
+    let query = subject3.replace(onlinePrefix, "").replace(onlineSuffix, "").trim();
     if (githubLookup.test(query) || publicRepository.test(query) || githubSearchTopic(query)) {
       const scoped = githubSearchTopic(query) ?? query.replace(githubLookup, "");
       const topic = scoped.trimStart().split(/\n|[.!?;]\s+|\s+[—–]\s+/u, 1)[0].split(purpose, 1)[0].trim();
@@ -7605,11 +7726,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       query = topic;
     }
     if (githubAddress.test(query) && /(?:@github\.com\b|[?&#][\w.-]+=[^\s]*)/iu.test(query)) return;
-    const refersToWeb = query !== subject2 || body !== userText || direct !== body || question !== body;
+    const refersToWeb = query !== subject3 || body !== userText || direct !== body || question !== body;
     const currentTopic = currentPublicTopic.test(query);
     if (currentTopic) {
       query = query.split(/\n|[.!?;]\s+/u, 1)[0].split(purpose, 1)[0].trim();
-      if (namesLocalScope(subject2) || privateRepositoryTopic.test(query)) return;
+      if (namesLocalScope(subject3) || privateRepositoryTopic.test(query)) return;
     }
     const publicLookup = !namesLocalScope(query) && (!!documentationTopic(query) || publicSources.test(query) || publicRepository.test(query) || publicQuestion.test(query) || currentTopic);
     const related = isLookup ? referencedWebQuery(query, history) : void 0;
@@ -7736,17 +7857,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       object = object.slice(target[0].length);
     }
     const match = /\b(?:immagin[ei]|images?|textures?|mesh(?:es)?|modell[oi] 3d|3d models?|videos?|rigging|rig|illustrazion[ei]|illustrations?|ritratt[oi]|portraits?|foto|photos?|loghi|logos?|icon[ae]|icons?|sprites?)\b/u.exec(object);
-    const subject2 = match?.[0];
-    if (/^(?:aggiungi|add) /u.test(request) && !subject2?.startsWith("rig")) return;
+    const subject3 = match?.[0];
+    if (/^(?:aggiungi|add) /u.test(request) && !subject3?.startsWith("rig")) return;
     const prefix = object.slice(0, match?.index);
     if (requestedObject(prefix.trim()) || /\b(?:esempio|example|tutorial|prompt|procedura|procedure|pagina|galleri[ae]|gallery|visualizzatore|viewer|player|editor|carosello|carousel|gestore|manager|api|react|webapp)\b/u.test(prefix)) return;
     if (/\b(?:e|and) (?:(?:un[ao]?|il|lo|la|the|an?) |un['’])?(?:apps?|sito|website|pagina|gioco|game|document[oi]|report|software|programma|scripts?|library|plugin|presentazione|presentation)\b(?![/\\])/u.test(object)) return;
     if (match && /^[- ](?:players?|viewers?|galler(?:y|ies)|editors?|carousel|uploader|converter|generator|manager|browser|tool|scripts?|code|games?|apps?|component|library|plugin|website|software|api|tutorial|prompt)\b/u.test(object.slice(match.index + match[0].length))) return;
-    if (!subject2) return !convert && Array.isArray(media) && !requestedTurnOutput(value) ? media[0] : void 0;
-    if (subject2.startsWith("texture")) return "image.texture";
-    if (subject2.startsWith("video")) return "video.generate";
-    if (subject2.startsWith("rig")) return "rig.auto";
-    if (subject2.startsWith("mesh") || subject2.includes("3d")) return "mesh.from_image";
+    if (!subject3) return !convert && Array.isArray(media) && !requestedTurnOutput(value) ? media[0] : void 0;
+    if (subject3.startsWith("texture")) return "image.texture";
+    if (subject3.startsWith("video")) return "video.generate";
+    if (subject3.startsWith("rig")) return "rig.auto";
+    if (subject3.startsWith("mesh") || subject3.includes("3d")) return "mesh.from_image";
     return /^(?:modifica|edit)/u.test(request) ? "image.edit" : "image.generate";
   }
   function requestsWorkspaceChange(text) {
@@ -9953,7 +10074,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         info.append(message(reason ? t(...reason) : t("Lettura Git non disponibile. Verifica il server, il runner e la cartella, poi aggiorna lo stato.", "Git inspection unavailable. Check the server, runner and directory, then refresh status.")));
       }
       const tools = el("div", void 0, "git-operations");
-      const run = async (action, body = {}) => {
+      const run2 = async (action, body = {}) => {
         const response = await post("sync", { action, profileId: selected?.id, branch: c2.branch, expectedHead: c2.head, repository: c2.repository, ...body });
         observation = void 0;
         await load();
@@ -9964,7 +10085,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (selected && c2.state === "empty") {
         const url = field2(t("URL HTTPS del repository", "Repository HTTPS URL"), "url"), branch = field2(t("Ramo esistente", "Existing branch"), "text", "main");
         const clone = el("details"), fields = el("div", void 0, "git-clone");
-        fields.append(url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run("clone", { repository: url.input.value, branch: branch.input.value })));
+        fields.append(url.wrap, branch.wrap, button(t("Clona nella cartella vuota", "Clone into empty directory"), () => run2("clone", { repository: url.input.value, branch: branch.input.value })));
         clone.append(el("summary", t("Clona un nuovo repository", "Clone a new repository")), fields);
         tools.append(clone);
       } else if (s.canSync && c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
@@ -9974,13 +10095,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           await load();
           feedback.textContent = t("Remoto osservato", "Remote observed") + " \xB7 " + (observation.remoteHead.slice(0, 12) || t("ramo assente", "branch missing"));
         });
-        tools.append(check, button(t("Fetch \xB7 aggiorna riferimenti", "Fetch \xB7 update references"), () => run("fetch")));
+        tools.append(check, button(t("Fetch \xB7 aggiorna riferimenti", "Fetch \xB7 update references"), () => run2("fetch")));
         if (observation?.profileId === selected.id && observation.head === c2.head && observation.repository === c2.repository) {
           const remoteHead = observation.remoteHead;
-          const pull = button(t("Ricevi \xB7 fast-forward", "Pull \xB7 fast-forward"), () => run("pull"));
+          const pull = button(t("Ricevi \xB7 fast-forward", "Pull \xB7 fast-forward"), () => run2("pull"));
           const push = button(t("Pubblica commit\u2026", "Push commit\u2026"), () => {
             const box = el("div", void 0, "git-confirm");
-            const confirm = button(t("Conferma push", "Confirm push"), () => run("push", { expectedRemoteHead: remoteHead, confirm: true }));
+            const confirm = button(t("Conferma push", "Confirm push"), () => run2("push", { expectedRemoteHead: remoteHead, confirm: true }));
             const cancel = button(t("Annulla", "Cancel"), () => {
               box.replaceWith(push);
               push.focus();
@@ -10013,7 +10134,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (op.status === "uncertain" && selected) {
             const note = field2(t("Evidenza dell\u2019ispezione", "Inspection evidence"));
             const actions = el("div", void 0, "git-reconcile");
-            actions.append(note.wrap, button(t("Conferma arresto e verifica commit", "Confirm executor stopped and check commit"), () => run("reconcile", { operationId: op.id, executorStopped: true, note: note.input.value })));
+            actions.append(note.wrap, button(t("Conferma arresto e verifica commit", "Confirm executor stopped and check commit"), () => run2("reconcile", { operationId: op.id, executorStopped: true, note: note.input.value })));
             row.append(actions);
           }
           rows.append(row);
@@ -10150,7 +10271,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const error = doc.createElement("p");
       error.setAttribute("role", "alert");
       error.className = "git-identity-error";
-      const action = (label3, kind, run) => {
+      const action = (label3, kind, run2) => {
         const button = doc.createElement("button");
         button.type = "button";
         button.className = "button " + kind;
@@ -10160,7 +10281,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           error.textContent = "";
           for (const other of body.querySelectorAll("button")) other.disabled = true;
           try {
-            if (await run()) dialog.close();
+            if (await run2()) dialog.close();
             else error.textContent = t("Accesso annullato.", "Sign-in cancelled.");
           } catch (reason) {
             const code = reason instanceof ApiError ? reason.code : "";
@@ -10420,7 +10541,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var courtesy = /^(?:ciao|buongiorno|buonasera|salve|grazie|ehi|come stai|hi|hello|hey|thanks|please|per favore|per piacere|gentilmente|potresti|puoi|vorrei(?: che tu)?|mi serve|ho bisogno di|mi puoi|mi potresti|ti chiedo di|aiuta(?:mi|re|rmi)(?: a)?|come (?:posso|faccio a)|can you|could you|would you|i need(?: to)?|i want to|i'd like to|help me(?: to)?|how (?:can|do) i)(?:[\s,.!?:;]+|$)/iu;
   var connector = /^(?:il|la|lo|i|gli|le|un|una|uno|di|del|della|delle|dei|degli|da|in|nel|nella|nei|nelle|per|a|al|alla|su|sul|sulla|con|che|come|e|o|se|non|quando|dopo|prima|the|an|of|to|for|and|or|on|with|from|as|if|when|before|after|not|[-–—·])$/iu;
   var article = /^(?:il|la|lo|i|gli|le|un|una|uno|the|a|an)$/iu;
-  function subject(text) {
+  function subject2(text) {
     while (courtesy.test(text)) text = text.replace(courtesy, "");
     text = text.replace(/^(?:spiegami|spiegarmi|mostrami|mostrarmi|parlami di|explain(?: to me)?|tell me about|show me)\s+(?:(?:il|la|lo|i|gli|le|the)\s+)?(?=\S)/iu, "");
     text = text.split(/[.!?;]\s+/u, 1)[0];
@@ -10436,14 +10557,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return text;
   }
   function fit(text, count3, length) {
-    let words = singleLine(text).split(" ");
-    if (words.length > count3) words = words.filter((word2) => !article.test(word2));
-    if (words.length > count3 && /^[A-Z]{2,}$/u.test(words[count3 - 1]) && /^[A-Z]/u.test(words[count3]) && connector.test(words[count3 - 2])) {
-      words.splice(count3 - 2, 1);
+    let words2 = singleLine(text).split(" ");
+    if (words2.length > count3) words2 = words2.filter((word2) => !article.test(word2));
+    if (words2.length > count3 && /^[A-Z]{2,}$/u.test(words2[count3 - 1]) && /^[A-Z]/u.test(words2[count3]) && connector.test(words2[count3 - 2])) {
+      words2.splice(count3 - 2, 1);
     }
-    words = words.slice(0, count3);
-    while (words.length > 1 && (words.join(" ").length > length || connector.test(words.at(-1)))) words.pop();
-    const label3 = words.join(" ").replace(/[,.!?;:]+$/u, "");
+    words2 = words2.slice(0, count3);
+    while (words2.length > 1 && (words2.join(" ").length > length || connector.test(words2.at(-1)))) words2.pop();
+    const label3 = words2.join(" ").replace(/[,.!?;:]+$/u, "");
     if (label3.length <= length) return label3;
     let prefix = "";
     for (const { segment } of new Intl.Segmenter().segment(label3)) {
@@ -10466,7 +10587,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }).replace(/[`*]/gu, "").replace(/(?:^|\s)(?:[A-Za-z]:|\.{1,2}|~)?[/\\](?:[^\s/\\]*[/\\])*([^\s/\\]+)/gu, " $1").trim();
       if (!plain) continue;
       fallback ||= plain;
-      const label3 = fit(subject(singleLine(plain)), MAX_TITLE_WORDS, MAX_TITLE_LENGTH);
+      const label3 = fit(subject2(singleLine(plain)), MAX_TITLE_WORDS, MAX_TITLE_LENGTH);
       if (label3) {
         const capitalized = label3.replace(/^\p{Ll}(?=\p{Ll}+(?:\s|$))/u, (c2) => c2.toUpperCase());
         return capitalized.length <= MAX_TITLE_LENGTH ? capitalized : label3;
@@ -11290,28 +11411,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const activity = el("section", "project-run-list"), rows = el("div", "project-run-rows");
       activity.append(el("h4", "", say("Attivit\xE0 della conversazione", "Conversation activity")), rows);
       const activityScroll = this.detail.querySelector(".project-run-rows")?.scrollTop ?? 0;
-      for (const run of data.items) {
+      for (const run2 of data.items) {
         const row = el("article", "project-run-summary");
         const b = button("", () => {
-          if (mine) return this.actions.myRun(run.id);
-          this.showingRun = this.showingRun === run.id ? "" : run.id;
+          if (mine) return this.actions.myRun(run2.id);
+          this.showingRun = this.showingRun === run2.id ? "" : run2.id;
           this.drawDetail(selected);
-          [...this.detail.querySelectorAll("[data-project-run]")].find((button2) => button2.dataset.projectRun === run.id)?.focus({ preventScroll: true });
+          [...this.detail.querySelectorAll("[data-project-run]")].find((button2) => button2.dataset.projectRun === run2.id)?.focus({ preventScroll: true });
         }, "project-run-choice");
-        b.dataset.projectRun = run.id;
-        if (!mine) b.setAttribute("aria-expanded", String(this.showingRun === run.id));
-        const label3 = run.mode === "mission" ? say("Missione", "Mission") : "Chat";
-        const timestamp = el("time", "fine-print", this.actions.date(run.createdAt));
-        timestamp.dateTime = run.createdAt;
-        b.append(el("strong", "", label3), el("span", "pill", this.actions.labels[run.status] ?? run.status), timestamp);
+        b.dataset.projectRun = run2.id;
+        if (!mine) b.setAttribute("aria-expanded", String(this.showingRun === run2.id));
+        const label3 = run2.mode === "mission" ? say("Missione", "Mission") : "Chat";
+        const timestamp = el("time", "fine-print", this.actions.date(run2.createdAt));
+        timestamp.dateTime = run2.createdAt;
+        b.append(el("strong", "", label3), el("span", "pill", this.actions.labels[run2.status] ?? run2.status), timestamp);
         row.append(b);
-        if (!mine && this.showingRun === run.id) {
+        if (!mine && this.showingRun === run2.id) {
           const facts = el("div", "project-run-facts");
           facts.append(
-            el("p", "", say("Verifica", "Verification") + " \xB7 " + (run.verificationPassed ? say("Superata", "Passed") : say("Senza verifica superata", "No passed verification"))),
-            el("p", "", say("File consegnati", "Delivered files") + " \xB7 " + run.deliveredFiles)
+            el("p", "", say("Verifica", "Verification") + " \xB7 " + (run2.verificationPassed ? say("Superata", "Passed") : say("Senza verifica superata", "No passed verification"))),
+            el("p", "", say("File consegnati", "Delivered files") + " \xB7 " + run2.deliveredFiles)
           );
-          for (const task of run.tasks) facts.append(el("p", "", (this.actions.labels[task.role] ?? task.role) + " \xB7 " + (this.actions.labels[task.status] ?? task.status)));
+          for (const task of run2.tasks) facts.append(el("p", "", (this.actions.labels[task.role] ?? task.role) + " \xB7 " + (this.actions.labels[task.status] ?? task.status)));
           row.append(facts);
         }
         rows.append(row);
@@ -16436,7 +16557,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const panel = el("section", void 0, "native-workspace"), feedback = el("p", "", "fine-print");
     feedback.setAttribute("role", "status");
     feedback.setAttribute("aria-live", "polite");
-    const action = (label3, run, disabled = false) => {
+    const action = (label3, run2, disabled = false) => {
       const button = el("button", label3, "button subtle");
       button.type = "button";
       button.disabled = disabled;
@@ -16445,7 +16566,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         button.disabled = true;
         feedback.textContent = "";
         try {
-          await run();
+          await run2();
         } catch (error) {
           if (options.current()) feedback.textContent = error instanceof Error ? error.message : t("Azione non disponibile.", "Action unavailable.");
         } finally {
@@ -16636,11 +16757,30 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (title) button.setAttribute("aria-label", label3 + " \xB7 " + title);
     return button;
   }
+  function positionReading(status) {
+    const panel = status.closest("details.model-progress");
+    if (!panel) return;
+    const heading = panel.querySelector(":scope > summary .model-progress-heading");
+    const footer = panel.querySelector(":scope > button.turn-collapse");
+    if (!heading || !footer) return;
+    const bottom = panel.hasAttribute("open") && status.hasAttribute("data-sample");
+    if (bottom && status.parentElement !== footer) footer.prepend(status);
+    if (!bottom && status.parentElement !== heading) heading.append(status);
+  }
   function addTurnCollapse(ui, ...groups2) {
     for (const group of groups2) for (const panel of group.children) {
       const heading = panel.firstElementChild;
       if (panel.tagName === "DETAILS" && heading?.tagName === "SUMMARY") {
-        panel.append(collapseButton(ui, heading));
+        const button = collapseButton(ui, heading);
+        const status = heading.querySelector(".model-progress-state[data-inference]");
+        if (status) {
+          const label3 = ui.document.createElement("span");
+          label3.className = "collapse-label";
+          label3.append(...button.childNodes);
+          button.append(label3);
+          panel.addEventListener("toggle", () => positionReading(status));
+        }
+        panel.append(button);
       }
     }
   }
@@ -16865,8 +17005,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const calls = (progress.actions ?? []).map((action, ordinal) => ({ action, ordinal })).filter(({ action }) => action.kind !== "status");
     const live = !!progress.liveStatus;
     const groups2 = /* @__PURE__ */ new Map();
-    const approvedIds = new Set(progress.authorized?.map((op) => op.id));
-    const approvedReceipts = new Set(progress.authorized?.map((op) => op.evidenceId));
+    const run2 = progress.executionRun;
+    const operations = run2?.operations?.filter((op) => progress.taskId !== void 0 ? op.taskId === progress.taskId : run2.mode !== "mission" || !run2.tasks.some((task) => task.id === op.taskId)) ?? [];
+    const byId = new Map(operations.map((op) => [op.id, op]));
+    const byReceipt = new Map(operations.filter((op) => op.evidenceId).map((op) => [op.evidenceId, op]));
+    const linkedOperations = /* @__PURE__ */ new Set();
     const item = (source, content2) => {
       const group = ui.el("li", "progress-item");
       group.value = list.childElementCount + 1;
@@ -16905,7 +17048,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (event.kind === "recover") recovery.set(event.id, group);
       }
     }
-    for (const { action, ordinal } of calls) {
+    for (const { action: recorded, ordinal } of calls) {
+      const exact = recorded.id ? byId.get(recorded.id) : void 0;
+      const receipt = recorded.evidenceId ? byReceipt.get(recorded.evidenceId) : void 0;
+      const conflicting = recorded.evidenceId && exact?.evidenceId && recorded.evidenceId !== exact.evidenceId;
+      const operation = receipt ?? (conflicting ? void 0 : exact);
+      if (operation) linkedOperations.add(operation);
+      const action = operation && (!recorded.status || !recorded.evidenceId && operation.evidenceId) ? { ...recorded, evidenceId: recorded.evidenceId ?? operation.evidenceId, status: recorded.status ?? operation.state } : recorded;
       insertEvents(ordinal);
       if (ordinal > lastPosition) remaining();
       const offset2 = action.progressOffset;
@@ -16928,7 +17077,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
       const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
-      const approved = !!(action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId));
       const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
         group.dataset.phase = waitingForSlot ? "pending" : info.state;
@@ -16942,11 +17090,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (result2 && action.id) attached.add(action.id);
       const attempt = progress.attempts?.get(ordinal);
       const display = waitingForSlot ? "pending" : attempt?.recoveredBy !== void 0 ? "recovered" : live && attempt?.retrying ? "retrying" : (attempt || info.state === "failed") && (progress.finished || attempt?.final) ? "final" : attempt ? "failed" : info.state;
-      entry.append(actionPreview(ui, action, progress, ordinal, info, result2, display, approved));
+      entry.append(actionPreview(ui, action, progress, ordinal, info, result2, display, operation));
       group.append(entry);
     }
     insertEvents(Infinity);
     remaining();
+    let additional = 0;
+    if (run2 && ui.readEvidence) for (const op of operations) {
+      if (linkedOperations.has(op) || !isExecution(op) || op.kind === "write" && op.fileChanges?.length) continue;
+      const description = en ? "The runner recorded the operation \u201C" + op.label + "\u201D." : "Il runner ha registrato l\u2019operazione \xAB" + op.label + "\xBB.";
+      const group = item("explanation", [ui.el("p", "", description)]);
+      if (live && ["dispatched", "running", "awaiting_approval"].includes(op.state)) {
+        group.dataset.phase = op.state;
+        if (op.state !== "awaiting_approval") group.dataset.executing = "";
+      }
+      const entry = ui.el("div", "progress-record");
+      entry.append(operationRow(run2, op, { readEvidence: ui.readEvidence, targetName: ui.targetName, askAboutDiff: ui.askAboutDiff }, ui));
+      group.append(entry);
+      additional++;
+    }
     if (list.childElementCount > 999) list.dataset.long = "";
     for (const [ordinal, attempt] of progress.attempts ?? []) {
       const group = groups2.get(ordinal);
@@ -16957,7 +17119,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const target = index !== void 0 ? groups2.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
       if (target) group.append(stepReference(ui, target, recovered, attempt.retrying));
     }
-    return { list, actions: calls.length };
+    return { list, actions: calls.length + additional };
   }
   function modelActivity(ui, progress) {
     const { summary, liveStatus, taskLabel } = progress;
@@ -17059,7 +17221,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     });
   }
-  function operationRow(run, operation, access, ui) {
+  function isExecution(op) {
+    return ["command", "verify", "deploy", "write"].includes(op.kind);
+  }
+  function operationRow(run2, operation, access, ui) {
     const en = ui.document.documentElement.lang === "en", row = ui.el("details", "trace-operation");
     row.dataset.traceKey = operation.id;
     const label3 = ui.el("summary");
@@ -17068,16 +17233,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     heading.append(ui.el("span", "trace-operation-title", operation.label), expired ? ui.pill("expired", en ? "Approval expired" : "Approvazione scaduta") : ui.pill(operation.state, states[operation.state]?.[en ? 1 : 0] ?? operation.state));
     label3.append(heading);
     row.append(label3, ui.el("small", "trace-operation-meta", [
-      run.tasks.find((task) => task.id === operation.taskId)?.label,
+      run2.tasks.find((task) => task.id === operation.taskId)?.label,
       operation.resource?.path,
       operation.fullAccessApproved && "Full Access",
       ui.time(operation.startedAt)
     ].filter(Boolean).join(" \xB7 ")));
+    if (operation.fileChangesUnavailable) row.append(fileChangesWarning(ui));
     if (!operation.evidenceId) {
       row.append(ui.el("p", "fine-print", en ? "No execution receipt is available." : "Nessuna ricevuta di esecuzione disponibile."));
       return row;
     }
-    evidenceOnExpand(row, operation.evidenceId, run.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
+    evidenceOnExpand(row, operation.evidenceId, run2.id, operation.taskId, access.readEvidence, ui, (evidence, body) => {
       const records = Array.isArray(evidence.details?.execution) ? evidence.details.execution : [];
       for (const record of records) {
         if (record?.terminal?.command) body.append(terminalRow(record.terminal, ui, access.targetName?.(record.targetId) ?? record.targetId));
@@ -17092,35 +17258,32 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (evidence.output) body.append(ui.el("pre", "trace-output", evidence.output));
       }
     });
-    if (operation.fileChangesUnavailable) row.append(ui.el("small", "fine-print", en ? "File changes could not be measured for this command." : "Il runner non ha potuto rilevare i file cambiati da questo comando."));
     return row;
   }
-  function executionDetails(run, access, ui, onlyTask, separateFiles = false, shown) {
+  function executionDetails(run2, access, ui, onlyTask) {
     const en = ui.document.documentElement.lang === "en";
-    const tasks = onlyTask ? [onlyTask] : run.tasks;
-    const displayed = new Set(shown?.map((action) => action.evidenceId).filter(Boolean));
-    const ids = new Set(shown?.map((action) => action.id).filter(Boolean));
-    const operations = (run.operations ?? []).filter((op) => (op.fileChangesUnavailable || !ids.has(op.id) && !(op.evidenceId && displayed.has(op.evidenceId))) && (!onlyTask || onlyTask.id === op.taskId) && ["command", "verify", "deploy", "write"].includes(op.kind) && !(separateFiles && op.kind === "write" && op.fileChanges?.length));
+    const tasks = onlyTask ? [onlyTask] : run2.tasks;
+    const operations = (run2.operations ?? []).filter((op) => (!onlyTask || onlyTask.id === op.taskId) && isExecution(op));
     const operationReceipts = new Set(operations.map((operation) => operation.evidenceId).filter(Boolean));
-    const native = shown ? [] : tasks.flatMap((task) => (task.actions ?? []).filter((action) => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId))).map((action) => ({ task, action })));
+    const native = tasks.flatMap((task) => (task.actions ?? []).filter((action) => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId))).map((action) => ({ task, action })));
     const patches = /* @__PURE__ */ new Map();
-    for (const worktree of [...tasks.map((task) => task.worktree), run.worktree]) {
-      if (!separateFiles && worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0, 12) ?? "");
+    for (const worktree of [...tasks.map((task) => task.worktree), run2.worktree]) {
+      if (worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0, 12) ?? "");
     }
     if (!operations.length && !native.length && !patches.size) return;
     const panel = ui.el("details", "turn-trace");
     panel.dataset.traceKey = "execution";
-    panel.append(ui.el("summary", "", run.spec?.terminal || !patches.size && operations.every((operation) => operation.kind !== "write") ? en ? "Terminal" : "Terminale" : en ? "Terminal and code changes" : "Terminale e modifiche al codice"));
+    panel.append(ui.el("summary", "", run2.spec?.terminal || !patches.size && operations.every((operation) => operation.kind !== "write") ? en ? "Terminal" : "Terminale" : en ? "Terminal and code changes" : "Terminale e modifiche al codice"));
     for (const [id, commit] of patches) panel.append(ui.button(
       [en ? "Open candidate diff" : "Apri diff del candidato", commit].filter(Boolean).join(" \xB7 "),
       () => access.openArtifact(id, true),
       { className: "button small subtle", icon: "code" }
     ));
-    for (const operation of operations) panel.append(operationRow(run, operation, access, ui));
+    for (const operation of operations) panel.append(operationRow(run2, operation, access, ui));
     for (const { action, task } of native) panel.append(terminalRow(
       action.terminal,
       ui,
-      run.spec?.terminal ? "" : [task.inference?.providerLabel, task.label, action.status].filter(Boolean).join(" \xB7 ")
+      run2.spec?.terminal ? "" : [task.inference?.providerLabel, task.label, action.status].filter(Boolean).join(" \xB7 ")
     ));
     return panel;
   }
@@ -17143,14 +17306,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     });
   }
-  function fileActivity(run, evidence, access, ui) {
+  function fileActivity(run2, evidence, access, ui) {
     const en = ui.document.documentElement.lang === "en";
     const observations = [];
-    const tasks = new Map(run.tasks.map((task) => [task.id, task.label]));
+    const tasks = new Map(run2.tasks.map((task) => [task.id, task.label]));
     const paths2 = /* @__PURE__ */ new Set();
-    const legacy = new Map(evidence.filter((item) => item.runId === run.id && typeof item.details?.operationId === "string").map((item) => [item.details.operationId, item]));
+    const legacy = new Map(evidence.filter((item) => item.runId === run2.id && typeof item.details?.operationId === "string").map((item) => [item.details.operationId, item]));
     let truncated = false;
-    for (const operation of run.operations ?? []) {
+    for (const operation of run2.operations ?? []) {
       const receipt = legacy.get(operation.id);
       const exact = receipt?.taskId === operation.taskId && (!operation.evidenceId || receipt.id === operation.evidenceId) ? receipt : void 0;
       const changes = operation.fileChanges ?? legacyChanges(exact);
@@ -17161,7 +17324,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     const candidates2 = /* @__PURE__ */ new Map();
-    for (const workspace of [run.worktree, ...run.tasks.map((task) => task.worktree)]) {
+    for (const workspace of [run2.worktree, ...run2.tasks.map((task) => task.worktree)]) {
       if (workspace?.reviewArtifactId) candidates2.set(workspace.reviewArtifactId, workspace.candidateCommit?.slice(0, 12) ?? "");
       for (const path of workspace?.changedFiles ?? []) {
         if (paths2.has(path)) continue;
@@ -17188,7 +17351,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         open.setAttribute("aria-label", open.title);
         line.append(open);
       }
-      if (run.mode === "mission" && change.task) line.append(ui.el("small", "turn-file-task", change.task));
+      if (run2.mode === "mission" && change.task) line.append(ui.el("small", "turn-file-task", change.task));
       if (!operation || !evidenceId) return line;
       const row = ui.el("details", "turn-file-diff");
       row.dataset.traceKey = JSON.stringify(["file", operation.id, change.path]);
@@ -17197,7 +17360,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const summary = ui.el("summary");
       summary.append(line);
       row.append(summary);
-      evidenceOnExpand(row, evidenceId, run.id, operation.taskId, access.readEvidence, ui, (proof, body) => {
+      evidenceOnExpand(row, evidenceId, run2.id, operation.taskId, access.readEvidence, ui, (proof, body) => {
         const records = proof.details?.execution;
         const patch = Array.isArray(records) ? records.find((record) => record?.patch?.path === change.path)?.patch : void 0;
         if (typeof patch?.text !== "string" || !patch.text) {
@@ -17348,12 +17511,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function incompleteGeneration(code) {
     return code === "MODEL_IDLE_TIMEOUT" || code === "MODEL_STREAM_INCOMPLETE" || code === "OUTPUT_LIMIT";
   }
-  function reachedChatLimit(run) {
-    return run?.mode === "chat" && (run.errorCode === "TOOL_LIMIT" || run.errorCode === "BUDGET" || run.errorCode === "INFERENCE_INTERRUPTED" && /Limite di \d+ iterazioni tool raggiunto/i.test(run.error ?? ""));
+  function reachedChatLimit(run2) {
+    return run2?.mode === "chat" && (run2.errorCode === "TOOL_LIMIT" || run2.errorCode === "BUDGET" || run2.errorCode === "INFERENCE_INTERRUPTED" && /Limite di \d+ iterazioni tool raggiunto/i.test(run2.error ?? ""));
   }
-  function resumeHint(run, english, editor = false) {
+  function resumeHint(run2, english, editor = false) {
     if (editor) return english ? "Resume from the original folder in VS Code." : "Riprendi dalla cartella originale in VS Code.";
-    if (chatResumeNeedsBudget(run)) return english ? "Resume with a new call budget. Completed steps stay here." : "Riprendi con un nuovo budget di chiamate. I passaggi gi\xE0 completati restano qui.";
+    if (chatResumeNeedsBudget(run2)) return english ? "Resume with a new call budget. Completed steps stay here." : "Riprendi con un nuovo budget di chiamate. I passaggi gi\xE0 completati restano qui.";
     return english ? "Resume from the last saved step." : "Riprendi dall\u2019ultimo passaggio salvato.";
   }
   function resumeButton(ui, english, action) {
@@ -17431,7 +17594,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const attempted = !message.inference && (message.status === "streaming" || message.status === "error" || message.status === "cancelled");
         if (attempted) inference.append(ui.el("span", "message-route-status", english ? "Attempt" : "Tentativo"));
         const names2 = ui.el("span", "message-route-names record-fields");
-        if (ui.providerLabel) {
+        const identity3 = (label4) => label4.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+        if (ui.providerLabel && (!ui.modelLabel || identity3(ui.providerLabel) !== identity3(ui.modelLabel))) {
           names2.append(ui.el("span", "message-provider", ui.providerLabel));
         }
         names2.append(ui.el("span", "message-model", ui.modelLabel ?? ui.t("Modello precedente")));
@@ -17471,15 +17635,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         else if (!result2.actionId || !live) unlinked.push(result2);
       }
     }
-    const authorized = assistant && !revoked ? currentRun?.operations?.filter((op) => op.fullAccessApproved) : void 0;
-    const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
+    const executionRun = assistant && !revoked && currentRun?.mode === "chat" ? currentRun : void 0;
+    const progress = assistant && (!service || recorded?.length || executionRun?.operations?.length) && ui.run?.mode !== "mission" ? modelActivity(ui, {
       summary,
       actions: recorded,
       attempts: observed?.attempts,
       media,
       runId: message.runId,
       taskId: chatTask?.id,
-      authorized,
+      executionRun,
       timeline: revoked ? void 0 : chatTask?.timeline,
       finished: message.status === "complete" || currentRun?.status === "failed",
       liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
@@ -17522,8 +17686,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (!revoked && ui.run?.mode === "chat" && ui.readEvidence && !ui.previousAttempt) {
         const access = { links: ui.links, previewFile: ui.previewFile, readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
-        const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
-        if (execution) activity.append(execution);
         const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
         if (files) {
           files.classList.add("message-section");
@@ -17560,17 +17722,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (observed?.attempts.size && progress?.matches("details")) {
         heading.append(failureFilter(ui, progress, observed));
       }
-      const run = ui.run;
+      const run2 = ui.run;
       if (ui.loadActivity) {
         heading.append(ui.button(
           english ? "Load activity" : "Carica attivit\xE0",
           ui.loadActivity,
           { className: "message-footer-action operation-summary-details load-turn-activity", icon: "activity" }
         ));
-      } else if (observed?.hasActivity && run && !activity.querySelector('.message-tool-activity, [data-trace-key="execution"]') && !evidencePanel.childElementCount) {
+      } else if (observed?.hasActivity && run2 && !activity.querySelector(".message-tool-activity") && !evidencePanel.childElementCount) {
         heading.append(ui.button(
           english ? "Details" : "Dettagli",
-          () => ui.openRun(run),
+          () => ui.openRun(run2),
           { className: "message-footer-action operation-summary-details", icon: "activity" }
         ));
       }
@@ -17716,12 +17878,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return footer;
   }
-  function progressLabel(run, task, en, writing, reasoning, summary) {
-    const operations = run?.operations?.filter((op) => op.taskId === task?.id);
+  function progressLabel(run2, task, en, writing, reasoning, summary) {
+    const operations = run2?.operations?.filter((op) => op.taskId === task?.id);
     if (operations?.some((op) => op.state === "awaiting_approval")) return en ? "Awaiting approval" : "In attesa di approvazione";
-    if (run?.phase === "Ricerca sul web" || task?.actions?.some((a) => a.title === "web_search" && a.status === "running"))
+    if (run2?.phase === "Ricerca sul web" || task?.actions?.some((a) => a.title === "web_search" && a.status === "running"))
       return en ? "Searching the web" : "Ricerca sul web";
-    if (run?.phase === "Lettura del terminale" || run?.phase === "Esecuzione comando") return en ? "Running in the terminal" : "Esecuzione nel terminale";
+    if (run2?.phase === "Lettura del terminale" || run2?.phase === "Esecuzione comando") return en ? "Running in the terminal" : "Esecuzione nel terminale";
     if (operations?.some((op) => op.state === "running" || op.state === "dispatched") || task?.actions?.some((a) => a.status === "running" || a.status === "inProgress"))
       return en ? "Using tools" : "Uso degli strumenti";
     if (task?.status === "queued") return en ? "Waiting for model" : "In attesa del modello";
@@ -17730,40 +17892,42 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (reasoning) return en ? "Reasoning" : "Ragionamento in corso";
     return en ? "Preparing reply" : "Preparazione della risposta";
   }
-  function missionActivity(run, evidence, ui, reasoningStarts) {
+  function missionActivity(run2, evidence, ui, reasoningStarts) {
     const en = ui.document.documentElement.lang === "en";
     const section = ui.el("section", "mission-turn-activity");
-    section.dataset.activityRunId = run.id;
-    if (!closedRunStatuses.has(run.status) && run.status !== "interrupted") section.dataset.turnPending = "";
+    section.dataset.activityRunId = run2.id;
+    if (!closedRunStatuses.has(run2.status) && run2.status !== "interrupted") section.dataset.turnPending = "";
     section.setAttribute("aria-label", en ? "Mission activity" : "Attivit\xE0 della missione");
     const heading = ui.el("div", "mission-turn-heading");
-    heading.append(ui.el("strong", "", en ? "Mission activity" : "Attivit\xE0 della missione"), ui.el("span", "", run.phase));
+    heading.append(ui.el("strong", "", en ? "Mission activity" : "Attivit\xE0 della missione"), ui.el("span", "", run2.phase));
     section.append(heading);
-    for (const task of run.tasks) {
-      if (run.errorCode === "WORKSPACE_READ_REVOKED") break;
+    if (run2.errorCode === "WORKSPACE_READ_REVOKED") return section;
+    for (const task of run2.tasks) {
       const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
-      const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
+      const live = activeRunStatuses.has(run2.status) && task.status === "running" && task.control !== "paused";
       const panel = modelActivity(ui, {
-        runId: run.id,
+        runId: run2.id,
         taskId: task.id,
         summary: task.reasoningSummary,
         taskLabel: task.label,
         actions: task.actions,
         timeline: task.timeline,
-        finished: closedRunStatuses.has(run.status),
-        authorized: run.operations?.filter((op) => op.taskId === task.id && op.fullAccessApproved),
-        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
+        finished: closedRunStatuses.has(run2.status),
+        executionRun: run2,
+        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run2, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
       if (panel) {
         panel.dataset.traceKey = "summary-" + task.id;
         section.append(panel);
       }
     }
-    const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : void 0, ui);
+    const sources = webSourceDetails(run2.webResearch?.query === run2.webQuery ? run2.webResearch : void 0, ui);
     if (sources) section.append(sources);
-    const execution = executionDetails(run, ui, ui, void 0, true, run.tasks.flatMap((task) => task.actions ?? []));
-    if (execution) section.append(execution);
-    const files = fileActivity(run, evidence, ui, ui);
+    if (run2.operations?.length) {
+      const unassigned = modelActivity(ui, { runId: run2.id, executionRun: run2, taskLabel: en ? "Other operations" : "Altre operazioni" });
+      if (unassigned) section.append(unassigned);
+    }
+    const files = fileActivity(run2, evidence, ui, ui);
     if (files) section.append(files);
     addTurnCollapse(ui, section);
     return section;
@@ -17913,9 +18077,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     saved(chat) {
       return chat?.messages.some((m) => m.role === "user" && (this.run ? m.runId === this.run.id || m.id === this.run.sourceMessageId : !this.previouslyVisible.has(m.id) && m.text.trim() === this.text.trim() && (m.attachmentIds ?? []).join("/") === this.files.map((file) => file.id).join("/")));
     }
-    accept(run, queued) {
+    accept(run2, queued) {
       this.delivered = true;
-      if (run?.id && run.ownerId === this.scope.ownerId && run.projectId === this.scope.projectId && run.conversationId === this.scope.thread) this.run = run;
+      if (run2?.id && run2.ownerId === this.scope.ownerId && run2.projectId === this.scope.projectId && run2.conversationId === this.scope.thread) this.run = run2;
       this.status.textContent = queued ? this.english ? "Queued" : "In coda" : this.english ? "Sent" : "Inviato";
     }
     recover(action) {
@@ -17925,10 +18089,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     elements(chat, preview) {
       const elements = this.saved(chat) ? [] : [this.request];
-      const run = this.run;
-      if (run?.mode !== "chat" || !run.sourceMessageId || chat?.messages.some((m) => m.role === "assistant" && m.runId === run.id)) return elements;
-      const text = preview || (run.status === "succeeded" && run.intent === "service" ? run.summary : void 0);
-      if (!text && ["failed", "interrupted", "cancelled", "succeeded"].includes(run.status)) return elements;
+      const run2 = this.run;
+      if (run2?.mode !== "chat" || !run2.sourceMessageId || chat?.messages.some((m) => m.role === "assistant" && m.runId === run2.id)) return elements;
+      const text = preview || (run2.status === "succeeded" && run2.intent === "service" ? run2.summary : void 0);
+      if (!text && ["failed", "interrupted", "cancelled", "succeeded"].includes(run2.status)) return elements;
       if (!this.answer) {
         this.answer = this.bubble("assistant", "YED1Z");
         this.body = this.ui.el("div", "message-body message-content message-section");
@@ -17980,7 +18144,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     forget(chat, state) {
       for (const [id, entry] of this.waiting) {
-        if (chat.messages.some((message) => message.id === id) || state?.runs.some((run) => run.id === entry.runId && run.conversationId === chat.id)) this.waiting.delete(id);
+        if (chat.messages.some((message) => message.id === id) || state?.runs.some((run2) => run2.id === entry.runId && run2.conversationId === chat.id)) this.waiting.delete(id);
       }
     }
     pending(id) {
@@ -18030,11 +18194,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     /** Read an early stream only after the POST confirmed this exact turn.
      * Keep the frames for normal reconciliation, including overlap and withdrawal. */
-    preview(run) {
-      if (!run.sourceMessageId || run.mode !== "chat") return;
+    preview(run2) {
+      if (!run2.sourceMessageId || run2.mode !== "chat") return;
       for (const [id, entry] of this.waiting) {
-        if (entry.runId !== run.id || entry.projectId !== run.projectId || Date.now() - entry.since > 6e4) continue;
-        const message = { id, role: "assistant", runId: run.id, text: "", status: "streaming", createdAt: run.createdAt };
+        if (entry.runId !== run2.id || entry.projectId !== run2.projectId || Date.now() - entry.since > 6e4) continue;
+        const message = { id, role: "assistant", runId: run2.id, text: "", status: "streaming", createdAt: run2.createdAt };
         for (const frame of [...entry.frames].sort((a, b) => a.offset - b.offset)) {
           if (append(message, frame, this.previews) === "gap") break;
         }
@@ -18047,11 +18211,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.waiting.delete(id);
           continue;
         }
-        const run = state.runs.find((item) => item.id === pending.runId && item.projectId === pending.projectId && item.ownerId === state.user.id);
-        const chat = state.conversations.find((item) => item.id === run?.conversationId && item.ownerId === state.user.id && item.projectId === pending.projectId);
+        const run2 = state.runs.find((item) => item.id === pending.runId && item.projectId === pending.projectId && item.ownerId === state.user.id);
+        const chat = state.conversations.find((item) => item.id === run2?.conversationId && item.ownerId === state.user.id && item.projectId === pending.projectId);
         const message = chat?.messages.findLast((item) => item.id === id);
         if (message?.runId === pending.runId && message.status === "streaming" && message.role === "assistant") this.drain(message, pending);
-        else if (message || run && !chat) this.waiting.delete(id);
+        else if (message || run2 && !chat) this.waiting.delete(id);
       }
     }
     drain(message, pending) {
@@ -18094,15 +18258,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     article;
     sample;
     expires;
-    bind(run, article2) {
-      const task = run?.tasks.at(-1);
-      if (!run || !task || !article2?.hasAttribute("data-turn-pending") || task.control === "paused" || run.operations?.some((op) => op.taskId === task.id && op.state === "awaiting_approval")) {
+    bind(run2, article2) {
+      const task = run2?.tasks.at(-1);
+      if (!run2 || !task || !article2?.hasAttribute("data-turn-pending") || task.control === "paused" || run2.operations?.some((op) => op.taskId === task.id && op.state === "awaiting_approval")) {
         this.clear();
         this.article = this.runId = this.taskId = void 0;
         return;
       }
-      if (this.runId !== run.id || this.taskId !== task.id) this.clear();
-      this.runId = run.id;
+      if (this.runId !== run2.id || this.taskId !== task.id) this.clear();
+      this.runId = run2.id;
       this.taskId = task.id;
       if (article2 !== this.article) {
         this.article = article2;
@@ -18141,6 +18305,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         reading.textContent = sample ? measurements(sample, en) : "";
         if (sample) host.dataset.sample = sample.phase;
         else delete host.dataset.sample;
+        positionReading(host);
       }
     }
   };
@@ -18437,12 +18602,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         return true;
       };
       var render = render2;
-      const program = gl.createProgram();
+      const program2 = gl.createProgram();
       const shader = (type, source2) => {
         const part = gl.createShader(type);
         gl.shaderSource(part, source2);
         gl.compileShader(part);
-        gl.attachShader(program, part);
+        gl.attachShader(program2, part);
         gl.deleteShader(part);
       };
       shader(gl.VERTEX_SHADER, `#version 300 es
@@ -18466,9 +18631,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         vec3 normal = normalize(cross(dFdx(point), dFdy(point)));
         color = vec4(texture(asset, tex).rgb * (0.62 + 0.38 * abs(normal.z)), 1.);
       }`);
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error("Shader unavailable");
-      gl.useProgram(program);
+      gl.linkProgram(program2);
+      if (!gl.getProgramParameter(program2, gl.LINK_STATUS)) throw Error("Shader unavailable");
+      gl.useProgram(program2);
       gl.enable(gl.DEPTH_TEST);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -18484,7 +18649,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-      const scale = gl.getUniformLocation(program, "scale");
+      const scale = gl.getUniformLocation(program2, "scale");
       return { ...software, render: render2, dispose };
     } catch {
       dispose();
@@ -18795,8 +18960,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return Object.hasOwn(types, type) ? types[type][Number(english)] : type;
   }
   var mediaTitle = (english) => catalogTitles(english).creative;
-  function mediaChoices(models, words, english) {
-    if (!words.length) return models;
+  function mediaChoices(models, words2, english) {
+    if (!words2.length) return models;
     return models.filter((model) => {
       const terms = [
         model.name,
@@ -18812,7 +18977,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         ...creativeGroups([model], english).map((group) => group.title),
         ...model.types.flatMap((type) => [mediaTypeLabel(type, false), mediaTypeLabel(type, true)])
       ].join(" ").toLocaleLowerCase();
-      return words.every((word2) => terms.includes(word2));
+      return words2.every((word2) => terms.includes(word2));
     });
   }
   function mediaDetails(model, english, indicateBusy = true) {
@@ -19410,13 +19575,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       ...media.length ? [{ value: "media", label: mediaTitle(english) }] : [],
       ...[...types2].map((type) => ({ value: type, label: mediaTypeLabel(type, english) }))
     ];
-    function selectMedia(words, kind, source) {
+    function selectMedia(words2, kind, source) {
       const result2 = /* @__PURE__ */ new Map();
       for (const [id, models] of byHost) {
         if (source && id !== source) continue;
         const section = families.get(id);
         const host = [section.title, section.detail, ...section.aliases ?? []].join(" ").toLocaleLowerCase();
-        const matches = mediaChoices(models, words.filter((word2) => !host.includes(word2)), english).filter((m) => !kind || kind === "media" || m.types.some((type) => type === kind));
+        const matches = mediaChoices(models, words2.filter((word2) => !host.includes(word2)), english).filter((m) => !kind || kind === "media" || m.types.some((type) => type === kind));
         if (matches.length) result2.set(id, matches);
       }
       return result2;
@@ -20060,10 +20225,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     function orchestration() {
       const cards = [];
-      const run = context.turn?.(), catalog = context.catalog?.();
-      if (run && catalog && run.conversationId === context.conversationId && run.ownerId === catalog.user.id) {
+      const run2 = context.turn?.(), catalog = context.catalog?.();
+      if (run2 && catalog && run2.conversationId === context.conversationId && run2.ownerId === catalog.user.id) {
         const active = el("section", "status-account");
-        active.append(el("h3", "", t("Ultimo turno della chat", "Latest chat turn")), turnOrchestration(doc, english, run, catalog));
+        active.append(el("h3", "", t("Ultimo turno della chat", "Latest chat turn")), turnOrchestration(doc, english, run2, catalog));
         cards.push(active);
       } else cards.push(note(t("Nessun turno in questa chat.", "No turns in this chat.")));
       const devices = el("section", "status-account");
@@ -20416,16 +20581,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   };
 
   // web/chat/download-approvals.ts
-  function pendingDownload(a, run) {
+  function pendingDownload(a, run2) {
     const d = a.download;
-    if (!d || a.status !== "pending" || a.kind !== "write" || !a.digest || !a.operationId || !(Date.parse(a.expiresAt) > Date.now()) || !/^[a-f0-9]{64}$/i.test(d.sha256) || !run || run.mode !== "chat" || run.id !== a.runId || run.projectId !== a.projectId || run.ownerId !== a.ownerId || run.spec?.targetId !== d.targetId) return;
+    if (!d || a.status !== "pending" || a.kind !== "write" || !a.digest || !a.operationId || !(Date.parse(a.expiresAt) > Date.now()) || !/^[a-f0-9]{64}$/i.test(d.sha256) || !run2 || run2.mode !== "chat" || run2.id !== a.runId || run2.projectId !== a.projectId || run2.ownerId !== a.ownerId || run2.spec?.targetId !== d.targetId) return;
     try {
       const source = new URL(d.url);
       if (source.protocol !== "https:" || source.username || source.password || source.search || source.hash) return;
     } catch {
       return;
     }
-    const op = run.operations?.find((item) => item.id === a.operationId);
+    const op = run2.operations?.find((item) => item.id === a.operationId);
     const destination = op?.resource?.path;
     if (!op || op.state !== "awaiting_approval" || op.kind !== "write" || op.taskId !== a.taskId || !op.approvalIds?.includes(a.id) || !destination?.endsWith("/" + d.workspace + "/" + d.path)) return;
     return {
@@ -20568,10 +20733,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/file-preview.ts
-  async function changedFileSource(api, run, operation, proof, path) {
+  async function changedFileSource(api, run2, operation, proof, path) {
     const mime = previewMime(path);
     const details = proof.details;
-    if (!mime || !details || proof.projectId !== run.projectId || proof.runId !== run.id || proof.taskId !== operation.taskId || details.operationId !== operation.id || operation.evidenceId && proof.id !== operation.evidenceId || !Array.isArray(details.fileChanges) || !path || path.split("/").some((part) => !part || part === "." || part === ".." || /[:\\\p{Cc}]/u.test(part))) return;
+    if (!mime || !details || proof.projectId !== run2.projectId || proof.runId !== run2.id || proof.taskId !== operation.taskId || details.operationId !== operation.id || operation.evidenceId && proof.id !== operation.evidenceId || !Array.isArray(details.fileChanges) || !path || path.split("/").some((part) => !part || part === "." || part === ".." || /[:\\\p{Cc}]/u.test(part))) return;
     const changes = details.fileChanges.filter((change) => change?.path === path);
     const sha256 = changes[0]?.sha256;
     if (changes.length !== 1 || !previewDigest(sha256)) return;
@@ -20581,7 +20746,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const base = "/api/media/" + details.mediaJobId;
       if (!isMediaManifest(base)) return;
       const job = await api.request("GET", base);
-      if (job?.job_id !== details.mediaJobId || job.conversationId !== run.conversationId || job.status !== "succeeded" || !Array.isArray(job.outputs)) return;
+      if (job?.job_id !== details.mediaJobId || job.conversationId !== run2.conversationId || job.status !== "succeeded" || !Array.isArray(job.outputs)) return;
       const index = details.outputIndex ?? (job.outputs.length === 1 ? 0 : void 0);
       if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0) return;
       const output = job.outputs[index];
@@ -20594,22 +20759,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         download: api.downloadFile ? () => api.downloadFile(base + "/files/" + output.name, output.name) : void 0
       };
     }
-    const spec = run.spec;
-    if (!spec || run.worktree || run.tasks.find((task) => task.id === operation.taskId)?.worktree) return;
+    const spec = run2.spec;
+    if (!spec || run2.worktree || run2.tasks.find((task) => task.id === operation.taskId)?.worktree) return;
     let workspace;
     if (spec.editorWorkspace) {
-      const target = { userId: run.ownerId, conversationId: run.conversationId, path: spec.editorWorkspace.path };
+      const target = { userId: run2.ownerId, conversationId: run2.conversationId, path: spec.editorWorkspace.path };
       workspace = await api.desktopPreview?.(target, path, sha256);
     } else {
       const scope = spec.serverScope;
-      const endpoint2 = scope ? "/api/workbench/servers/" + encodeURIComponent(scope.serverId) : "/api/projects/" + encodeURIComponent(run.projectId);
+      const endpoint2 = scope ? "/api/workbench/servers/" + encodeURIComponent(scope.serverId) : "/api/projects/" + encodeURIComponent(run2.projectId);
       const requested = scope ? scope.path.replace(/\/$/, "") + "/" + path : path;
       workspace = await api.request("GET", endpoint2 + "/file?path=" + encodeURIComponent(requested) + "&previewSha256=" + sha256);
     }
     if (!workspace || workspace.sha256 !== sha256 || workspace.mediaMime !== mime || !Number.isSafeInteger(workspace.bytes) || workspace.bytes < 1) return;
     return { file: { name, sha256, mime, bytes: workspace.bytes }, read: async () => workspace.content };
   }
-  function changedFilePreview(api, ui, run, operation, proof, path) {
+  function changedFilePreview(api, ui, run2, operation, proof, path) {
     const en = ui.document.documentElement.lang === "en";
     const box = ui.el("div", "turn-file-preview");
     const status = ui.el("small", "fine-print", en ? "Loading preview\u2026" : "Caricamento anteprima\u2026");
@@ -20618,7 +20783,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const unavailable = en ? "Preview unavailable for this version." : "Anteprima non disponibile per questa versione.";
     async function load() {
       try {
-        const source = await changedFileSource(api, run, operation, proof, path);
+        const source = await changedFileSource(api, run2, operation, proof, path);
         if (!box.isConnected) return;
         if (!source) {
           status.textContent = unavailable;
@@ -20727,20 +20892,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.render();
       });
     }
-    update(run, selected, ui, selectTask, routeLabel) {
-      const changed = this.run?.id !== run.id;
+    update(run2, selected, ui, selectTask, routeLabel) {
+      const changed = this.run?.id !== run2.id;
       if (changed) {
         this.page = 0;
         this.search.value = "";
         this.status.value = "all";
         this.roles.value = "";
       }
-      this.run = run;
+      this.run = run2;
       this.ui = ui;
       this.selectTask = selectTask;
       this.routeLabel = routeLabel;
       const role = this.roles.value;
-      const choices = new Map(run.tasks.map((task) => [task.roleId ?? task.role, taskRoleLabel(task, ui.roleLabels)]));
+      const choices = new Map(run2.tasks.map((task) => [task.roleId ?? task.role, taskRoleLabel(task, ui.roleLabels)]));
       const signature = JSON.stringify([...choices]);
       if (this.roles.dataset.choices !== signature) {
         this.roles.replaceChildren();
@@ -20756,7 +20921,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.roles.dataset.choices = signature;
       }
       if (selected && selected !== this.selected) {
-        const task = run.tasks.find((t) => t.id === selected);
+        const task = run2.tasks.find((t) => t.id === selected);
         if (task && !taskMatches(task, this.status.value, this.roles.value, this.search.value)) {
           this.status.value = "all";
           this.roles.value = "";
@@ -20772,16 +20937,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return this.run?.tasks.filter((task) => taskMatches(task, this.status.value, this.roles.value, this.search.value.trim())) ?? [];
     }
     render() {
-      const ui = this.ui, run = this.run;
-      if (!run) return;
+      const ui = this.ui, run2 = this.run;
+      if (!run2) return;
       const en = ui.document.documentElement.lang === "en";
       const tasks = this.filtered();
       this.page = Math.max(0, Math.min(this.page, Math.max(0, Math.ceil(tasks.length / TASK_PAGE_SIZE) - 1)));
-      this.counts.hidden = run.tasks.length <= 5;
+      this.counts.hidden = run2.tasks.length <= 5;
       this.filters.hidden = this.counts.hidden && !this.search.value && this.status.value === "all" && !this.roles.value;
       this.paging.hidden = tasks.length <= TASK_PAGE_SIZE;
       this.counts.replaceChildren();
-      for (const [value, name] of [[run.tasks.length, en ? "planned" : "pianificate"], [run.tasks.filter((t) => taskState(t) === "running").length, en ? "active" : "attive"], [run.tasks.filter((t) => taskState(t) === "queued").length, en ? "queued" : "in coda"], [run.tasks.filter((t) => taskState(t) === "succeeded").length, en ? "done" : "concluse"]]) {
+      for (const [value, name] of [[run2.tasks.length, en ? "planned" : "pianificate"], [run2.tasks.filter((t) => taskState(t) === "running").length, en ? "active" : "attive"], [run2.tasks.filter((t) => taskState(t) === "queued").length, en ? "queued" : "in coda"], [run2.tasks.filter((t) => taskState(t) === "succeeded").length, en ? "done" : "concluse"]]) {
         const stat = ui.el("span");
         stat.append(ui.el("strong", "", String(value)), " " + name);
         this.counts.append(stat);
@@ -20810,7 +20975,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const footer = ui.el("div", "task-footer");
         footer.append(ui.el("span", "task-model", [this.counts.hidden && role !== task.label ? role : "", model].filter(Boolean).join(" \xB7 ")), ui.el("span", "", ui.labels[state] ?? state));
         button.append(heading, footer);
-        if (task.dependencies.length) button.append(ui.el("p", "task-deps", (en ? "After: " : "Dopo: ") + task.dependencies.map((id) => run.tasks.find((t) => t.id === id)?.label ?? id).join(" \xB7 ")));
+        if (task.dependencies.length) button.append(ui.el("p", "task-deps", (en ? "After: " : "Dopo: ") + task.dependencies.map((id) => run2.tasks.find((t) => t.id === id)?.label ?? id).join(" \xB7 ")));
         button.addEventListener("click", () => this.selectTask(task.id));
         item.append(button);
         this.list.append(item);
@@ -20823,14 +20988,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
   };
   var browsers = /* @__PURE__ */ new WeakMap();
-  function taskBrowser(host, run, selected, ui, selectTask, routeLabel) {
+  function taskBrowser(host, run2, selected, ui, selectTask, routeLabel) {
     let browser = browsers.get(host);
     if (!browser || browser.root.lang !== ui.document.documentElement.lang) {
       browser = new TaskBrowser(ui);
       browser.root.lang = ui.document.documentElement.lang;
       browsers.set(host, browser);
     }
-    browser.update(run, selected, ui, selectTask, routeLabel);
+    browser.update(run2, selected, ui, selectTask, routeLabel);
     return browser.root;
   }
 
@@ -20840,56 +21005,56 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const focusedControl = body.contains(ui.document.activeElement) ? ui.document.activeElement : void 0;
     const focusedTask = body.contains(ui.document.activeElement) ? ui.document.activeElement?.closest("[data-graph-task], [data-task-id]") : void 0;
     const focusKey = focusedTask?.getAttribute("data-graph-task") ?? focusedTask?.getAttribute("data-task-id");
-    const run = options.run;
+    const run2 = options.run;
     body.replaceChildren(...options.approvals);
-    if (!run) return;
+    if (!run2) return;
     const card = ui.el("div", "run-card");
     const header = ui.el("div", "row spread");
-    header.append(ui.el("h3", "", ui.t("Avanzamento")), ui.pill(run.status));
+    header.append(ui.el("h3", "", ui.t("Avanzamento")), ui.pill(run2.status));
     card.append(header);
-    if (run.spec?.releaseProfile?.label) card.append(ui.el("p", "fine-print", run.spec.releaseProfile.label));
-    const complete = run.tasks.filter((item) => item.status === "succeeded").length;
-    if (run.tasks.length) {
-      const meter = ui.progress(complete / run.tasks.length * 100);
+    if (run2.spec?.releaseProfile?.label) card.append(ui.el("p", "fine-print", run2.spec.releaseProfile.label));
+    const complete = run2.tasks.filter((item) => item.status === "succeeded").length;
+    if (run2.tasks.length) {
+      const meter = ui.progress(complete / run2.tasks.length * 100);
       meter.classList.add("progress-line");
-      card.append(meter, ui.el("div", "progress-copy", ui.t`${complete}/${run.tasks.length} attività`));
+      card.append(meter, ui.el("div", "progress-copy", ui.t`${complete}/${run2.tasks.length} attività`));
     }
     const controls = ui.el("div", "run-controls");
-    if (activeRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Pausa"), () => options.runAction(run, "pause"), { className: "button small subtle", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Guida"), () => options.steerDialog(run), { className: "button small subtle", icon: "edit", disabled: !options.canWrite }), ui.button("Stop", () => options.runAction(run, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
-    else if (["paused", "interrupted"].includes(run.status)) controls.append(ui.button(ui.t("Riprendi"), () => options.runAction(run, "resume"), { className: "button small primary", icon: "play", disabled: !options.canWrite || !!run.operations?.some((operation) => operation.state === "uncertain") }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
-    else if (run.status === "awaiting_release") controls.append(ui.button(ui.t("Esamina la consegna"), options.openReleases, { className: "button small primary", icon: "rocket" }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small subtle", disabled: !options.canWrite }));
-    else if (!closedRunStatuses.has(run.status)) controls.append(ui.button(ui.t("Metti in pausa"), () => options.runAction(run, "pause"), { className: "button small", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Annulla"), () => options.runAction(run, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
+    if (activeRunStatuses.has(run2.status)) controls.append(ui.button(ui.t("Pausa"), () => options.runAction(run2, "pause"), { className: "button small subtle", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Guida"), () => options.steerDialog(run2), { className: "button small subtle", icon: "edit", disabled: !options.canWrite }), ui.button("Stop", () => options.runAction(run2, "cancel"), { className: "button small danger", icon: "stop", disabled: !options.canWrite }));
+    else if (["paused", "interrupted"].includes(run2.status)) controls.append(ui.button(ui.t("Riprendi"), () => options.runAction(run2, "resume"), { className: "button small primary", icon: "play", disabled: !options.canWrite || !!run2.operations?.some((operation) => operation.state === "uncertain") }), ui.button(ui.t("Annulla"), () => options.runAction(run2, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
+    else if (run2.status === "awaiting_release") controls.append(ui.button(ui.t("Esamina la consegna"), options.openReleases, { className: "button small primary", icon: "rocket" }), ui.button(ui.t("Annulla"), () => options.runAction(run2, "cancel"), { className: "button small subtle", disabled: !options.canWrite }));
+    else if (!closedRunStatuses.has(run2.status)) controls.append(ui.button(ui.t("Metti in pausa"), () => options.runAction(run2, "pause"), { className: "button small", icon: "pause", disabled: !options.canWrite }), ui.button(ui.t("Annulla"), () => options.runAction(run2, "cancel"), { className: "button small danger", disabled: !options.canWrite }));
     if (options.accessDialog) {
-      controls.append(ui.button(ui.t("Accesso alla missione"), () => options.accessDialog(run), { className: "button small subtle", icon: "people" }));
+      controls.append(ui.button(ui.t("Accesso alla missione"), () => options.accessDialog(run2), { className: "button small subtle", icon: "people" }));
     }
-    if (run.phase && run.phase !== run.status && !closedRunStatuses.has(run.status)) card.append(ui.el("p", "run-phase", run.phase));
-    if (run.background && run.spec?.acceptanceCriteria) {
+    if (run2.phase && run2.phase !== run2.status && !closedRunStatuses.has(run2.status)) card.append(ui.el("p", "run-phase", run2.phase));
+    if (run2.background && run2.spec?.acceptanceCriteria) {
       const english = ui.document.documentElement.lang === "en";
       const checkpoint = ui.el("details", "mission-checkpoint");
-      checkpoint.append(ui.el("summary", "", english ? "Objective and checkpoint" : "Obiettivo e checkpoint"), ui.el("p", "", run.spec.acceptanceCriteria));
-      const completed = run.tasks.filter((task) => task.status === "succeeded" && task.endedAt).sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
-      const next = run.tasks.find((task) => task.status === "running") ?? run.tasks.find((task) => task.status === "queued" || task.status === "blocked");
+      checkpoint.append(ui.el("summary", "", english ? "Objective and checkpoint" : "Obiettivo e checkpoint"), ui.el("p", "", run2.spec.acceptanceCriteria));
+      const completed = run2.tasks.filter((task) => task.status === "succeeded" && task.endedAt).sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
+      const next = run2.tasks.find((task) => task.status === "running") ?? run2.tasks.find((task) => task.status === "queued" || task.status === "blocked");
       if (completed) checkpoint.append(ui.el("p", "fine-print", (english ? "Last completed step \xB7 " : "Ultima tappa completata \xB7 ") + completed.label));
       if (next) checkpoint.append(ui.el("p", "fine-print", (english ? "Next step \xB7 " : "Prossima tappa \xB7 ") + next.label));
-      if (run.verification?.verifiedAt) checkpoint.append(ui.el("p", "fine-print", (english ? "Verified \xB7 " : "Verificato \xB7 ") + (run.verification.gitCommit?.slice(0, 12) ?? new Date(run.verification.verifiedAt).toLocaleString())));
-      checkpoint.append(ui.el("p", "fine-print", (english ? "Deadline \xB7 " : "Scadenza \xB7 ") + new Date(run.background.deadlineAt).toLocaleString()));
+      if (run2.verification?.verifiedAt) checkpoint.append(ui.el("p", "fine-print", (english ? "Verified \xB7 " : "Verificato \xB7 ") + (run2.verification.gitCommit?.slice(0, 12) ?? new Date(run2.verification.verifiedAt).toLocaleString())));
+      checkpoint.append(ui.el("p", "fine-print", (english ? "Deadline \xB7 " : "Scadenza \xB7 ") + new Date(run2.background.deadlineAt).toLocaleString()));
       card.append(checkpoint);
     }
-    if (run.error) card.append(ui.el("p", "fine-print", run.error));
+    if (run2.error) card.append(ui.el("p", "fine-print", run2.error));
     if (controls.childElementCount) card.append(controls);
     body.append(card);
-    options.renderRunOperations(body, run, true);
-    if (run.tasks.length) {
+    options.renderRunOperations(body, run2, true);
+    if (run2.tasks.length) {
       body.append(ui.el("h3", "eyebrow drawer-task-heading", ui.t("AGENTI E DIPENDENZE")));
-      if (run.tasks.length > 1) body.append(renderTaskGraph(run, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
-      body.append(taskBrowser(body, run, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
-    } else if (activeRunStatuses.has(run.status)) body.append(ui.el("p", "drawer-empty", ui.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
+      if (run2.tasks.length > 1) body.append(renderTaskGraph(run2, ui, { selectedTaskId: options.selectedTaskId, width: options.width, selectTask: options.selectTask }));
+      body.append(taskBrowser(body, run2, options.selectedTaskId, ui, options.selectTask, options.routeLabel));
+    } else if (activeRunStatuses.has(run2.status)) body.append(ui.el("p", "drawer-empty", ui.t("L\u2019orchestratore sta preparando il piano di lavoro.")));
     body.scrollTop = scrollTop;
     if (focusedControl?.isConnected && body.contains(focusedControl)) focusedControl.focus({ preventScroll: true });
     if (focusKey) Array.from(body.querySelectorAll("[data-graph-task], [data-task-id]")).find((element) => (focusedTask?.hasAttribute("data-graph-task") ? element.getAttribute("data-graph-task") : element.getAttribute("data-task-id")) === focusKey)?.focus({ preventScroll: true });
   }
   function renderAgentDetail(target, ui, options) {
-    const { run, historical } = options;
+    const { run: run2, historical } = options;
     const sameTask = target.dataset.detailTask === options.selectedTaskId;
     const previous = sameTask && target.querySelector("details.model-progress");
     const scrollTop = sameTask && target.dataset.detailTab === options.tab ? target.scrollTop : 0;
@@ -20901,10 +21066,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const expanded = sameTask ? [...target.querySelectorAll("details[data-detail-section][open]")].map((item) => item.dataset.detailSection) : [];
     target.dataset.detailTask = options.selectedTaskId;
     target.dataset.detailTab = options.tab;
-    const task = run?.tasks.find((item) => item.id === options.selectedTaskId);
+    const task = run2?.tasks.find((item) => item.id === options.selectedTaskId);
     target.replaceChildren();
     target.hidden = !task;
-    if (!task || !run) return;
+    if (!task || !run2) return;
     const heading = ui.el("div", "row task-detail-heading");
     const back = ui.button("", options.close, options.drawer ? { className: "icon-button task-detail-back", icon: "back", title: ui.t("Torna alle attivit\xE0") } : { className: "icon-button", icon: "close", title: ui.t("Chiudi dettaglio agente") });
     if (options.drawer) heading.append(back, ui.el("h3", "", task.label));
@@ -20915,17 +21080,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const meta = ui.el("dl", "detail-meta");
     const coordinatorPlan = task.routeId === "service";
     const deterministic = coordinatorPlan || ["tester", "release"].includes(task.role);
-    const targetConfig = options.data?.targets.find((item) => item.id === (run.spec?.targetId ?? options.project?.targetId));
+    const targetConfig = options.data?.targets.find((item) => item.id === (run2.spec?.targetId ?? options.project?.targetId));
     const names2 = serverNames(options.data ?? {}, ui.document.documentElement.lang);
     const provider = options.data?.providers.find((item) => item.id === route?.providerId);
     const nodes = route && (provider ? inferenceNodeIds(route, provider, options.data?.resourceGroups ?? []) : route.nodeIds);
     const nodeNames = nodes?.map((id) => names2.node(id) ?? id).join(", ");
-    const serverId = run.spec?.serverScope?.serverId ?? run.spec?.serverId ?? (run.spec?.editorWorkspace?.windowRoot ? void 0 : options.project?.serverId);
-    const serverLabel = serverId && names2.registration(serverId) || names2.runTarget(run) || targetConfig && (names2.target(targetConfig.id) ?? targetConfig.label);
-    const workspace = task.worktree?.workspace ?? run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace ?? options.project?.workspace ?? ".");
-    for (const [label3, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run.mode === "mission" ? `${serverLabel} \xB7 ${workspace}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label3), ui.el("dd", "", text));
-    if (run.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run.id));
-    const taskWorktree = task.worktree ?? run.worktree;
+    const serverId = run2.spec?.serverScope?.serverId ?? run2.spec?.serverId ?? (run2.spec?.editorWorkspace?.windowRoot ? void 0 : options.project?.serverId);
+    const serverLabel = serverId && names2.registration(serverId) || names2.runTarget(run2) || targetConfig && (names2.target(targetConfig.id) ?? targetConfig.label);
+    const workspace = task.worktree?.workspace ?? run2.worktree?.workspace ?? (run2.spec?.editorWorkspace?.windowRoot ? run2.spec.editorWorkspace.path : run2.spec?.workspace ?? options.project?.workspace ?? ".");
+    for (const [label3, text] of [[ui.t("Agente"), taskRoleLabel(task, ui.roleLabels)], [deterministic ? ui.t("Motore") : ui.t("Modello"), coordinatorPlan ? "Coordinator" : deterministic ? task.role === "tester" ? ui.t("Verifica eseguibile") : ui.t("Controller di rilascio") : route?.label ?? (task.routeId || "\u2014")], ["Account", deterministic ? "\u2014" : account?.label ?? "\u2014"], [ui.t("Inferenza"), nodeNames || (route && !deterministic ? ui.t("Provider remoto") : "\u2014")], ["Workspace", !coordinatorPlan && serverLabel && run2.mode === "mission" ? `${serverLabel} \xB7 ${workspace}` : "\u2014"], [ui.t("Stato"), taskPaused(task) ? ui.t("In pausa") : ui.labels[task.status] ?? task.status]]) meta.append(ui.el("dt", "", label3), ui.el("dd", "", text));
+    if (run2.mode === "mission") meta.append(ui.el("dt", "", ui.t("Missione")), ui.el("dd", "", run2.id));
+    const taskWorktree = task.worktree ?? run2.worktree;
     if (taskWorktree) {
       meta.append(ui.el("dt", "", "Base Git"), ui.el("dd", "", taskWorktree.baseCommit.slice(0, 12)));
       if (taskWorktree.candidateCommit) meta.append(ui.el("dt", "", ui.t("Candidato Git")), ui.el("dd", "", taskWorktree.candidateCommit.slice(0, 12)));
@@ -20959,9 +21124,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     provenance.open = routingOpened;
     provenance.append(ui.el("summary", "", (ui.document.documentElement.lang === "en" ? "Execution \xB7 " : "Esecuzione \xB7 ") + (coordinatorPlan ? "Coordinator" : route?.label ?? task.routeId)), routePanel);
     target.append(provenance);
-    const waitingForModel = run.background && run.status === "paused" && run.errorCode === "MISSION_MODEL_WAIT" && task.status === "blocked";
+    const waitingForModel = run2.background && run2.status === "paused" && run2.errorCode === "MISSION_MODEL_WAIT" && task.status === "blocked";
     if (!historical && !deterministic && (task.status === "queued" || taskPaused(task) || waitingForModel)) target.append(ui.button(ui.t("Cambia modello"), () => options.modelDialog(task), { className: "text-button", disabled: !options.operator }));
-    const individualControl = !historical && options.operator && (!!task.roleId || ["researcher", "coder"].includes(task.role)) && run.mode === "mission" && activeRunStatuses.has(run.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
+    const individualControl = !historical && options.operator && (!!task.roleId || ["researcher", "coder"].includes(task.role)) && run2.mode === "mission" && activeRunStatuses.has(run2.status) && (taskPaused(task) || ["queued", "running"].includes(task.status));
     if (individualControl) {
       const controls = ui.el("div", "run-controls agent-controls");
       controls.append(ui.button(taskPaused(task) ? ui.t("Riprendi agente") : ui.t("Pausa agente"), () => options.taskAction(task, taskPaused(task) ? "resume" : "pause"), { className: `button small ${taskPaused(task) ? "primary" : "subtle"}`, icon: taskPaused(task) ? "play" : "pause" }), ui.button(ui.t("Istruzione"), () => options.taskSteerDialog(task), { className: "button small subtle", icon: "edit" }), ui.button(ui.t("Annulla"), () => options.taskAction(task, "cancel"), { className: "button small danger", icon: "stop", title: ui.t("Annulla questa attivit\xE0 e ferma le attivit\xE0 dipendenti") }));
@@ -20972,15 +21137,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     instruction.dataset.detailSection = "instruction";
     instruction.append(ui.el("summary", "", en ? "Assignment and scope" : "Incarico e ambito"), ui.el("p", "", task.instruction));
     if (task.roleDefinition) instruction.append(ui.el("p", "fine-print", `${task.roleDefinition.name} \xB7 ${task.roleDefinition.authority} \xB7 ${en ? "profile version" : "profilo versione"} ${task.roleVersion ?? "\u2014"}`));
-    if (task.parentTaskId) instruction.append(ui.el("p", "fine-print", (en ? "Delegated by: " : "Delegato da: ") + (run.tasks.find((item) => item.id === task.parentTaskId)?.label ?? task.parentTaskId)));
+    if (task.parentTaskId) instruction.append(ui.el("p", "fine-print", (en ? "Delegated by: " : "Delegato da: ") + (run2.tasks.find((item) => item.id === task.parentTaskId)?.label ?? task.parentTaskId)));
     target.append(instruction);
     const evidence = options.data?.evidence.filter((item) => task.evidenceIds.includes(item.id)) ?? [];
     const available = {
       output: true,
-      events: !closedRunStatuses.has(run.status) || options.events.some((item) => item.taskId === task.id) || !!run.operations?.some((item) => item.taskId === task.id),
+      events: !closedRunStatuses.has(run2.status) || options.events.some((item) => item.taskId === task.id) || !!run2.operations?.some((item) => item.taskId === task.id),
       discussion: !!options.discussion,
       context: !!task.context,
-      changes: !!(taskWorktree?.reviewArtifactId || run.worktree?.reviewArtifactId || taskWorktree?.changedFiles?.length || run.integration?.some((item) => item.taskId === task.id)),
+      changes: !!(taskWorktree?.reviewArtifactId || run2.worktree?.reviewArtifactId || taskWorktree?.changedFiles?.length || run2.integration?.some((item) => item.taskId === task.id)),
       evidence: evidence.length > 0,
       routing: false
     };
@@ -20996,20 +21161,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       tabs.append(button);
     }
     target.append(tabs);
-    if (!historical && tab === "output" && run.errorCode !== "WORKSPACE_READ_REVOKED") {
-      const live = activeRunStatuses.has(run.status) && task.status === "running" && task.control !== "paused";
+    if (!historical && tab === "output" && run2.errorCode !== "WORKSPACE_READ_REVOKED") {
+      const live = activeRunStatuses.has(run2.status) && task.status === "running" && task.control !== "paused";
       const steps = modelActivity({
         ...ui,
         readEvidence: options.readEvidence,
         copyText: options.copyText,
-        targetName: (id) => names2.runTarget(run, id)
+        targetName: (id) => names2.runTarget(run2, id)
       }, {
-        runId: run.id,
+        runId: run2.id,
         taskId: task.id,
         actions: task.actions,
         summary: task.reasoningSummary,
         timeline: task.timeline,
-        finished: closedRunStatuses.has(run.status),
+        finished: closedRunStatuses.has(run2.status),
         liveStatus: live ? en ? "In progress" : "In corso" : void 0
       });
       if (steps) {
@@ -21044,10 +21209,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     } else if (tab === "routing") {
       if (!task.routing) target.append(ui.el("p", "fine-print", en ? "The coordinator records the effective route when dispatching this task." : "Il coordinator registra la rotta effettiva quando invia questa attivit\xE0."));
     } else if (tab === "discussion") {
-      if (!historical && options.discussion) options.discussion(target, run, task);
+      if (!historical && options.discussion) options.discussion(target, run2, task);
       else target.append(ui.el("p", "fine-print", en ? "Messages are available in the current mission. This is a historical snapshot." : "I messaggi sono consultabili nella missione corrente. Questa \xE8 una vista storica."));
     } else if (tab === "changes") {
-      const worktree = task.worktree ?? run.worktree;
+      const worktree = task.worktree ?? run2.worktree;
       if (worktree) target.append(ui.el("p", "fine-print", task.worktree ? en ? "Changes in this task\u2019s isolated checkout." : "Modifiche nel checkout isolato di questa attivit\xE0." : en ? "Changes in the mission candidate; they are not attributed to this task alone." : "Modifiche del candidato della missione, non attribuite soltanto a questa attivit\xE0."));
       if (worktree?.changedFiles?.length) {
         const files = ui.el("ul", "inspector-file-list");
@@ -21056,10 +21221,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (worktree?.reviewArtifactId && options.openArtifact) target.append(ui.button(en ? "Open recorded diff" : "Apri diff registrato", () => options.openArtifact(worktree.reviewArtifactId, true), { className: "button small subtle", icon: "code" }));
       else if (!options.drawer) target.append(ui.el("p", "fine-print", en ? "No recorded diff is available yet." : "Non \xE8 ancora disponibile un diff registrato."));
-      for (const receipt of run.integration?.filter((item) => item.taskId === task.id) ?? []) target.append(ui.el("p", "fine-print", `${receipt.state} \xB7 ${receipt.detail}`));
+      for (const receipt of run2.integration?.filter((item) => item.taskId === task.id) ?? []) target.append(ui.el("p", "fine-print", `${receipt.state} \xB7 ${receipt.detail}`));
     }
     if (!historical && ["events", "changes"].includes(tab) && options.openArtifact && options.readEvidence) {
-      const panel = executionDetails(run, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: (id) => names2.runTarget(run, id) }, ui, task);
+      const panel = executionDetails(run2, { openArtifact: options.openArtifact, readEvidence: options.readEvidence, targetName: (id) => names2.runTarget(run2, id) }, ui, task);
       if (panel) target.append(panel);
     }
     if (task.attempts?.length) {
@@ -21087,13 +21252,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (focusBack) back.focus({ preventScroll: true });
     target.scrollTop = scrollTop;
   }
-  function renderTaskGraph(run, ui, options) {
+  function renderTaskGraph(run2, ui, options) {
     const journey = options.journey === true;
-    if (run.tasks.length > 24) {
+    if (run2.tasks.length > 24) {
       const overview = ui.el("div", "task-role-overview");
       overview.setAttribute("aria-label", ui.document.documentElement.lang === "en" ? "Tasks grouped by role" : "Attivit\xE0 raggruppate per ruolo");
       const groups2 = /* @__PURE__ */ new Map();
-      for (const task of run.tasks) {
+      for (const task of run2.tasks) {
         const key = task.roleId ?? task.role;
         groups2.set(key, [...groups2.get(key) ?? [], task]);
       }
@@ -21114,13 +21279,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return node;
     };
     const svg = svgNode("svg", { role: "group", "aria-label": ui.t("Mappa delle dipendenze della squadra") });
-    const markerId = `task-arrow-${journey ? "journey" : "team"}-${run.id.replace(/[^a-z0-9_-]/gi, "")}`;
+    const markerId = `task-arrow-${journey ? "journey" : "team"}-${run2.id.replace(/[^a-z0-9_-]/gi, "")}`;
     const defs = svgNode("defs");
     const marker = svgNode("marker", { id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 5, markerHeight: 5, orient: "auto" });
     marker.append(svgNode("path", { d: "M0 0L8 4L0 8z", fill: "#658099" }));
     defs.append(marker);
     svg.append(defs);
-    const tasks = new Map(run.tasks.map((task) => [task.id, task]));
+    const tasks = new Map(run2.tasks.map((task) => [task.id, task]));
     const depths = /* @__PURE__ */ new Map();
     const visiting = /* @__PURE__ */ new Set();
     const depth = (id) => {
@@ -21144,7 +21309,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       task.dependencies.forEach(trace);
     };
     if (journey && options.selectedTaskId) trace(options.selectedTaskId);
-    for (const task of run.tasks) depth(task.id);
+    for (const task of run2.tasks) depth(task.id);
     const wide = journey && options.width >= 900;
     const width = wide ? 620 : 280;
     const nodeWidth = wide ? 154 : 84;
@@ -21155,7 +21320,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const levels = Array.from(new Set(depths.values())).sort((a, b) => a - b);
     let y2 = 8;
     for (const level of levels) {
-      const items = run.tasks.filter((task) => depths.get(task.id) === level);
+      const items = run2.tasks.filter((task) => depths.get(task.id) === level);
       for (const [index, item] of items.entries()) {
         const row = Math.floor(index / 3);
         const rowCount = Math.min(3, items.length - row * 3);
@@ -21166,7 +21331,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     svg.setAttribute("viewBox", `0 0 ${width} ${y2}`);
     const midpoint = nodeWidth / 2;
-    for (const task of run.tasks) for (const dependency of task.dependencies) {
+    for (const task of run2.tasks) for (const dependency of task.dependencies) {
       const from = positions.get(dependency), to = positions.get(task.id);
       if (!from || !to) continue;
       const follows = trail.has(task.id) && trail.has(dependency);
@@ -21179,7 +21344,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         "marker-end": `url(#${markerId})`
       }));
     }
-    for (const [index, task] of run.tasks.entries()) {
+    for (const [index, task] of run2.tasks.entries()) {
       const status = taskPaused(task) ? "paused" : task.status;
       const role = ui.roleLabels[task.role] ?? task.role;
       const state = ui.labels[status] ?? status;
@@ -21218,7 +21383,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // web/agents/task-mailbox.ts
   function createTaskMailbox(options) {
-    const { ui, api, run, task } = options, en = ui.document.documentElement.lang === "en";
+    const { ui, api, run: run2, task } = options, en = ui.document.documentElement.lang === "en";
     const root = ui.el("section", "task-mailbox");
     const description = ui.el("p", "fine-print", en ? "Recorded messages and delivery acknowledgements. Instructions remain subject to the current task scope." : "Messaggi registrati e conferme di lettura. Le istruzioni restano entro l\u2019ambito autorizzato dell\u2019attivit\xE0.");
     const list = ui.el("div", "task-message-list");
@@ -21240,14 +21405,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     root.append(description, refreshButton, list, more, status, form);
     let messages2 = [], nextCursor, loading = false, lastLoaded = 0, serial = 0, sending = false;
     let pending;
-    const endpoint2 = `/api/runs/${encodeURIComponent(run.id)}/tasks/${encodeURIComponent(task.id)}/messages`;
+    const endpoint2 = `/api/runs/${encodeURIComponent(run2.id)}/tasks/${encodeURIComponent(task.id)}/messages`;
     function render() {
       const scrollTop = list.scrollTop, nearBottom = list.scrollHeight - list.clientHeight - scrollTop < 30;
       list.replaceChildren();
       for (const message of messages2.toSorted((a, b) => a.sequence - b.sequence)) {
         const row = ui.el("article", "task-message");
         row.dataset.messageId = message.id;
-        const sender = message.senderTaskId ? run.tasks.find((task2) => task2.id === message.senderTaskId)?.label ?? message.senderTaskId : message.senderUserId === options.userId ? en ? "You" : "Tu" : `${en ? "User" : "Utente"} ${message.senderUserId}`;
+        const sender = message.senderTaskId ? run2.tasks.find((task2) => task2.id === message.senderTaskId)?.label ?? message.senderTaskId : message.senderUserId === options.userId ? en ? "You" : "Tu" : `${en ? "User" : "Utente"} ${message.senderUserId}`;
         const meta = ui.el("div", "task-message-meta");
         meta.append(ui.el("strong", "", sender), ui.el("time", "", ui.dateTime(message.createdAt)));
         row.append(meta, renderMarkdown(ui.document, message.text), ui.el("small", "fine-print", message.acknowledgedAt ? en ? "Read by the task" : "Letto dall\u2019attivit\xE0" : en ? "Recorded \xB7 waiting to be read" : "Registrato \xB7 in attesa di lettura"));
@@ -21581,8 +21746,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // web/agents/run-access.ts
   function renderRunAccess(options) {
-    const { body, ui, api, run } = options, en = ui.document.documentElement.lang === "en";
-    const endpoint2 = `/api/runs/${encodeURIComponent(run.id)}/grants`;
+    const { body, ui, api, run: run2 } = options, en = ui.document.documentElement.lang === "en";
+    const endpoint2 = `/api/runs/${encodeURIComponent(run2.id)}/grants`;
     const copy = en ? { view: "View dossier", steer: "Guide and pause", approve: "Approve operations", release: "Release" } : { view: "Leggere il dossier", steer: "Guidare e mettere in pausa", approve: "Approvare operazioni", release: "Rilasciare" };
     async function load() {
       body.replaceChildren(ui.el("p", "fine-print", en ? "Loading permissions\u2026" : "Caricamento permessi\u2026"));
@@ -21607,7 +21772,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             const label3 = ui.el("label", "check-row"), input = ui.el("input");
             input.type = "checkbox";
             input.checked = access.grants.some((grant) => grant.userId === candidate.id && grant.capabilities.includes(cap));
-            input.disabled = cap !== "view" && (candidate.role === "viewer" || (cap !== "steer" || run.mode === "mission") && !["admin", "operator"].includes(candidate.role));
+            input.disabled = cap !== "view" && (candidate.role === "viewer" || (cap !== "steer" || run2.mode === "mission") && !["admin", "operator"].includes(candidate.role));
             checks.set(cap, input);
             label3.append(input, ui.el("span", "", copy[cap]));
             section.append(label3);
@@ -22374,8 +22539,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.saveDraft();
       });
       this.q("#stop").addEventListener("click", () => {
-        const run = this.stopTarget;
-        if (run) void this.runAction(run, "cancel");
+        const run2 = this.stopTarget;
+        if (run2) void this.runAction(run2, "cancel");
       });
       this.q("#add-developer").addEventListener("click", () => this.projectPeopleDialog());
       this.q("#attach-file").addEventListener("click", () => this.attachmentDialog("chat"));
@@ -22550,8 +22715,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     get conversation() {
       return this.data?.conversations.find((item) => item.id === this.conversationId);
     }
-    runConversationTitle(run) {
-      return shortConversationTitle(this.data?.conversations.find((chat) => chat.id === run.conversationId && chat.projectId === run.projectId)?.title ?? "") || run.goal || (run.mode === "mission" ? this.t("Missione") : this.t("Conversazione"));
+    runConversationTitle(run2) {
+      return shortConversationTitle(this.data?.conversations.find((chat) => chat.id === run2.conversationId && chat.projectId === run2.projectId)?.title ?? "") || run2.goal || (run2.mode === "mission" ? this.t("Missione") : this.t("Conversazione"));
     }
     get readingSharedChat() {
       const chat = this.conversation;
@@ -22564,9 +22729,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     // and sorting the conversation's entire history on each input event.
     latestRun(openMode) {
       let result2;
-      for (const run of this.data?.runs ?? []) {
-        if (run.conversationId !== this.conversationId || openMode && (run.mode !== openMode || closedRunStatuses.has(run.status))) continue;
-        if (!result2 || run.createdAt.localeCompare(result2.createdAt) > 0) result2 = run;
+      for (const run2 of this.data?.runs ?? []) {
+        if (run2.conversationId !== this.conversationId || openMode && (run2.mode !== openMode || closedRunStatuses.has(run2.status))) continue;
+        if (!result2 || run2.createdAt.localeCompare(result2.createdAt) > 0) result2 = run2;
       }
       return result2;
     }
@@ -22579,28 +22744,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     // Only a live turn can drain a queue. An unresolved effect belongs to its
     // original turn even after the owner closes it or sends another request.
     get stoppedChat() {
-      const run = this.openChat;
-      return run && !activeRunStatuses.has(run.status) ? run : void 0;
+      const run2 = this.openChat;
+      return run2 && !activeRunStatuses.has(run2.status) ? run2 : void 0;
     }
     get stopTarget() {
       const accepted = this.currentOutgoing()?.run;
-      const run = this.openChat ?? this.activeMission ?? (accepted && activeRunStatuses.has(accepted.status) && !this.data?.runs.some((item) => item.id === accepted.id) ? accepted : void 0);
-      return run?.mode === "chat" && !activeRunStatuses.has(run.status) ? void 0 : run;
+      const run2 = this.openChat ?? this.activeMission ?? (accepted && activeRunStatuses.has(accepted.status) && !this.data?.runs.some((item) => item.id === accepted.id) ? accepted : void 0);
+      return run2?.mode === "chat" && !activeRunStatuses.has(run2.status) ? void 0 : run2;
     }
     get currentRun() {
       return this.data?.runs.find((item) => item.id === this.runId && item.projectId === this.projectId) ?? this.activeMission ?? this.latestRun();
     }
     get drawerMission() {
-      const run = this.currentRun;
-      return this.conversationId && run?.conversationId === this.conversationId && run.mode === "mission" ? run : this.conversationRuns.find((item) => item.mode === "mission");
+      const run2 = this.currentRun;
+      return this.conversationId && run2?.conversationId === this.conversationId && run2.mode === "mission" ? run2 : this.conversationRuns.find((item) => item.mode === "mission");
     }
-    canControlRun(run, capability = "steer") {
-      if (!run || !this.canWrite) return false;
-      if ((capability === "approve" || capability === "release" || capability === "steer" && run.mode === "mission") && !this.operator) return false;
-      return run.ownerId === this.data?.user.id || this.runAccess.get(run.id)?.capabilities.includes(capability) === true;
+    canControlRun(run2, capability = "steer") {
+      if (!run2 || !this.canWrite) return false;
+      if ((capability === "approve" || capability === "release" || capability === "steer" && run2.mode === "mission") && !this.operator) return false;
+      return run2.ownerId === this.data?.user.id || this.runAccess.get(run2.id)?.capabilities.includes(capability) === true;
     }
-    controlRevision(run) {
-      return run && this.data?.workbenchFeatures?.runGrants ? { expectedUpdatedAt: run.updatedAt } : {};
+    controlRevision(run2) {
+      return run2 && this.data?.workbenchFeatures?.runGrants ? { expectedUpdatedAt: run2.updatedAt } : {};
     }
     get canWrite() {
       return !!this.data && this.data.user.role !== "viewer";
@@ -23165,29 +23330,29 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         for (const node of host.querySelectorAll(".activity-node.packet")) node.classList.remove("packet");
       }, 650);
     }
-    createActivity(run) {
-      const activityKey = run?.id ?? "idle:" + this.projectId;
+    createActivity(run2) {
+      const activityKey = run2?.id ?? "idle:" + this.projectId;
       return activityView(this.document, this.data, {
         project: this.project,
-        run,
-        routeLabel: this.route(run?.routeId ?? this.routeId)?.label,
+        run: run2,
+        routeLabel: this.route(run2?.routeId ?? this.routeId)?.label,
         detailsOpen: this.activityOpenRuns.has(activityKey),
         onDetailsToggle: (open) => {
           if (open) this.activityOpenRuns.add(activityKey);
           else this.activityOpenRuns.delete(activityKey);
         },
-        serviceReply: !!run && this.conversation?.messages.some((message) => message.runId === run.id && message.source === "service"),
+        serviceReply: !!run2 && this.conversation?.messages.some((message) => message.runId === run2.id && message.source === "service"),
         onSelect: (destination) => {
           if (destination === "knowledge") {
-            const report = run?.tasks.findLast((task) => task.context)?.context;
+            const report = run2?.tasks.findLast((task) => task.context)?.context;
             if (report) this.contextDialog(report);
             else this.setView("knowledge");
           } else if (destination === "models") {
             if (this.data?.user.id === "guest") this.showLogin();
-            else if (run?.tasks.some((task) => task.routeId && this.route(task.routeId))) this.runRoutesDialog(run);
+            else if (run2?.tasks.some((task) => task.routeId && this.route(task.routeId))) this.runRoutesDialog(run2);
             else this.modelDialog();
           } else if (destination === "evidence") {
-            if (run) this.openRun(run, "journey");
+            if (run2) this.openRun(run2, "journey");
             else this.setView("releases");
           } else {
             this.setView("control");
@@ -23201,28 +23366,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!this.data) return;
       const host = this.q("#activity-strip"), focused = host.contains(this.document.activeElement) ? this.document.activeElement : void 0;
       const mission = this.drawerMission;
-      const run = mission && (!closedRunStatuses.has(mission.status) || mission.status === "failed") ? mission : void 0;
-      if (!run && host.hidden && !host.hasChildNodes()) return;
-      host.hidden = !run;
-      if (!run) {
+      const run2 = mission && (!closedRunStatuses.has(mission.status) || mission.status === "failed") ? mission : void 0;
+      if (!run2 && host.hidden && !host.hasChildNodes()) return;
+      host.hidden = !run2;
+      if (!run2) {
         host.replaceChildren();
         if (focused) this.q("#close-team").focus({ preventScroll: true });
         return;
       }
       const destination = focused?.dataset.activityNode, toggle = focused?.hasAttribute("data-activity-toggle");
       const oldDetails = host.querySelector(".activity-disclosure");
-      const key = run.id;
+      const key = run2.id;
       if (oldDetails?.closest("[data-activity-key]")?.dataset.activityKey === key) {
         if (oldDetails.open) this.activityOpenRuns.add(key);
         else this.activityOpenRuns.delete(key);
       }
-      host.replaceChildren(this.createActivity(run));
+      host.replaceChildren(this.createActivity(run2));
       if (toggle) host.querySelector("[data-activity-toggle]")?.focus({ preventScroll: true });
       else if (destination) [...host.querySelectorAll("[data-activity-node]")].find((node) => node.dataset.activityNode === destination)?.focus({ preventScroll: true });
     }
-    runRoutesDialog(run) {
+    runRoutesDialog(run2) {
       const { body } = this.modal(this.t("Inferenza di questa attivit\xE0"), this.t("Modelli, account e destinazioni osservati."));
-      for (const task of run.tasks) {
+      for (const task of run2.tasks) {
         const route = this.route(task.routeId);
         if (!route) continue;
         const detail = this.el("article", "run-operation");
@@ -23504,11 +23669,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const openIds = data.history?.runs.openIds?.slice(0, 12) ?? [];
           for (let i = 0; i < openIds.length; i += 3) {
             const batch = await Promise.all(openIds.slice(i, i + 3).map(async (id) => {
-              const run = await this.api.request("GET", "/api/runs/" + encodeURIComponent(id)).catch(() => void 0);
-              return run?.id === id ? run : void 0;
+              const run2 = await this.api.request("GET", "/api/runs/" + encodeURIComponent(id)).catch(() => void 0);
+              return run2?.id === id ? run2 : void 0;
             }));
             if (this.disposed || epoch !== this.identityEpoch) return;
-            for (const run of batch) if (run) data.runs.push(run);
+            for (const run2 of batch) if (run2) data.runs.push(run2);
           }
           const previousUser = this.data?.user.id;
           const previousThreads = previousUser === data.user.id ? this.data?.conversations ?? [] : [];
@@ -23531,9 +23696,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.savedWorkspaceSelections.delete(project2.id);
             this.forgetDraft(project2.id + "/new");
           }
-          for (const [id, run] of this.historicRuns) if (!allowedProjects.has(run.projectId) || !allowedConversations.has(run.conversationId)) this.historicRuns.delete(id);
+          for (const [id, run2] of this.historicRuns) if (!allowedProjects.has(run2.projectId) || !allowedConversations.has(run2.conversationId)) this.historicRuns.delete(id);
           for (const [id, evidence] of this.historicEvidence) if (!allowedProjects.has(evidence.projectId)) this.historicEvidence.delete(id);
-          data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map((run) => [run.id, run])).values()];
+          data.runs = [...new Map([...this.historicRuns.values(), ...data.runs].map((run2) => [run2.id, run2])).values()];
           data.evidence = [...new Map([...this.historicEvidence.values(), ...data.evidence].map((evidence) => [evidence.id, evidence])).values()];
           if (this.historyCursor === void 0 || this.data?.history?.runs.nextCursor !== data.history?.runs.nextCursor)
             this.historyCursor = data.history?.runs.nextCursor;
@@ -23613,13 +23778,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               this.chooseConversation();
             }
           }
-          if (this.runId && !data.runs.some((run) => run.id === this.runId)) {
+          if (this.runId && !data.runs.some((run2) => run2.id === this.runId)) {
             const id = this.runId;
-            const run = await this.api.request("GET", `/api/runs/${encodeURIComponent(id)}`).catch(() => void 0);
+            const run2 = await this.api.request("GET", `/api/runs/${encodeURIComponent(id)}`).catch(() => void 0);
             if (this.disposed || epoch !== this.identityEpoch) return;
-            if (run?.id === id && (this.teamRun !== id || run.projectId === this.projectId && run.conversationId === this.conversationId)) {
-              data.runs.push(run);
-              this.historicRuns.set(id, run);
+            if (run2?.id === id && (this.teamRun !== id || run2.projectId === this.projectId && run2.conversationId === this.conversationId)) {
+              data.runs.push(run2);
+              this.historicRuns.set(id, run2);
             } else if (this.teamRun === id) {
               this.teamRun = "";
             }
@@ -23730,7 +23895,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.taskId = "";
         return;
       }
-      const shared = this.data.runs.find((run) => run.id === this.runId && run.projectId === this.projectId && run.ownerId !== this.data.user.id);
+      const shared = this.data.runs.find((run2) => run2.id === this.runId && run2.projectId === this.projectId && run2.ownerId !== this.data.user.id);
       if (shared && !this.data.conversations.some((chat) => chat.id === shared.conversationId)) {
         this.conversationId = "";
         return;
@@ -23890,9 +24055,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           this.restoreDraft();
           this.render();
         }
-        const run = this.data.runs.find((r) => r.id === hash.get("run") && r.projectId === project2.id);
-        if (run && (!hash.get("conversation") || run.conversationId === hash.get("conversation"))) {
-          this.openRun(run, view);
+        const run2 = this.data.runs.find((r) => r.id === hash.get("run") && r.projectId === project2.id);
+        if (run2 && (!hash.get("conversation") || run2.conversationId === hash.get("conversation"))) {
+          this.openRun(run2, view);
           return;
         }
         if (view === "journey" && hash.get("run")) {
@@ -24079,77 +24244,77 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.render();
       if (fromStart) this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus({ preventScroll: true });
     }
-    openRun(run, view) {
+    openRun(run2, view) {
       this.homePhase = "done";
-      const startedJourney = this.view !== "journey" || this.runId !== run.id || this.data?.workbenchFeatures?.projectJourney && this.teamRun !== run.id;
+      const startedJourney = this.view !== "journey" || this.runId !== run2.id || this.data?.workbenchFeatures?.projectJourney && this.teamRun !== run2.id;
       const focusJourney = () => {
         if (!startedJourney) return;
         const page = this.q("#page-view");
         page.scrollTop = 0;
         page.querySelector(".journey-run-heading h2")?.focus({ preventScroll: true });
       };
-      if (this.data?.workbenchFeatures?.runGrants && run.ownerId !== this.data.user.id) {
+      if (this.data?.workbenchFeatures?.runGrants && run2.ownerId !== this.data.user.id) {
         this.saveDraft();
         this.leaveModelShortcut();
-        this.projectId = run.projectId;
+        this.projectId = run2.projectId;
         this.conversationId = "";
-        if (this.runId !== run.id) {
+        if (this.runId !== run2.id) {
           this.taskId = "";
           this.journeyEventId = void 0;
         }
-        this.runId = run.id;
-        this.teamRun = run.id;
+        this.runId = run2.id;
+        this.teamRun = run2.id;
         this.teamThread = "";
-        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "journey", project: run.projectId, run: run.id }));
-        void this.loadRunAccess(run);
-        void this.loadEvidence(run.id);
+        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "journey", project: run2.projectId, run: run2.id }));
+        void this.loadRunAccess(run2);
+        void this.loadEvidence(run2.id);
         this.setView("journey");
         this.render();
         focusJourney();
         return;
       }
-      if (!this.data?.conversations.some((c2) => c2.id === run.conversationId)) {
-        if (this.data?.chatArchive?.ids.includes(run.conversationId)) {
+      if (!this.data?.conversations.some((c2) => c2.id === run2.conversationId)) {
+        if (this.data?.chatArchive?.ids.includes(run2.conversationId)) {
           const epoch = this.identityEpoch, currentProject = this.projectId, currentChat = this.conversationId;
-          void this.api.request("GET", "/api/conversations/" + encodeURIComponent(run.conversationId) + "/window").then((chat) => {
+          void this.api.request("GET", "/api/conversations/" + encodeURIComponent(run2.conversationId) + "/window").then((chat) => {
             if (this.disposed || epoch !== this.identityEpoch || currentProject !== this.projectId || currentChat !== this.conversationId || !this.data?.chatArchive?.ids.includes(chat.id)) return;
             if (!this.data.conversations.some((c2) => c2.id === chat.id)) this.data.conversations.push(chat);
-            this.openRun(run, view);
+            this.openRun(run2, view);
           }).catch((error) => {
             if (epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true);
           });
           return;
         }
-        const { body } = this.modal(this.t("Missione archiviata"), this.runConversationTitle(run));
-        body.append(this.info(this.t("Il thread originale \xE8 stato eliminato. I dati della missione e i suoi file restano consultabili.")), this.pill(run.status));
-        for (const task of run.tasks) body.append(this.el("p", "", task.label + " \xB7 " + (this.labels[task.status] ?? task.status)));
-        body.append(this.button(this.t("Esporta missione"), () => this.downloadJson(run.id + ".json", run), { icon: "download" }));
-        for (const artifact of this.data?.artifacts.filter((a) => a.runId === run.id) ?? [])
+        const { body } = this.modal(this.t("Missione archiviata"), this.runConversationTitle(run2));
+        body.append(this.info(this.t("Il thread originale \xE8 stato eliminato. I dati della missione e i suoi file restano consultabili.")), this.pill(run2.status));
+        for (const task of run2.tasks) body.append(this.el("p", "", task.label + " \xB7 " + (this.labels[task.status] ?? task.status)));
+        body.append(this.button(this.t("Esporta missione"), () => this.downloadJson(run2.id + ".json", run2), { icon: "download" }));
+        for (const artifact of this.data?.artifacts.filter((a) => a.runId === run2.id) ?? [])
           body.append(this.button(artifact.name, () => this.downloadArtifact(artifact), { icon: "download" }));
         return;
       }
-      if (this.conversationId !== run.conversationId) {
+      if (this.conversationId !== run2.conversationId) {
         this.saveDraft();
         this.leaveModelShortcut();
-        this.projectId = run.projectId;
-        this.conversationId = run.conversationId;
+        this.projectId = run2.projectId;
+        this.conversationId = run2.conversationId;
         this.restoreDraft();
       }
-      if (this.runId !== run.id) {
+      if (this.runId !== run2.id) {
         this.taskId = "";
         this.journeyEventId = void 0;
       }
-      this.runId = run.id;
-      void this.loadRunAccess(run);
+      this.runId = run2.id;
+      void this.loadRunAccess(run2);
       if (view === "journey" && this.data?.workbenchFeatures?.projectJourney) {
-        this.teamRun = run.id;
-        this.teamThread = run.conversationId;
-        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view, project: run.projectId, conversation: run.conversationId, run: run.id }));
+        this.teamRun = run2.id;
+        this.teamThread = run2.conversationId;
+        this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view, project: run2.projectId, conversation: run2.conversationId, run: run2.id }));
       }
-      void this.loadEvidence(run.id);
+      void this.loadEvidence(run2.id);
       this.setView(view);
       this.render();
-      if (view === "control") this.setTeamDrawer(run.mode === "mission");
+      if (view === "control") this.setTeamDrawer(run2.mode === "mission");
       else focusJourney();
     }
     scheduleRefresh(immediate = false) {
@@ -24253,7 +24418,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             });
           } else this.scheduleRefresh();
         } else if (result2?.chatId === this.conversationId) this.paintStream(result2.textOnly ? result2.message : "full");
-      } else if (event.type === "task.reasoning_started" && event.runId && event.taskId && this.conversation?.messages.some((message) => message.runId === event.runId && message.status === "streaming") && this.data?.runs.find((run) => run.id === event.runId)?.tasks.some((task) => task.id === event.taskId)) {
+      } else if (event.type === "task.reasoning_started" && event.runId && event.taskId && this.conversation?.messages.some((message) => message.runId === event.runId && message.status === "streaming") && this.data?.runs.find((run2) => run2.id === event.runId)?.tasks.some((task) => task.id === event.taskId)) {
         this.paintStream("full");
       } else if (event.runId && (event.runId === this.openChat?.id || event.runId === this.activeMission?.id) && (event.type === "task.summary_updated" || event.type === "tool.started" || event.type === "tool.completed" || event.type === "operation.updated" || event.type === "evidence.created" || event.type === "approval.created" || event.type === "approval.decided" || event.type === "approval.expired" || event.type === "task.status" && typeof event.data?.name === "string")) {
         this.scheduleRefresh(true);
@@ -25684,19 +25849,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (records) records.push(evidence);
           else evidenceByRun.set(evidence.runId, [evidence]);
         }
-        const runsById = new Map(this.data?.runs.map((run) => [run.id, run]));
+        const runsById = new Map(this.data?.runs.map((run2) => [run2.id, run2]));
         for (const message of visibleMessages) {
-          const route = this.route(message.routeId), run = message.runId ? runsById.get(message.runId) : void 0;
+          const route = this.route(message.routeId), run2 = message.runId ? runsById.get(message.runId) : void 0;
           const provider = this.provider(route?.providerId);
-          const reauthAccountId = this.antigravityRecoveryAccount(message, run);
-          const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run?.mode === "chat" ? run.tasks[0]?.metrics : void 0) : void 0;
-          const turnReceipts = run && evidenceByRun.get(run.id);
+          const reauthAccountId = this.antigravityRecoveryAccount(message, run2);
+          const turnMetrics = message.role === "user" && message.runId ? measuresByRun.get(message.runId) ?? (run2?.mode === "chat" ? run2.tasks[0]?.metrics : void 0) : void 0;
+          const turnReceipts = run2 && evidenceByRun.get(run2.id);
           const media = message.role === "assistant" && message.runId && lastTurnByRun.get(message.runId) === message.id ? results.get(message.runId) : void 0;
-          const activityKey = run && (message.role === "assistant" || run.mode === "mission") ? [
-            run.operations?.map((op) => [op.id, op.taskId, op.kind, op.digest, op.state, op.evidenceId, op.fullAccessApproved, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
-            run.worktree?.reviewArtifactId,
-            run.worktree?.changedFiles,
-            run.tasks.map((task) => [
+          const activityKey = run2 && (message.role === "assistant" || run2.mode === "mission") ? [
+            run2.operations?.map((op) => [op.id, op.taskId, op.kind, op.digest, op.state, op.evidenceId, op.fullAccessApproved, op.fileChanges, op.fileChangesTruncated, op.fileChangesUnavailable]),
+            run2.worktree?.reviewArtifactId,
+            run2.worktree?.changedFiles,
+            run2.tasks.map((task) => [
               task.id,
               task.label,
               task.status,
@@ -25712,26 +25877,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               task.actions,
               task.timeline
             ]),
-            run.webQuery,
-            run.webResearch,
-            run.phase,
-            run.fullAccess?.expiresAt,
+            run2.webQuery,
+            run2.webResearch,
+            run2.phase,
+            run2.fullAccess?.expiresAt,
             turnReceipts?.map((proof) => proof.id)
           ] : void 0;
-          const currentTask = run?.mode === "chat" ? run.tasks.at(-1) : void 0;
-          const previousAttempt = message.role === "assistant" && run?.mode === "chat" && lastTurnByRun.get(run.id) !== message.id;
-          const resume = run?.status === "failed" && message.role === "assistant" && message === conversation.messages.at(-1) ? this.chatResumeAvailability(run) : void 0;
-          const restoreTurn = !run && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
-          const workspaceLabel = this.observedRunWorkspace(run);
-          const binding = run?.spec;
+          const currentTask = run2?.mode === "chat" ? run2.tasks.at(-1) : void 0;
+          const previousAttempt = message.role === "assistant" && run2?.mode === "chat" && lastTurnByRun.get(run2.id) !== message.id;
+          const resume = run2?.status === "failed" && message.role === "assistant" && message === conversation.messages.at(-1) ? this.chatResumeAvailability(run2) : void 0;
+          const restoreTurn = !run2 && message.runId !== void 0 && lastTurnByRun.get(message.runId) === message.id && conversation.ownerId === this.data?.user.id;
+          const workspaceLabel = this.observedRunWorkspace(run2);
+          const binding = run2?.spec;
           const recorded = binding?.serverScope?.path ?? binding?.serverDirectory?.path ?? binding?.editorWorkspace?.path;
           const recordedServer = binding?.serverScope?.serverId ?? binding?.serverId;
-          const messageLinks = target && (!recorded || recorded === target?.path) && (!recordedServer || recordedServer === target?.serverId) && (!run || run.conversationId === conversation.id) ? {
+          const messageLinks = target && (!recorded || recorded === target?.path) && (!recordedServer || recordedServer === target?.serverId) && (!run2 || run2.conversationId === conversation.id) ? {
             root: target.path,
             open: (ref, origin) => void this.openChatFile(target, ref, origin, message.id)
           } : void 0;
-          const workspace = run?.spec?.editorWorkspace ? JSON.stringify([run.spec.editorWorkspace, this.data?.projects.find((p) => p.id === conversation.projectId)?.editorFolder]) : workspaceLabel;
-          const verifyLater = !reader && run?.mode === "chat" && run.conversationId === conversation.id && !activeRunStatuses.has(run.status) && lastTurnByRun.get(run.id) === message.id && this.operator && run.ownerId === this.data?.user.id ? run.operations?.find((item) => item.state === "uncertain") : void 0;
+          const workspace = run2?.spec?.editorWorkspace ? JSON.stringify([run2.spec.editorWorkspace, this.data?.projects.find((p) => p.id === conversation.projectId)?.editorFolder]) : workspaceLabel;
+          const verifyLater = !reader && run2?.mode === "chat" && run2.conversationId === conversation.id && !activeRunStatuses.has(run2.status) && lastTurnByRun.get(run2.id) === message.id && this.operator && run2.ownerId === this.data?.user.id ? run2.operations?.find((item) => item.state === "uncertain") : void 0;
           const key = JSON.stringify([
             { ...message, text: void 0 },
             restoreTurn,
@@ -25748,19 +25913,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             workspaceLabel,
             messageLinks && target,
             resume,
-            resume && run?.updatedAt,
+            resume && run2?.updatedAt,
             reader,
             message.role === "assistant" ? activityKey : void 0,
             media?.map((item) => item.key),
             this.data?.workbenchFeatures?.runGrants,
-            run?.sourceMessageId,
-            run?.mode,
-            run?.status,
+            run2?.sourceMessageId,
+            run2?.mode,
+            run2?.status,
             turnMetrics,
-            run?.error,
-            run?.errorCode,
+            run2?.error,
+            run2?.errorCode,
             reauthAccountId,
-            run?.error && !!this.openChat,
+            run2?.error && !!this.openChat,
             message.attachmentIds?.map((id) => this.data?.artifacts.find((item) => item.id === id))
           ]);
           let rendered = this.renderedMessages.get(message.id);
@@ -25768,14 +25933,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             rendered.text = message.text;
           } else if (!rendered || rendered.key !== key || rendered.text !== message.text) {
             const element = this.messageElement(message, turnMetrics, reauthAccountId, turnReceipts, currentTask && !previousAttempt ? reasoningStarts.get(currentTask.id) : void 0, restoreTurn, previousAttempt, resume, media, messageLinks);
-            if (verifyLater && run) {
+            if (verifyLater && run2) {
               const details = this.el("details", "chat-operation-details");
               details.append(
                 this.el("summary", "fine-print", this.english ? "Operation details" : "Dettagli operazione"),
                 this.el("p", "fine-print", verifyLater.label),
                 this.button(
                   this.english ? "Verify outcome" : "Verifica esito",
-                  () => this.reconcileDialog(run, verifyLater),
+                  () => this.reconcileDialog(run2, verifyLater),
                   { className: "button small subtle chat-turn-verify", icon: "check" }
                 )
               );
@@ -25786,18 +25951,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.renderedMessages.set(message.id, rendered);
           }
           if (message.role !== "assistant") next.push(rendered.element);
-          if (run?.mode === "mission" && lastTurnByRun.get(run.id) === message.id) {
-            const id = "activity-" + run.id;
-            const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run.status, activityKey]);
+          if (run2?.mode === "mission" && lastTurnByRun.get(run2.id) === message.id) {
+            const id = "activity-" + run2.id;
+            const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run2.status, run2.errorCode, activityKey]);
             let previous = this.renderedMessages.get(id);
             if (!previous || previous.key !== activityRevision) {
-              const element = missionActivity(run, turnReceipts ?? [], {
+              const element = missionActivity(run2, turnReceipts ?? [], {
                 ...this.viewControls(),
                 openArtifact: this.openArtifact.bind(this),
                 copyText: this.copyChatText.bind(this),
                 askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
-                targetName: (id2) => this.serverLabels.runTarget(run, id2),
-                previewFile: run && !this.readingSharedChat && run.ownerId === this.data?.user.id && run.conversationId === this.conversationId ? (operation, proof, path) => changedFilePreview(this.api, this.viewControls(), run, operation, proof, path) : void 0,
+                targetName: (id2) => this.serverLabels.runTarget(run2, id2),
+                previewFile: run2 && !this.readingSharedChat && run2.ownerId === this.data?.user.id && run2.conversationId === this.conversationId ? (operation, proof, path) => changedFilePreview(this.api, this.viewControls(), run2, operation, proof, path) : void 0,
                 readEvidence: (key2) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(key2))
               }, reasoningStarts);
               if (previous) replaceMessagePreservingTables(previous.element, element, previous.workspace === workspace);
@@ -25994,9 +26159,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!this.api.downloadFile) throw new Error(this.t("Download non disponibile in questo client."));
       await this.api.downloadFile(url, downloadFilename(name));
     }
-    antigravityRecoveryAccount(message, run) {
-      if (message.role !== "assistant" || run?.errorCode !== ANTIGRAVITY_VERIFICATION_REQUIRED || !this.operator || run.ownerId !== this.data?.user.id || this.readingSharedChat) return;
-      const route = this.route(run.tasks[0]?.attempts?.at(-1)?.routeId ?? message.routeId);
+    antigravityRecoveryAccount(message, run2) {
+      if (message.role !== "assistant" || run2?.errorCode !== ANTIGRAVITY_VERIFICATION_REQUIRED || !this.operator || run2.ownerId !== this.data?.user.id || this.readingSharedChat) return;
+      const route = this.route(run2.tasks[0]?.attempts?.at(-1)?.routeId ?? message.routeId);
       const provider = this.provider(route?.providerId), account = this.account(route?.accountId);
       if (provider?.kind === "antigravity" && provider.enabled && !route?.archived && account?.providerId === provider.id && account.ownerId === this.data?.user.id && account.nativeProfile === "isolated" && !account.removedAt && account.accessPolicy?.permissions.interactive !== false && (!account.accessIssue || account.accessIssue.kind === "authentication")) return account.id;
     }
@@ -26042,27 +26207,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const provider = this.provider(route?.providerId);
       const inference = message.inference ?? (route && provider ? inferenceProvenance(route, provider) : void 0);
       const servers = inference?.origin === "local" && provider && this.data ? inferenceServers(this.data, this.document.documentElement.lang) : void 0;
-      const run = this.data?.runs.find((item) => item.id === message.runId);
+      const run2 = this.data?.runs.find((item) => item.id === message.runId);
       const verifyAccount = reauthAccountId ? () => this.checkAntigravityVerification(reauthAccountId, true) : void 0;
       const original = chat?.messages.find((m) => m.role === "user" && m.runId === message.runId);
-      const recover = original && !this.readingSharedChat && this.canWrite && !this.openChat ? () => this.recoverChatRequest(original, run) : void 0;
+      const recover = original && !this.readingSharedChat && this.canWrite && !this.openChat ? () => this.recoverChatRequest(original, run2) : void 0;
       const share = project2 && chat && chat.ownerId === this.data?.user.id && this.canWrite && this.data?.workbenchFeatures?.projectJourney && message.text && message.status !== "streaming" && message.role !== "system" ? () => this.shareMessage(project2, chat, message) : void 0;
-      const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run?.sourceMessageId || run.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
-      const turnContext = message.role === "assistant" && run?.mode === "chat" && !this.readingSharedChat && run.tasks[0]?.context;
-      const manageRun = message.role === "user" && run?.mode === "chat" && run.ownerId === this.data?.user.id && this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run.status);
+      const edit = this.canWrite && this.data?.workbenchFeatures?.messageEditing && chat && chat.ownerId === this.data.user.id && message.role === "user" && (!run2?.sourceMessageId || run2.sourceMessageId === message.id) ? () => this.editMessage(message.id) : void 0;
+      const turnContext = message.role === "assistant" && run2?.mode === "chat" && !this.readingSharedChat && run2.tasks[0]?.context;
+      const manageRun = message.role === "user" && run2?.mode === "chat" && run2.ownerId === this.data?.user.id && this.data?.workbenchFeatures?.runGrants && !closedRunStatuses.has(run2.status);
       return renderMessage(message, {
         ...this.viewControls(),
         links,
         modelLabel: servers && provider && inference ? servers.displayLabel(inference.modelLabel, provider, route) : inference?.modelLabel ?? route?.label,
         providerLabel: inference && provider ? servers?.displayLabel(inference.providerLabel, provider, route) ?? connectionLabel({ kind: provider.kind, label: inference.providerLabel }) : inference?.providerLabel,
         inferenceBadge: inference && message.role === "assistant" && message.source !== "service" ? this.inferenceBadge(inference.origin) : void 0,
-        workStatus: !this.readingSharedChat ? (run2) => this.showWorkStatus(run2) : void 0,
-        observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run) : void 0,
-        workspaceConversation: !!project2?.targetId || !!project2?.editorFolder || !!run?.spec?.serverId || !!run?.spec?.editorWorkspace,
+        workStatus: !this.readingSharedChat ? (run3) => this.showWorkStatus(run3) : void 0,
+        observedWorkspace: !this.readingSharedChat ? this.observedRunWorkspace(run2) : void 0,
+        workspaceConversation: !!project2?.targetId || !!project2?.editorFolder || !!run2?.spec?.serverId || !!run2?.spec?.editorWorkspace,
         localInference: inference?.origin === "local",
         turnMetrics,
         artifacts: this.data?.artifacts ?? [],
-        run,
+        run: run2,
         evidence,
         reasoningStartedAt,
         previousAttempt,
@@ -26072,26 +26237,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         copyText: this.copyChatText.bind(this),
         saveInlineImage: this.api.native ? this.api.saveFile?.bind(this.api) : void 0,
         readArtifact: (id) => this.api.request("GET", "/api/artifacts/" + encodeURIComponent(id)),
-        previewFile: run && !this.readingSharedChat && run.ownerId === this.data?.user.id && run.conversationId === this.conversationId ? (operation, proof, path) => changedFilePreview(this.api, this.viewControls(), run, operation, proof, path) : void 0,
+        previewFile: run2 && !this.readingSharedChat && run2.ownerId === this.data?.user.id && run2.conversationId === this.conversationId ? (operation, proof, path) => changedFilePreview(this.api, this.viewControls(), run2, operation, proof, path) : void 0,
         readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id)),
-        targetName: (id) => this.serverLabels.runTarget(run, id),
+        targetName: (id) => this.serverLabels.runTarget(run2, id),
         askAboutDiff: this.canWrite && !this.readingSharedChat ? this.attachDiffSelection.bind(this) : void 0,
         downloadArtifact: this.downloadArtifact.bind(this),
         openArtifact: this.openArtifact.bind(this),
-        openRun: (run2) => this.openRun(this.data?.runs.find((item) => item.id === run2.id) ?? run2, "control"),
+        openRun: (run3) => this.openRun(this.data?.runs.find((item) => item.id === run3.id) ?? run3, "control"),
         share,
         recover,
         edit,
         verifyAccount,
         privateTurn: chat?.ownerId === this.data?.user.id,
-        resumeTurn: resume === "ready" && run ? () => this.changeStoppedTurn(run, "resume") : resume === "editor" ? "editor" : void 0,
-        resumeWithModel: resume === "ready" && run ? () => this.resumeModelDialog(run) : void 0,
+        resumeTurn: resume === "ready" && run2 ? () => this.changeStoppedTurn(run2, "resume") : resume === "editor" ? "editor" : void 0,
+        resumeWithModel: resume === "ready" && run2 ? () => this.resumeModelDialog(run2) : void 0,
         loadActivity: restoreTurn && chat && message.runId ? () => this.restoreTurnActivity(chat, message) : void 0,
         turnContext: turnContext ? () => {
           const report = this.data?.runs.find((item) => item.id === message.runId)?.tasks[0]?.context;
           if (report) this.contextDialog(report);
         } : void 0,
-        manageRun: manageRun ? () => this.runAccessDialog(run) : void 0
+        manageRun: manageRun ? () => this.runAccessDialog(run2) : void 0
       });
     }
     async copyChatText(text) {
@@ -26107,15 +26272,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const epoch = this.identityEpoch;
       const stillSelected = () => !this.disposed && this.identityEpoch === epoch && this.data?.user.id === chat.ownerId && this.projectId === chat.projectId && this.conversation?.id === chat.id && this.conversation.ownerId === chat.ownerId && this.conversation.messages.some((item) => item.id === message.id && item.runId === message.runId);
       if (!message.runId || !stillSelected()) return;
-      const run = await this.api.request("GET", "/api/runs/" + encodeURIComponent(message.runId));
+      const run2 = await this.api.request("GET", "/api/runs/" + encodeURIComponent(message.runId));
       if (!stillSelected() || !this.data) return;
-      if (run.id !== message.runId || run.ownerId !== chat.ownerId || run.conversationId !== chat.id || run.projectId !== chat.projectId)
+      if (run2.id !== message.runId || run2.ownerId !== chat.ownerId || run2.conversationId !== chat.id || run2.projectId !== chat.projectId)
         throw new Error(this.english ? "Turn activity unavailable." : "Attivit\xE0 del turno non disponibile.");
-      this.historicRuns.set(run.id, run);
-      if (!this.data.runs.some((item) => item.id === run.id)) this.data.runs.push(run);
+      this.historicRuns.set(run2.id, run2);
+      if (!this.data.runs.some((item) => item.id === run2.id)) this.data.runs.push(run2);
       this.renderMessages();
-      if (run.operations?.some((op) => ["write", "native", "command"].includes(op.kind) && op.state === "succeeded" && !op.fileChanges))
-        await this.loadEvidence(run.id);
+      if (run2.operations?.some((op) => ["write", "native", "command"].includes(op.kind) && op.state === "succeeded" && !op.fileChanges))
+        await this.loadEvidence(run2.id);
       if (stillSelected()) this.renderMessages();
     }
     editMessage(messageId) {
@@ -26126,7 +26291,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const epoch = this.identityEpoch;
       const expectedWorkspace = this.turnWorkspace();
       const affected = new Set(chat.messages.slice(chat.messages.indexOf(message)).map((item) => item.runId));
-      let asCopy = this.conversationRuns.some((run) => run.operations?.some((op) => op.state === "uncertain") && (affected.has(run.id) || !closedRunStatuses.has(run.status)));
+      let asCopy = this.conversationRuns.some((run2) => run2.operations?.some((op) => op.state === "uncertain") && (affected.has(run2.id) || !closedRunStatuses.has(run2.status)));
       const copyHint = this.english ? "An operation still needs verification. Your edit will be sent as a new message. The original turn and its receipts will stay in the chat." : "Un\u2019operazione \xE8 ancora da verificare. La modifica verr\xE0 inviata come nuovo messaggio. Il turno originale e le ricevute resteranno in chat.";
       const { dialog, body } = this.modal(this.english ? "Edit message" : "Modifica messaggio", asCopy ? copyHint : this.english ? "The conversation continues from this message. Later messages leave the chat. Files and completed tasks remain available." : "La conversazione riparte da qui. I messaggi successivi escono dalla chat. I file e le attivit\xE0 gi\xE0 eseguite rimangono disponibili.", "message-rewrite-dialog");
       const form = this.el("form");
@@ -26218,7 +26383,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           try {
             const workspaceIsolation = intent.mode === "mission" ? this.nextWorkspaceIsolation : void 0;
             const scope = this.routingKey, temporary = this.nextRouting.get(scope);
-            const run = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/${asCopy ? "messages" : "rewrite"}`, {
+            const run2 = await this.api.request("POST", `/api/conversations/${encodeURIComponent(chat.id)}/${asCopy ? "messages" : "rewrite"}`, {
               ...this.turnSettings(intent),
               expectedWorkspace,
               text: text.value,
@@ -26235,7 +26400,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             if (!stillViewing()) return;
             if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
             this.customParallel = false;
-            this.runId = run.id;
+            this.runId = run2.id;
             this.taskId = "";
             dialog.close();
             void this.savePosition();
@@ -26290,9 +26455,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       container.replaceChildren(...gallery ? [gallery] : [], ...chips.childElementCount ? [chips] : []);
       container.hidden = !files.length;
     }
-    recoverChatRequest(original, run) {
+    recoverChatRequest(original, run2) {
       const input = this.q("#message-input");
-      const continuation2 = reachedChatLimit(run);
+      const continuation2 = reachedChatLimit(run2);
       const key = this.routingKey, epoch = this.identityEpoch;
       const restore = () => {
         if (this.disposed || epoch !== this.identityEpoch || key !== this.routingKey || this.readingSharedChat) return;
@@ -26301,7 +26466,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const excerpt = original.text.trim().replace(/\s+/gu, " ");
           input.value += "\n\n" + (this.english ? "Original request starting with \u201C" : "Richiesta che iniziava con \xAB") + excerpt.slice(0, 200) + (excerpt.length > 200 ? "\u2026" : "") + (this.english ? "\u201D" : "\xBB");
         }
-        const query = continuation2 ? void 0 : run?.webQuery;
+        const query = continuation2 ? void 0 : run2?.webQuery;
         if (query && webSearchQuery(original.text, void 0, this.conversation?.messages) !== query) {
           const directive = this.english ? `Search the web for ${query}` : `Cerca sul web: ${query}`;
           const recovered = original.text.trim().replace(/[?!.]+$/u, "") === query ? directive : directive + "\n\n" + original.text;
@@ -26310,7 +26475,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.restoreAttachments(continuation2 ? [] : original.attachmentIds);
         input.dispatchEvent(new this.document.defaultView.Event("input", { bubbles: true }));
         this.renderAttachments();
-        if (continuation2 || recoverInComposer(run?.errorCode)) input.focus();
+        if (continuation2 || recoverInComposer(run2?.errorCode)) input.focus();
         else this.modelDialog();
       };
       if (input.value.trim() || this.composerAttachmentCount) {
@@ -26326,19 +26491,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         restore();
       }
     }
-    chatResumeAvailability(run) {
-      const chat = this.conversation, last = chat?.messages.at(-1), task = run.tasks.at(-1);
-      if (!this.canWrite || !chat || chat.ownerId !== this.data?.user.id || run.ownerId !== chat.ownerId || chat.id !== run.conversationId || run.projectId !== this.projectId || !run.sourceMessageId || !run.spec || !chatCanResume(run) || last?.runId !== run.id || task && task.role !== "primary" || run.status === "failed" && (this.openChat || this.activeMission)) return;
-      if (last.id !== run.sourceMessageId && !(last.role === "assistant" && last.status === "error" && task)) return;
-      return run.spec.editorWorkspace?.sessionId && !this.api.native ? "editor" : "ready";
+    chatResumeAvailability(run2) {
+      const chat = this.conversation, last = chat?.messages.at(-1), task = run2.tasks.at(-1);
+      if (!this.canWrite || !chat || chat.ownerId !== this.data?.user.id || run2.ownerId !== chat.ownerId || chat.id !== run2.conversationId || run2.projectId !== this.projectId || !run2.sourceMessageId || !run2.spec || !chatCanResume(run2) || last?.runId !== run2.id || task && task.role !== "primary" || run2.status === "failed" && (this.openChat || this.activeMission)) return;
+      if (last.id !== run2.sourceMessageId && !(last.role === "assistant" && last.status === "error" && task)) return;
+      return run2.spec.editorWorkspace?.sessionId && !this.api.native ? "editor" : "ready";
     }
-    resumeModelDialog(run) {
-      if (this.chatResumeAvailability(run) !== "ready" || this.changingTurns.has(run.conversationId)) return;
-      this.modelDialog({ resumeFor: run });
+    resumeModelDialog(run2) {
+      if (this.chatResumeAvailability(run2) !== "ready" || this.changingTurns.has(run2.conversationId)) return;
+      this.modelDialog({ resumeFor: run2 });
     }
-    async changeStoppedTurn(run, action, routeId) {
-      const chat = this.conversation, current2 = this.data?.runs.find((item) => item.id === run.id);
-      if (!chat || chat.id !== run.conversationId || !current2 || current2.updatedAt !== run.updatedAt || current2.status !== run.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current2) || (action === "resume" ? this.changingAccess.has(chat.id) || this.chatResumeAvailability(current2) !== "ready" : this.stoppedChat?.id !== run.id)) return;
+    async changeStoppedTurn(run2, action, routeId) {
+      const chat = this.conversation, current2 = this.data?.runs.find((item) => item.id === run2.id);
+      if (!chat || chat.id !== run2.conversationId || !current2 || current2.updatedAt !== run2.updatedAt || current2.status !== run2.status || this.sending || this.changingTurns.has(chat.id) || !this.canControlRun(current2) || (action === "resume" ? this.changingAccess.has(chat.id) || this.chatResumeAvailability(current2) !== "ready" : this.stoppedChat?.id !== run2.id)) return;
       const epoch = this.identityEpoch;
       const signedIn = () => !this.disposed && epoch === this.identityEpoch;
       const editor = this.api.native && !!current2.spec?.editorWorkspace?.sessionId;
@@ -26382,14 +26547,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
     }
-    async changeQueuedChatModel(run) {
+    async changeQueuedChatModel(run2) {
       const scope = this.routingKey, epoch = this.identityEpoch;
-      const request = this.conversation?.messages.find((message) => message.id === run.sourceMessageId && message.role === "user");
+      const request = this.conversation?.messages.find((message) => message.id === run2.sourceMessageId && message.role === "user");
       if (!request || !this.openChat?.tasks.some((task) => task.status === "queued")) return;
       try {
-        await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/cancel`, this.controlRevision(run));
+        await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/cancel`, this.controlRevision(run2));
         await this.refresh();
-        if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request, run);
+        if (!this.disposed && scope === this.routingKey && epoch === this.identityEpoch) this.recoverChatRequest(request, run2);
       } catch (error) {
         this.showBanner(this.errorMessage(error), true);
       }
@@ -26509,11 +26674,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       renderFollowups(this.q("#followup-queue"), queue, this.queueAvailable && !!this.openChat && !stopped, this.english, chatId, {
         button: (label3, action) => this.button(label3, action, { className: "button small subtle", disabled: !this.canWrite }),
         guide: !this.openChat || this.usesEditorWorkspace ? void 0 : async (id, revision, undo) => {
-          const run = this.openChat;
-          if (!run || !current2()) return;
+          const run2 = this.openChat;
+          if (!run2 || !current2()) return;
           const apply = async () => {
-            if (!current2() || this.openChat?.id !== run.id) return;
-            await this.api.request("PATCH", path + "/" + encodeURIComponent(id), { revision, guideRun: undo ? "" : run.id });
+            if (!current2() || this.openChat?.id !== run2.id) return;
+            await this.api.request("PATCH", path + "/" + encodeURIComponent(id), { revision, guideRun: undo ? "" : run2.id });
             await this.refreshThreads();
           };
           if (undo) return apply();
@@ -26750,30 +26915,30 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     unansweredTurnNotice() {
       const last = this.conversation?.messages.at(-1);
       if (last?.role !== "user" || !last.runId) return;
-      const run = this.data?.runs.find((item) => item.id === last.runId);
-      if (run?.status !== "failed") return;
-      const resume = this.chatResumeAvailability(run);
+      const run2 = this.data?.runs.find((item) => item.id === last.runId);
+      if (run2?.status !== "failed") return;
+      const resume = this.chatResumeAvailability(run2);
       if (!resume) return;
       return {
         turn: true,
-        text: resumeHint(run, this.english, resume === "editor"),
+        text: resumeHint(run2, this.english, resume === "editor"),
         label: "",
-        key: JSON.stringify([run.id, run.updatedAt, resume]),
-        resume: resume === "ready" ? () => this.changeStoppedTurn(run, "resume") : void 0,
-        resumeWithModel: resume === "ready" ? () => this.resumeModelDialog(run) : void 0
+        key: JSON.stringify([run2.id, run2.updatedAt, resume]),
+        resume: resume === "ready" ? () => this.changeStoppedTurn(run2, "resume") : void 0,
+        resumeWithModel: resume === "ready" ? () => this.resumeModelDialog(run2) : void 0
       };
     }
     uncertainTurnNotice() {
-      const run = this.stoppedChat;
-      const operation = run?.operations?.find((item) => item.state === "uncertain");
-      if (!run || !operation) return;
-      const canClose = this.canControlRun(run);
+      const run2 = this.stoppedChat;
+      const operation = run2?.operations?.find((item) => item.state === "uncertain");
+      if (!run2 || !operation) return;
+      const canClose = this.canControlRun(run2);
       return {
         turn: true,
         text: this.english ? "Outcome unconfirmed. You can send a new request. YED1Z won\u2019t retry this operation automatically." : "Esito non confermato. Puoi inviare una nuova richiesta. YED1Z non ripeter\xE0 l\u2019operazione in automatico.",
         label: this.english ? "Close turn" : "Chiudi turno",
-        key: JSON.stringify([run.id, operation.id, run.updatedAt, canClose]),
-        action: canClose ? () => this.changeStoppedTurn(run, "cancel") : void 0
+        key: JSON.stringify([run2.id, operation.id, run2.updatedAt, canClose]),
+        action: canClose ? () => this.changeStoppedTurn(run2, "cancel") : void 0
       };
     }
     composerBlocker(intent, guide, text = this.q("#message-input").value, editing = false) {
@@ -26926,14 +27091,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }))) return { text: this.nativeWorkspaceReason(useEditor), label: this.t("Scegli modello"), action: () => this.modelDialog() };
     }
     renderTeam() {
-      const run = this.drawerMission;
-      if (run && run.ownerId !== this.data?.user.id && this.data?.workbenchFeatures?.runGrants) void this.loadRunAccess(run);
-      const approvals = this.data?.approvals.filter((item) => item.status === "pending" && item.projectId === this.projectId && item.runId === run?.id) ?? [];
+      const run2 = this.drawerMission;
+      if (run2 && run2.ownerId !== this.data?.user.id && this.data?.workbenchFeatures?.runGrants) void this.loadRunAccess(run2);
+      const approvals = this.data?.approvals.filter((item) => item.status === "pending" && item.projectId === this.projectId && item.runId === run2?.id) ?? [];
       renderTeamPanel(this.q("#team-body"), this.agentViewControls(), {
-        run,
+        run: run2,
         selectedTaskId: this.taskId,
         width: this.win.innerWidth,
-        canWrite: this.canControlRun(run),
+        canWrite: this.canControlRun(run2),
         approvals: approvals.map((item) => this.approvalElement(item)),
         routeLabel: (id) => this.route(id)?.label,
         runAction: this.runAction.bind(this),
@@ -26949,13 +27114,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       });
       const detail = this.q("#task-detail");
-      if (run) this.renderTaskDetail(detail, run);
+      if (run2) this.renderTaskDetail(detail, run2);
       else {
         detail.replaceChildren();
         detail.hidden = true;
       }
     }
-    renderTaskDetail(target = this.q("#task-detail"), run = target.id === "task-detail" ? this.drawerMission : this.currentRun, historical = false) {
+    renderTaskDetail(target = this.q("#task-detail"), run2 = target.id === "task-detail" ? this.drawerMission : this.currentRun, historical = false) {
       const redraw = () => {
         if (this.view === "journey") this.renderPage();
         else this.renderTeam();
@@ -26966,14 +27131,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tab: this.taskTab,
         drawer,
         historical,
-        run,
+        run: run2,
         project: this.project,
         data: this.data,
-        operator: this.canControlRun(run),
+        operator: this.canControlRun(run2),
         route: this.route.bind(this),
         account: this.account.bind(this),
         progress: this.taskProgress.get(this.taskId),
-        events: [...run ? this.runEvents(run.id) : [], ...this.events.filter((item) => item.id === 0)],
+        events: [...run2 ? this.runEvents(run2.id) : [], ...this.events.filter((item) => item.id === 0)],
         journeyEventId: this.journeyEventId,
         close: () => {
           const previous = this.taskId;
@@ -26986,7 +27151,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         },
         selectTab: (tab) => {
           this.taskTab = tab;
-          this.renderTaskDetail(target, run, historical);
+          this.renderTaskDetail(target, run2, historical);
         },
         copyText: this.copyChatText.bind(this),
         contextElement: this.contextElement.bind(this),
@@ -26996,61 +27161,61 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         taskSteerDialog: this.taskSteerDialog.bind(this),
         textDialog: this.textDialog.bind(this),
         openArtifact: this.openArtifact.bind(this),
-        discussion: this.data?.workbenchFeatures?.taskMailbox ? (parent, run2, task) => this.renderTaskDiscussion(parent, run2, task) : void 0
+        discussion: this.data?.workbenchFeatures?.taskMailbox ? (parent, run3, task) => this.renderTaskDiscussion(parent, run3, task) : void 0
       });
     }
-    renderTaskDiscussion(parent, run, task) {
+    renderTaskDiscussion(parent, run2, task) {
       if (!this.data?.workbenchFeatures?.taskMailbox) {
         parent.append(this.el("p", "fine-print", this.english ? "This coordinator does not expose a task mailbox." : "Questo coordinator non espone una mailbox delle attivit\xE0."));
         return;
       }
-      const key = [this.identityEpoch, run.id, task.id, this.document.documentElement.lang].join(":");
+      const key = [this.identityEpoch, run2.id, task.id, this.document.documentElement.lang].join(":");
       let mailbox = this.taskMailboxes.get(key);
       if (!mailbox) {
         const epoch = this.identityEpoch;
         mailbox = createTaskMailbox({
           ui: this.viewControls(),
           api: this.api,
-          run,
+          run: run2,
           task,
           userId: this.data.user.id,
-          current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((project2) => project2.id === run.projectId),
-          canSend: () => this.canControlRun(this.data?.runs.find((item) => item.id === run.id)) && !closedRunStatuses.has(this.data?.runs.find((item) => item.id === run.id)?.status ?? run.status),
-          revision: () => this.controlRevision(this.data?.runs.find((item) => item.id === run.id))
+          current: () => !this.disposed && this.identityEpoch === epoch && !!this.data?.projects.some((project2) => project2.id === run2.projectId),
+          canSend: () => this.canControlRun(this.data?.runs.find((item) => item.id === run2.id)) && !closedRunStatuses.has(this.data?.runs.find((item) => item.id === run2.id)?.status ?? run2.status),
+          revision: () => this.controlRevision(this.data?.runs.find((item) => item.id === run2.id))
         });
         this.taskMailboxes.set(key, mailbox);
       }
       parent.append(mailbox.element);
       void mailbox.refresh();
     }
-    async loadRunAccess(run) {
-      if (!this.data?.workbenchFeatures?.runGrants || this.runAccess.has(run.id) || this.runAccessLoading.has(run.id)) return;
+    async loadRunAccess(run2) {
+      if (!this.data?.workbenchFeatures?.runGrants || this.runAccess.has(run2.id) || this.runAccessLoading.has(run2.id)) return;
       const epoch = this.identityEpoch;
-      this.runAccessLoading.add(run.id);
+      this.runAccessLoading.add(run2.id);
       try {
-        const access = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/grants`);
-        if (this.disposed || epoch !== this.identityEpoch || !this.data?.runs.some((item) => item.id === run.id)) return;
-        this.runAccess.set(run.id, access);
+        const access = await this.api.request("GET", `/api/runs/${encodeURIComponent(run2.id)}/grants`);
+        if (this.disposed || epoch !== this.identityEpoch || !this.data?.runs.some((item) => item.id === run2.id)) return;
+        this.runAccess.set(run2.id, access);
         this.renderTeam();
         this.renderInlineApprovals();
         if (this.view === "journey") this.renderPage();
       } catch {
       } finally {
-        if (epoch === this.identityEpoch) this.runAccessLoading.delete(run.id);
+        if (epoch === this.identityEpoch) this.runAccessLoading.delete(run2.id);
       }
     }
-    runAccessDialog(run) {
-      const { dialog, body } = this.modal(this.t(run.mode === "mission" ? "Accesso alla missione" : "Accesso all\u2019attivit\xE0"), this.runConversationTitle(run));
-      dialog.dataset.runAccess = run.id;
+    runAccessDialog(run2) {
+      const { dialog, body } = this.modal(this.t(run2.mode === "mission" ? "Accesso alla missione" : "Accesso all\u2019attivit\xE0"), this.runConversationTitle(run2));
+      dialog.dataset.runAccess = run2.id;
       const epoch = this.identityEpoch;
       renderRunAccess({
         body,
         ui: this.agentViewControls(),
         api: this.api,
-        run,
-        current: () => !this.disposed && dialog.open && epoch === this.identityEpoch && !!this.data?.runs.some((item) => item.id === run.id),
+        run: run2,
+        current: () => !this.disposed && dialog.open && epoch === this.identityEpoch && !!this.data?.runs.some((item) => item.id === run2.id),
         changed: (access) => {
-          this.runAccess.set(run.id, access);
+          this.runAccess.set(run2.id, access);
           this.renderTeam();
           this.renderInlineApprovals();
         }
@@ -27064,16 +27229,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       try {
         const loaded = data.conversations.find((chat2) => chat2.id === id);
         if (!loaded && !data.chatArchive?.ids.includes(id)) throw new Error();
-        const [chat, run] = await Promise.all([
+        const [chat, run2] = await Promise.all([
           loaded ?? this.api.request("GET", "/api/conversations/" + encodeURIComponent(id) + "/window"),
-          approval && (data.runs.find((run2) => run2.id === approval.runId) ?? this.api.request("GET", "/api/runs/" + encodeURIComponent(approval.runId)))
+          approval && (data.runs.find((run3) => run3.id === approval.runId) ?? this.api.request("GET", "/api/runs/" + encodeURIComponent(approval.runId)))
         ]);
         if (!current2()) return;
         const latest = this.data;
         if (chat?.id !== id || chat.ownerId !== owner || !latest.projects.some((project2) => project2.id === chat.projectId) || latest.chatArchive && !latest.chatArchive.ids.includes(id)) throw new Error();
-        if (approval && (!run || run.id !== approval.runId || run.conversationId !== id || run.projectId !== chat.projectId || run.ownerId !== owner || !this.canControlRun(run, "approve"))) throw new Error();
+        if (approval && (!run2 || run2.id !== approval.runId || run2.conversationId !== id || run2.projectId !== chat.projectId || run2.ownerId !== owner || !this.canControlRun(run2, "approve"))) throw new Error();
         if (!latest.conversations.some((item) => item.id === id)) latest.conversations.push(chat);
-        if (run && !latest.runs.some((item) => item.id === run.id)) latest.runs.push(run);
+        if (run2 && !latest.runs.some((item) => item.id === run2.id)) latest.runs.push(run2);
         this.selectConversation(latest.conversations.find((item) => item.id === id));
         if (!approval) return;
         await this.preparation.ready;
@@ -27092,14 +27257,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     personalApprovals() {
       const data = this.data;
       if (!data || !this.operator) return [];
-      const runs = new Map(data.runs.map((run) => [run.id, run]));
+      const runs = new Map(data.runs.map((run2) => [run2.id, run2]));
       const other = new Map(data.approvalThreads?.map((item) => [item.runId, item.conversationId]));
       return data.approvals.flatMap((a) => {
         if (a.ownerId !== data.user.id || a.status !== "pending" || !(Date.parse(a.expiresAt) > Date.now())) return [];
-        const run = runs.get(a.runId);
-        if (run && (run.projectId !== a.projectId || run.ownerId !== data.user.id)) return [];
-        const chat = run?.conversationId ?? other.get(a.runId);
-        return chat ? [{ a, chat, run }] : [];
+        const run2 = runs.get(a.runId);
+        if (run2 && (run2.projectId !== a.projectId || run2.ownerId !== data.user.id)) return [];
+        const chat = run2?.conversationId ?? other.get(a.runId);
+        return chat ? [{ a, chat, run: run2 }] : [];
       }).sort((a, b) => Date.parse(a.a.expiresAt) - Date.parse(b.a.expiresAt));
     }
     showApprovalList() {
@@ -27121,11 +27286,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           row.textContent = item?.status === "approved" ? this.english ? "Approved" : "Approvata" : item?.status === "denied" ? this.english ? "Denied" : "Negata" : item && (item.status === "expired" || Date.parse(item.expiresAt) <= Date.now()) ? this.english ? "Expired" : "Scaduta" : this.english ? "Request unavailable" : "Richiesta non disponibile";
           row.setAttribute("role", "status");
         }
-        for (const { a, chat, run } of pending) {
+        for (const { a, chat, run: run2 } of pending) {
           if (Array.from(body.querySelectorAll("[data-request]")).some((row) => row.dataset.request === a.id)) continue;
           const title = this.data?.conversations.find((c2) => c2.id === chat)?.title || (this.english ? "Open chat" : "Apri chat");
           const project2 = this.data?.projects.find((p) => p.id === a.projectId);
-          const label3 = run && this.serverLabels.runTarget(run) || project2?.name;
+          const label3 = run2 && this.serverLabels.runTarget(run2) || project2?.name;
           const button = this.el("button", "approval-inbox-item");
           button.type = "button";
           button.dataset.request = a.id;
@@ -27172,7 +27337,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const approvals = this.data?.approvals.filter((item) => this.canApproveInComposer(item)) ?? [];
       panel.hidden = !approvals.length;
       const epoch = this.identityEpoch, chat = this.conversationId;
-      const runFor = (item) => this.data?.runs.find((run) => run.id === item.runId);
+      const runFor = (item) => this.data?.runs.find((run2) => run2.id === item.runId);
       const groups2 = downloadGroups(approvals.flatMap((a) => a.download ? pendingDownload(a, runFor(a)) ?? [] : []));
       const key = JSON.stringify([epoch, chat, this.english, approvals.map((item) => item.id), groups2]);
       if (key === this.inlineApprovalKey) return;
@@ -27207,25 +27372,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     canApproveInComposer(approval) {
       if (approval.status !== "pending" || Date.parse(approval.expiresAt) <= Date.now() || this.view !== "control" || this.choosingHome || this.readingSharedChat) return false;
-      const run = this.data?.runs.find((run2) => run2.id === approval.runId && run2.projectId === this.projectId && (run2.conversationId === this.conversationId || run2.id === this.runId));
+      const run2 = this.data?.runs.find((run3) => run3.id === approval.runId && run3.projectId === this.projectId && (run3.conversationId === this.conversationId || run3.id === this.runId));
       const capability = ["release", "promotion", "cleanup"].includes(approval.kind) ? "release" : "approve";
-      return this.canControlRun(run, capability);
+      return this.canControlRun(run2, capability);
     }
-    observedRunWorkspace(run) {
-      const spec = run?.spec;
+    observedRunWorkspace(run2) {
+      const spec = run2?.spec;
       const directory = spec?.serverScope?.path ?? spec?.serverDirectory?.path ?? spec?.editorWorkspace?.path ?? spec?.resource?.path;
       if (!spec || !directory) return;
       const serverId = spec.serverScope?.serverId ?? spec.serverId;
-      const label3 = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : this.serverLabels.runTarget(run) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId;
+      const label3 = serverId ? this.serverLabels.registration(serverId) ?? this.data?.registeredServers?.find((server) => server.id === serverId)?.label ?? serverId : this.serverLabels.runTarget(run2) ?? this.data?.targets.find((target) => target.id === spec.targetId)?.label ?? spec.targetId;
       return label3 ? displayWorkspacePart(label3) + " \xB7 " + displayWorkspacePart(directory) : displayWorkspacePart(directory);
     }
     approvalElement(approval, inline = false) {
       const card = this.el("div", inline ? "approval-card inline-approval" : "approval-card");
       card.dataset.approvalId = approval.id;
       if (!inline && this.canApproveInComposer(approval)) card.dataset.inComposer = "true";
-      const run = this.data?.runs.find((run2) => run2.id === approval.runId);
-      const file = approval.download && pendingDownload(approval, run);
-      const workspace = file ? (this.serverLabels.target(file.targetId) ?? file.targetId) + " \xB7 " + file.destination : this.observedRunWorkspace(run);
+      const run2 = this.data?.runs.find((run3) => run3.id === approval.runId);
+      const file = approval.download && pendingDownload(approval, run2);
+      const workspace = file ? (this.serverLabels.target(file.targetId) ?? file.targetId) + " \xB7 " + file.destination : this.observedRunWorkspace(run2);
       const detail = this.el("pre", "tool-code", approval.detail);
       if (inline) {
         const heading = this.el("div", "inline-approval-heading");
@@ -27261,8 +27426,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       card.append(buttons);
       return card;
     }
-    taskGraph(run, journey = false) {
-      return renderTaskGraph(run, this.agentViewControls(), {
+    taskGraph(run2, journey = false) {
+      return renderTaskGraph(run2, this.agentViewControls(), {
         selectedTaskId: this.taskId,
         width: this.win.innerWidth,
         journey,
@@ -28286,10 +28451,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           },
           myRun: async (id) => {
             try {
-              const run = this.data?.runs.find((run2) => run2.id === id) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(id));
-              if (current2() && run.id === id && run.projectId === project2.id && run.conversationId === this.teamThread) {
-                if (!this.data.runs.some((item) => item.id === id)) this.data.runs.push(run);
-                this.openRun(run, "journey");
+              const run2 = this.data?.runs.find((run3) => run3.id === id) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(id));
+              if (current2() && run2.id === id && run2.projectId === project2.id && run2.conversationId === this.teamThread) {
+                if (!this.data.runs.some((item) => item.id === id)) this.data.runs.push(run2);
+                this.openRun(run2, "journey");
               }
             } catch (e) {
               if (current2()) this.showBanner(this.errorMessage(e), true);
@@ -28731,26 +28896,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.settingsPanel = { key, element: groups2 };
     }
     loadJournalIfVisible() {
-      const run = this.currentRun;
-      if (this.view === "journey" && (!this.data?.workbenchFeatures?.projectJourney || this.teamRun === run?.id) && run && !this.journal.has(run.id) && !this.journalErrors.has(run.id)) void this.loadJournal(run);
+      const run2 = this.currentRun;
+      if (this.view === "journey" && (!this.data?.workbenchFeatures?.projectJourney || this.teamRun === run2?.id) && run2 && !this.journal.has(run2.id) && !this.journalErrors.has(run2.id)) void this.loadJournal(run2);
     }
-    async loadJournal(run, after = 0) {
-      if (this.journalLoading.has(run.id)) return;
-      this.journalLoading.add(run.id);
-      this.journalErrors.delete(run.id);
+    async loadJournal(run2, after = 0) {
+      if (this.journalLoading.has(run2.id)) return;
+      this.journalLoading.add(run2.id);
+      this.journalErrors.delete(run2.id);
       const epoch = this.identityEpoch;
       this.renderPage();
       try {
-        const response = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/events?after=${after}`);
+        const response = await this.api.request("GET", `/api/runs/${encodeURIComponent(run2.id)}/events?after=${after}`);
         if (epoch !== this.identityEpoch) return;
-        this.journal.set(run.id, { events: [...after ? this.journal.get(run.id)?.events ?? [] : [], ...response.events], nextCursor: response.nextCursor });
+        this.journal.set(run2.id, { events: [...after ? this.journal.get(run2.id)?.events ?? [] : [], ...response.events], nextCursor: response.nextCursor });
         if (this.journal.size > 50) this.journal.delete(this.journal.keys().next().value);
       } catch (error) {
-        if (epoch === this.identityEpoch) this.journalErrors.set(run.id, this.errorMessage(error));
+        if (epoch === this.identityEpoch) this.journalErrors.set(run2.id, this.errorMessage(error));
       } finally {
         if (epoch === this.identityEpoch) {
-          this.journalLoading.delete(run.id);
-          if (!this.disposed && this.view === "journey" && this.currentRun?.id === run.id) this.renderPage();
+          this.journalLoading.delete(run2.id);
+          if (!this.disposed && this.view === "journey" && this.currentRun?.id === run2.id) this.renderPage();
         }
       }
     }
@@ -28762,12 +28927,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     renderJourney(page, expandedActions) {
       const project2 = this.project;
       if (this.data?.workbenchFeatures?.projectJourney && project2 && this.teamRun) {
-        const run = this.data.runs.find((r) => r.id === this.teamRun && r.projectId === project2.id);
+        const run2 = this.data.runs.find((r) => r.id === this.teamRun && r.projectId === project2.id);
         const content2 = this.el("div", "journey-run-page");
-        if (run) {
+        if (run2) {
           const inspect2 = this.el("section", "journey-inspector");
           content2.append(inspect2);
-          this.renderJourneyRun(inspect2, run, expandedActions === run.id);
+          this.renderJourneyRun(inspect2, run2, expandedActions === run2.id);
         }
         page.append(content2);
         return;
@@ -28790,8 +28955,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const runs = this.data.runs.filter((item) => this.belongsToWork(item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       const activeRun = this.currentRun;
       for (const conversation of conversations) {
-        const allRuns = runs.filter((run) => run.conversationId === conversation.id);
-        const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter((run) => [run.goal, ...run.tasks.map((task) => task.label), ...this.data.artifacts.filter((item) => item.runId === run.id).map((item) => item.name)].join(" ").toLocaleLowerCase().includes(query));
+        const allRuns = runs.filter((run2) => run2.conversationId === conversation.id);
+        const matchingRuns = conversation.title.toLocaleLowerCase().includes(query) ? allRuns : allRuns.filter((run2) => [run2.goal, ...run2.tasks.map((task) => task.label), ...this.data.artifacts.filter((item) => item.runId === run2.id).map((item) => item.name)].join(" ").toLocaleLowerCase().includes(query));
         if (query && !matchingRuns.length && !conversation.title.toLocaleLowerCase().includes(query)) continue;
         const section = this.el("section", `journey-thread${conversation.branch ? " branch" : ""}`);
         const label3 = shortConversationTitle(conversation.title);
@@ -28802,13 +28967,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const parent = conversations.find((item) => item.id === conversation.branch?.conversationId);
           if (parent) section.append(this.el("small", "", this.t`Ramo da ${shortConversationTitle(parent.title)}`));
         }
-        for (const run of matchingRuns) {
-          const label4 = run.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
-          const control = this.button("", () => this.openRun(run, "journey"), { className: "journey-run" });
-          control.id = `journey-run-${run.id}`;
-          control.setAttribute("aria-label", `${label4} \xB7 ${shortConversationTitle(conversation.title)} \xB7 ${this.dateTime(run.createdAt)} \xB7 ${this.labels[run.status] ?? run.status}`);
-          if (activeRun?.id === run.id) control.setAttribute("aria-current", "true");
-          control.append(this.el("span", "journey-run-title", label4), this.el("time", "", this.dateTime(run.createdAt)), this.pill(run.status));
+        for (const run2 of matchingRuns) {
+          const label4 = run2.mode === "mission" ? this.t("Missione") : this.t("Conversazione");
+          const control = this.button("", () => this.openRun(run2, "journey"), { className: "journey-run" });
+          control.id = `journey-run-${run2.id}`;
+          control.setAttribute("aria-label", `${label4} \xB7 ${shortConversationTitle(conversation.title)} \xB7 ${this.dateTime(run2.createdAt)} \xB7 ${this.labels[run2.status] ?? run2.status}`);
+          if (activeRun?.id === run2.id) control.setAttribute("aria-current", "true");
+          control.append(this.el("span", "journey-run-title", label4), this.el("time", "", this.dateTime(run2.createdAt)), this.pill(run2.status));
           section.append(control);
         }
         index.append(section);
@@ -28830,8 +28995,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       try {
         const page = await this.api.request("GET", `/api/runs?limit=200&cursor=${encodeURIComponent(cursor)}`);
         if (!this.data || epoch !== this.identityEpoch) return;
-        for (const run of page.items) this.historicRuns.set(run.id, run);
-        this.data.runs = [...new Map([...this.data.runs, ...page.items].map((run) => [run.id, run])).values()];
+        for (const run2 of page.items) this.historicRuns.set(run2.id, run2);
+        this.data.runs = [...new Map([...this.data.runs, ...page.items].map((run2) => [run2.id, run2])).values()];
         if (this.historyCursor === cursor) this.historyCursor = page.nextCursor;
       } catch (error) {
         if (!this.disposed && epoch === this.identityEpoch) this.showBanner(this.errorMessage(error), true);
@@ -28861,9 +29026,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     latestChatContext() {
       const currentTurns = new Set(this.conversation?.messages.map((message) => message.runId));
-      for (const run of this.conversationRuns) {
-        if (!currentTurns.has(run.id)) continue;
-        const task = run.tasks.findLast((task2) => task2.role === "primary" && task2.context);
+      for (const run2 of this.conversationRuns) {
+        if (!currentTurns.has(run2.id)) continue;
+        const task = run2.tasks.findLast((task2) => task2.role === "primary" && task2.context);
         if (task) return task;
       }
       return void 0;
@@ -28978,9 +29143,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       controls.append(compact, feedback);
       actions.prepend(controls);
     }
-    async manifestsDialog(run) {
-      const current2 = this.runStillVisible(run);
-      const manifests = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/context`);
+    async manifestsDialog(run2) {
+      const current2 = this.runStillVisible(run2);
+      const manifests = await this.api.request("GET", `/api/runs/${encodeURIComponent(run2.id)}/context`);
       if (!current2()) return;
       const { body } = this.modal(this.t("Contesto passato a ogni modello"), this.t("Ogni tentativo conserva la sua versione, la scelta di routing e il digest del prompt."), "context-source");
       if (!manifests?.length) {
@@ -28993,11 +29158,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (manifest.routing) details.append(this.el("p", "fine-print", manifest.routing.reason));
         body.append(details);
       }
-      body.append(this.button(this.t("Scarica manifest"), () => this.downloadJson(`contesti-${run.id}.json`, manifests), { className: "button subtle", icon: "download" }));
+      body.append(this.button(this.t("Scarica manifest"), () => this.downloadJson(`contesti-${run2.id}.json`, manifests), { className: "button subtle", icon: "download" }));
     }
-    runStillVisible(run) {
+    runStillVisible(run2) {
       const epoch = this.identityEpoch, knowledge = this.knowledgeEpoch;
-      return () => !this.disposed && epoch === this.identityEpoch && knowledge === this.knowledgeEpoch && this.currentRun?.id === run.id && !!this.data?.runs.some((item) => item.id === run.id);
+      return () => !this.disposed && epoch === this.identityEpoch && knowledge === this.knowledgeEpoch && this.currentRun?.id === run2.id && !!this.data?.runs.some((item) => item.id === run2.id);
     }
     async checkpointDialog() {
       if (!this.conversationId) return;
@@ -29037,70 +29202,70 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       body.append(form);
     }
-    renderJourneyRun(inspect, run, expandedActions) {
+    renderJourneyRun(inspect, run2, expandedActions) {
       const header = this.el("header", "journey-summary");
       inspect.append(header);
       const meta = this.el("div", "journey-run-meta");
-      const timestamp = this.el("time", "", this.dateTime(run.createdAt));
-      timestamp.dateTime = run.createdAt;
-      meta.append(this.el("span", "", run.mode === "mission" ? this.t("Missione") : this.t("Conversazione")), timestamp);
+      const timestamp = this.el("time", "", this.dateTime(run2.createdAt));
+      timestamp.dateTime = run2.createdAt;
+      meta.append(this.el("span", "", run2.mode === "mission" ? this.t("Missione") : this.t("Conversazione")), timestamp);
       const head = this.el("div", "journey-run-heading");
-      const title = this.el("h2", "", this.runConversationTitle(run));
+      const title = this.el("h2", "", this.runConversationTitle(run2));
       title.tabIndex = -1;
-      head.append(title, this.pill(run.status));
+      head.append(title, this.pill(run2.status));
       header.append(meta, head);
-      const workspace = run.worktree?.workspace ?? (run.spec?.editorWorkspace?.windowRoot ? run.spec.editorWorkspace.path : run.spec?.workspace);
-      const targetId = run.spec?.targetId;
-      const target = this.serverLabels.runTarget(run) ?? this.data?.targets.find((entry) => entry.id === targetId)?.label ?? targetId;
+      const workspace = run2.worktree?.workspace ?? (run2.spec?.editorWorkspace?.windowRoot ? run2.spec.editorWorkspace.path : run2.spec?.workspace);
+      const targetId = run2.spec?.targetId;
+      const target = this.serverLabels.runTarget(run2) ?? this.data?.targets.find((entry) => entry.id === targetId)?.label ?? targetId;
       if (target || workspace && workspace !== ".") {
         header.append(this.el("p", "journey-workspace", [target, workspace === "." ? void 0 : workspace].filter(Boolean).join(" \xB7 ")));
       }
       const buttons = this.el("div", "journey-main-actions");
-      const thread = this.data?.conversations.find((chat) => chat.id === run.conversationId && chat.projectId === run.projectId);
+      const thread = this.data?.conversations.find((chat) => chat.id === run2.conversationId && chat.projectId === run2.projectId);
       if (thread) {
         buttons.append(this.button(this.t("Apri conversazione"), () => {
-          if (run.ownerId === this.data?.user.id) this.openRun(run, "control");
+          if (run2.ownerId === this.data?.user.id) this.openRun(run2, "control");
           else this.selectConversation(thread);
         }, { icon: "arrow", className: "button small primary" }));
       } else {
         header.append(this.el("p", "fine-print", this.english ? "Shared mission. The conversation is unavailable here." : "Missione condivisa. La conversazione non \xE8 disponibile qui."));
       }
-      const source = thread?.messages.find((message) => message.id === run.sourceMessageId) ?? thread?.messages.find((message) => message.role === "user" && message.runId === run.id);
+      const source = thread?.messages.find((message) => message.id === run2.sourceMessageId) ?? thread?.messages.find((message) => message.role === "user" && message.runId === run2.id);
       buttons.append(this.button(source?.attachmentIds?.length ? this.t("Leggi la richiesta e gli allegati") : this.t("Leggi la richiesta"), () => {
         const { body } = this.modal(this.t("Richiesta alla base del percorso"));
-        body.append(renderMarkdown(this.document, source?.text ?? run.goal));
+        body.append(renderMarkdown(this.document, source?.text ?? run2.goal));
         for (const id of source?.attachmentIds ?? []) {
           const name = this.data?.artifacts.find((item) => item.id === id)?.name;
           if (name) body.append(this.button(name, () => this.openArtifact(id), { className: "text-button", icon: "file" }));
         }
       }, { className: "button small subtle", icon: "file" }));
       buttons.append(this.button(this.t("Dossier consegna"), async () => {
-        const current2 = this.runStillVisible(run);
-        const dossier = await this.api.request("GET", `/api/runs/${encodeURIComponent(run.id)}/dossier`);
-        if (current2()) await this.downloadJson(`consegna-${run.id}.json`, dossier);
+        const current2 = this.runStillVisible(run2);
+        const dossier = await this.api.request("GET", `/api/runs/${encodeURIComponent(run2.id)}/dossier`);
+        if (current2()) await this.downloadJson(`consegna-${run2.id}.json`, dossier);
       }, { className: "button small subtle", icon: "download" }));
-      if (this.canControlRun(run) && !closedRunStatuses.has(run.status) && !(run.mode === "chat" && ["paused", "interrupted"].includes(run.status))) {
-        const paused = ["paused", "interrupted"].includes(run.status);
-        buttons.append(this.button(paused ? this.t("Riprendi") : this.t("Pausa"), () => this.runAction(run, paused ? "resume" : "pause"), { className: "button small subtle", icon: paused ? "play" : "pause" }), this.button(this.t("Guida"), () => this.steerDialog(run), { className: "button small subtle", icon: "edit" }));
+      if (this.canControlRun(run2) && !closedRunStatuses.has(run2.status) && !(run2.mode === "chat" && ["paused", "interrupted"].includes(run2.status))) {
+        const paused = ["paused", "interrupted"].includes(run2.status);
+        buttons.append(this.button(paused ? this.t("Riprendi") : this.t("Pausa"), () => this.runAction(run2, paused ? "resume" : "pause"), { className: "button small subtle", icon: paused ? "play" : "pause" }), this.button(this.t("Guida"), () => this.steerDialog(run2), { className: "button small subtle", icon: "edit" }));
       }
       const more = this.el("details", "journey-more");
-      more.dataset.runId = run.id;
+      more.dataset.runId = run2.id;
       more.open = expandedActions;
       const disclosure = this.el("summary", "button small subtle");
       disclosure.id = "journey-more-summary";
       disclosure.append(this.icon("more"), this.el("span", "", this.t("Altre azioni")));
       const secondary = this.el("div", "journey-secondary-actions");
       secondary.append(
-        this.button(this.t("Copia collegamento"), () => this.runLink(run), { icon: "share", className: "button small subtle" }),
-        this.button(this.t("Contesti dei tentativi"), () => this.manifestsDialog(run), { icon: "layers", className: "button small subtle" })
+        this.button(this.t("Copia collegamento"), () => this.runLink(run2), { icon: "share", className: "button small subtle" }),
+        this.button(this.t("Contesti dei tentativi"), () => this.manifestsDialog(run2), { icon: "layers", className: "button small subtle" })
       );
       if (this.data?.workbenchFeatures?.runGrants) {
-        secondary.append(this.button(this.t("Accesso alla missione"), () => this.runAccessDialog(run), { className: "button small subtle", icon: "people" }));
+        secondary.append(this.button(this.t("Accesso alla missione"), () => this.runAccessDialog(run2), { className: "button small subtle", icon: "people" }));
       }
-      if (source && this.conversation?.id === run.conversationId && this.canWrite) {
+      if (source && this.conversation?.id === run2.conversationId && this.canWrite) {
         secondary.append(this.button(this.t("Crea ramo dalla richiesta"), () => this.branchDialog(source.id), { icon: "layers", className: "button small subtle" }));
       }
-      const previous = this.data?.runs.find((item) => item.id === run.parentRunId);
+      const previous = this.data?.runs.find((item) => item.id === run2.parentRunId);
       if (previous) {
         secondary.append(this.button(this.t`Precedente · ${this.dateTime(previous.createdAt)}`, () => this.openRun(previous, "journey"), { className: "button small subtle", icon: "layers" }));
       }
@@ -29108,10 +29273,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const actions = this.el("div", "journey-actions");
       actions.append(buttons, more);
       header.append(actions);
-      const events = this.runEvents(run.id);
+      const events = this.runEvents(run2.id);
       const selected = events.find((event) => event.id === this.journeyEventId);
       const slice = selected ? events.filter((event) => event.id <= selected.id) : events;
-      const visible = selected ? this.historicalRun(run, slice) : run;
+      const visible = selected ? this.historicalRun(run2, slice) : run2;
       const overview = this.el("div", "journey-overview"), map = this.el("section", "journey-map"), log = this.el("section", "journey-log");
       overview.append(map, log);
       inspect.append(overview);
@@ -29141,10 +29306,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         map.append(taskPanel);
         this.renderTaskDetail(taskPanel, visible, !!selected);
       }
-      this.renderJourneyEvents(log, run, events, selected);
+      this.renderJourneyEvents(log, run2, events, selected);
       const evidenceIds = new Set(slice.flatMap((event) => typeof event.data?.evidenceId === "string" ? [event.data.evidenceId] : []));
       const artifactIds = new Set(slice.flatMap((event) => typeof event.data?.artifactId === "string" ? [event.data.artifactId] : []));
-      const evidence = this.data?.evidence.filter((item) => item.runId === run.id && (!selected || evidenceIds.has(item.id))) ?? [];
+      const evidence = this.data?.evidence.filter((item) => item.runId === run2.id && (!selected || evidenceIds.has(item.id))) ?? [];
       const deliveries = this.el("section", "journey-results");
       if (evidence.length) {
         deliveries.append(this.el("h3", "", this.t("Verifiche ed evidenze")));
@@ -29161,18 +29326,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           deliveries.append(row);
         }
       }
-      for (const file of this.data?.artifacts.filter((item) => item.runId === run.id && (!selected || artifactIds.has(item.id))) ?? []) deliveries.append(this.button(file.name, () => this.openArtifact(file.id), { icon: "file", className: "text-button journey-artifact" }));
+      for (const file of this.data?.artifacts.filter((item) => item.runId === run2.id && (!selected || artifactIds.has(item.id))) ?? []) deliveries.append(this.button(file.name, () => this.openArtifact(file.id), { icon: "file", className: "text-button journey-artifact" }));
       if (!selected) {
-        const page = this.evidencePages.get(run.id);
-        if (!page || page.nextCursor) deliveries.append(this.button(page ? this.t("Carica altre prove") : this.t("Carica tutte le prove della missione"), () => this.loadEvidence(run.id, page?.nextCursor ?? void 0), { className: "button small subtle" }));
-        if (run.verification?.artifactDigest) deliveries.append(this.el("p", "fine-print release-digest", this.t`Artefatto verificato · ${run.verification.artifactDigest}`));
-        this.renderWorktree(deliveries, run);
-        this.renderRunOperations(deliveries, run);
+        const page = this.evidencePages.get(run2.id);
+        if (!page || page.nextCursor) deliveries.append(this.button(page ? this.t("Carica altre prove") : this.t("Carica tutte le prove della missione"), () => this.loadEvidence(run2.id, page?.nextCursor ?? void 0), { className: "button small subtle" }));
+        if (run2.verification?.artifactDigest) deliveries.append(this.el("p", "fine-print release-digest", this.t`Artefatto verificato · ${run2.verification.artifactDigest}`));
+        this.renderWorktree(deliveries, run2);
+        this.renderRunOperations(deliveries, run2);
       }
       if (deliveries.childElementCount) inspect.append(deliveries);
     }
-    renderWorktree(parent, run) {
-      const worktree = run.worktree;
+    renderWorktree(parent, run2) {
+      const worktree = run2.worktree;
       if (!worktree) return;
       const box = this.el("section", "journey-operations");
       box.append(this.el("h4", "", this.t("Candidato Git isolato")), this.el("p", "fine-print", `Base ${worktree.baseCommit.slice(0, 12)}${worktree.candidateCommit ? this.t` · Candidato ${worktree.candidateCommit.slice(0, 12)}` : ""}${worktree.promotedRef ? this.t` · Pubblicato come ${worktree.promotedRef}` : ""}`));
@@ -29190,29 +29355,29 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         details.append(files);
         box.append(details);
       }
-      const uncertain = run.operations?.some((operation) => operation.state === "uncertain");
-      if (!uncertain && worktree.state === "verified" && run.verification && this.operator) {
-        const verificationDigest = run.verification.digest;
+      const uncertain = run2.operations?.some((operation) => operation.state === "uncertain");
+      if (!uncertain && worktree.state === "verified" && run2.verification && this.operator) {
+        const verificationDigest = run2.verification.digest;
         box.append(this.button(this.t("Promuovi candidato"), () => this.confirm(this.t("Pubblica il candidato Git?"), this.t("Crea un ramo gestito a partire dal candidato verificato."), async () => {
-          await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/promote`, { verificationDigest });
+          await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/promote`, { verificationDigest });
           await this.refresh();
         }), { className: "button small primary", icon: "check" }));
       }
-      if (!uncertain && worktree.state === "promoted" && closedRunStatuses.has(run.status) && this.operator) {
+      if (!uncertain && worktree.state === "promoted" && closedRunStatuses.has(run2.status) && this.operator) {
         box.append(this.button(this.t("Rimuovi checkout temporaneo"), () => this.confirm(this.t("Rimuovi il checkout temporaneo?"), this.t("Il coordinator verifica che il checkout sia pulito prima di rimuoverlo."), async () => {
-          await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/cleanup`, {});
+          await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/cleanup`, {});
           await this.refresh();
         }), { className: "text-button", icon: "trash" }));
       }
       parent.append(box);
     }
-    renderJourneyEvents(inspect, run, events, selected) {
+    renderJourneyEvents(inspect, run2, events, selected) {
       const heading = this.el("div", "journey-section");
       heading.append(this.el("h3", "", this.t("Registro attivit\xE0")));
       inspect.append(heading);
-      if (this.journalLoading.has(run.id)) inspect.append(this.el("p", "fine-print", this.t("Caricamento del registro\u2026")));
-      const error = this.journalErrors.get(run.id);
-      if (error) inspect.append(this.el("p", "form-error", error), this.button(this.t("Ricarica registro"), () => this.loadJournal(run), { className: "button small" }));
+      if (this.journalLoading.has(run2.id)) inspect.append(this.el("p", "fine-print", this.t("Caricamento del registro\u2026")));
+      const error = this.journalErrors.get(run2.id);
+      if (error) inspect.append(this.el("p", "form-error", error), this.button(this.t("Ricarica registro"), () => this.loadJournal(run2), { className: "button small" }));
       if (selected) {
         const eventDetail = this.el("div", "journey-event-detail");
         eventDetail.append(this.el("time", "", this.dateTime(selected.createdAt)), this.el("p", "", selected.text ?? this.eventTitle(selected.type)));
@@ -29234,13 +29399,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         list.append(card);
       }
       if (recorded.length) inspect.append(list);
-      else if (!this.journalLoading.has(run.id) && !error) inspect.append(this.el("p", "empty", this.t("Nessuna transizione registrata.")));
-      const cursor = this.journal.get(run.id)?.nextCursor;
-      if (cursor != null) inspect.append(this.button(this.t("Carica altri eventi"), () => this.loadJournal(run, cursor), { className: "button small" }));
+      else if (!this.journalLoading.has(run2.id) && !error) inspect.append(this.el("p", "empty", this.t("Nessuna transizione registrata.")));
+      const cursor = this.journal.get(run2.id)?.nextCursor;
+      if (cursor != null) inspect.append(this.button(this.t("Carica altri eventi"), () => this.loadJournal(run2, cursor), { className: "button small" }));
     }
-    historicalRun(run, events) {
+    historicalRun(run2, events) {
       const planned = new Set(events.flatMap((event) => event.type === "plan.created" && Array.isArray(event.data?.taskIds) ? event.data.taskIds.filter((id) => typeof id === "string") : []));
-      const tasks = run.tasks.flatMap((task) => {
+      const tasks = run2.tasks.flatMap((task) => {
         const history = events.filter((event) => event.taskId === task.id);
         const transition = history.findLast((event) => ["route.queued", "task.updated", "task.attempt_started", "task.attempt_finished"].includes(event.type));
         if (!transition && !planned.has(task.id)) return [];
@@ -29250,10 +29415,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const recordedEvidence = history.flatMap((event) => event.type === "evidence.created" && typeof event.data?.evidenceId === "string" ? [event.data.evidenceId] : []);
         return [{ ...task, status: status ?? "queued", control: transition?.data?.control === "paused" ? "paused" : void 0, routeId: typeof route === "string" ? route : "", evidenceIds: recordedEvidence, attempts: void 0, output: void 0, error: void 0, context: void 0, routing: void 0 }];
       });
-      return { ...run, tasks };
+      return { ...run2, tasks };
     }
-    runLink(run) {
-      const fragment = new URLSearchParams({ project: run.projectId, conversation: run.conversationId, run: run.id, view: "journey" });
+    runLink(run2) {
+      const fragment = new URLSearchParams({ project: run2.projectId, conversation: run2.conversationId, run: run2.id, view: "journey" });
       this.shareJourneyLink(fragment, this.t("Collegamento alla missione"), this.t("Per aprire il percorso serve un account autorizzato a leggere la missione."));
     }
     shareJourneyLink(fragment, title, description) {
@@ -29277,8 +29442,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }, { className: "button primary" }));
     }
-    renderRunOperations(parent, run, uncertainOnly = false) {
-      const operations = run.operations?.filter((operation) => !uncertainOnly || operation.state === "uncertain") ?? [];
+    renderRunOperations(parent, run2, uncertainOnly = false) {
+      const operations = run2.operations?.filter((operation) => !uncertainOnly || operation.state === "uncertain") ?? [];
       if (!operations.length) return;
       const section = this.el("section", "journey-operations");
       section.append(this.el("h4", "", uncertainOnly ? this.t("Effetti da verificare") : this.t("Effetti registrati")));
@@ -29292,40 +29457,40 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const evidence = this.data?.evidence.find((item) => item.id === operation.evidenceId);
           if (evidence) row.append(this.button(this.t("Apri evidenza"), () => this.textDialog(evidence.title, evidence.output), { className: "text-button" }));
         }
-        if (operation.state === "uncertain" && this.operator && run.ownerId === this.data?.user.id) {
-          row.append(this.button(this.t("Registra esito verificato"), () => this.reconcileDialog(run, operation), { className: "button small subtle", icon: "check" }));
+        if (operation.state === "uncertain" && this.operator && run2.ownerId === this.data?.user.id) {
+          row.append(this.button(this.t("Registra esito verificato"), () => this.reconcileDialog(run2, operation), { className: "button small subtle", icon: "check" }));
         }
         section.append(row);
       }
       parent.append(section);
     }
-    reconcileDialog(run, operation) {
+    reconcileDialog(run2, operation) {
       const { dialog, body } = this.modal(
-        run.mode === "chat" ? this.english ? "Verify outcome" : "Verifica esito" : this.t("Riconcilia l\u2019effetto"),
-        run.mode === "chat" ? this.english ? `YED1Z could not confirm what \u201C${operation.label}\u201D changed. Check the files and processes on the machine before recording an outcome.` : `YED1Z non ha potuto confermare gli effetti di \xAB${operation.label}\xBB. Controlla i file e i processi sulla macchina prima di registrare l\u2019esito.` : this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`
+        run2.mode === "chat" ? this.english ? "Verify outcome" : "Verifica esito" : this.t("Riconcilia l\u2019effetto"),
+        run2.mode === "chat" ? this.english ? `YED1Z could not confirm what \u201C${operation.label}\u201D changed. Check the files and processes on the machine before recording an outcome.` : `YED1Z non ha potuto confermare gli effetti di \xAB${operation.label}\xBB. Controlla i file e i processi sulla macchina prima di registrare l\u2019esito.` : this.t`Verifica l’operazione «${operation.label}» sul target e registra ciò che hai osservato.`
       );
-      if (run.mode === "chat") {
+      if (run2.mode === "chat") {
         body.append(this.el("p", "fine-print", this.english ? "Recording an outcome does not run the operation again. If you are unsure, choose \u201CVerify later\u201D. You can continue chatting while conflicting changes remain blocked." : "Registrare l\u2019esito non riesegue l\u2019operazione. Se hai dubbi, scegli \xABVerifica pi\xF9 tardi\xBB. Puoi continuare in chat. Le modifiche in conflitto restano sospese."));
-        const others = run.operations?.filter((item) => item.state === "uncertain" && item.id !== operation.id);
+        const others = run2.operations?.filter((item) => item.state === "uncertain" && item.id !== operation.id);
         if (others?.length) {
           const list = this.el("details");
           list.append(this.el("summary", "", this.english ? "Other operations to verify" : "Altre operazioni da verificare"));
           for (const other of others) list.append(this.button(other.label, () => {
             dialog.close();
-            this.reconcileDialog(run, other);
+            this.reconcileDialog(run2, other);
           }, { className: "button small subtle" }));
           body.append(list);
         }
-        const workspace = this.observedRunWorkspace(run);
+        const workspace = this.observedRunWorkspace(run2);
         body.append(this.el("p", "fine-print", [workspace, this.dateTime(operation.startedAt)].filter(Boolean).join(" \xB7 ")));
-        const action = run.tasks.find((task) => task.id === operation.taskId)?.actions?.find((item) => item.id === operation.id);
-        if (action && run.errorCode !== "WORKSPACE_READ_REVOKED") {
+        const action = run2.tasks.find((task) => task.id === operation.taskId)?.actions?.find((item) => item.id === operation.id);
+        if (action && run2.errorCode !== "WORKSPACE_READ_REVOKED") {
           body.append(actionPreview({
             ...this.viewControls(),
             copyText: this.copyChatText.bind(this),
-            targetName: (id) => this.serverLabels.runTarget(run, id),
+            targetName: (id) => this.serverLabels.runTarget(run2, id),
             readEvidence: (id) => this.api.request("GET", "/api/evidence/" + encodeURIComponent(id))
-          }, action, { runId: run.id, taskId: operation.taskId }, 0));
+          }, action, { runId: run2.id, taskId: operation.taskId }, 0));
         }
       }
       const form = this.el("form");
@@ -29362,7 +29527,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!stopped.checked) return invalid(stopped, this.english ? "Check that the previous executor can no longer modify the resource." : "Verifica che il vecchio esecutore non possa pi\xF9 modificare la risorsa.");
         void this.formAction(save, error, async () => {
           try {
-            await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim(), executorStopped: stopped.checked });
+            await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim(), executorStopped: stopped.checked });
           } catch (reason) {
             if (reason instanceof ApiError && reason.code === "RUNNER_STILL_RUNNING")
               throw new Error(this.english ? "The operation is still running. Check again when it stops." : "L\u2019operazione \xE8 ancora in corso. Verifica di nuovo quando termina.");
@@ -30082,7 +30247,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         origin
       );
     }
-    cloudCatalogueWithoutAccess(words = []) {
+    cloudCatalogueWithoutAccess(words2 = []) {
       const names2 = { codex: "Codex", claude: "Claude Code", antigravity: "Antigravity" };
       const kinds = { codex: "codex", claude: "claude-cli", antigravity: "antigravity" };
       return (this.data?.teamCloudCatalogue ?? []).flatMap((entry) => {
@@ -30090,8 +30255,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const known = new Set(this.data.models.filter((model) => personal.has(model.providerId) && !model.archived).map((model) => model.label));
         const label3 = names2[entry.provider];
         const terms = (label3 + " cloud " + catalogTitles(this.english).chat).toLocaleLowerCase();
-        const models = entry.models.filter((model) => !known.has(model) && words.every((word2) => (terms + " " + model.toLocaleLowerCase()).includes(word2)));
-        if (!models.length && (personal.size || words.length && !words.every((word2) => terms.includes(word2)))) return [];
+        const models = entry.models.filter((model) => !known.has(model) && words2.every((word2) => (terms + " " + model.toLocaleLowerCase()).includes(word2)));
+        if (!models.length && (personal.size || words2.length && !words2.every((word2) => terms.includes(word2)))) return [];
         return [{ id: "team-cloud:" + entry.provider, label: label3, models, provider: entry.provider }];
       });
     }
@@ -30156,12 +30321,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       refresh.title = this.english ? "Reload the coordinator catalog and queue status" : "Ricarica il catalogo e le code dal coordinatore";
       toolbar.append(search, filter, kind, refresh, this.button(this.t("Guida ai modelli"), () => this.openGuide("models"), { icon: "book", className: "button subtle" }));
       page.append(toolbar);
-      const words = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-      const media = selectMedia(words, this.catalogKind, familyId);
+      const words2 = this.catalogQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+      const media = selectMedia(words2, this.catalogKind, familyId);
       const generators = [...media.values()].flat();
       const anyInference = !this.catalogKind || this.catalogKind === "inference";
-      const catalogFilter = JSON.stringify([words, this.catalogFamily, this.catalogKind]);
-      const filtering = Boolean(words.length || this.catalogFamily || this.catalogKind);
+      const catalogFilter = JSON.stringify([words2, this.catalogFamily, this.catalogKind]);
+      const filtering = Boolean(words2.length || this.catalogFamily || this.catalogKind);
       const previousFilter = page.dataset.catalogFilter;
       if (previousFilter === void 0) this.catalogUnfilteredOpen.clear();
       else if (!previousFilter) this.catalogUnfilteredOpen = openGroups;
@@ -30183,13 +30348,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           origin,
           origin === "local" ? this.t("Locale") : ""
         ].join(" ").toLocaleLowerCase();
-        return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words.every((word2) => text.includes(word2));
+        return (!familyId || (legacySource ? source === familyId || matchesSource(section) : section.id === familyId)) && words2.every((word2) => text.includes(word2));
       });
       const routesBySection = new Map(directory.group(filtered.sort((a, b) => a.label.localeCompare(b.label)), (route) => route).map(({ section, items }) => [section.id, items]));
       const groups2 = families.filter((section) => routesBySection.has(section.id));
       const identities = new Set(filtered.map((model) => providerModelIdentity(model, providers.get(model.providerId), data.resourceGroups)));
-      const teamCloud = anyInference ? this.cloudCatalogueWithoutAccess(words).filter((group) => !familyId || familyId === group.id) : [];
-      const claudeHandoff = anyInference && !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && !teamCloud.some((group) => group.provider === "claude") && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words);
+      const teamCloud = anyInference ? this.cloudCatalogueWithoutAccess(words2).filter((group) => !familyId || familyId === group.id) : [];
+      const claudeHandoff = anyInference && !guest && this.canWrite && data.includedUsageOnly && !this.connectedClaudeSubscription && !teamCloud.some((group) => group.provider === "claude") && (!familyId || familyId === "claude:subscription") && this.matchesClaudeHandoff(words2);
       const visibleCount = generators.length + identities.size + teamCloud.reduce((count3, group) => count3 + group.models.length, 0);
       const summary = this.el("div", "catalog-summary", visibleCount === 1 ? this.t("1 modello") : this.t`${visibleCount} modelli`);
       summary.setAttribute("role", "status");
@@ -30201,7 +30366,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.renderPage();
         this.q("#catalog-search").focus();
       };
-      if (words.length || familyId || this.catalogKind) toolbar.append(this.button(this.t("Azzera filtri"), reset, { className: "text-button" }));
+      if (words2.length || familyId || this.catalogKind) toolbar.append(this.button(this.t("Azzera filtri"), reset, { className: "text-button" }));
       const chat = this.chatSections();
       for (const group of teamCloud) {
         const section = this.el("details", "catalog-group");
@@ -30230,7 +30395,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         section.append(this.claudeHandoffAction());
         chat.add(section, claudeSubscriptionSection.title, 0);
       }
-      if (anyInference && !claudeHandoff && !teamCloud.some((group) => group.provider === "claude") && !guest && !data.includedUsageOnly && !words.length && !this.catalogFamily && !routes.some((route) => this.provider(route.providerId)?.kind === "anthropic" || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
+      if (anyInference && !claudeHandoff && !teamCloud.some((group) => group.provider === "claude") && !guest && !data.includedUsageOnly && !words2.length && !this.catalogFamily && !routes.some((route) => this.provider(route.providerId)?.kind === "anthropic" || /(?:^|\/)claude(?:[-. :]|$)/i.test(route.model))) {
         const empty = this.el("details", "catalog-group catalog-empty-source");
         empty.dataset.modelSection = "claude";
         empty.open = openGroups.has("claude");
@@ -30246,7 +30411,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         chat.add(empty, "Claude", 0);
       }
       if (!visibleCount && !claudeHandoff && !teamCloud.length) {
-        page.append(this.info(words.length || familyId || this.catalogKind ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
+        page.append(this.info(words2.length || familyId || this.catalogKind ? this.t("Nessuna corrispondenza. Cambia ricerca o fonte.") : this.t("Collega un account e aggiorna il suo catalogo per vedere i modelli.")));
       }
       for (const group of groups2) {
         const models = routesBySection.get(group.id) ?? [];
@@ -30344,7 +30509,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         page.append(section);
       }
       const accounts = data.accounts.filter((account) => providers.get(account.providerId)?.kind === "antigravity" && providers.get(account.providerId)?.enabled && account.status === "ready" && !account.accessIssue);
-      if (anyInference && data.teamModels && accounts.length && !words.length && (!familyId || filtered.some((route) => providers.get(route.providerId)?.kind === "antigravity"))) {
+      if (anyInference && data.teamModels && accounts.length && !words2.length && (!familyId || filtered.some((route) => providers.get(route.providerId)?.kind === "antigravity"))) {
         const accountIds = new Set(accounts.map((account) => account.id));
         const tiers = new Set(routes.filter((route) => accountIds.has(route.accountId) && route.enabled && route.discoveryStatus !== "missing").map((route) => data.teamModels[route.id]?.tier).filter(Boolean));
         const missing2 = ["strong", "balanced", "light"].filter((tier) => !tiers.has(tier));
@@ -30557,22 +30722,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!runs.length) missions.append(this.info(this.t("Le attivit\xE0 appariranno qui quando avvierai la prima missione.")));
       const visible = this.agentRunFilter === "open" ? runs.filter((r) => !closedRunStatuses.has(r.status)) : runs;
       if (runs.length && !visible.length) missions.append(this.info(this.t("Nessuna missione aperta.")));
-      for (const run of visible.slice(0, this.missionLimit)) {
+      for (const run2 of visible.slice(0, this.missionLimit)) {
         const item = this.el("article", "agent-run");
         const header2 = this.el("div", "project-record-heading");
         const copy = this.el("div", "project-heading-copy");
-        copy.append(this.el("h3", "", this.runConversationTitle(run)), this.el("p", "fine-print", this.relativeTime(run.updatedAt)));
-        if (run.spec?.releaseProfile?.label) copy.append(this.el("p", "fine-print", `${this.english ? "Release candidate" : "Versione candidata"} \xB7 ${run.spec.releaseProfile.label}`));
-        header2.append(copy, this.pill(run.status));
+        copy.append(this.el("h3", "", this.runConversationTitle(run2)), this.el("p", "fine-print", this.relativeTime(run2.updatedAt)));
+        if (run2.spec?.releaseProfile?.label) copy.append(this.el("p", "fine-print", `${this.english ? "Release candidate" : "Versione candidata"} \xB7 ${run2.spec.releaseProfile.label}`));
+        header2.append(copy, this.pill(run2.status));
         item.append(header2);
-        if (run.tasks.length) {
-          const disclosure = this.projectDisclosure("mission-" + run.id, this.english ? `Tasks \xB7 ${run.tasks.length}` : `Attivit\xE0 \xB7 ${run.tasks.length}`);
+        if (run2.tasks.length) {
+          const disclosure = this.projectDisclosure("mission-" + run2.id, this.english ? `Tasks \xB7 ${run2.tasks.length}` : `Attivit\xE0 \xB7 ${run2.tasks.length}`);
           const tasks = this.el("div", "agent-task-list");
-          for (const task of run.tasks.slice(0, 12)) {
+          for (const task of run2.tasks.slice(0, 12)) {
             const label3 = [task.roleDefinition?.name ?? this.roleLabels[task.role], task.label, this.labels[taskPaused(task) ? "paused" : task.status] ?? task.status].join(" \xB7 ");
             const action = this.button(label3, () => {
-              this.openRun(run, "control");
-              if (this.conversationId !== run.conversationId) return;
+              this.openRun(run2, "control");
+              if (this.conversationId !== run2.conversationId) return;
               this.taskId = task.id;
               this.taskTab = "output";
               this.renderTeam();
@@ -30581,11 +30746,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }, { className: "agent-task", icon: "arrow" });
             tasks.append(action);
           }
-          if (run.tasks.length > 12) tasks.append(this.el("span", "fine-print", this.english ? `+${run.tasks.length - 12} tasks in the mission inspector` : `+${run.tasks.length - 12} attivit\xE0 nel dettaglio della missione`));
+          if (run2.tasks.length > 12) tasks.append(this.el("span", "fine-print", this.english ? `+${run2.tasks.length - 12} tasks in the mission inspector` : `+${run2.tasks.length - 12} attivit\xE0 nel dettaglio della missione`));
           disclosure.append(tasks);
           item.append(disclosure);
         }
-        item.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { className: "button subtle full", icon: "arrow" }));
+        item.append(this.button(this.t("Apri missione"), () => this.openRun(run2, "journey"), { className: "button subtle full", icon: "arrow" }));
         missions.append(item);
       }
       if (visible.length > this.missionLimit) missions.append(this.button(this.t("Mostra altre missioni"), () => {
@@ -31141,18 +31306,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const list = this.el("section", "project-section project-release-list");
       list.setAttribute("aria-label", this.t("Consegne e rilasci"));
       const runs = this.data.runs.filter((item) => this.belongsToWork(item) && item.mode === "mission").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      for (const run of runs) {
+      for (const run2 of runs) {
         const card = this.el("article", "release-card");
         const heading = this.el("div", "project-record-heading");
         const copy = this.el("div", "project-heading-copy");
-        const verification = run.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run.releasedAt)}` : run.verificationPassed ? this.t("Verifica superata") : this.english ? "Verification pending" : "Verifica da completare";
-        copy.append(this.el("h2", "", this.runConversationTitle(run)), this.el("p", "fine-print", verification));
-        heading.append(copy, this.pill(run.status));
+        const verification = run2.releasedAt ? this.t`Rilascio registrato ${this.relativeTime(run2.releasedAt)}` : run2.verificationPassed ? this.t("Verifica superata") : this.english ? "Verification pending" : "Verifica da completare";
+        copy.append(this.el("h2", "", this.runConversationTitle(run2)), this.el("p", "fine-print", verification));
+        heading.append(copy, this.pill(run2.status));
         card.append(heading);
-        if (run.summary || run.error) card.append(this.el("p", "release-goal", run.summary ?? run.error));
-        const evidence = this.data.evidence.filter((item) => item.runId === run.id);
+        if (run2.summary || run2.error) card.append(this.el("p", "release-goal", run2.summary ?? run2.error));
+        const evidence = this.data.evidence.filter((item) => item.runId === run2.id);
         if (evidence.length) {
-          const disclosure = this.projectDisclosure("release-" + run.id, this.english ? `Evidence \xB7 ${evidence.length}` : `Evidenze \xB7 ${evidence.length}`);
+          const disclosure = this.projectDisclosure("release-" + run2.id, this.english ? `Evidence \xB7 ${evidence.length}` : `Evidenze \xB7 ${evidence.length}`);
           const evidenceList = this.el("div", "release-evidence");
           for (const item of evidence) {
             const element = this.el("article", "evidence-item");
@@ -31170,10 +31335,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         } else {
           card.append(this.el("p", "fine-print", this.english ? "No evidence recorded." : "Nessuna evidenza registrata."));
         }
-        this.renderWorktree(card, run);
+        this.renderWorktree(card, run2);
         const actions = this.el("div", "project-heading-actions project-release-actions");
-        actions.append(this.button(this.t("Apri missione"), () => this.openRun(run, "journey"), { icon: "arrow", className: "button small" }));
-        if (run.status === "awaiting_release") actions.append(this.button(this.t("Esamina e rilascia"), () => this.releaseDialog(run), { icon: "rocket", className: "button small primary", disabled: !this.operator || !run.verificationPassed || !!run.worktree && run.worktree.state !== "promoted" }));
+        actions.append(this.button(this.t("Apri missione"), () => this.openRun(run2, "journey"), { icon: "arrow", className: "button small" }));
+        if (run2.status === "awaiting_release") actions.append(this.button(this.t("Esamina e rilascia"), () => this.releaseDialog(run2), { icon: "rocket", className: "button small primary", disabled: !this.operator || !run2.verificationPassed || !!run2.worktree && run2.worktree.state !== "promoted" }));
         card.append(actions);
         list.append(card);
       }
@@ -32183,9 +32348,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       group.append(notice);
     }
-    modelDialog(subject2, accountId, providerFilter, origin) {
-      const task = subject2 && !("resumeFor" in subject2) ? subject2 : void 0;
-      const resumeFor = subject2 && "resumeFor" in subject2 ? subject2.resumeFor : void 0;
+    modelDialog(subject3, accountId, providerFilter, origin) {
+      const task = subject3 && !("resumeFor" in subject3) ? subject3 : void 0;
+      const resumeFor = subject3 && "resumeFor" in subject3 ? subject3.resumeFor : void 0;
       const previousId = resumeFor?.tasks.at(-1)?.routeId ?? resumeFor?.routeId;
       let resumeSelection;
       const dialogEpoch = this.identityEpoch, dialogScope = this.routingKey;
@@ -32199,7 +32364,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const policyPane = this.el("div", "model-picker-pane model-picker-policy");
       const policyContent = this.el("div", "model-picker-policy-content");
       const list = this.el("div", "model-options");
-      const hasRouting = !subject2 && !accountId;
+      const hasRouting = !subject3 && !accountId;
       const tabs = [];
       let catalogueScroll = 0;
       let cataloguePanelScroll = 0;
@@ -32280,7 +32445,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const inheritedPolicy = !changingPersonalModel || currentPolicy.waitOnly ? currentPolicy : currentPolicy.fallbackRouteIds.length ? { ...currentPolicy, strategy: "auto" } : this.projectModelRouting();
       let editedPolicy = false;
       let pendingPolicy = accountId ? { strategy: "pinned", fallbackRouteIds: [] } : { ...inheritedPolicy, fallbackRouteIds: [...inheritedPolicy.fallbackRouteIds] };
-      if (!subject2) {
+      if (!subject3) {
         if (accountId) footer.append(this.el("p", "fine-print model-policy-summary", this.t("Modello e account fissi. Nessuna rotazione automatica.")));
         else policyContent.append(this.routingEditor(pendingPolicy, (policy) => {
           editedPolicy = true;
@@ -32292,7 +32457,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       defaultCheck.id = "make-default-orchestrator";
       const scopedClaude = this.provider(this.account(accountId)?.providerId)?.claudeSubscription === true;
       const serverDefaults = this.project?.serverConversationHome || this.project?.editorFolder?.deviceRoot;
-      if (!subject2 && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
+      if (!subject3 && !scopedClaude && this.project && this.canWrite && (!this.serverConversationMode() || serverDefaults) && (this.project.ownerId === this.data?.user.id || this.data?.user.role === "admin")) {
         const label3 = this.el("label", "default-checkbox-label");
         const copy = this.el("span", "routing-choice-copy");
         copy.append(
@@ -32381,7 +32546,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const { accountSelection: _2, intelligent: __, ...pinnedPolicy } = pendingPolicy;
           const policy = pinned || pendingPolicy.waitOnly ? { ...pinnedPolicy, strategy: "pinned" } : automatic ? { ...pendingPolicy, strategy: "auto", accountSelection: pendingPolicy.intelligent || pendingPolicy.fallbackRouteIds.length ? void 0 : "same-model", fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] } : { ...pendingPolicy, fallbackRouteIds: [...pendingPolicy.fallbackRouteIds] };
           if (this.data?.teamModels || policy.intentRouting !== void 0) policy.intentRouting = false;
-          if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
+          if (task) await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/route`, { routeId: model.id, ...!pinned ? { accountSelection: "same-model" } : {}, ...this.controlRevision(this.data?.runs.find((run2) => run2.tasks.some((item) => item.id === task.id))) });
           else {
             if (defaultCheck.checked && !this.provider(model.providerId)?.claudeSubscription && this.project && this.canWrite) {
               const saved = await this.api.request("PATCH", `/api/projects/${encodeURIComponent(this.project.id)}`, { routes: { primary: model.id }, routing: policy });
@@ -32421,7 +32586,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!task && this.quotaLimitedChat(model)) return;
         if ((!task || !this.isolatedMission(model)) && (this.includedCodex(provider) || provider?.claudeSubscription)) return this.personalSubscriptionReason(model);
         if (!this.routeCompatible(model)) return this.nativeWorkspaceReason();
-        if (!subject2 && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
+        if (!subject3 && this.requestIntent().mode === "mission" && !this.fixedPersonalChat(model)) {
           if (this.account(model.accountId)?.accessPolicy?.permissions.orchestrate === false)
             return this.english ? "Personal chat only; not available for missions" : "Solo chat personale; non disponibile per missioni";
           const tools = this.data?.connectionHealth?.find((value) => value.routeId === model.id)?.checks.tools;
@@ -32547,7 +32712,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const focusedKey = list.contains(this.document.activeElement) ? this.document.activeElement?.closest("[data-model-key]")?.dataset.modelKey : void 0;
         const scroll = catalogue.hidden ? catalogueScroll : list.scrollTop;
         const query = search.value.toLocaleLowerCase().trim();
-        const words = query.split(/\s+/).filter(Boolean);
+        const words2 = query.split(/\s+/).filter(Boolean);
         const groupState = new Map(Array.from(
           list.querySelectorAll("details[data-model-section]"),
           (group) => [group.dataset.modelSection, group.open]
@@ -32573,7 +32738,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (accountId) {
           const account = this.account(accountId), provider = this.provider(account?.providerId);
           const historyOpen = list.querySelector(".account-catalog-history")?.open ?? false;
-          const catalogue2 = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words.every((word2) => [
+          const catalogue2 = source.filter((route) => route.accountId === accountId).map((model) => ({ model, ...modelPresentation(model, provider ?? { id: model.providerId, kind: "openai-compatible" }) })).filter((item) => words2.every((word2) => [
             item.label,
             routeTerms(directory.sectionFor(item.model), item.model, this.english),
             ...item.tags,
@@ -32639,12 +32804,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           if (historical.length) {
             const history = this.el("details", "account-catalog-history");
-            history.open = historyOpen || !!words.length;
+            history.open = historyOpen || !!words2.length;
             history.append(this.el("summary", "fine-print", this.english ? `${historical.length} models absent from the latest catalogue` : `${historical.length} modelli non presenti nell\u2019ultimo catalogo`));
             for (const item of historical) history.append(row(item));
             list.append(history);
           }
-          if (!registered.length) list.prepend(this.el("p", "empty", words.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.english ? "No current models reported for this account. Refresh its catalogue or check its access; historical entries are retained." : "Nessun modello corrente rilevato per questo account. Aggiorna il suo catalogo o verifica l\u2019accesso; lo storico resta conservato."));
+          if (!registered.length) list.prepend(this.el("p", "empty", words2.length ? this.t("Nessun modello corrisponde alla ricerca.") : this.english ? "No current models reported for this account. Refresh its catalogue or check its access; historical entries are retained." : "Nessun modello corrente rilevato per questo account. Aggiorna il suo catalogo o verifica l\u2019accesso; lo storico resta conservato."));
           if (focusedKey) Array.from(list.querySelectorAll("[data-model-key]")).find((element) => element.dataset.modelKey === focusedKey)?.focus({ preventScroll: true });
           list.scrollTop = scroll;
           return;
@@ -32658,7 +32823,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
         const selectedId = resumeFor ? resumeSelection?.id : task?.routeId ?? this.routeId;
         const pinnedRoute = resumeFor ? this.route(previousId) : this.routingOverrides.get(this.routingKey)?.strategy === "pinned" ? this.route(this.routeId) : this.conversation?.accountSelection === "pinned" ? this.route(this.conversation.routeId) : void 0;
-        const archivedPersonal = !subject2 && this.operator ? source.filter((route) => {
+        const archivedPersonal = !subject3 && this.operator ? source.filter((route) => {
           const account = this.account(route.accountId);
           return route.archived && route.discoveryStatus === "present" && canEditInferenceAccount(this.data, account, this.provider(route.providerId)) && account?.status === "ready" && !account.accessIssue && account.accessPolicy?.permissions.rotate === false && this.provider(route.providerId)?.enabled;
         }) : [];
@@ -32666,21 +32831,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const choices = (!task ? pickerModelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, archivedPersonal) : modelChoices(this.data, routes, (route) => !compatibilityReason(route), selectedId, !task).map((choice) => ({ ...choice, accessChoices: [choice] }))).map((choice) => ({ ...choice, origins: new Set(choice.ids.map((id) => originsByRoute.get(id) ?? "endpoint")) })).filter((choice) => {
           const section = directory.sectionFor(choice.model);
           const keywords2 = [choice.label, choice.keywords, routeTerms(section, choice.model, this.english), this.provider(choice.model.providerId)?.inferenceDevice, ...choice.origins, choice.origins.has("local") ? this.t("Locale") : ""].join(" ").toLocaleLowerCase();
-          return (!originFilter || choice.origins.has(originFilter)) && words.every((word2) => keywords2.includes(word2));
+          return (!originFilter || choice.origins.has(originFilter)) && words2.every((word2) => keywords2.includes(word2));
         });
-        const teamCloud = !subject2 && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words) : [];
-        const generators = !subject2 && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words, this.english) : [];
+        const teamCloud = !subject3 && !providerFilter && originFilter !== "local" ? this.cloudCatalogueWithoutAccess(words2) : [];
+        const generators = !subject3 && !providerFilter && originFilter !== "cloud" && this.canWrite && !this.readingSharedChat ? mediaChoices(this.data.mediaModels ?? [], words2, this.english) : [];
         const modelCount = choices.length + generators.length + teamCloud.reduce((count3, group) => count3 + group.models.length, 0);
         if (defaultCheck.parentElement) defaultCheck.parentElement.hidden = !!generators.length && generators.length === modelCount;
         summary.textContent = modelCount === 1 ? this.t("1 modello") : this.t`${modelCount} modelli`;
         list.replaceChildren();
-        if (hasRouting && !words.length && !originFilter) {
-          const run = this.stopTarget;
-          if (run?.tasks.length) {
-            const running = run.tasks.filter((task2) => task2.status === "running").length;
+        if (hasRouting && !words2.length && !originFilter) {
+          const run2 = this.stopTarget;
+          if (run2?.tasks.length) {
+            const running = run2.tasks.filter((task2) => task2.status === "running").length;
             activity.replaceChildren(
-              this.el("summary", "", (this.english ? "Current turn" : "Turno attuale") + (running ? " \xB7 " + running + (this.english ? " active" : " in corso") : " \xB7 " + run.phase)),
-              turnOrchestration(this.document, this.english, run, this.data)
+              this.el("summary", "", (this.english ? "Current turn" : "Turno attuale") + (running ? " \xB7 " + running + (this.english ? " active" : " in corso") : " \xB7 " + run2.phase)),
+              turnOrchestration(this.document, this.english, run2, this.data)
             );
             list.append(activity);
           }
@@ -32688,7 +32853,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             list.append(this.el("p", "fine-print model-policy-summary", this.english ? "The current account is fixed. Select a compatible model to use smart management." : "Il profilo attuale usa un account fisso. Scegli un modello compatibile per usare la gestione intelligente."));
           }
         }
-        if (!subject2 && !accountId && !providerFilter && !originFilter && this.data.teamModels && words.every((word2) => "modello automatico automatic model auto".includes(word2))) {
+        if (!subject3 && !accountId && !providerFilter && !originFilter && this.data.teamModels && words2.every((word2) => "modello automatico automatic model auto".includes(word2))) {
           const option = this.el("button", "model-option team-auto-option" + (this.automaticModel ? " selected" : ""));
           option.type = "button";
           option.dataset.modelKey = "team-auto";
@@ -32878,7 +33043,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (!group.models.length) section.append(this.el("p", "fine-print", this.cloudCatalogueStatus()));
           chat.add(section, group.label, group.models.length);
         }
-        const claudeHandoff = !teamCloud.some((group) => group.provider === "claude") && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !subject2 && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words);
+        const claudeHandoff = !teamCloud.some((group) => group.provider === "claude") && this.data.includedUsageOnly && !this.connectedClaudeSubscription && !subject3 && !accountId && !providerFilter && this.canWrite && (!originFilter || originFilter === "cloud") && this.matchesClaudeHandoff(words2);
         if (claudeHandoff) {
           const { group: section, heading } = pickerGroup({ id: "claude:subscription", title: "Claude Code", order: 0 });
           heading.append(this.inferenceBadge("cloud"));
@@ -32922,7 +33087,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           list.append(group);
         }
-        if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : resumeFor ? this.english ? "No other chat model is currently available." : "Al momento non ci sono altri modelli disponibili per questa chat." : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
+        if (!choices.length && !generators.length && !claudeHandoff && !teamCloud.length) list.append(this.el("p", "empty", words2.length || originFilter ? this.t("Nessun modello corrisponde alla ricerca o al filtro.") : resumeFor ? this.english ? "No other chat model is currently available." : "Al momento non ci sono altri modelli disponibili per questa chat." : this.t("Nessun modello collegato per questo ruolo. Aggiungine uno: accesso e discovery sono guidati.")));
         if (choices.some((choice) => choice.accessChoices.some((access) => !access.compatible && !this.routeCompatible(access.model)))) {
           const hint = this.el("p", "fine-print", this.nativeWorkspaceReason());
           if (this.canConfigureTeam() && !this.usesEditorWorkspace) hint.append(" ", this.button(this.t("Configura workspace"), () => {
@@ -33030,9 +33195,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         });
       }
     }
-    matchesClaudeHandoff(words) {
+    matchesClaudeHandoff(words2) {
       const text = ["Claude Code", ...claudeSubscriptionModels.map((model) => model.label)].join(" ").toLowerCase();
-      return words.every((word2) => text.includes(word2));
+      return words2.every((word2) => text.includes(word2));
     }
     claudeHandoffAction(beforeOpen) {
       const action = this.el("div", "catalog-coverage");
@@ -33558,10 +33723,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const workflow = this.select([{ value: "auto", label: this.t("In base alla richiesta") }, { value: "mission", label: this.t("Avvia la squadra per il prossimo messaggio") }], mode.value === "mission" ? "mission" : "auto");
       if (mode.value !== "chat") form.append(this.field(this.t("Prossimo messaggio"), workflow));
       if (this.activeMission && this.canControlRun(this.activeMission) && this.activeMission.status !== "deploying") {
-        const run = this.activeMission;
+        const run2 = this.activeMission;
         form.append(this.button(this.t("Guida la squadra"), () => {
           dialog.close();
-          this.steerDialog(run);
+          this.steerDialog(run2);
         }, { className: "button subtle", icon: "edit" }));
       }
       const actions = this.el("fieldset", "autonomy-actions");
@@ -33806,12 +33971,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     statusRequest(text) {
       if (this.composerAttachmentCount || this.readingSharedChat || !asksForWorkStatus(text) || !["auto", "chat"].includes(this.q("#mode-select").value)) return;
-      const run = this.openChat ?? this.activeMission ?? this.latestRun();
-      if (run && run.ownerId === this.data?.user.id && hasWorkStatus(text, run)) return run;
+      const run2 = this.openChat ?? this.activeMission ?? this.latestRun();
+      if (run2 && run2.ownerId === this.data?.user.id && hasWorkStatus(text, run2)) return run2;
     }
-    showWorkStatus(run) {
+    showWorkStatus(run2) {
       const epoch = this.identityEpoch;
-      const { dialog, body } = this.modal(this.english ? "Work status" : "Stato del lavoro", this.observedRunWorkspace(run), "work-status-dialog");
+      const { dialog, body } = this.modal(this.english ? "Work status" : "Stato del lavoro", this.observedRunWorkspace(run2), "work-status-dialog");
       const ui = this.viewControls();
       const snapshot = this.el("div");
       const destination = this.turnWorkspace();
@@ -33848,17 +34013,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           input.focus();
         } : void 0);
       };
-      let displayed = run;
+      let displayed = run2;
       snapshot.append(render(displayed));
       const show = (next, explicit = false) => {
-        if (!dialog.open || epoch !== this.identityEpoch || next.id !== run.id || next.conversationId !== run.conversationId || next.projectId !== run.projectId || next.ownerId !== run.ownerId || next.updatedAt < displayed.updatedAt || !explicit && next.updatedAt === displayed.updatedAt || snapshot.querySelector("textarea")) return;
+        if (!dialog.open || epoch !== this.identityEpoch || next.id !== run2.id || next.conversationId !== run2.conversationId || next.projectId !== run2.projectId || next.ownerId !== run2.ownerId || next.updatedAt < displayed.updatedAt || !explicit && next.updatedAt === displayed.updatedAt || snapshot.querySelector("textarea")) return;
         const active = snapshot.contains(snapshot.ownerDocument.activeElement);
         displayed = next;
         snapshot.replaceChildren(render(displayed));
         if (active) (snapshot.querySelector("button") ?? body.querySelector("button"))?.focus({ preventScroll: true });
       };
       const update = () => {
-        const next = this.data?.runs.find((r) => r.id === run.id);
+        const next = this.data?.runs.find((r) => r.id === run2.id);
         if (next) show(next);
       };
       this.updateWorkStatus = update;
@@ -33866,7 +34031,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.updateWorkStatus === update) this.updateWorkStatus = void 0;
       }, { once: true });
       const refresh = async () => {
-        const next = await this.api.request("GET", "/api/runs/" + encodeURIComponent(run.id));
+        const next = await this.api.request("GET", "/api/runs/" + encodeURIComponent(run2.id));
         show(next, true);
       };
       body.append(snapshot, this.button(this.english ? "Refresh" : "Aggiorna", refresh, { icon: "refresh", className: "button small subtle" }));
@@ -33934,7 +34099,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.renderAttachments();
       this.updateComposer();
       try {
-        let run;
+        let run2;
         let submission;
         if (branch && !parentId && this.data?.chatArchive?.ids.includes(branch.conversationId)) {
           const origin = await this.api.request("GET", "/api/conversations/" + encodeURIComponent(branch.conversationId));
@@ -33982,28 +34147,28 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (this.queueAvailable && thread === originalThread)
             submission = followupRequest(this.win, this.data.user.id + "/" + thread, request, waiting, this.openChat?.id);
           if (submission) await this.api.request("POST", path, { ...request, queue: { ...submission.queue, offerGuidance: !this.usesEditorWorkspace } });
-          else run = await this.api.request("POST", path, request);
+          else run2 = await this.api.request("POST", path, request);
         }
         if (epoch !== this.identityEpoch) return;
-        echo.accept(run, !!submission);
+        echo.accept(run2, !!submission);
         if (viewing()) this.paintOutgoing();
-        if ((run || submission) && this.nextApproval === approval) this.nextApproval = void 0;
+        if ((run2 || submission) && this.nextApproval === approval) this.nextApproval = void 0;
         if (this.mediaChoice === media) this.mediaChoice = void 0;
-        if ((run?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = void 0;
+        if ((run2?.background || submission && settings.background) && this.nextBackground === background) this.nextBackground = void 0;
         if (mode === "mission" && viewing() && this.q("#mode-select").value === "mission") this.q("#mode-select").value = "auto";
         if (intent.mode === "mission") this.nextWorkspaceIsolation = void 0;
         this.customParallel = false;
         const draftKey = `${projectId}/${originalThread || "new"}`;
         const turnKey = projectId + "/" + (thread || "new");
-        if ((run || submission) && this.nextRouting.get(turnKey) === temporaryPolicy && !steer) this.nextRouting.delete(turnKey);
+        if ((run2 || submission) && this.nextRouting.get(turnKey) === temporaryPolicy && !steer) this.nextRouting.delete(turnKey);
         const draft = this.drafts.get(draftKey);
         const keepDraft = echo.nextDraftStarted && originalThread === thread;
         if (!keepDraft && draft?.text === text && draft.attachmentIds.join("/") === attachmentIds.join("/")) {
           this.drafts.delete(draftKey);
           this.draftEfforts.delete(draftKey);
         }
-        if (viewing() && run && (!mission || intent.mode === "mission")) {
-          this.runId = run.id;
+        if (viewing() && run2 && (!mission || intent.mode === "mission")) {
+          this.runId = run2.id;
           this.taskId = "";
         }
         if (!originalThread && thread && sentDraft.routing) this.routingOverrides.set(projectId + "/" + thread, structuredClone(sentDraft.routing));
@@ -34020,7 +34185,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if (steer) this.toast(this.t("Indicazione salvata. La missione si mette in pausa: usa Riprendi per ripianificare."));
           this.savePosition();
         }
-        await this.refreshThreads(run && viewing() ? thread : void 0);
+        await this.refreshThreads(run2 && viewing() ? thread : void 0);
       } catch (error) {
         if (epoch === this.identityEpoch && !this.disposed) {
           if (!echo.delivered && viewing() && this.currentOutgoing() === echo && !echo.saved(this.conversation)) {
@@ -34055,16 +34220,16 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
     }
-    async runAction(run, action) {
+    async runAction(run2, action) {
       try {
-        await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/${action}`, this.controlRevision(run));
+        await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/${action}`, this.controlRevision(run2));
         await this.refresh();
       } catch (error) {
         this.showBanner(this.errorMessage(error), true);
       }
     }
     async taskAction(task, action) {
-      await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/${action}`, this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))));
+      await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/${action}`, this.controlRevision(this.data?.runs.find((run2) => run2.tasks.some((item) => item.id === task.id))));
       if (action === "resume") this.taskProgress.delete(task.id);
       await this.refresh();
     }
@@ -34085,7 +34250,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
-          await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/steer`, { text: text.value, ...this.controlRevision(this.data?.runs.find((run) => run.tasks.some((item) => item.id === task.id))) });
+          await this.api.request("POST", `/api/tasks/${encodeURIComponent(task.id)}/steer`, { text: text.value, ...this.controlRevision(this.data?.runs.find((run2) => run2.tasks.some((item) => item.id === task.id))) });
           await this.refresh();
           dialog.close();
         });
@@ -34288,7 +34453,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.renderDraftConflict();
       if (loadRemote && this.projectId && this.canWrite && !this.readingSharedChat) void this.draftSync?.load(key);
     }
-    steerDialog(run) {
+    steerDialog(run2) {
       const { dialog, body } = this.modal(this.t("Guida la squadra"), this.t("L\u2019istruzione viene conservata. La missione si mette in pausa; premi Riprendi per ripianificare il lavoro."));
       const form = this.el("form");
       const text = this.el("textarea");
@@ -34304,21 +34469,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
-          await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/steer`, { text: text.value, ...this.controlRevision(run) });
+          await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/steer`, { text: text.value, ...this.controlRevision(run2) });
           dialog.close();
           await this.refresh();
         });
       });
       text.focus();
     }
-    releaseDialog(run) {
-      const project2 = this.data.projects.find((item) => item.id === run.projectId);
-      const target = this.data.targets.find((item) => item.id === (run.spec?.targetId ?? project2?.targetId));
-      const recipe = run.spec?.deploymentRecipeId ?? project2?.deploymentRecipeId;
+    releaseDialog(run2) {
+      const project2 = this.data.projects.find((item) => item.id === run2.projectId);
+      const target = this.data.targets.find((item) => item.id === (run2.spec?.targetId ?? project2?.targetId));
+      const recipe = run2.spec?.deploymentRecipeId ?? project2?.deploymentRecipeId;
       const { dialog, body } = this.modal(this.t("Rilascio in produzione"), this.t("Approvi questa consegna e la ricetta configurata, con le evidenze registrate."));
-      body.append(this.el("h3", "", run.goal), this.el("p", "fine-print", this.t`Target ${target?.label ?? this.t("non configurato")} · Ricetta ${recipe ?? this.t("non configurata")}`));
-      if (run.verification?.digest) body.append(this.el("p", "fine-print", "Revisione verificata"), this.el("code", "release-digest", run.verification.digest));
-      for (const evidence of this.data.evidence.filter((item) => item.runId === run.id)) {
+      body.append(this.el("h3", "", run2.goal), this.el("p", "fine-print", this.t`Target ${target?.label ?? this.t("non configurato")} · Ricetta ${recipe ?? this.t("non configurata")}`));
+      if (run2.verification?.digest) body.append(this.el("p", "fine-print", "Revisione verificata"), this.el("code", "release-digest", run2.verification.digest));
+      for (const evidence of this.data.evidence.filter((item) => item.runId === run2.id)) {
         const row = this.el("p", "fine-print");
         row.textContent = `${evidence.ok ? "\u2713" : "!"} ${evidence.title}`;
         body.append(row);
@@ -34328,10 +34493,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       error.hidden = true;
       body.append(error);
       const button = this.button(this.t("Autorizza questo rilascio"), () => this.formAction(button, error, async () => {
-        await this.api.request("POST", `/api/runs/${encodeURIComponent(run.id)}/release`, run.verification ? { verificationDigest: run.verification.digest } : {});
+        await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/release`, run2.verification ? { verificationDigest: run2.verification.digest } : {});
         dialog.close();
         await this.refresh();
-      }), { className: "button primary full", icon: "rocket", disabled: !this.operator || !run.verificationPassed || !recipe });
+      }), { className: "button primary full", icon: "rocket", disabled: !this.operator || !run2.verificationPassed || !recipe });
       body.append(button);
     }
     attachmentDialog(destination, edit) {
@@ -35138,18 +35303,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     updateDeliveryNotices(previous, current2) {
-      const verified = (run) => run.mode === "mission" && run.verificationPassed === true && (run.status === "succeeded" || run.status === "awaiting_release") && !!run.verification?.outputFiles?.length;
+      const verified = (run2) => run2.mode === "mission" && run2.verificationPassed === true && (run2.status === "succeeded" || run2.status === "awaiting_release") && !!run2.verification?.outputFiles?.length;
       const notices = this.q("#toasts");
-      const before = new Map(previous.map((run) => [run.id, run]));
+      const before = new Map(previous.map((run2) => [run2.id, run2]));
       const durable = this.data?.pendingDeliveries;
-      const rows = durable ?? current2.filter((run) => {
-        if (!verified(run)) return false;
-        const last = before.get(run.id);
-        return last ? !verified(last) : this.events.some((event) => event.runId === run.id && event.type === "verification.recorded");
-      }).map((run) => ({ runId: run.id, projectId: run.projectId, goal: run.goal, digest: run.verification.digest }));
+      const rows = durable ?? current2.filter((run2) => {
+        if (!verified(run2)) return false;
+        const last = before.get(run2.id);
+        return last ? !verified(last) : this.events.some((event) => event.runId === run2.id && event.type === "verification.recorded");
+      }).map((run2) => ({ runId: run2.id, projectId: run2.projectId, goal: run2.goal, digest: run2.verification.digest }));
       for (const notice of notices.querySelectorAll("[data-delivery-notice]")) {
         const key = notice.dataset.deliveryNotice ? this.deliveryNoticeKey(notice.dataset.deliveryNotice, notice.dataset.digest ?? "") : "";
-        const keep = (!key || !this.dismissedDeliveryNotices.has(key)) && (durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current2.some((run) => run.id === notice.dataset.deliveryNotice && verified(run)));
+        const keep = (!key || !this.dismissedDeliveryNotices.has(key)) && (durable ? durable.some((row) => row.runId === notice.dataset.deliveryNotice && row.digest === notice.dataset.digest) : current2.some((run2) => run2.id === notice.dataset.deliveryNotice && verified(run2)));
         if (!keep) notice.remove();
       }
       const epoch = this.identityEpoch;
@@ -35178,11 +35343,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           for (const button of actions.querySelectorAll("button")) button.disabled = true;
           let opened = false;
           try {
-            const run = open ? this.data?.runs.find((item) => item.id === row.runId) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(row.runId)) : void 0;
+            const run2 = open ? this.data?.runs.find((item) => item.id === row.runId) ?? await this.api.request("GET", "/api/runs/" + encodeURIComponent(row.runId)) : void 0;
             if (epoch !== this.identityEpoch || this.disposed) return;
-            if (run) {
+            if (run2) {
               if (!notice.isConnected) return;
-              this.openRun(run, "control");
+              this.openRun(run2, "control");
               this.setTeamDrawer(false);
               this.root.querySelector(".thread-deliveries")?.scrollIntoView?.({ block: "nearest" });
               opened = true;
@@ -35211,18 +35376,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     updateBackgroundApprovalNotice() {
       const container = this.q("#toasts");
-      const pending = this.data?.approvals.find((approval) => approval.parkedOperationDigest && approval.status === "pending" && Date.parse(approval.expiresAt) > Date.now() && this.data?.runs.some((run2) => run2.id === approval.runId && run2.status === "paused" && run2.conversationId !== this.conversationId && this.canControlRun(run2, "approve")));
+      const pending = this.data?.approvals.find((approval) => approval.parkedOperationDigest && approval.status === "pending" && Date.parse(approval.expiresAt) > Date.now() && this.data?.runs.some((run3) => run3.id === approval.runId && run3.status === "paused" && run3.conversationId !== this.conversationId && this.canControlRun(run3, "approve")));
       const existing = container.querySelector("[data-background-approval]");
       if (existing?.dataset.backgroundApproval === pending?.id && existing) return;
       existing?.remove();
       if (!pending) return;
-      const run = this.data.runs.find((run2) => run2.id === pending.runId);
+      const run2 = this.data.runs.find((run3) => run3.id === pending.runId);
       const notice = this.el("div", "toast delivery-notice");
       notice.dataset.backgroundApproval = pending.id;
-      notice.append(this.el("strong", "", this.t("Serve approvazione")), this.el("span", "", this.runConversationTitle(run)));
+      notice.append(this.el("strong", "", this.t("Serve approvazione")), this.el("span", "", this.runConversationTitle(run2)));
       notice.append(this.button(this.t("Apri missione"), () => {
         notice.remove();
-        this.openRun(run, "control");
+        this.openRun(run2, "control");
       }, { className: "button small" }));
       container.append(notice);
     }

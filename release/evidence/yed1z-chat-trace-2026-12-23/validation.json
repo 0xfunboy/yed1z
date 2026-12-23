@@ -1,0 +1,666 @@
+{
+  "version": "1.0.0-rc.6",
+  "runtimeArtifactDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
+  "runtimeFiles": 42,
+  "node": "v24.18.0",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixBytes": 2083943,
+  "vsixSha256": "fba3e706e2010464076198e488dc09d8059180c5caf32648f962bc5629a56616",
+  "scope": "chat-trace",
+  "sourceRevision": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
+  "sourceTree": "638f03748f0408c47cdf8abeed022f5b5e1cd317",
+  "qualifiedAt": "2026-12-23T11:39:42.555Z",
+  "declaredLimits": [
+    "Prove interattive con Chromium e VS Code per Linux in profili isolati. Le simulazioni usano modelli di prova e destinazioni SSH temporanee.",
+    "Le prove del dialogo verificano le autorizzazioni senza eseguire comandi sui server di produzione. La presenza della capacità nel pacchetto del runner viene controllata sui byte della build.",
+    "I controlli automatici di accessibilità coprono le regole axe-core eseguite sui layout e sui dialoghi di prova.",
+    "La prova di ripristino SQLite usa uno stato di prova e il pacchetto della precedente pubblicazione."
+  ],
+  "auditChecks": [
+    "A repeated test after a verified edit gets a fresh process and only one new receipt",
+    "Replanning distinguishes a skipped targeted pipeline from a host permission failure",
+    "A successful rerun on selected files cannot complete an explicitly requested full suite",
+    "Standalone node --require before --test counts as evidence, shell pipeline exit zero does not",
+    "read_file streams large UTF-8 logs by line with the full hash and bounded output",
+    "mission steps keep unassigned execution receipts distinct and drop the trace when workspace access is revoked",
+    "shell step descriptions use only public selectors, not script bodies, credentials or command output",
+    "Web command steps identify the operation in Bash proposals and recorded receipts",
+    "one numbered step per command, even without measured file changes in Web",
+    "VS Code command steps identify the operation in Bash proposals and recorded receipts",
+    "one numbered step per command, even without measured file changes in VS Code"
+  ],
+  "serverAccess": {
+    "permissionChecks": [
+      "revoking Full Access while the model is preparing a command prevents a native launch and a fallback approval",
+      "a model cannot opt an isolated grant into server execution undefined",
+      "a model cannot opt an isolated grant into server execution isolated-v1",
+      "native timeout keeps partial output, confirms only its own scope and continues with another check",
+      "server user service queries stay distinct from actions, external hosts and privileged operations",
+      "HTTP server access requires the owner, current administrator role and private chat revision",
+      "HTTP admin server chat runs Git and sees the actual project and its sibling on local",
+      "HTTP admin server chat runs Git and sees the actual project and its sibling on ssh",
+      "HTTP server chat can query the real user bus without extra approval",
+      "server Full Access confirms the OS context and sends only the grant to the turn, extension false, direct false",
+      "server Full Access confirms the OS context and sends only the grant to the turn, extension false, direct true",
+      "server Full Access confirms the OS context and sends only the grant to the turn, extension true, direct false",
+      "server Full Access confirms the OS context and sends only the grant to the turn, extension true, direct true",
+      "legacy server grants require an explicit atomic update, direct false",
+      "legacy server grants require an explicit atomic update, direct true",
+      "a change to visibility invalidates a server execution dialog open in another window",
+      "Full Access never follows a changed folder and does not become available through a forged operator selection",
+      "Full Access expires on screen without a refresh and switches to Manual"
+    ],
+    "serverExecution": [
+      "native-v1",
+      "isolated-v1"
+    ],
+    "runnerCapability": "admin-server-process-v1",
+    "capabilitySource": "bundle-marker",
+    "serverCases": 5,
+    "editorCases": 1
+  },
+  "sourceTests": {
+    "tests": 2514,
+    "pass": 2514,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "reproducibleBuild": true,
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "fa871bb803bdc1bd9e87c4b9aa1a6e5a7341c9ef474ffa2bf4c65c3bb90e90c0",
+    "runtimeArtifactDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "previousArtifactDigest": "fa871bb803bdc1bd9e87c4b9aa1a6e5a7341c9ef474ffa2bf4c65c3bb90e90c0",
+  "runner": {
+    "sha256": "7876dabf749c6ad174ef32d1b81e18ca4eea71777095e8aa107d41d6e1f96891",
+    "previousSha256": "9854dc73e2489a2d4c4251fea7615630c8cfd918bf2342bb926aee687f479cbd",
+    "changed": true
+  },
+  "previousDirectDeployment": {
+    "matchesPublishedRuntime": true,
+    "artifactDigest": "fa871bb803bdc1bd9e87c4b9aa1a6e5a7341c9ef474ffa2bf4c65c3bb90e90c0",
+    "observedAt": "2026-12-23T11:28:34+00:00",
+    "vsixSha256": "60fdcdcea73c188b5869011bc2c20ea7a7f0446bcfa4e9a0009bc0a2eab0490a"
+  },
+  "browser": {
+    "version": "160.0.8195.19",
+    "passed": 84,
+    "clientErrors": 0,
+    "networkFailures": 0,
+    "modelCalls": 0,
+    "assets": {
+      "app.js": "898ab8142ea8328d930c5ce8237919870d0caaa942c87ec08bfa72e631ce3627",
+      "style.css": "3c60e33943c2e2c350896effd8f71d18f23a1f5aa97189bc8fda8c490fd55983",
+      "index.html": "10a79f30ed8cfff82442ee88da431f7d4f1981d5645330c8fe4f396bd344377c"
+    },
+    "widths": [
+      1366,
+      360
+    ],
+    "finishedAt": "2026-12-23T11:39:37.216Z"
+  },
+  "accessibility": {
+    "engine": "axe-core 4.14.1",
+    "layouts": 22,
+    "violations": 0,
+    "automaticRulesOnly": true
+  },
+  "interactionChecks": {
+    "checkedAt": "2026-12-23T11:38:57.980Z",
+    "cases": [
+      {
+        "name": "pc",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "hostAccess": {
+          "target": "editor",
+          "cancelled": true,
+          "explicitGrant": true,
+          "serverWarning": false,
+          "native": false,
+          "isolatedOptOut": false,
+          "legacyGrantReplaced": false,
+          "revoked": true,
+          "duration": 15,
+          "demoted": true,
+          "operatorStatus": 403
+        },
+        "reactivationToastCleared": true,
+        "dialogAccessibility": {
+          "engine": "4.14.1",
+          "passed": 13,
+          "violations": 0
+        },
+        "screens": [
+          {
+            "file": "generation.png",
+            "sha256": "2fcec2d8cc18ffab4b61fb5f9996446bdbb0f2a9e21d87b49947f1d0e181206e"
+          },
+          {
+            "file": "admin-scope.png",
+            "sha256": "93a9148c05ef77def3d44f2521a0f40124f04d960e20ebe5a8fd119f7561789a"
+          },
+          {
+            "file": "admin-active.png",
+            "sha256": "2280e77691d66e3312ec2ade79dde3a124376b188ef82b4152d833b599130c8c"
+          },
+          {
+            "file": "operator.png",
+            "sha256": "2a4cf5453f7fc4aaab2557483961185edfe57ddc79b8ceaa0400e618a46d902c"
+          }
+        ],
+        "generation": {
+          "oneReading": true,
+          "open": "footer",
+          "closed": "heading",
+          "focusStable": true,
+          "overflow": false,
+          "synthetic": true
+        },
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "native",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "mounted",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "hostAccess": {
+          "target": "coordinator",
+          "cancelled": true,
+          "explicitGrant": true,
+          "serverWarning": true,
+          "native": true,
+          "isolatedOptOut": true,
+          "legacyGrantReplaced": true,
+          "revoked": true,
+          "duration": 15,
+          "demoted": true,
+          "operatorStatus": 403
+        },
+        "reactivationToastCleared": true,
+        "dialogAccessibility": {
+          "engine": "4.14.1",
+          "passed": 15,
+          "violations": 0
+        },
+        "screens": [
+          {
+            "file": "generation.png",
+            "sha256": "23d141d125dce50eb22ba2932863b00274a12c63dec5efb47eb9801c7a7819dc"
+          },
+          {
+            "file": "admin-scope.png",
+            "sha256": "58a9fa950abb5f2719a158f708d9f4520ec7e3745ec023cf5d6b204802bbc1f4"
+          },
+          {
+            "file": "admin-active.png",
+            "sha256": "0fa6129347f2bbc78a57d3e5a9f148c842224f31c5aaed8f8ceb504fcf1243c1"
+          },
+          {
+            "file": "operator.png",
+            "sha256": "42fa5c2fc3fbe98257529925fb8beec53141ea8fc50e4a4ae432a8d0a5145849"
+          },
+          {
+            "file": "admin-legacy.png",
+            "sha256": "2852566adb3d0f45d43fe1bba94d11717b395ec0ce7816a211dad2835f8d7d61"
+          }
+        ],
+        "generation": {
+          "oneReading": true,
+          "open": "footer",
+          "closed": "heading",
+          "focusStable": true,
+          "overflow": false,
+          "synthetic": true
+        },
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "local",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 1380,
+        "hostAccess": {
+          "target": "coordinator",
+          "cancelled": true,
+          "explicitGrant": true,
+          "serverWarning": true,
+          "native": true,
+          "isolatedOptOut": true,
+          "legacyGrantReplaced": true,
+          "revoked": true,
+          "duration": 15,
+          "demoted": true,
+          "operatorStatus": 403
+        },
+        "reactivationToastCleared": true,
+        "dialogAccessibility": {
+          "engine": "4.14.1",
+          "passed": 14,
+          "violations": 0
+        },
+        "screens": [
+          {
+            "file": "generation.png",
+            "sha256": "258172ac2078aefd33bc1d5ea51171a323d2ee981e1cb40cbd39d81618813bd1"
+          },
+          {
+            "file": "admin-scope.png",
+            "sha256": "a355b253bdfbc0d28e68fe7efa72e10d267e50d3d2523a51dd6e2c819e1c6b27"
+          },
+          {
+            "file": "admin-active.png",
+            "sha256": "c914862463f83c53117f5e0ae97b2e1fde15b1030de4b7fa5aa72be1fd69af5e"
+          },
+          {
+            "file": "operator.png",
+            "sha256": "a31e3de84f3759b224f6cf456f3f083b591eb1f58fa14d4ace2530be99583111"
+          },
+          {
+            "file": "admin-legacy.png",
+            "sha256": "3608f8b60c1f1a34a8d26ae6be5e9f926e4a512a3f635abe2a49b4500c9748c4"
+          }
+        ],
+        "generation": {
+          "oneReading": true,
+          "open": "footer",
+          "closed": "heading",
+          "focusStable": true,
+          "overflow": false,
+          "synthetic": true
+        },
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "mobile",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 375,
+        "hostAccess": {
+          "target": "coordinator",
+          "cancelled": true,
+          "explicitGrant": true,
+          "serverWarning": true,
+          "native": true,
+          "isolatedOptOut": true,
+          "legacyGrantReplaced": true,
+          "revoked": true,
+          "duration": 15,
+          "demoted": true,
+          "operatorStatus": 403
+        },
+        "reactivationToastCleared": true,
+        "dialogAccessibility": {
+          "engine": "4.14.1",
+          "passed": 14,
+          "violations": 0
+        },
+        "screens": [
+          {
+            "file": "generation.png",
+            "sha256": "a31060e65f6913e72520046111ef962a9ee2df2ac998b4bdd6e58239f3c714b6"
+          },
+          {
+            "file": "admin-scope.png",
+            "sha256": "57c7c7eccfafa1d20a28b3792500cdd3106b784cd945ed3a1e2599a405f9b47c"
+          },
+          {
+            "file": "admin-active.png",
+            "sha256": "bed3c3ca381cedaff795747c5c5cc16607709f0525094090aa8ab5f87d929f3b"
+          },
+          {
+            "file": "operator.png",
+            "sha256": "5dada670392c920b6c864ee43c248b61168050ec6ea4b60c4a033e10e0862860"
+          },
+          {
+            "file": "admin-legacy.png",
+            "sha256": "d83364b84ea458f1399965bd09fa9e12a98132b124bed908a65807f71491b5d6"
+          }
+        ],
+        "generation": {
+          "oneReading": true,
+          "open": "footer",
+          "closed": "heading",
+          "focusStable": true,
+          "overflow": false,
+          "synthetic": true
+        },
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "ssh",
+        "kind": "web",
+        "realDesktopWebview": false,
+        "width": 1380,
+        "hostAccess": {
+          "target": "ssh",
+          "cancelled": true,
+          "explicitGrant": true,
+          "serverWarning": true,
+          "native": true,
+          "isolatedOptOut": true,
+          "legacyGrantReplaced": true,
+          "revoked": true,
+          "duration": 15,
+          "demoted": true,
+          "operatorStatus": 403
+        },
+        "reactivationToastCleared": true,
+        "dialogAccessibility": {
+          "engine": "4.14.1",
+          "passed": 14,
+          "violations": 0
+        },
+        "screens": [
+          {
+            "file": "generation.png",
+            "sha256": "73d34834d164822b1d0fa6398501af4d3cebb8f8764700be2100b3ecb0c2f512"
+          },
+          {
+            "file": "admin-scope.png",
+            "sha256": "dca57e907525f0acd3df38ae91e15821d9a8f7015ed539bedb43b080758b6307"
+          },
+          {
+            "file": "admin-active.png",
+            "sha256": "20764cc8ece16743a76969229250b67d7939e01a9e08d080ddf61d555d84e7d5"
+          },
+          {
+            "file": "operator.png",
+            "sha256": "e58152ba5b1052813e358a787fdcc22e649c02732729eb8148c2a4f1ae8474a9"
+          },
+          {
+            "file": "admin-legacy.png",
+            "sha256": "e7cc3916bd61808509ddbd747cb0019aee840b0c25894b08e2e68725da42e0b4"
+          }
+        ],
+        "generation": {
+          "oneReading": true,
+          "open": "footer",
+          "closed": "heading",
+          "focusStable": true,
+          "overflow": false,
+          "synthetic": true
+        },
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      },
+      {
+        "name": "remote",
+        "kind": "desktop",
+        "realDesktopWebview": true,
+        "width": 298,
+        "assetsMatchInstalledVSIX": true,
+        "hostAccess": {
+          "target": "ssh",
+          "cancelled": true,
+          "explicitGrant": true,
+          "serverWarning": true,
+          "native": true,
+          "isolatedOptOut": true,
+          "legacyGrantReplaced": true,
+          "revoked": true,
+          "duration": 15,
+          "demoted": true,
+          "operatorStatus": 403
+        },
+        "reactivationToastCleared": true,
+        "dialogAccessibility": {
+          "engine": "4.14.1",
+          "passed": 15,
+          "violations": 0
+        },
+        "screens": [
+          {
+            "file": "generation.png",
+            "sha256": "dd0a9e829b2235a9a6838c213bced61455295ed4ac091865a626f88b557ba3cd"
+          },
+          {
+            "file": "admin-scope.png",
+            "sha256": "e380d8fb8c479e13a6e9234a2ed499c34f6fa3c18642fbc302eb829ece2bc1bb"
+          },
+          {
+            "file": "admin-active.png",
+            "sha256": "18460c9bc910946fb3a89a63cf5e83bdb31fb69d4424bfaebc8e38a870d065e4"
+          },
+          {
+            "file": "operator.png",
+            "sha256": "094d504fc54c78b4bd0c0dfe4f679bdc473f1f2373de9f9d034ba660fd21289f"
+          },
+          {
+            "file": "admin-legacy.png",
+            "sha256": "ee5b9bc05bcb7b10144b8e23de613c62f0a54ff2541bb232f8c50a4ad94cbff6"
+          }
+        ],
+        "generation": {
+          "oneReading": true,
+          "open": "footer",
+          "closed": "heading",
+          "focusStable": true,
+          "overflow": false,
+          "synthetic": true
+        },
+        "timeline": {
+          "noDuplicateBar": true,
+          "headingJump": false,
+          "onlyCollapseBelowSteps": true,
+          "activeIndicator": "In corso",
+          "closedSummary": "indicator-only",
+          "step": 8
+        },
+        "explanations": {
+          "live": 18,
+          "completed": 18,
+          "command": 15,
+          "plan": 16,
+          "verification": 17,
+          "recordedIndex": true,
+          "headersClean": true
+        },
+        "interruption": {
+          "source": "sandbox",
+          "timeout": true,
+          "partialOutputVisible": true,
+          "followingActionVisible": true,
+          "manualPromptAbsent": true,
+          "synthetic": true
+        },
+        "collapse": {
+          "steps": 18,
+          "pointer": true,
+          "enter": true,
+          "space": true,
+          "liveRefresh": true,
+          "focusRestored": true,
+          "headingVisible": true,
+          "noOverflow": true
+        },
+        "completionChecked": true
+      }
+    ]
+  }
+}

@@ -8374,29 +8374,76 @@ var WorkspaceReader = class {
   async readOutput(relative) {
     return this.readBytes(relative, MAX_OUTPUT_BYTES, "8 MiB");
   }
-  /** One byte reader for context, patches and delivery: same identity boundary,
-   * different explicit size ceilings. Validate before allocating or decoding. */
-  async readBytes(relative, maximum, limit) {
+  // Every read pins the file and verifies identity again before publishing
+  // any bytes. Consumers of the scratch buffer must copy what they retain.
+  async scan(relative, maximum, limit, accept) {
     if (this.previewAllowed && !this.previewAllowed(relative)) throw new Error("Invalid preview path.");
     const target = await this.resolve(relative);
     const handle = await open2(target, constants4.O_RDONLY | constants4.O_NONBLOCK | (constants4.O_NOFOLLOW ?? 0));
     try {
       const stat2 = await handle.stat();
-      if (!stat2.isFile() || stat2.nlink !== 1 || stat2.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
-      const bytes = Buffer.alloc(stat2.size);
+      if (!stat2.isFile() || stat2.nlink !== 1) throw new Error("Expected a regular file. External or hard-linked files (hard links) are not allowed.");
+      if (stat2.size > maximum) throw new Error(`Expected a regular file up to ${limit}.` + (maximum === MAX_FILE_BYTES ? " Use startLine and endLine for large text logs up to 32 MiB." : ""));
+      const bytes = Buffer.allocUnsafe(Math.min(64 * 1024, stat2.size));
       let offset = 0;
-      while (offset < bytes.length) {
+      while (offset < stat2.size) {
         this.signal.throwIfAborted();
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+        const { bytesRead } = await handle.read(bytes, 0, Math.min(stat2.size - offset, bytes.length), offset);
         if (!bytesRead) throw new Error("File changed during delivery.");
+        accept(bytes.subarray(0, bytesRead), offset, stat2.size);
         offset += bytesRead;
       }
+      this.signal.throwIfAborted();
       const after = await lstat4(await this.resolve(relative));
       if (after.dev !== stat2.dev || after.ino !== stat2.ino || after.size !== stat2.size || after.ctimeMs !== stat2.ctimeMs || after.nlink !== 1) throw new Error("File changed during delivery.");
-      return bytes;
     } finally {
       await handle.close();
     }
+  }
+  async readBytes(relative, maximum, limit) {
+    let output2;
+    await this.scan(relative, maximum, limit, (part, offset, size) => {
+      output2 ??= Buffer.alloc(size);
+      part.copy(output2, offset);
+    });
+    return output2 ?? Buffer.alloc(0);
+  }
+  /** An explicit line window may address large logs. The hash and total
+   * refer to the complete file, but only the bounded selection is retained. */
+  async readLines(relative, start, end, explicit) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3)
+      throw new Error("Invalid bounded line range.");
+    const digest3 = createHash4("sha256");
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const limit = 96e3;
+    let line = 1, selected = start === 1 ? "1: " : "";
+    const append2 = (text3) => {
+      let cursor = 0;
+      while (cursor < text3.length) {
+        const next = text3.indexOf("\n", cursor);
+        if (line >= start && line <= end && selected.length <= limit)
+          selected += text3.slice(cursor, Math.min(next < 0 ? text3.length : next, cursor + limit + 1 - selected.length));
+        if (next < 0) break;
+        cursor = next + 1;
+        line++;
+        if (line >= start && line <= end && selected.length <= limit) selected += (line === start ? "" : "\n") + line + ": ";
+      }
+    };
+    const decode = (part) => {
+      try {
+        return decoder.decode(part, { stream: !!part });
+      } catch {
+        throw new Error("Workspace text must be valid UTF-8.");
+      }
+    };
+    await this.scan(relative, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
+      if (part.includes(0)) throw new Error("Binary files are not text context.");
+      digest3.update(part);
+      append2(decode(part));
+    });
+    append2(decode());
+    const data = { sha256: digest3.digest("hex"), totalLines: line, firstLine: start, lastLine: Math.min(line, end), completeLines: selected.length <= limit };
+    return { data, text: selected.slice(0, limit) };
   }
   async read(relative) {
     const bytes = await this.readBytes(relative, MAX_FILE_BYTES, "500 KB");
@@ -13281,14 +13328,11 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     }
   }
   if (op.kind === "read") {
-    const content = await workspace.read(op.path), lines2 = content.split("\n");
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3) throw new Error("Invalid bounded line range.");
-    const selected = lines2.slice(start - 1, end).map((line, index) => `${start + index}: ${line}`).join("\n");
-    const lastLine = Math.min(end, lines2.length);
-    const output2 = `SHA256 ${sha256(content)} \xB7 lines ${start}-${lastLine} / ${lines2.length}
-` + selected.slice(0, 96e3);
-    return result(request2, startedAt, output2, { sha256: sha256(content), totalLines: lines2.length, firstLine: start, lastLine, completeLines: selected.length <= 96e3 });
+    const { data, text: text3 } = await workspace.readLines(op.path, start, end, op.startLine !== void 0 || op.endLine !== void 0);
+    const output2 = `SHA256 ${data.sha256} \xB7 lines ${start}-${data.lastLine} / ${data.totalLines}
+` + text3;
+    return result(request2, startedAt, output2, data);
   }
   if (op.kind === "search" || op.kind === "search-workbench-text") {
     if (typeof op.query !== "string" || !op.query || op.query.length > 2e3) throw new Error("Search requires 1\u20132000 literal characters.");

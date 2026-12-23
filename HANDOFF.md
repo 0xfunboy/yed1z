@@ -1,5 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**23 dicembre 2026 · Passaggi e verifiche del progetto**
+
+Sorgenti `cce5335557b1`, runtime `f99d256f7bbd`, VSIX `fba3e706e201`. Il [verbale di verifica](release/evidence/yed1z-chat-trace-2026-12-23/validation.json) distingue i test automatici dalle prove interattive.
+
+Webapp e VS Code raccolgono comandi e ricevute nei passaggi numerati. Le descrizioni riconoscono le operazioni comuni dentro Bash e PowerShell. A elenco aperto, la fase di generazione, il tempo e i token disponibili seguono i passaggi nella barra di **Comprimi**. A elenco chiuso tornano nel titolo. L’intestazione della risposta evita di ripetere il nome del modello.
+
+Una modifica registrata nel progetto permette di rieseguire le verifiche riconosciute con esito precedente certo. Un test mirato lascia aperta una richiesta di suite completa. Il messaggio di recupero distingue le ripetizioni saltate dai problemi di accesso attuali. Il runner legge intervalli di testo da log fino a 32 MiB e calcola l’impronta dell’intero file.
+
+Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+
+**Consegne precedenti**
+
 **22 dicembre 2026 · Continuità della chat e dei comandi**
 
 Sorgenti `a9f94663834d`, runtime `fa871bb803bd`, VSIX `60fdcdcea73c`. Il [verbale di verifica](release/evidence/yed1z-harness-audit-2026-12-22/validation.json) distingue i test automatici dalle prove interattive.
@@ -9,8 +21,6 @@ In webapp e in VS Code, la bozza attende le righe del diff o la selezione richie
 I comandi diretti cercano anche gli strumenti nelle cartelle personali `.local/bin` e `bin`. **File interessati** riporta i cambiamenti osservati nella cartella del comando entro i limiti di scansione, anche nelle chat aperte sulla home. La scansione esclude la home intera e i percorsi nascosti o protetti. VS Code scarta le risposte tronche e riparte dall’ultimo evento completo dopo una disconnessione. L’aggiornamento automatico può riprendere se l’host si ferma prima di invocare l’installazione.
 
 La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/b66be1a19a9bd43354bc65c2c8e5d7720c374ea8) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/b66be1a19a9bd43354bc65c2c8e5d7720c374ea8/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51191316138) della pubblicazione sono superate.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Full Access sui server Linux**
 
