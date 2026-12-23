@@ -1,3 +1,4 @@
+import { projectCheck } from './project-check.ts';
 import path from 'node:path';
 import type { Evidence, MediaJob, Run } from '../contracts.ts';
 import type { ExecutionResult } from '../execution/types.ts';
@@ -25,15 +26,17 @@ export function deliveryFacts(name:string,args:Record<string,unknown>,result:Exe
         const argv=Array.isArray(args.args)?args.args:[];
         const cmd=[exe,...argv].join(' ');
         const preview=argv.some(part=>['--help','-h','--version','--dry-run','--list','--collect-only','--listTests'].includes(part));
-        const test=!preview && /^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?(?:test|check)\b|(?:python\d* -m )?(?:pytest|unittest)\b|node --test\b|test$)/iu.test(cmd);
-        const build=/^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?build\b|cmake --build\b|make\b|build$)/iu.test(cmd);
+        const check=projectCheck(args);
+        const test=check?.kind==='test' && !check.compound || !preview && /^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?(?:test|check)\b|(?:python\d* -m )?(?:pytest|unittest)\b|node --test\b|test$)/iu.test(cmd);
+        const build=check?.kind==='build' && !check.compound || /^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?build\b|cmake --build\b|make\b|build$)/iu.test(cmd);
         const launch=/\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : undefined;
         const script=/^(?:python(?:[23](?:\.\d+)?)?|node|bash|sh|pwsh)(?:\.exe)?$/iu.test(exe)
             ? argv.find(part=>typeof part==='string' && !part.startsWith('-')) : undefined;
         const program=typeof script==='string' && !argv.some(part=>['-c','-e','-Command','--eval'].includes(part))
             ? path.posix.basename(script.replaceAll('\\','/')) : exe;
         const benchmark=!preview && program!=='test' && /(?:^|[._-])(?:bench(?:mark)?s?|smoke|eval|test|inference)(?:$|[._-])/iu.test(program);
-        return {commandCheck:{test,build,launch,...(benchmark && {benchmark:true}),passed:result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
+        const targeted=test && (check?.files || check?.filtered);
+        return {commandCheck:{test,build,launch,...(targeted && {targeted:true}),...(benchmark && {benchmark:true}),passed:result.ok && (result.exitCode??result.evidence.at(-1)?.exitCode)===0}};
     }
     if (!['download_file','inspect_file'].includes(name) || typeof args.path!=='string') return {};
     const data=result.data as {matches?:boolean;verified?:boolean;sha256?:string}|undefined;
@@ -129,6 +132,7 @@ const artifact=/\.(?:exe|appimage|x86_64|apk|aab|wasm|zip|dmg|msi|jar|ipa)$/iu;
 const source=/\.(?:gd|tscn|godot|cs|py|js|ts|tsx|jsx|html|lua|rs|cpp|java|swift|c|gdextension)$/iu;
 export function softwareItems(goal:string,receipts:Evidence[],completed:Set<string>,files:string[]) {
     const required=softwareRequirements(goal);
+    const fullSuite=/\b(?:suite completa|(?:intera|tutta la|full|complete|entire) (?:test )?suite|tutti i test|all tests)\b/iu.test(goal);
     const items:Item[]=[];
     const proof=(name:string)=>receipts.findLast(r=>completed.has(r.id) && Array.isArray(r.details?.fileChanges) &&
         r.details.fileChanges.some(c=>c.path?.replaceAll('\\','/')===name && c.kind!=='deleted' && c.sha256!==null));
@@ -141,8 +145,9 @@ export function softwareItems(goal:string,receipts:Evidence[],completed:Set<stri
     for(const kind of ['test','launch','checkBuild'] as const) if(required[kind]) {
         let passed:Evidence|undefined;
         for(const row of receipts) {
-            const check=row.details?.commandCheck as {passed:boolean;test:boolean;build:boolean;launch?:string}|undefined;
+            const check=row.details?.commandCheck as {passed:boolean;test:boolean;targeted?:boolean;build:boolean;launch?:string}|undefined;
             if(Array.isArray(row.details?.fileChanges) && row.details.fileChanges.some(c=>source.test(c.path)||artifact.test(c.path))) passed=undefined;
+            if(kind==='test' && fullSuite && check?.targeted)continue;
             if(check && (kind==='test' ? check.test : kind==='checkBuild' ? check.build : binary && check.launch===path.posix.basename(binary))) passed=check.passed&&row.ok ? row:undefined;
         }
         add(kind==='launch'?'launch':'test',kind==='test'?'Esecuzione dei test':kind==='checkBuild'?'Verifica della build':'Avvio della build',passed);

@@ -1,3 +1,4 @@
+import { commandGoal, type Goal } from './command-description.ts';
 import type { ChatMessageAction } from '../../src/contracts.ts';
 import { historicalWorkspaceInvocation, visibleToolText, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 
@@ -49,30 +50,16 @@ function label(value: unknown, path = false) {
     return chars.slice(0, 40).join('') + '…' + (path ? chars.slice(-20).join('') : '');
 }
 
-// The first two forms are present and infinitive in Italian. The English
-// form is the base verb. Qualify proposals and non-successes separately.
-type Goal = [present: string, infinitive: string, english: string];
-
 function terminalGoal(action: ChatMessageAction, executable: string, recipe: string): Goal {
     const command = action.terminal?.command ?? action.proposedCommand?.command ?? '';
-    // Only recognize complete familiar commands. Never repeat shell arguments,
-    // scripts, output or provider-private fields in the explanation.
-    switch (command.trim()) {
-        case 'git status': case 'git status --short': case 'git status -sb':
-            return ['Controllo lo stato del repository Git', 'controllare lo stato del repository Git', 'check the Git working tree'];
-        case 'git diff': case 'git diff --stat':
-            return ['Confronto le modifiche locali con Git', 'confrontare le modifiche locali con Git', 'inspect the local changes with Git'];
-        case 'npm test': case 'npm run test': case 'pnpm test': case 'pnpm run test': case 'yarn test': case 'node --test': case 'pytest':
-            return ['Avvio i test del progetto', 'avviare i test del progetto', 'run the project tests'];
-        case 'npm run build': case 'pnpm build': case 'pnpm run build': case 'yarn build':
-            return ['Avvio la build del progetto', 'avviare la build del progetto', 'build the project'];
-    }
+    const goal = commandGoal(command);
+    if (goal) return goal;
     const first = /^(?:"([^"]+)"|(\S+))/.exec(command.trim());
     const program = executable || label(first?.[1] ?? first?.[2], true);
     const shell = /^(?:powershell|pwsh)(?:\.exe)?$/i.test(program) ? 'PowerShell'
         : /^(?:bash|zsh|sh|cmd|node|python3?|git|npm|pnpm|yarn)(?:\.exe)?$/i.test(program) ? program : '';
-    const it = recipe ? ' il comando configurato «' + recipe + '»' : shell ? ' il comando con ' + shell : ' il comando nel terminale';
-    const en = recipe ? ' the configured command “' + recipe + '”' : shell ? ' the command with ' + shell : ' the terminal command';
+    const it = recipe ? ' il comando configurato «' + recipe + '»' : shell ? ' «' + shell + '» (argomenti non disponibili)' : ' il comando nel terminale';
+    const en = recipe ? ' the configured command “' + recipe + '”' : shell ? ' “' + shell + '” (arguments unavailable)' : ' the terminal command';
     return ['Eseguo' + it, 'eseguire' + it, 'run' + en];
 }
 

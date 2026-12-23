@@ -7,7 +7,7 @@ import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
 import { failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
-import { hasPublicProgress, modelActivity, executionDetails, type TraceAccess } from './turn-activity.ts';
+import { hasPublicProgress, modelActivity, type TraceAccess } from './turn-activity.ts';
 import { activeRunStatuses, closedRunStatuses } from '../agents/status.ts';
 import type { Approval, Artifact, ChatMessage, Evidence, Run } from '../../src/contracts.ts';
 import { localToolAnswer } from '../../src/shared/local-tool-answer.ts';
@@ -171,7 +171,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       const attempted = !message.inference && (message.status === 'streaming' || message.status === 'error' || message.status === 'cancelled');
       if (attempted) inference.append(ui.el('span', 'message-route-status', english ? 'Attempt' : 'Tentativo'));
       const names = ui.el('span', 'message-route-names record-fields');
-      if (ui.providerLabel) {
+      const identity = (label:string) => label.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+      if (ui.providerLabel && (!ui.modelLabel || identity(ui.providerLabel)!==identity(ui.modelLabel))) {
         names.append(ui.el('span', 'message-provider', ui.providerLabel));
       }
       names.append(ui.el('span', 'message-model', ui.modelLabel ?? ui.t('Modello precedente')));
@@ -214,9 +215,9 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       else if (!result.actionId || !live) unlinked.push(result);
     }
   }
-  const authorized = assistant && !revoked ? currentRun?.operations?.filter(op=>op.fullAccessApproved) : undefined;
-  const progress = assistant && (!service || recorded?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
-    summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, authorized,
+  const executionRun = assistant && !revoked && currentRun?.mode === 'chat' ? currentRun : undefined;
+  const progress = assistant && (!service || recorded?.length || executionRun?.operations?.length) && ui.run?.mode !== 'mission' ? modelActivity(ui, {
+    summary, actions: recorded, attempts: observed?.attempts, media, runId: message.runId, taskId: chatTask?.id, executionRun,
     timeline: revoked ? undefined : chatTask?.timeline, finished: message.status === 'complete' || currentRun?.status === 'failed',
     liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length)
       ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : undefined,
@@ -261,8 +262,6 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     }
     if (!revoked && ui.run?.mode === 'chat' && ui.readEvidence && !ui.previousAttempt) {
       const access = {links:ui.links,previewFile:ui.previewFile,readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
-      const execution = executionDetails(ui.run, access, ui, chatTask, true, recorded);
-      if (execution) activity.append(execution);
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
       if (files) {
         files.classList.add('message-section');
@@ -300,7 +299,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (ui.loadActivity) {
       heading.append(ui.button(english ? 'Load activity' : 'Carica attività', ui.loadActivity,
         { className: 'message-footer-action operation-summary-details load-turn-activity', icon: 'activity' }));
-    } else if (observed?.hasActivity && run && !activity.querySelector('.message-tool-activity, [data-trace-key="execution"]') && !evidencePanel.childElementCount) {
+    } else if (observed?.hasActivity && run && !activity.querySelector('.message-tool-activity') && !evidencePanel.childElementCount) {
       heading.append(ui.button(english ? 'Details' : 'Dettagli', () => ui.openRun(run),
         { className: 'message-footer-action operation-summary-details', icon: 'activity' }));
     }
@@ -498,13 +497,13 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   const heading = ui.el('div','mission-turn-heading');
   heading.append(ui.el('strong','',en ? 'Mission activity' : 'Attività della missione'), ui.el('span','',run.phase));
   section.append(heading);
+  if (run.errorCode === 'WORKSPACE_READ_REVOKED') return section;
   for (const task of run.tasks) {
-    if (run.errorCode === 'WORKSPACE_READ_REVOKED') break;
     const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
     const live = activeRunStatuses.has(run.status) && task.status === 'running' && task.control !== 'paused';
     const panel = modelActivity(ui, {runId: run.id, taskId: task.id, summary: task.reasoningSummary, taskLabel: task.label, actions: task.actions,
       timeline:task.timeline, finished:closedRunStatuses.has(run.status),
-      authorized:run.operations?.filter(op=>op.taskId===task.id && op.fullAccessApproved),
+      executionRun: run,
       liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length)
         ? progressLabel(run, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : undefined});
     if (panel) {
@@ -514,8 +513,10 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
   }
   const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,ui);
   if (sources) section.append(sources);
-  const execution = executionDetails(run,ui,ui,undefined,true,run.tasks.flatMap(task=>task.actions ?? []));
-  if (execution) section.append(execution);
+  if (run.operations?.length) {
+    const unassigned = modelActivity(ui, {runId:run.id, executionRun:run, taskLabel:en ? 'Other operations' : 'Altre operazioni'});
+    if (unassigned) section.append(unassigned);
+  }
   const files = fileActivity(run,evidence,ui,ui);
   if (files) section.append(files);
   addTurnCollapse(ui, section);

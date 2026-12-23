@@ -879,3 +879,77 @@ test('download summary distinguishes verified receipts and expired proposals fro
   delete actions[1]!.evidenceId;
   assert.match(operationSummary(msg,run,[],false,actions).text,/Download completati 1\/5/u);
 });
+
+for (const native of [false,true]) test(`one numbered step per command, even without measured file changes in ${native ? 'VS Code' : 'Web'}`, async t => {
+  const api = new FixtureApi(), run = runFixture('succeeded'), task = run.tasks[0]!;
+  api.native = native;
+  run.mode = 'chat';
+  run.tasks = [task];
+  task.actions = [
+    {id:'first',title:'run_command',kind:'command',status:'succeeded',evidenceId:'receipt-one',
+      terminal:{command:'bash -lc "pwd"',output:'/first',exitCode:0,outputTruncated:false}},
+    {title:'run_command',kind:'command',status:'failed',evidenceId:'receipt-two'},
+    {id:'third',title:'run_command',kind:'command',status:'succeeded',output:'legacy preview'},
+  ];
+  const base = {taskId:task.id,kind:'command' as const,state:'succeeded' as const,startedAt:now,
+    label:'run_command · bash',digest:'abc',fileChangesUnavailable:true};
+  run.operations = [
+    {...base,id:'second',state:'failed',evidenceId:'receipt-two'},
+    {...base,id:'third',evidenceId:'receipt-three'},
+    {...base,id:'first',evidenceId:'receipt-one',fullAccessApproved:true},
+    {...base,id:'legacy',kind:'verify',label:'Smoke tests',evidenceId:'verification'},
+    {...base,id:'other',taskId:'foreign',label:'Another task'},
+  ];
+  api.state.runs.push(run);
+  Object.assign(api.state.conversations[0]!.messages[1]!,{runId:run.id,status:'complete'});
+  const reads:string[] = [];
+  const original = api.request.bind(api);
+  api.request = async function<T>(method: string, url: string, body?: unknown): Promise<T> {
+    if (!url.startsWith('/api/evidence/')) return original<T>(method,url,body);
+    const id = url.split('/').at(-1)!;
+    reads.push(id);
+    return {id,runId:run.id,taskId:task.id,details:{execution:(id==='verification' ? ['build','test'] : [id]).map(command=>({
+      terminal:{command,output:'log '+command,exitCode:id==='receipt-two'?1:0,outputTruncated:false},targetId:'dev'
+    }))}} as T;
+  };
+  const {root,flush} = await setup(t,api);
+  const steps = actionSteps(root);
+  assert.equal(root.querySelector('[data-trace-key="execution"]'),null);
+  const rows = [...steps.querySelectorAll<HTMLLIElement>('.progress-item')];
+  assert.deepEqual(rows.map(row=>row.value),[1,2,3,4]);
+  assert.doesNotMatch(steps.textContent!,/Another task/);
+  steps.open = true;
+  await flush();
+  assert.deepEqual(reads,[]);
+  for (const row of rows) row.querySelector('summary')!.click();
+  await flush();
+  assert.deepEqual(reads.sort(),['receipt-three','receipt-two','verification']);
+  assert.match(rows[0]!.textContent!,/Full Access/);
+  assert.match(rows[1]!.textContent!,/exit 1/);
+  assert.deepEqual(rows.map(row=>[...row.querySelectorAll('.trace-output')].map(output=>output.textContent)),
+    [['/first'],['log receipt-two'],['log receipt-three'],['log build','log test']]);
+  for (const row of rows) assert.equal(row.textContent!.match(/rilevare i file cambiati/g)?.length,1);
+});
+
+test('mission steps keep unassigned execution receipts distinct and drop the trace when workspace access is revoked', async t => {
+  const api = new FixtureApi(), run = runFixture('executing'), task = run.tasks[0]!;
+  const chat = api.state.conversations[0]!;
+  chat.messages = [chat.messages[0]!];
+  chat.messages[0]!.runId = run.id;
+  const base = {kind:'command' as const,state:'succeeded' as const,startedAt:now,label:'run_command',digest:'abc'};
+  run.operations = [
+    {...base,id:'linked',taskId:task.id,evidenceId:'linked-receipt'},
+    {...base,id:'standalone',taskId:'previous-task',kind:'verify',label:'Independent check'},
+  ];
+  task.actions = [{title:'run_command',status:'succeeded',evidenceId:'linked-receipt'}];
+  api.state.runs.push(run);
+  const {root,app} = await setup(t,api);
+  const section = () => root.querySelector('.mission-turn-activity')!;
+  assert.equal(section().querySelector('[data-trace-key="execution"]'),null);
+  assert.equal(section().querySelectorAll('.progress-record .trace-operation').length,1);
+  assert.ok(section().querySelector('.progress-record [data-trace-key="standalone"]'));
+  assert.ok(section().querySelector('.progress-record .trace-tool'));
+  run.errorCode='WORKSPACE_READ_REVOKED';
+  await app.refresh();
+  assert.equal(section()?.querySelector('.progress-record') ?? null,null);
+});

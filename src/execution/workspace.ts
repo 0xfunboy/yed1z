@@ -63,27 +63,71 @@ export class WorkspaceReader {
   async readOutput(relative: string): Promise<Buffer> {
     return this.readBytes(relative, MAX_OUTPUT_BYTES, '8 MiB');
   }
-  /** One byte reader for context, patches and delivery: same identity boundary,
-   * different explicit size ceilings. Validate before allocating or decoding. */
-  private async readBytes(relative: string, maximum: number, limit: string): Promise<Buffer> {
+  // Every read pins the file and verifies identity again before publishing
+  // any bytes. Consumers of the scratch buffer must copy what they retain.
+  private async scan(relative:string, maximum:number, limit:string, accept:(part:Buffer,offset:number,size:number)=>void) {
     if (this.previewAllowed && !this.previewAllowed(relative)) throw new Error('Invalid preview path.');
     const target = await this.resolve(relative);
     const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > maximum) throw new Error(`Expected a regular file up to ${limit}; hard-linked files (hard links) are not allowed.`);
-      const bytes = Buffer.alloc(stat.size);
-      let offset = 0;
-      while (offset < bytes.length) {
+      if (!stat.isFile() || stat.nlink !== 1) throw new Error('Expected a regular file. External or hard-linked files (hard links) are not allowed.');
+      if (stat.size > maximum) throw new Error(`File exceeds ${limit}.`+(maximum===MAX_FILE_BYTES?' Use startLine and endLine for large text logs up to 32 MiB.':''));
+      const bytes=Buffer.allocUnsafe(Math.min(64*1024,stat.size));
+      let offset=0;
+      while (offset<stat.size) {
         this.signal.throwIfAborted();
-        const {bytesRead} = await handle.read(bytes, offset, bytes.length - offset, offset);
+        const {bytesRead}=await handle.read(bytes,0,Math.min(stat.size-offset,bytes.length),offset);
         if (!bytesRead) throw new Error('File changed during delivery.');
-        offset += bytesRead;
+        accept(bytes.subarray(0,bytesRead),offset,stat.size);
+        offset+=bytesRead;
       }
+      this.signal.throwIfAborted();
       const after = await lstat(await this.resolve(relative));
       if (after.dev !== stat.dev || after.ino !== stat.ino || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs || after.nlink !== 1) throw new Error('File changed during delivery.');
-      return bytes;
     } finally { await handle.close(); }
+  }
+  private async readBytes(relative:string,maximum:number,limit:string):Promise<Buffer> {
+    let output:Buffer|undefined;
+    await this.scan(relative,maximum,limit,(part,offset,size)=>{
+      output??=Buffer.alloc(size);
+      part.copy(output,offset);
+    });
+    return output??Buffer.alloc(0);
+  }
+  /** An explicit line window may address large logs. The hash and total
+   * refer to the complete file, but only the bounded selection is retained. */
+  async readLines(relative:string,start:number,end:number,explicit:boolean) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start<1 || end<start || end-start>2000)
+      throw new Error('Invalid bounded line range.');
+    const digest=createHash('sha256');
+    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+    const limit=96_000;
+    let line=1,selected=start===1?'1: ':'';
+    const append=(text:string)=>{
+      let cursor=0;
+      while (cursor<text.length) {
+        const next=text.indexOf('\n',cursor);
+        if (line>=start && line<=end && selected.length<=limit)
+          selected+=text.slice(cursor,Math.min(next<0?text.length:next,cursor+limit+1-selected.length));
+        if (next<0) break;
+        cursor=next+1;
+        line++;
+        if (line>=start && line<=end && selected.length<=limit) selected+=(line===start?'':'\n')+line+': ';
+      }
+    };
+    const decode=(part?:Buffer)=>{
+      try { return decoder.decode(part,{stream:!!part}); }
+      catch { throw new Error('Workspace text must be valid UTF-8.'); }
+    };
+    await this.scan(relative,explicit?32*1024*1024:MAX_FILE_BYTES,explicit?'32 MiB':'500 KB',part=>{
+      if (part.includes(0)) throw new Error('Binary files are not text context.');
+      digest.update(part);
+      append(decode(part));
+    });
+    append(decode());
+    const data={sha256:digest.digest('hex'),totalLines:line,firstLine:start,lastLine:Math.min(line,end),completeLines:selected.length<=limit};
+    return {data,text:selected.slice(0,limit)};
   }
   async read(relative: string): Promise<string> {
     const bytes = await this.readBytes(relative, MAX_FILE_BYTES, '500 KB');

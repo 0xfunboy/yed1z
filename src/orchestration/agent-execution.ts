@@ -1,3 +1,4 @@
+import { checkReplay } from './project-check.ts';
 import { bindServerCommand,serverCommandBinding } from '../execution/server-command.ts';
 import { approvalLevel, approvalWorkspace, nativeServerTurn, fullAccessActive, assertFullAccess, turnLevel } from '../full-access.ts';
 import { requestedMediaOutput } from '../shared/intent.ts';
@@ -662,7 +663,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 instructions.push('Preserve system files and personal folders. Prefer scoped file tools. If the editor denies an operation, leave the protected data alone, report the denial and continue independent work. Never retry the same effect via another tool, shell or script.');
             if (toolReadOnly) instructions.push(generator ? 'The workspace is read-only. Requested media can be generated privately in chat.' : 'Read-only task; do not propose tool side effects.');
             else if (directServer) {
-                instructions.push('The administrator explicitly enabled direct server commands in this private chat. run_command with executable and args operates as the registered Linux account in the real host environment. Earlier sandbox observations do not describe this turn. Use a relative cwd for the repository or . for the selected folder. Verify Git, user services (systemctl --user), processes, network, and configuration presence directly as needed. File tools have their own filters. Test configuration without printing secrets, keys, credentials or private file contents. Never elevate privileges. Stay within the requested work. Separate system installation, destructive operations and production releases require their own authorization. Never replay an uncertain effect.');
+                instructions.push('The administrator explicitly enabled direct server commands in this private chat. run_command with executable and args operates as the registered Linux account in the real host environment. Earlier sandbox observations do not describe this turn. Use a relative cwd for the repository or . for the selected folder. For project checks prefer the executable with direct arguments. Preserve the actual exit code. A final echo, grep or head may hide test failures. Verify Git, user services (systemctl --user), processes, network, and configuration presence directly as needed. File tools have their own filters. Test configuration without printing secrets, keys, credentials or private file contents. Never elevate privileges. Stay within the requested work. Separate system installation, destructive operations and production releases require their own authorization. Never replay an uncertain effect.');
             }
             else if (run.fullAccess && fullAccessActive(this.store,run)) {
                 instructions.push('The administrator confirmed Full Access for this chat folder. Use the existing tools, exact scoped files and authorized recipes. Prefer direct executable names with argument arrays for project tests, builds, dependencies and Git. Set cwd to the repository path relative to the chat folder and start Git arguments with the subcommand. The coordinator checks every decision. Workspace commands including scripts use this grant when the editor authorizes the turn or the server verifies isolation. System changes, destructive actions, other folders and deployment require separate review. Never expand scope or repeat unconfirmed effects. Report actual receipts.');
@@ -1229,6 +1230,13 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             lengthRepairs = 0;
         };
         let staleRounds = 0;
+        // Refresh the scope at replan and synthesis, including after context compaction.
+        // Never promote scripts, tool output or filenames to system instructions.
+        let skippedCheck = '';
+        const verificationContext = () => [
+            directServer && !toolReadOnly && 'This turn uses the registered Linux account directly. Earlier sandbox errors are historical. Distinguish operations not attempted from current, verified access failures. Stay within the authorized task.',
+            skippedCheck
+        ].filter(Boolean).map(line=>'\n'+line).join('');
         let replanBoundary = 0;
         let lastPartial: string|undefined;
         const unfinished = () => objective.unmet || !!inspectionGap() || needsWebPage() ||
@@ -1346,7 +1354,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             if (isChat && !lookup && !synthesisOnly && ([1,3,6].includes(staleRounds) ||
                 outstanding && staleRounds%4===0)) {
                 replanBoundary=run.operations?.length ?? 0;
-                messages.push({role:'system',content:objective.redirect(staleRounds)});
+                messages.push({role:'system',content:objective.redirect(staleRounds)+verificationContext()});
                 taskStep(task,'recover',{title:'Revisione del piano',reason:'Nessuna nuova osservazione. Cerco un percorso diverso mantenendo le ricevute.'});
                 this.emit(run,'task.objective_replan','Nessun nuovo risultato. Cambio strategia per completare il lavoro.',{round,staleRounds},task.id);
             }
@@ -1359,7 +1367,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 : undefined;
             if (closing) {
                 const cause = closing === 'BUDGET' ? 'Last available model call.' : 'Recent tools produced no new observations.';
-                messages.push({role:'system',content:cause+' Final answer only. Use verified receipts, list any unverified or unfinished work and explain what is needed to continue. Do not propose or repeat any actions.'});
+                messages.push({role:'system',content:cause+' Final answer only. Use verified receipts, list any unverified or unfinished work and explain what is needed to continue. Do not propose or repeat any actions.'+verificationContext()});
                 this.emit(run,'tool.final_answer',closing === 'BUDGET'
                     ? 'Ultima chiamata disponibile. Preparo il riepilogo delle operazioni verificate.'
                     : 'Le operazioni ripetute non hanno fornito nuovi risultati. Preparo il riepilogo.', {round,reason:closing},task.id);
@@ -2262,14 +2270,30 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const blocked=unchangedFailure && (unchangedFailure.state==='denied' || unchangedFailure.state==='uncertain' ||
                     unchangedFailure.state==='failed' && !run.operations?.some(op=>op.taskId===task.id && op.state==='succeeded' &&
                         op.finishedAt && unchangedFailure.finishedAt && op.finishedAt>unchangedFailure.finishedAt));
+                const commandKey = isChat && call.name==='run_command' && typeof args.executable==='string'
+                    ? sha256(JSON.stringify([args.executable,args.args ?? [],args.cwd || '.'])) : undefined;
+                const digest = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : undefined;
+                const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
+                const applied = digest && run.operations?.find(op => (op.digest === digest || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === 'applied' ||
+                    op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === 'succeeded'));
                 const prior = resume?.priorEffect(preparedAction) ?? refusedDownload ?? (blocked ? unchangedFailure : undefined) ?? (effect && isChat && (replanBoundary || recoveringEffects || round===repairRound)
                     ? run.operations?.find((op,index)=>(index<replanBoundary || recoveringEffects || round===repairRound) && op.taskId===task.id && (op.digest===preparedAction.digest || op.digest===preparedAction.legacyDigest))
                     : undefined);
-                if (prior) {
-                    replyToAction({ok:false,notRepeated:true,
-                        previousStatus:prior.approvalExpired ? 'expired' : prior.reconciliation?.outcome ?? prior.state,evidenceId:prior.evidenceId,
-                        instruction:'Already dispatched. Nothing was run again. Inspect the prior receipt and verify the current state before doing remaining work.'});
-                    this.emit(run,'tool.replay_skipped','Operazione già registrata. Nessuna nuova esecuzione.',{operationId:prior.id},task.id);
+                const previous=prior || applied;
+                const check=commandKey && previous ? checkReplay(args,previous,commandKey,run.operations ?? [],task) : undefined;
+                const completed=check?.fresh ? undefined : applied;
+                if (prior && !check?.fresh) {
+                    const stopped=check?.last ?? prior;
+                    if (check) {
+                        const {selectedFiles,nameFilter,compound}=check.previousCheck;
+                        const scope=selectedFiles ? 'tests on '+selectedFiles+' selected file(s)' : nameFilter ? 'filtered tests' : 'a project check';
+                        skippedCheck='The last duplicate check suppressed was '+scope+'. Only that exact invocation was skipped. A targeted run cannot establish the result or availability of the full suite.'+
+                            (compound ? ' The wrapper exit code alone is insufficient proof of success.' : '');
+                    }
+                    replyToAction({ok:false,notRepeated:true,previousCheck:check?.previousCheck,
+                        previousStatus:stopped.approvalExpired ? 'expired' : stopped.reconciliation?.outcome ?? stopped.state,evidenceId:stopped.evidenceId,
+                        instruction:check?.instruction ?? 'Already dispatched. Nothing was run again. Inspect the prior receipt and verify the current state before doing remaining work.'});
+                    this.emit(run,'tool.replay_skipped','Operazione già registrata. Nessuna nuova esecuzione.',{operationId:stopped.id},task.id);
                     return;
                 }
                 const install = call.name==='run_command' && needsInstallationApproval(args);
@@ -2280,8 +2304,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         evidenceId:missingCommands.get(missingKey),instruction:'This executable was unavailable. No new process started. Use another verified method or ask for the missing prerequisite.'})});
                     return;
                 }
-                const commandKey = isChat && call.name==='run_command' && typeof args.executable==='string'
-                    ? sha256(JSON.stringify([args.executable,args.args ?? [],args.cwd || '.'])) : undefined;
                 const interrupted = commandKey && run.operations?.find(op=>op.kind==='command' && op.state==='failed' &&
                     (op.commandFingerprint===commandKey || !op.commandFingerprint && (op.digest===preparedAction.digest ||
                         op.executionWorkspace===(args.cwd || '.') && proposedCommand(args,[])?.command===
@@ -2293,10 +2315,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         instruction:'This interrupted command was not run again. Use its partial output and run only independent, narrower checks. Report incomplete verification.'})});
                     return;
                 }
-                const digest = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : undefined;
-                const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
-                const completed = digest && run.operations?.find(op => (op.digest === digest || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === 'applied' ||
-                    op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === 'succeeded'));
                 let storage: Awaited<ReturnType<typeof storageAction>>, storageError: unknown;
                 try { storage = await storageAction(target,project.workspace,call,args,modelFolder); }
                 catch (error) { storageError = error; }

@@ -1,3 +1,4 @@
+import { positionReading } from './collapse.ts';
 import type { Run, RunEvent } from '../../src/contracts.ts';
 
 interface Sample {
@@ -40,7 +41,7 @@ function measurements({seconds,tokens,limit}:Sample,en:boolean) {
     return duration+' · '+format.format(tokens)+(limit?' / '+format.format(limit):'')+(en && tokens!==1?' tokens':' token');
 }
 
-/** One ephemeral sample for the current chat heading.
+/** One ephemeral sample for the current chat disclosure.
  * Never add progress ticks to the task history or
  * re-render an open disclosure on every sample. */
 export class LiveInference {
@@ -105,6 +106,7 @@ export class LiveInference {
             reading.textContent=sample?measurements(sample,en):'';
             if (sample) host.dataset.sample=sample.phase;
             else delete host.dataset.sample;
+            positionReading(host);
         }
     }
 }

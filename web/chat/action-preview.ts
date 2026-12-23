@@ -1,5 +1,5 @@
 import type { StepMedia } from './media.ts';
-import type { ChatMessageAction, Evidence } from '../../src/contracts.ts';
+import type { ChatMessageAction, Evidence, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import { dependencyLinkCounts, historicalWorkspaceInvocation, visibleToolText as displayText, workspaceToolExcerpt, type TerminalReceipt } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
@@ -214,10 +214,16 @@ export function preserveStepOutputs(previous: HTMLElement, next: HTMLElement): H
     return focus;
 }
 
+export function fileChangesWarning(ui: Controls) {
+    return ui.el('small','fine-print',ui.document.documentElement.lang === 'en'
+        ? 'File changes could not be measured for this command.' : 'Il runner non ha potuto rilevare i file cambiati da questo comando.');
+}
+
 /** Never synthesize a shell command from a tool name. On older turns the
  * actual command may only be available in the selected execution receipt. */
 export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Scope, ordinal: number,
-    info = describeAction(action, !!scope.liveStatus), media?: StepMedia, display = info.state, fullAccessApproved = false): HTMLDetailsElement {
+    info = describeAction(action, !!scope.liveStatus), media?: StepMedia, display = info.state, operation?: RunOperation): HTMLDetailsElement {
+    const {fullAccessApproved, fileChangesUnavailable, kind} = operation ?? {};
     const en = ui.document.documentElement.lang === 'en';
     const index = en ? 1 : 0;
     const card = ui.el('details','trace-tool');
@@ -259,6 +265,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
             body.replaceChildren();
             if (fullAccessApproved) body.append(ui.el('small','fine-print full-access-receipt',
                 en ? 'Approved with Full Access' : 'Approvazione con Full Access'));
+            if (fileChangesUnavailable) body.append(fileChangesWarning(ui));
             // Terminal receipts already include the exit status and interruption in their metadata.
             if (!listing && terminal?.command) {
                 setPreview(terminal.command);
@@ -295,11 +302,14 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
         };
         const showPreview = () => render(action.terminal, action.output);
         showPreview();
-        const {runId,taskId} = scope, read = ui.readEvidence, id = action.evidenceId;
+        const {runId,taskId = operation?.taskId} = scope, read = ui.readEvidence, id = action.evidenceId;
         if (!id || !read || !runId) return;
         const existing = action.terminal ? action.terminal.output : action.output;
         const partial = action.terminal ? action.terminal.outputTruncated : action.outputTruncated;
-        if (existing !== undefined && (!partial || action.terminal?.interruption)) return;
+        // Old command actions can store only a short result. The exact
+        // executed argv and exit status still belong to their receipt.
+        const missingCommand = kind === 'command' && !action.terminal;
+        if (!missingCommand && existing !== undefined && (!partial || action.terminal?.interruption)) return;
         // A partial observation (page, selected lines, bounded search) need
         // not have a longer recording. Check just this opened action once.
         const fetch = async () => {
@@ -316,6 +326,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
                 const source = next?.targetId ? ui.targetName?.(next.targetId) : undefined;
                 const showFull = () => render(terminal,next?.output,historical,source);
                 if (existing === undefined) return showFull();
+                if (missingCommand && terminal) return render({...terminal,output:terminal.output ?? existing},undefined,historical,source);
                 const visible = displayText(existing);
                 const longer = next?.output;
                 if (!longer || longer.length <= visible.length || !!terminal !== !!action.terminal ||
@@ -356,7 +367,7 @@ export function actionPreview(ui: Controls, action: ChatMessageAction, scope: Sc
     // Older turns have no stable action id. Scope their observations to this
     // occurrence so repeated identical calls never inherit each other's output.
     const key = JSON.stringify([scope.runId,scope.taskId,action.id ?? [ordinal,action.title,action.evidenceId]]);
-    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,display,fullAccessApproved,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
+    disclosures.set(card,{key,mediaKey:media?.key,signature:JSON.stringify([en,waiting,display,fullAccessApproved,fileChangesUnavailable,kind,!!ui.readEvidence,!!ui.copyText,action,media?.key]),mount});
     card.addEventListener('toggle',()=>{
         if (card.open) mount();
         else if (media) for (const video of card.querySelectorAll('video')) if (!video.paused) video.pause();

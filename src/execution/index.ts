@@ -49,7 +49,7 @@ export function agentCommandRecipes(target:ExecutionTarget){
 export function toolDefinitions(target:ExecutionTarget,readOnly=false,editorRoot=false,allowRegisteredRecipes=false,_serverFiles=false,allowCommandProposals=false):ToolDefinition[]{
   const tools:ToolDefinition[]=[
     {name:'list_files',description:editorRoot?'List one page of visible files and subdirectories in the selected workspace. Continue in the same directory with the returned cursor.':'List up to 500 safe text workspace paths. Dependencies, symlinks and credential files are excluded.',parameters:schema({directory:string('Relative directory; defaults to .'), ...(editorRoot && {cursor:string('Next page cursor returned by list_files for this directory')})})},
-    {name:'read_file',description:'Read bounded workspace text with its hash and line numbers.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
+    {name:'read_file',description:'Read a numbered text window with the full file hash. For large logs request specific lines with startLine and endLine. The output is bounded.',parameters:schema({path:string('Relative file path'),startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}},['path'])},
   ];
   if(supportsFileInspection(target)) tools.push({
     name:'inspect_file',description:'Stream a regular workspace file (text or binary, up to 256 GiB) on its host. Return only path, bytes, SHA-256 and optionally whether it matches the expected digest. No file contents.',

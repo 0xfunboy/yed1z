@@ -151,3 +151,24 @@ test('home scope treats protected Windows directory names case-insensitively',as
     assert.equal(workbenchProtectedPath('Tester/.CODEX/sessions'),true);
     assert.equal(workbenchProtectedPath('Tester/Documents/app.ts'),false);
 });
+
+test('read_file streams large UTF-8 logs by line with the full hash and bounded output', async t=>{
+    const f=await fixture(t);
+    const text='a'.repeat(65535)+'è\n'+'recorded log entry\r\n'.repeat(35000)+'last line\n';
+    await writeFile(path.join(f.workspaceRoot,'large.log'),text);
+    const read=(startLine:number,endLine:number)=>executeTool({name:'read_file',arguments:{path:'large.log',startLine,endLine}},f.request,true);
+    const slice=await read(35001,35003);
+    assert.deepEqual(slice.data,{sha256:sha256(text),firstLine:35001,lastLine:35003,totalLines:35003,completeLines:true});
+    assert.equal(slice.output,`SHA256 ${sha256(text)} · lines 35001-35003 / 35003\n35001: recorded log entry\r\n35002: last line\n35003: `);
+    assert.match((await read(1,1)).output,/è$/);
+    await assert.rejects(read(1,2100),/line range/);
+    await assert.rejects(f.workspace.read('large.log'),/500 KB/);
+    await writeFile(path.join(f.workspaceRoot,'large.log'),'x'.repeat(600000)+'\n');
+    const long=await read(1,2);
+    assert.equal((long.data as {completeLines:boolean}).completeLines,false);
+    assert.equal(long.output.split('\n')[1]!.length,96000);
+    await writeFile(path.join(f.workspaceRoot,'large.log'),'one\n'+'x'.repeat(600000)+'\0');
+    await assert.rejects(read(1,1),/Binary/);
+    await writeFile(path.join(f.workspaceRoot,'large.log'),Buffer.concat([Buffer.alloc(600000,97),Buffer.from([0xc3])]));
+    await assert.rejects(read(1,1),/valid UTF-8/);
+});

@@ -3,7 +3,7 @@ import { eventExplanation, taskEvent, taskEvents } from './task-step.ts';
 import { stepReference } from './activity-filter.ts';
 import type { Attempt } from './attempts.ts';
 import type { StepMedia } from './media.ts';
-import { actionPreview, terminalRow } from './action-preview.ts';
+import { actionPreview, fileChangesWarning, terminalRow } from './action-preview.ts';
 import { actionExplanation, describeAction } from './action-description.ts';
 import type { AgentTask, ChatMessageAction, Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
@@ -12,7 +12,7 @@ import type { ViewControls } from '../ui/controls.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { diffView } from './diff-view.ts';
 
-type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName' | 'links'>> & { copyText?(text: string): Promise<void> };
+type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName' | 'links' | 'askAboutDiff'>> & { copyText?(text: string): Promise<void> };
 export interface TraceAccess {
     links?: import('./file-links.ts').ChatLinks;
     previewFile?(operation: RunOperation, proof: Evidence, path: string): HTMLElement;
@@ -26,7 +26,7 @@ interface Progress {
     taskId?: string;
     summary?: ProviderSummary;
     actions?: readonly ChatMessageAction[];
-    authorized?: readonly RunOperation[];
+    executionRun?: Run;
     timeline?: AgentTask['timeline'];
     finished?: boolean;
     attempts?: ReadonlyMap<number, Attempt>;
@@ -80,8 +80,16 @@ function stepList(ui: Controls, progress: Progress) {
     const calls = (progress.actions ?? []).map((action,ordinal)=>({action,ordinal})).filter(({action})=>action.kind !== 'status');
     const live = !!progress.liveStatus;
     const groups = new Map<number, HTMLLIElement>();
-    const approvedIds = new Set(progress.authorized?.map(op=>op.id));
-    const approvedReceipts = new Set(progress.authorized?.map(op=>op.evidenceId));
+    // Match receipts only within this task. Parallel commands may have exactly
+    // the same label, arguments and timestamps. Keep original action ordinals
+    // intact for timeline events, retries and public progress offsets.
+    const run = progress.executionRun;
+    const operations = run?.operations?.filter(op => progress.taskId !== undefined
+        ? op.taskId === progress.taskId
+        : run.mode !== 'mission' || !run.tasks.some(task => task.id === op.taskId)) ?? [];
+    const byId = new Map(operations.map(op => [op.id,op]));
+    const byReceipt = new Map(operations.filter(op => op.evidenceId).map(op => [op.evidenceId,op]));
+    const linkedOperations = new Set<RunOperation>();
     const item = (source:'public'|'update'|'explanation', content:Node[]) => {
         const group = ui.el('li','progress-item');
         group.value = list.childElementCount + 1;
@@ -122,7 +130,14 @@ function stepList(ui: Controls, progress: Progress) {
             if (event.kind === 'recover') recovery.set(event.id,group);
         }
     }
-    for (const {action,ordinal} of calls) {
+    for (const {action:recorded,ordinal} of calls) {
+        const exact = recorded.id ? byId.get(recorded.id) : undefined;
+        const receipt = recorded.evidenceId ? byReceipt.get(recorded.evidenceId) : undefined;
+        const conflicting = recorded.evidenceId && exact?.evidenceId && recorded.evidenceId !== exact.evidenceId;
+        const operation = receipt ?? (conflicting ? undefined : exact);
+        if (operation) linkedOperations.add(operation);
+        const action = operation && (!recorded.status || !recorded.evidenceId && operation.evidenceId)
+            ? {...recorded, evidenceId:recorded.evidenceId ?? operation.evidenceId, status:recorded.status ?? operation.state} : recorded;
         insertEvents(ordinal);
         if (ordinal > lastPosition) remaining();
         const offset = action.progressOffset;
@@ -148,7 +163,6 @@ function stepList(ui: Controls, progress: Progress) {
         for (const note of notes) content.push(ui.el('p','',note));
         if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(linked.length ? 'public' : notes.length ? 'update' : 'explanation', content);
-        const approved = !!(action.id && approvedIds.has(action.id) || action.evidenceId && approvedReceipts.has(action.evidenceId));
         const waitingForSlot=info.waiting && info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
         if (info.waiting) {
             group.dataset.phase = waitingForSlot ? 'pending' : info.state;
@@ -166,11 +180,28 @@ function stepList(ui: Controls, progress: Progress) {
             : live && attempt?.retrying ? 'retrying'
             : (attempt || info.state === 'failed') && (progress.finished || attempt?.final) ? 'final'
             : attempt ? 'failed' : info.state;
-        entry.append(actionPreview(ui,action,progress,ordinal,info,result,display,approved));
+        entry.append(actionPreview(ui,action,progress,ordinal,info,result,display,operation));
         group.append(entry);
     }
     insertEvents(Infinity);
     remaining();
+    // An older turn or a standalone verification can have a receipt but no
+    // recorded action. Give it its own step without guessing a text boundary.
+    let additional = 0;
+    if (run && ui.readEvidence) for (const op of operations) {
+        if (linkedOperations.has(op) || !isExecution(op) || (op.kind === 'write' && op.fileChanges?.length)) continue;
+        const description = en ? 'The runner recorded the operation “' + op.label + '”.'
+            : 'Il runner ha registrato l’operazione «' + op.label + '».';
+        const group = item('explanation',[ui.el('p','',description)]);
+        if (live && ['dispatched','running','awaiting_approval'].includes(op.state)) {
+            group.dataset.phase = op.state;
+            if (op.state !== 'awaiting_approval') group.dataset.executing = '';
+        }
+        const entry = ui.el('div','progress-record');
+        entry.append(operationRow(run, op, {readEvidence:ui.readEvidence, targetName:ui.targetName, askAboutDiff:ui.askAboutDiff}, ui));
+        group.append(entry);
+        additional++;
+    }
     if (list.childElementCount > 999) list.dataset.long = '';
     for (const [ordinal,attempt] of progress.attempts ?? []) {
         const group = groups.get(ordinal);
@@ -181,7 +212,7 @@ function stepList(ui: Controls, progress: Progress) {
         const target = index !== undefined ? groups.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
         if (target) group.append(stepReference(ui,target,recovered,attempt.retrying));
     }
-    return {list, actions:calls.length};
+    return {list, actions:calls.length + additional};
 }
 
 export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
@@ -286,7 +317,11 @@ export function evidenceOnExpand(row: HTMLDetailsElement, id: string, runId: str
     });
 }
 
-function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui: Controls): HTMLElement {
+function isExecution(op: RunOperation) {
+    return ['command','verify','deploy','write'].includes(op.kind);
+}
+
+function operationRow(run: Run, operation: RunOperation, access: Pick<TraceAccess,'readEvidence'|'targetName'|'askAboutDiff'>, ui: Controls): HTMLElement {
     const en = ui.document.documentElement.lang === 'en', row = ui.el('details', 'trace-operation');
     row.dataset.traceKey = operation.id;
     const label = ui.el('summary');
@@ -297,6 +332,7 @@ function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui
     label.append(heading);
     row.append(label, ui.el('small', 'trace-operation-meta', [run.tasks.find(task => task.id === operation.taskId)?.label,
         operation.resource?.path, operation.fullAccessApproved && 'Full Access', ui.time(operation.startedAt)].filter(Boolean).join(' · ')));
+    if (operation.fileChangesUnavailable) row.append(fileChangesWarning(ui));
     if (!operation.evidenceId) {
         row.append(ui.el('p', 'fine-print', en ? 'No execution receipt is available.' : 'Nessuna ricevuta di esecuzione disponibile.'));
         return row;
@@ -316,26 +352,21 @@ function operationRow(run: Run, operation: RunOperation, access: TraceAccess, ui
             if (evidence.output) body.append(ui.el('pre', 'trace-output', evidence.output));
         }
     });
-    if (operation.fileChangesUnavailable) row.append(ui.el('small','fine-print',en ? 'File changes could not be measured for this command.' : 'Il runner non ha potuto rilevare i file cambiati da questo comando.'));
     return row;
 }
 
-export function executionDetails(run: Run, access: TraceAccess, ui: Controls, onlyTask?: AgentTask, separateFiles = false, shown?: readonly ChatMessageAction[]): HTMLElement | undefined {
+export function executionDetails(run: Run, access: TraceAccess, ui: Controls, onlyTask?: AgentTask): HTMLElement | undefined {
     const en = ui.document.documentElement.lang === 'en';
     const tasks = onlyTask ? [onlyTask] : run.tasks;
-    const displayed = new Set(shown?.map(action=>action.evidenceId).filter(Boolean));
-    const ids = new Set(shown?.map(action=>action.id).filter(Boolean));
-    const operations = (run.operations ?? []).filter(op =>
-        (op.fileChangesUnavailable || !ids.has(op.id) && !(op.evidenceId && displayed.has(op.evidenceId))) &&
-        (!onlyTask || onlyTask.id === op.taskId) && ['command','verify','deploy','write'].includes(op.kind) && !(separateFiles && op.kind === 'write' && op.fileChanges?.length));
+    const operations = (run.operations ?? []).filter(op => (!onlyTask || onlyTask.id === op.taskId) && isExecution(op));
     const operationReceipts = new Set(operations.map(operation => operation.evidenceId).filter(Boolean));
-    const native = shown ? [] : tasks.flatMap(task => (task.actions ?? [])
+    const native = tasks.flatMap(task => (task.actions ?? [])
         .filter(action => action.terminal && !(action.evidenceId && operationReceipts.has(action.evidenceId)))
         .map(action => ({task, action})));
     const patches = new Map<string,string>();
     // A task without an isolated patch can still reference the common candidate.
     for (const worktree of [...tasks.map(task => task.worktree), run.worktree]) {
-        if (!separateFiles && worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0,12) ?? '');
+        if (worktree?.reviewArtifactId) patches.set(worktree.reviewArtifactId, worktree.candidateCommit?.slice(0,12) ?? '');
     }
     if (!operations.length && !native.length && !patches.size) return;
     const panel = ui.el('details', 'turn-trace'); panel.dataset.traceKey = 'execution';

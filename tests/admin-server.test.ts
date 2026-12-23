@@ -52,11 +52,13 @@ async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:Command[]=
         process.env.PATH=dir+path.delimiter+oldPath;
     }
     let index=0;
+    const prompts:string[]=[];
     const app=new Application({directory:path.join(dir,'state'),config:{
         ...defaultConfig(),port:0,telemetryIntervalMs:300000,targets:[],
         providers:[{id:'http-model',label:'Fixture',kind:'openai-compatible',enabled:true,nodeIds:[],resourceGroupIds:[],
             baseUrl:'http://127.0.0.1:1/v1',models:[{model:'chat',label:'Chat',contextWindow:32000,capabilities:['chat','tools']}]}]
     },complete:async request=>{
+        prompts.push(JSON.stringify(request.messages));
         const command=commands[index++];
         if (command) {
             const tool=request.tools?.find(tool=>tool.name==='run_command');
@@ -99,7 +101,7 @@ async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:Command[]=
         expectedWorkspace,permissions:{write:true,commands:true,deploy:false},fullAccessGrantId,webSearch:false,
         routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
     },status);
-    return {api,app,owner,base,access,input,grant,send,child};
+    return {api,app,owner,base,access,input,grant,send,child,prompts};
 }
 
 test('HTTP server access requires the owner, current administrator role and private chat revision',async t=>{
@@ -317,4 +319,38 @@ test('Direct output masks partial keys, colored credentials and structured token
         +'{"authorization":"Basic sensitive-fixture","service_token":"sensitive-fixture"}\nsuite completed');
     assert.doesNotMatch(result,/fixture/);
     assert.match(result,/suite completed/);
+});
+
+test('A repeated test after a verified edit gets a fresh process and only one new receipt',
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const check={executable:'bash',args:['-c','cd tests && node --require ./bootstrap.cjs --test --test-concurrency=4 *.test.js']};
+    const fix={executable:'bash',args:['-c','echo "module.exports = true" > tests/fix.js']};
+    const same={executable:'git',args:['status','--short']};
+    const {app,grant,send,child}=await fixture(t,'local',[check,same,same,fix,check,check]);
+    await mkdir(path.join(child,'tests'));
+    await writeFile(path.join(child,'tests/bootstrap.cjs'),'');
+    await writeFile(path.join(child,'tests/example.test.js'),"require('./fix.js')");
+    const accepted=await send((await grant('native-v1')).id);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    const ops=run.operations ?? [];
+    assert.deepEqual(ops.map(op=>op.state),['failed','succeeded','succeeded','succeeded','succeeded'],run.error);
+    assert.deepEqual(ops[3].fileChanges,[{path:cwd+'/tests/fix.js',kind:'created'}]);
+    assert.equal(ops[0].digest,ops[4].digest);
+    assert.notEqual(ops[0].evidenceId,ops[4].evidenceId);
+    const evidence=app.store.require<Evidence>('evidence',ops[4].evidenceId!);
+    assert.equal((evidence.details?.commandCheck as {passed?:boolean})?.passed,true);
+    assert.equal((evidence.details?.commandCheck as {test?:boolean})?.test,true);
+});
+
+test('Replanning distinguishes a skipped targeted pipeline from a host permission failure',
+    {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const check={executable:'bash',args:['-c',"node --test example.test.js 2>&1 | grep '^# pass'"]};
+    const {app,grant,send,child,prompts}=await fixture(t,'local',[check,check,check,check]);
+    await writeFile(path.join(child,'example.test.js'),'');
+    const accepted=await send((await grant('native-v1')).id);
+    await app.orchestrator.idle(accepted.id);
+    assert.match(prompts.at(-1)!,/Earlier sandbox errors are historical/);
+    assert.match(prompts.at(-1)!,/tests on 1 selected file/);
+    assert.match(prompts.at(-1)!,/wrapper exit code alone/);
 });

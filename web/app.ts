@@ -3861,7 +3861,7 @@ export class ControlRoom {
         if (message.role !== 'assistant') next.push(rendered.element);
         if (run?.mode === 'mission' && lastTurnByRun.get(run.id) === message.id) {
           const id = 'activity-' + run.id;
-          const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run.status, activityKey]);
+          const activityRevision = JSON.stringify([this.document.documentElement.lang, workspace, run.status, run.errorCode, activityKey]);
           let previous = this.renderedMessages.get(id);
           if (!previous || previous.key !== activityRevision) {
             const element = missionActivity(run,turnReceipts ?? [], {

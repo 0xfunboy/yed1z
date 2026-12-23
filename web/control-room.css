@@ -1753,6 +1753,22 @@ fieldset.choice-panel {
   border-radius: 0; background: transparent; color: var(--muted);
   font-size: 12px; line-height: 1.3; cursor: pointer;
 }
+.turn-collapse .collapse-label { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+:root[data-theme] .model-progress > button.turn-collapse:has(.model-progress-state) {
+  container: progress-footer / inline-size; flex-wrap: wrap; justify-content: space-between; padding: 7px var(--message-section-gutter, .75rem);
+  gap: 6px 12px; white-space: normal; text-align: start;
+}
+.turn-collapse .model-progress-state { flex: 1 1 max-content; text-align: start; }
+.turn-collapse .model-progress-reading { overflow-wrap: anywhere; }
+.turn-collapse .model-progress-state + .collapse-label {
+  border-inline-start: 1px solid var(--message-section-border, var(--line)); padding-inline-start: 12px;
+}
+@container progress-footer (max-width: 34rem) {
+  .turn-collapse .model-progress-state + .collapse-label {
+    flex-basis: 100%; padding-inline-start: 0; border-inline-start: 0;
+  }
+  .turn-collapse .model-progress-state { justify-content: center; }
+}
 .turn-collapse .icon { width: 14px; height: 14px; flex-basis: 14px; transform: rotate(180deg); }
 :root[data-theme] button.turn-collapse:is(:hover, :focus-visible) { background: var(--hover); color: var(--text); }
 :root[data-theme] button.turn-collapse:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }

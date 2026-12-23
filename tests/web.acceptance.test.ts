@@ -1024,6 +1024,13 @@ test('la chat distingue autore, provider e modello effettivi dalle risposte loca
   assert.equal(historical.querySelector('.message-provider')?.textContent, 'Antigravity');
   assert.equal(historical.querySelector('.message-model')?.textContent, 'Gemini 4 Hydrogen');
   assert.equal(historical.querySelector('[data-inference-origin="cloud"]')?.textContent, 'Cloud');
+  const model='DeepSeek V4.1 Flash 1214 Nixlab Obliterated';
+  Object.assign(message!,{inference:{providerLabel:'  '+model.toUpperCase()+' ',modelLabel:model,origin:'local'}});
+  await app.refresh();
+  const names=root.querySelector('[data-message-id="m2"] .message-route-names')!;
+  assert.equal(names.querySelector('.message-provider'),null);
+  assert.equal(names.querySelector('.message-model')?.textContent,model);
+  assert.ok(root.querySelector('[data-message-id="m2"] [data-inference-origin="local"]'));
   Object.assign(message!, { source: 'service', metrics: undefined });
   await app.refresh();
   const response = root.querySelector('[data-message-id="m2"]')!;
