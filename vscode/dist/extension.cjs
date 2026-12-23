@@ -1737,13 +1737,30 @@ var WorkspaceReader = class {
     });
     return output2 ?? Buffer.alloc(0);
   }
+  /** Streaming text consumers must keep data local until validation finishes. */
+  async scanText(relative, explicit, append) {
+    const digest5 = (0, import_node_crypto2.createHash)("sha256");
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const decode = (part) => {
+      try {
+        return decoder.decode(part, { stream: !!part });
+      } catch {
+        throw new Error("Workspace text must be valid UTF-8.");
+      }
+    };
+    await this.scan(relative, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
+      if (part.includes(0)) throw new Error("Binary files are not text context.");
+      digest5.update(part);
+      append(decode(part));
+    });
+    append(decode());
+    return digest5.digest("hex");
+  }
   /** An explicit line window may address large logs. The hash and total
    * refer to the complete file, but only the bounded selection is retained. */
   async readLines(relative, start, end, explicit) {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3)
       throw new Error("Invalid bounded line range.");
-    const digest5 = (0, import_node_crypto2.createHash)("sha256");
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const limit = 96e3;
     let line = 1, selected = start === 1 ? "1: " : "";
     const append = (text) => {
@@ -1758,21 +1775,10 @@ var WorkspaceReader = class {
         if (line >= start && line <= end && selected.length <= limit) selected += (line === start ? "" : "\n") + line + ": ";
       }
     };
-    const decode = (part) => {
-      try {
-        return decoder.decode(part, { stream: !!part });
-      } catch {
-        throw new Error("Workspace text must be valid UTF-8.");
-      }
-    };
-    await this.scan(relative, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
-      if (part.includes(0)) throw new Error("Binary files are not text context.");
-      digest5.update(part);
-      append(decode(part));
-    });
-    append(decode());
-    const data = { sha256: digest5.digest("hex"), totalLines: line, firstLine: start, lastLine: Math.min(line, end), completeLines: selected.length <= limit };
-    return { data, text: selected.slice(0, limit) };
+    const hash2 = await this.scanText(relative, explicit, append);
+    const data = { sha256: hash2, totalLines: line, firstLine: start, lastLine: Math.min(line, end), completeLines: start <= line && selected.length <= limit };
+    const cut = /[\uD800-\uDBFF]/u.test(selected[limit - 1] ?? "") ? limit - 1 : limit;
+    return { data, text: selected.slice(0, cut) };
   }
   async read(relative) {
     const bytes = await this.readBytes(relative, MAX_FILE_BYTES, "500 KB");
@@ -3028,22 +3034,23 @@ async function openFolder(uri) {
   const opened = await vscode.commands.executeCommand("vscode.openFolder", uri, { forceReuseWindow: true });
   return opened === false ? "cancelled" : "requested";
 }
-async function openVerifiedProjectFolder(directory) {
+async function openVerifiedProjectFolder(directory, signal) {
   if (!runsOnEditorHost()) throw new Error("Apri YED1Z nell\u2019host remoto di questa finestra di VS Code.");
   const canonical2 = await (0, import_promises4.realpath)(directory);
   if (canonical2 !== directory || !(await (0, import_promises4.stat)(canonical2)).isDirectory()) throw new Error("La cartella del progetto \xE8 cambiata. Riapri la destinazione dalla chat.");
   const remote = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "vscode-remote")?.uri;
+  signal.throwIfAborted();
   return openFolder(remote ? remote.with({ path: canonical2, query: "", fragment: "" }) : vscode.Uri.file(canonical2));
 }
-async function chooseEditorFolder() {
+async function chooseEditorFolder(signal) {
   const chosen = await pickEditorWorkspaceFolder();
-  if (!chosen) return "cancelled";
+  if (!chosen || signal.aborted) return "cancelled";
   return openFolder(chosen);
 }
 function supportsLocalProjectFolders() {
   return !vscode.env.remoteName && !!vscode.UIKind && vscode.env.uiKind === vscode.UIKind.Desktop;
 }
-async function chooseLocalProjectFolder(create, scope) {
+async function chooseLocalProjectFolder(create, scope, signal) {
   const [picked] = await vscode.window.showOpenDialog({
     title: create ? "YED1Z \xB7 Dove creare la cartella?" : "YED1Z \xB7 Cartella di lavoro su questo PC",
     openLabel: create ? "Scegli cartella superiore" : "Usa questa cartella",
@@ -3054,12 +3061,14 @@ async function chooseLocalProjectFolder(create, scope) {
   }) ?? [];
   if (!picked) return;
   if (picked.scheme !== "file" || picked.authority) throw new Error("Scegli una cartella di questo computer.");
+  signal?.throwIfAborted();
   await scope?.validate(picked.fsPath);
   if (scope && !create) return picked.fsPath;
   const parent = await (0, import_promises4.realpath)(picked.fsPath);
   const before = await (0, import_promises4.stat)(parent);
   if (!before.isDirectory()) throw new Error("Scegli una cartella di questo computer.");
   if (!create) return parent;
+  signal?.throwIfAborted();
   const name = await vscode.window.showInputBox({
     title: "YED1Z \xB7 Nuova cartella",
     prompt: parent,
@@ -3073,12 +3082,14 @@ async function chooseLocalProjectFolder(create, scope) {
     throw new Error("La cartella superiore \xE8 cambiata. Sceglila di nuovo.");
   await scope?.validate(parent, name);
   const directory = import_node_path4.default.join(parent, name);
+  signal?.throwIfAborted();
   await (0, import_promises4.mkdir)(directory, { mode: 448 });
   return scope ? directory : await (0, import_promises4.realpath)(directory);
 }
-async function openLocalProjectFolder(directory) {
+async function openLocalProjectFolder(directory, signal) {
   const canonical2 = await (0, import_promises4.realpath)(directory);
   if (canonical2 !== directory || !(await (0, import_promises4.stat)(canonical2)).isDirectory()) throw new Error("La cartella salvata \xE8 cambiata. Sceglila di nuovo.");
+  signal.throwIfAborted();
   const uri = vscode.Uri.file(canonical2), folders = vscode.workspace.workspaceFolders ?? [];
   if (!folders.length) {
     await openFolder(uri);
@@ -3664,6 +3675,51 @@ async function publishAsset(request2, deliver, beforeEffect) {
       outputSha256: sha256(output2)
     }]
   };
+}
+
+// src/execution/text-matches.ts
+function lineMatches(query, capacity) {
+  const width = Math.max(600, query.length);
+  const hits = [];
+  let line = 1, carry = "", clipped = false, captured = false;
+  function consume(chunk) {
+    for (let start = 0; start < chunk.length && hits.length < capacity; ) {
+      const end = chunk.indexOf("\n", start);
+      if (!captured) {
+        const text = carry + chunk.slice(start, end < 0 ? void 0 : end);
+        const index = text.indexOf(query);
+        if (index < 0) {
+          if (end < 0) {
+            const keep = width + query.length;
+            clipped ||= text.length > keep;
+            carry = text.slice(-keep);
+          }
+        } else {
+          const context = Math.floor((width - query.length) / 2);
+          let from = Math.max(0, Math.min(index - context, text.length - width));
+          if (from && /[\uDC00-\uDFFF]/u.test(text[from])) from--;
+          const rest = text.slice(from);
+          if (end < 0 && rest.length <= width) {
+            carry = rest;
+            clipped ||= from > 0;
+          } else {
+            const last = width + (/[\uDC00-\uDFFF]/u.test(rest[width] ?? "") ? 1 : 0);
+            hits.push({ line, text: (clipped || from ? "\u2026" : "") + rest.slice(0, last) + (rest.length > last ? "\u2026" : "") });
+            captured = true;
+          }
+        }
+      }
+      if (end < 0) break;
+      start = end + 1;
+      line++;
+      carry = "";
+      clipped = captured = false;
+    }
+  }
+  return { consume, finish: () => {
+    consume("\n");
+    return hits;
+  } };
 }
 
 // src/execution/server-command.ts
@@ -6769,30 +6825,32 @@ function result(request2, startedAt, output2, data) {
 }
 async function searchText(request2, startedAt, query, scope, read) {
   const matches2 = [];
+  let omitted = 0;
   for (const file of typeof scope === "string" ? [scope] : scope.files) {
     request2.signal.throwIfAborted();
-    let text;
+    const scan2 = lineMatches(query, 101 - matches2.length);
     try {
-      text = await read(file);
+      await read(file, scan2.consume);
     } catch (error) {
       request2.signal.throwIfAborted();
       if (typeof scope === "string") throw error;
+      omitted++;
       continue;
     }
-    for (const [index, line] of text.split("\n").entries()) {
-      if (line.includes(query)) matches2.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
-      if (matches2.length >= 100) break;
-    }
-    if (matches2.length >= 100) break;
+    for (const hit of scan2.finish()) matches2.push(file + ":" + hit.line + ": " + hit.text);
+    if (matches2.length > 100) break;
   }
   request2.signal.throwIfAborted();
   await request2.assertReadable?.();
-  const truncated = typeof scope !== "string" && scope.truncated || matches2.length >= 100;
-  const output2 = matches2.join("\n") || "No matches in the bounded scan.";
-  return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), {
-    matches: matches2.length,
+  const truncated = typeof scope !== "string" && scope.truncated || omitted > 0 || matches2.length > 100;
+  const rows = matches2.slice(0, 100);
+  const output2 = rows.join("\n") || "No matches in the bounded scan.";
+  const skipped = omitted ? "\n[" + omitted + " file(s) omitted. Search a specific readable text file directly for larger logs.]" : "";
+  return result(request2, startedAt, output2 + skipped + (truncated ? "\n[Search truncated]" : ""), {
+    matches: rows.length,
     bounded: true,
     truncated,
+    ...omitted && { omitted },
     ...typeof scope === "string" && { searchedFile: scope }
   });
 }
@@ -6943,8 +7001,8 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
   if (op.kind === "read") {
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
     const { data, text } = await workspace9.readLines(op.path, start, end, op.startLine !== void 0 || op.endLine !== void 0);
-    const output2 = `SHA256 ${data.sha256} \xB7 lines ${start}-${data.lastLine} / ${data.totalLines}
-` + text;
+    const description = start > data.totalLines ? "Requested line " + start + " is past the end of the file (" + data.totalLines + " lines)." : "lines " + start + "-" + data.lastLine + " / " + data.totalLines + (data.completeLines ? "" : " [Text truncated. Request fewer lines or use search_files for a long line.]");
+    const output2 = "SHA256 " + data.sha256 + " \xB7 " + description + "\n" + text;
     return result(request2, startedAt, output2, data);
   }
   if (op.kind === "search" || op.kind === "search-workbench-text") {
@@ -6960,7 +7018,7 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     const scope = directory && directory !== "." ? await (0, import_promises26.lstat)(await workspace9.resolve(directory)) : void 0;
     if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error("Search requires a directory or a regular text file.");
     const singleFile = scope?.isFile() && directory ? import_node_path21.default.posix.normalize(directory) : void 0;
-    return searchText(request2, startedAt, op.query, singleFile ?? await workspace9.list(directory, excluded2), (file) => workspace9.read(file));
+    return searchText(request2, startedAt, op.query, singleFile ?? await workspace9.list(directory, excluded2), (file, consume) => workspace9.scanText(file, !!singleFile, consume));
   }
   if (op.kind === "create-directory") {
     let destination;
@@ -9787,6 +9845,8 @@ var CommandView = class {
   chatFiles = new ChatFiles();
   chatFileRequest = 0;
   terminalRequest = 0;
+  panelLifetime = new AbortController();
+  folderOpen;
   nativeTerminals = new NativeTerminals();
   terminals;
   constructor(context) {
@@ -9812,6 +9872,7 @@ var CommandView = class {
     if (github) context.subscriptions.push(github);
     const secretChanges = context.secrets.onDidChange?.((event) => {
       if (event.key === keyName(this.endpoint())) {
+        this.resetHandoffs();
         this.terminals.dispose();
         this.editorSessions.dispose();
       }
@@ -9860,16 +9921,20 @@ var CommandView = class {
     if (request2 === this.hostRequest && this.view === view) return this.post({ type: "host-context", ...context });
   }
   async resolveWebviewView(view) {
+    if (this.view && this.view !== view) {
+      this.view = void 0;
+      this.abortAll();
+    }
     this.view = view;
     const assets = vscode10.Uri.joinPath(this.context.extensionUri, "web");
     const subscription = view.webview.onDidReceiveMessage((raw2) => {
-      void this.message(raw2);
+      if (this.view === view) void this.message(raw2);
     });
     view.onDidDispose(() => {
       subscription.dispose();
       if (this.view === view) {
-        this.abortAll();
         this.view = void 0;
+        this.abortAll();
       }
     });
     view.webview.options = { enableScripts: true, localResourceRoots: [assets] };
@@ -9878,44 +9943,56 @@ var CommandView = class {
     const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource} data:; media-src data:; font-src ${view.webview.cspSource}; style-src ${view.webview.cspSource}; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'none'; form-action 'none'; base-uri 'none';">`;
     view.webview.html = raw.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/gi, "").replace(/<head(?:\s[^>]*)?>/i, (match) => match + csp).replace(/(href|src)="(?:\/|\.\/)?(?:assets\/|web\/)?(app\.js|style\.css|favicon\.svg|logo\.png)(\?v=[a-f0-9]{16})?"/g, (_all, attribute, file, version) => `${attribute}="${view.webview.asWebviewUri(vscode10.Uri.joinPath(assets, file))}${version ?? ""}"`).replace(/<script\b/g, `<script nonce="${nonce}"`);
   }
-  abortAll() {
+  resetHandoffs() {
     ++this.hostRequest;
     ++this.chatFileRequest;
     ++this.terminalRequest;
     this.nativeTerminals.clear();
+    this.panelLifetime.abort();
+    this.panelLifetime = new AbortController();
+    this.folderOpen = void 0;
+  }
+  abortAll() {
+    this.resetHandoffs();
     this.terminals.dispose();
     for (const controller of this.requests.values()) controller.abort();
     this.requests.clear();
     this.stream?.abort();
     this.stream = void 0;
   }
+  nextFolderOpen() {
+    this.folderOpen?.abort();
+    this.folderOpen = new AbortController();
+    return AbortSignal.any([this.panelLifetime.signal, this.folderOpen.signal]);
+  }
   async client() {
     const endpoint2 = this.endpoint(), token = await this.context.secrets.get(keyName(endpoint2));
     if (!token) throw new GatewayNotConfigured("Accedi a YED1Z con la tua chiave personale.");
     return new GatewayClient(endpoint2, token);
   }
-  async openDesktopRoot(path31) {
-    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path31));
-    if (opened === "unchanged") await vscode10.commands.executeCommand("workbench.view.explorer");
+  async openDesktopRoot(path31, signal) {
+    const opened = await openVerifiedProjectFolder(await this.editorSessions.desktopPath(path31), signal);
+    if (!signal.aborted && opened === "unchanged") await vscode10.commands.executeCommand("workbench.view.explorer");
     return opened;
   }
-  async openProjectFolder(value2) {
+  async openProjectFolder(value2, signal) {
     if (typeof value2 !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(value2)) throw new Error("Progetto non valido.");
     const client = await this.client();
     const linked = await this.editorSessions.folder(client, value2);
-    if (linked) return openVerifiedProjectFolder(linked);
+    signal.throwIfAborted();
+    if (linked) return openVerifiedProjectFolder(linked, signal);
     const response = await client.request(
       "POST",
       `/api/projects/${value2}/workspace/editor`,
       { machineIdentity: await editorMachineIdentity() },
-      AbortSignal.timeout(35e3)
+      AbortSignal.any([signal, AbortSignal.timeout(35e3)])
     );
     const directory = await boundedJson(response);
     if (!response.ok || typeof directory?.path !== "string")
       throw new Error(directory?.error || "La cartella del progetto non \xE8 disponibile da questa finestra. Controlla la connessione Remote SSH.");
-    return openVerifiedProjectFolder(directory.path);
+    return openVerifiedProjectFolder(directory.path, signal);
   }
-  async localProjectFolder(projectId, action) {
+  async localProjectFolder(projectId, action, signal) {
     if (!supportsLocalProjectFolders()) throw new Error("Apri YED1Z in una finestra VS Code locale per scegliere una cartella del PC.");
     if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/u.test(projectId) || typeof action !== "string" || !["get", "choose", "create", "open"].includes(action)) throw new Error("Progetto o azione non valida.");
     const endpoint2 = this.endpoint(), authKey = keyName(endpoint2), token = await this.context.secrets.get(authKey);
@@ -9924,23 +10001,23 @@ var CommandView = class {
       "GET",
       `/api/projects/${projectId}/local-editor`,
       void 0,
-      AbortSignal.timeout(15e3)
+      AbortSignal.any([signal, AbortSignal.timeout(15e3)])
     );
     const access5 = await boundedJson(response);
     if (!response.ok || !access5?.userId) throw new Error(access5?.error || "Progetto non disponibile.");
     const pref = "yed1z.localProjectFolder." + (0, import_node_crypto22.createHash)("sha256").update(JSON.stringify([endpoint2, access5.userId, projectId])).digest("hex");
     const checkSession = async () => {
-      if (this.endpoint() !== endpoint2 || await this.context.secrets.get(authKey) !== token) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Ripeti la scelta.");
+      if (this.endpoint() !== endpoint2 || await this.context.secrets.get(authKey) !== token || signal.aborted) throw new Error("L\u2019accesso a YED1Z \xE8 cambiato. Ripeti la scelta.");
     };
     await checkSession();
     const saved = this.context.globalState.get(pref, void 0);
     if (action === "get") return saved;
     if (action === "open") {
-      if (saved) await openLocalProjectFolder(saved);
+      if (saved) await openLocalProjectFolder(saved, signal);
       return saved;
     }
     if (access5.canChoose !== true) throw new Error("La scelta di una cartella su questo PC richiede un progetto senza destinazione e il permesso di scrittura.");
-    const selected = await chooseLocalProjectFolder(action === "create");
+    const selected = await chooseLocalProjectFolder(action === "create", void 0, signal);
     if (selected === void 0) return saved;
     await checkSession();
     await this.context.globalState.update(pref, selected);
@@ -9949,6 +10026,8 @@ var CommandView = class {
   async message(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
     const message = raw;
+    const lifetime = this.panelLifetime.signal;
+    const reply = (value2) => lifetime.aborted ? void 0 : this.post(value2);
     if (message.type === "configure") {
       await this.configure(message.portal === true ? "portal" : "custom");
       return;
@@ -9964,23 +10043,23 @@ var CommandView = class {
           throw new Error("Percorso della cartella aperta non valido.");
         const client = await this.client();
         const data = await this.editorSessions.choose(client, expected);
-        await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+        await reply({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
-        await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : "Scelta cartella non riuscita." } });
+        await reply({ type: "api.result", id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : "Scelta cartella non riuscita." } });
       }
       return;
     }
     if (message.type === "claudeHostStatus" && typeof message.id === "string" && message.id.length <= 120) {
       const data = await claudeHostStatus().catch(() => "unknown");
-      await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+      await reply({ type: "api.result", id: message.id, ok: true, status: 200, data });
       return;
     }
     if (message.type === "openClaudeSignIn" && typeof message.id === "string" && message.id.length <= 120) {
       try {
         await openClaudeSignIn();
-        await this.post({ type: "api.result", id: message.id, ok: true, status: 200 });
+        await reply({ type: "api.result", id: message.id, ok: true, status: 200 });
       } catch (error) {
-        await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : "Apertura del terminale non riuscita." } });
+        await reply({ type: "api.result", id: message.id, ok: false, status: 400, data: { error: error instanceof Error ? error.message : "Apertura del terminale non riuscita." } });
       }
       return;
     }
@@ -9990,9 +10069,9 @@ var CommandView = class {
         if (message.remoteControl !== void 0 && (!claude || typeof message.remoteControl !== "boolean"))
           throw new Error("Opzione Controllo remoto non valida.");
         const opened = await openPersonalCli(claude ? "claude" : "codex", message.model, message.remoteControl === true);
-        await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data: opened });
+        await reply({ type: "api.result", id: message.id, ok: true, status: 200, data: opened });
       } catch (error) {
-        await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: {
+        await reply({ type: "api.result", id: message.id, ok: false, status: 400, data: {
           error: error instanceof Error ? error.message : "Apertura del terminale non riuscita."
         } });
       }
@@ -10001,9 +10080,9 @@ var CommandView = class {
     if (["ideSurfaces", "openIdeSurface", "openControlRoom"].includes(String(message.type)) && typeof message.id === "string" && message.id.length <= 120) {
       try {
         const data = message.type === "ideSurfaces" ? await ideSurfaces() : message.type === "openIdeSurface" ? await openIdeSurface(message.surface) : await openControlRoom(this.endpoint(), message.context);
-        await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+        await reply({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
-        await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: {
+        await reply({ type: "api.result", id: message.id, ok: false, status: 400, data: {
           code: error instanceof IdeHandoffError ? error.code : "editor_handoff",
           error: error instanceof IdeHandoffError ? error.message : "Apertura della vista non riuscita."
         } });
@@ -10024,7 +10103,7 @@ var CommandView = class {
       const request2 = message.type === "openChatFile" ? ++this.chatFileRequest : nativeTerminal ? ++this.terminalRequest : void 0;
       try {
         const client = await this.client();
-        if (!view || this.view !== view || !vscode10.workspace.isTrusted) throw new Error("Apri una finestra attendibile di VS Code.");
+        if (lifetime.aborted || !view || this.view !== view || !vscode10.workspace.isTrusted) throw new Error("Apri una finestra attendibile di VS Code.");
         let data;
         if (message.type === "openChatFile")
           data = await this.chatFiles.open(
@@ -10045,7 +10124,7 @@ var CommandView = class {
         else {
           const root = await this.editorSessions.authorizeDesktopTarget(client, message.target);
           const target2 = message.target;
-          const current = () => this.view === view && this.editorSessions.desktopTargetCurrent(client.endpoint, target2.userId, target2.choiceId);
+          const current = () => !lifetime.aborted && this.view === view && this.editorSessions.desktopTargetCurrent(client.endpoint, target2.userId, target2.choiceId);
           if (message.type === "desktopGit") {
             data = await desktopGit(
               vscode10,
@@ -10063,10 +10142,10 @@ var CommandView = class {
             if (data && !current()) throw new Error("La cartella \xE8 cambiata. Aggiorna la vista.");
           }
         }
-        if (this.view === view) await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+        if (this.view === view) await reply({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
         if (message.type === "openChatFile") {
-          if (this.view === view) await this.post({
+          if (this.view === view) await reply({
             type: "api.result",
             id: message.id,
             ok: false,
@@ -10075,7 +10154,7 @@ var CommandView = class {
           });
           return;
         }
-        if (this.view === view) await this.post({
+        if (this.view === view) await reply({
           type: "api.result",
           id: message.id,
           ok: false,
@@ -10086,11 +10165,17 @@ var CommandView = class {
       return;
     }
     if ((message.type === "editorFolder" || message.type === "importSshConfig" || message.type === "chooseEditorFolder" || message.type === "chooseDesktopWorkspace" || message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "localProjectFolder") && typeof message.id === "string" && message.id.length <= 120) {
+      const opening = message.type === "openDesktopRoot" || message.type === "openProjectFolder" || message.type === "chooseEditorFolder" || message.type === "localProjectFolder" && message.action === "open";
+      const signal = opening ? this.nextFolderOpen() : lifetime;
       try {
-        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action) : message.type === "chooseDesktopWorkspace" ? await this.editorSessions.chooseDesktopWorkspace(await this.client(), message.action) : message.type === "openDesktopRoot" ? await this.openDesktopRoot(message.path) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId) : message.type === "chooseEditorFolder" ? await chooseEditorFolder() : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
-        await this.post({ type: "api.result", id: message.id, ok: true, status: 200, data });
+        const data = message.type === "localProjectFolder" ? await this.localProjectFolder(message.projectId, message.action, signal) : message.type === "chooseDesktopWorkspace" ? await this.editorSessions.chooseDesktopWorkspace(await this.client(), message.action) : message.type === "openDesktopRoot" ? await this.openDesktopRoot(message.path, signal) : message.type === "openProjectFolder" ? await this.openProjectFolder(message.projectId, signal) : message.type === "chooseEditorFolder" ? await chooseEditorFolder(signal) : message.type === "editorFolder" ? await editorFolder(message.interactive !== false) : await importSshConfig();
+        await reply({ type: "api.result", id: message.id, ok: true, status: 200, data });
       } catch (error) {
-        await this.post({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
+        if (opening && signal.aborted) {
+          await reply({ type: "api.result", id: message.id, ok: true, status: 200, data: message.type === "localProjectFolder" ? void 0 : "cancelled" });
+          return;
+        }
+        await reply({ type: "api.result", id: message.id, ok: false, status: 400, data: { code: "editor_observation", error: error instanceof Error ? error.message : "Osservazione dell\u2019editor non riuscita." } });
       }
       return;
     }
@@ -10108,15 +10193,15 @@ var CommandView = class {
       try {
         if (typeof message.text !== "string" || Buffer.byteLength(message.text) > 16e6) throw new Error("Invalid clipboard payload");
         await vscode10.env.clipboard.writeText(message.text);
-        if (id2) await this.post({ type: "api.result", id: id2, ok: true, status: 200 });
+        if (id2) await reply({ type: "api.result", id: id2, ok: true, status: 200 });
       } catch {
-        if (id2) await this.post({ type: "api.result", id: id2, ok: false, status: 400, data: { code: "clipboard", error: "Copia negli appunti non riuscita." } });
+        if (id2) await reply({ type: "api.result", id: id2, ok: false, status: 400, data: { code: "clipboard", error: "Copia negli appunti non riuscita." } });
       }
       return;
     }
     if (message.type === "openDiff" && typeof message.text === "string" && Buffer.byteLength(message.text) <= 2e6) {
       const document = await vscode10.workspace.openTextDocument({ language: "diff", content: message.text });
-      await vscode10.window.showTextDocument(document, { preview: true });
+      if (!lifetime.aborted) await vscode10.window.showTextDocument(document, { preview: true });
       return;
     }
     if (message.type === "attachSelection") {
@@ -10128,6 +10213,10 @@ var CommandView = class {
       return;
     }
     if (message.type === "saveFile") {
+      const cancel = () => {
+        void this.post({ type: "savedFile", ok: false, error: "La sessione \xE8 cambiata. Verifica il file prima di riprovare." });
+      };
+      lifetime.addEventListener("abort", cancel, { once: true });
       try {
         if (typeof message.name !== "string" || typeof message.content !== "string" || Buffer.byteLength(message.content) > 16e6) throw new Error("File da esportare non valido o troppo grande.");
         const name = import_node_path33.default.basename(message.name.replace(/\\/g, "/")).replace(/[\x00-\x1f\x7f]/g, "").slice(0, 180);
@@ -10136,14 +10225,17 @@ var CommandView = class {
         if (image && (binaryAttachmentMime(name) !== image || !rasterBytes(message.content, image)))
           throw new Error("Immagine non valida per questo formato.");
         const destination = await vscode10.window.showSaveDialog({ title: "Salva esportazione YED1Z", defaultUri: vscode10.Uri.joinPath(currentEditorFolder()?.uri ?? vscode10.Uri.file((0, import_node_os18.homedir)()), downloadFilename(name)) });
+        if (lifetime.aborted) return;
         if (!destination) {
-          await this.post({ type: "savedFile", ok: false, error: "Esportazione annullata." });
+          await reply({ type: "savedFile", ok: false, error: "Esportazione annullata." });
           return;
         }
         await vscode10.workspace.fs.writeFile(destination, Buffer.from(message.content, image ? "base64" : "utf8"));
-        await this.post({ type: "savedFile", ok: true });
+        await reply({ type: "savedFile", ok: true });
       } catch (error) {
-        await this.post({ type: "savedFile", ok: false, error: error instanceof Error ? error.message : "Esportazione non riuscita." });
+        await reply({ type: "savedFile", ok: false, error: error instanceof Error ? error.message : "Esportazione non riuscita." });
+      } finally {
+        lifetime.removeEventListener("abort", cancel);
       }
       return;
     }
@@ -10487,6 +10579,7 @@ var CommandView = class {
     if (!this.view) await vscode10.commands.executeCommand("haloforge.chat.focus");
   }
   async addSelection(requestId) {
+    const lifetime = this.panelLifetime.signal;
     const missing = async () => {
       if (requestId !== void 0) await this.post({ type: "selection", requestId, name: "", content: "" });
     };
@@ -10502,6 +10595,8 @@ var CommandView = class {
       return missing();
     }
     await vscode10.commands.executeCommand("haloforge.chat.focus");
+    if (lifetime.aborted) return;
+    if (!vscode10.workspace.isTrusted) return missing();
     await this.post({
       type: "selection",
       name: vscode10.workspace.asRelativePath(editor.document.uri),

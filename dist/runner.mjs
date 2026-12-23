@@ -670,13 +670,30 @@ var WorkspaceReader = class {
     });
     return output2 ?? Buffer.alloc(0);
   }
+  /** Streaming text consumers must keep data local until validation finishes. */
+  async scanText(relative, explicit, append) {
+    const digest3 = createHash3("sha256");
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const decode = (part) => {
+      try {
+        return decoder.decode(part, { stream: !!part });
+      } catch {
+        throw new Error("Workspace text must be valid UTF-8.");
+      }
+    };
+    await this.scan(relative, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
+      if (part.includes(0)) throw new Error("Binary files are not text context.");
+      digest3.update(part);
+      append(decode(part));
+    });
+    append(decode());
+    return digest3.digest("hex");
+  }
   /** An explicit line window may address large logs. The hash and total
    * refer to the complete file, but only the bounded selection is retained. */
   async readLines(relative, start, end, explicit) {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 2e3)
       throw new Error("Invalid bounded line range.");
-    const digest3 = createHash3("sha256");
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const limit = 96e3;
     let line = 1, selected = start === 1 ? "1: " : "";
     const append = (text) => {
@@ -691,21 +708,10 @@ var WorkspaceReader = class {
         if (line >= start && line <= end && selected.length <= limit) selected += (line === start ? "" : "\n") + line + ": ";
       }
     };
-    const decode = (part) => {
-      try {
-        return decoder.decode(part, { stream: !!part });
-      } catch {
-        throw new Error("Workspace text must be valid UTF-8.");
-      }
-    };
-    await this.scan(relative, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
-      if (part.includes(0)) throw new Error("Binary files are not text context.");
-      digest3.update(part);
-      append(decode(part));
-    });
-    append(decode());
-    const data = { sha256: digest3.digest("hex"), totalLines: line, firstLine: start, lastLine: Math.min(line, end), completeLines: selected.length <= limit };
-    return { data, text: selected.slice(0, limit) };
+    const hash2 = await this.scanText(relative, explicit, append);
+    const data = { sha256: hash2, totalLines: line, firstLine: start, lastLine: Math.min(line, end), completeLines: start <= line && selected.length <= limit };
+    const cut = /[\uD800-\uDBFF]/u.test(selected[limit - 1] ?? "") ? limit - 1 : limit;
+    return { data, text: selected.slice(0, cut) };
   }
   async read(relative) {
     const bytes = await this.readBytes(relative, MAX_FILE_BYTES, "500 KB");
@@ -2845,6 +2851,51 @@ import { createInterface } from "node:readline";
 import path21 from "node:path";
 import os5 from "node:os";
 
+// src/execution/text-matches.ts
+function lineMatches(query, capacity) {
+  const width = Math.max(600, query.length);
+  const hits = [];
+  let line = 1, carry = "", clipped = false, captured = false;
+  function consume(chunk) {
+    for (let start = 0; start < chunk.length && hits.length < capacity; ) {
+      const end = chunk.indexOf("\n", start);
+      if (!captured) {
+        const text = carry + chunk.slice(start, end < 0 ? void 0 : end);
+        const index = text.indexOf(query);
+        if (index < 0) {
+          if (end < 0) {
+            const keep = width + query.length;
+            clipped ||= text.length > keep;
+            carry = text.slice(-keep);
+          }
+        } else {
+          const context = Math.floor((width - query.length) / 2);
+          let from = Math.max(0, Math.min(index - context, text.length - width));
+          if (from && /[\uDC00-\uDFFF]/u.test(text[from])) from--;
+          const rest = text.slice(from);
+          if (end < 0 && rest.length <= width) {
+            carry = rest;
+            clipped ||= from > 0;
+          } else {
+            const last = width + (/[\uDC00-\uDFFF]/u.test(rest[width] ?? "") ? 1 : 0);
+            hits.push({ line, text: (clipped || from ? "\u2026" : "") + rest.slice(0, last) + (rest.length > last ? "\u2026" : "") });
+            captured = true;
+          }
+        }
+      }
+      if (end < 0) break;
+      start = end + 1;
+      line++;
+      carry = "";
+      clipped = captured = false;
+    }
+  }
+  return { consume, finish: () => {
+    consume("\n");
+    return hits;
+  } };
+}
+
 // src/execution/download.ts
 import { lookup } from "node:dns/promises";
 import { isIP as isIP3 } from "node:net";
@@ -4339,30 +4390,32 @@ function result(request2, startedAt, output2, data) {
 }
 async function searchText(request2, startedAt, query, scope, read) {
   const matches = [];
+  let omitted = 0;
   for (const file of typeof scope === "string" ? [scope] : scope.files) {
     request2.signal.throwIfAborted();
-    let text;
+    const scan2 = lineMatches(query, 101 - matches.length);
     try {
-      text = await read(file);
+      await read(file, scan2.consume);
     } catch (error2) {
       request2.signal.throwIfAborted();
       if (typeof scope === "string") throw error2;
+      omitted++;
       continue;
     }
-    for (const [index, line] of text.split("\n").entries()) {
-      if (line.includes(query)) matches.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
-      if (matches.length >= 100) break;
-    }
-    if (matches.length >= 100) break;
+    for (const hit of scan2.finish()) matches.push(file + ":" + hit.line + ": " + hit.text);
+    if (matches.length > 100) break;
   }
   request2.signal.throwIfAborted();
   await request2.assertReadable?.();
-  const truncated = typeof scope !== "string" && scope.truncated || matches.length >= 100;
-  const output2 = matches.join("\n") || "No matches in the bounded scan.";
-  return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), {
-    matches: matches.length,
+  const truncated = typeof scope !== "string" && scope.truncated || omitted > 0 || matches.length > 100;
+  const rows = matches.slice(0, 100);
+  const output2 = rows.join("\n") || "No matches in the bounded scan.";
+  const skipped = omitted ? "\n[" + omitted + " file(s) omitted. Search a specific readable text file directly for larger logs.]" : "";
+  return result(request2, startedAt, output2 + skipped + (truncated ? "\n[Search truncated]" : ""), {
+    matches: rows.length,
     bounded: true,
     truncated,
+    ...omitted && { omitted },
     ...typeof scope === "string" && { searchedFile: scope }
   });
 }
@@ -4513,8 +4566,8 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
   if (op.kind === "read") {
     const start = op.startLine ?? 1, end = op.endLine ?? start + 299;
     const { data, text } = await workspace.readLines(op.path, start, end, op.startLine !== void 0 || op.endLine !== void 0);
-    const output2 = `SHA256 ${data.sha256} \xB7 lines ${start}-${data.lastLine} / ${data.totalLines}
-` + text;
+    const description = start > data.totalLines ? "Requested line " + start + " is past the end of the file (" + data.totalLines + " lines)." : "lines " + start + "-" + data.lastLine + " / " + data.totalLines + (data.completeLines ? "" : " [Text truncated. Request fewer lines or use search_files for a long line.]");
+    const output2 = "SHA256 " + data.sha256 + " \xB7 " + description + "\n" + text;
     return result(request2, startedAt, output2, data);
   }
   if (op.kind === "search" || op.kind === "search-workbench-text") {
@@ -4530,7 +4583,7 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     const scope = directory && directory !== "." ? await lstat12(await workspace.resolve(directory)) : void 0;
     if (scope && !scope.isDirectory() && !scope.isFile()) throw new Error("Search requires a directory or a regular text file.");
     const singleFile = scope?.isFile() && directory ? path16.posix.normalize(directory) : void 0;
-    return searchText(request2, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded2), (file) => workspace.read(file));
+    return searchText(request2, startedAt, op.query, singleFile ?? await workspace.list(directory, excluded2), (file, consume) => workspace.scanText(file, !!singleFile, consume));
   }
   if (op.kind === "create-directory") {
     let destination;

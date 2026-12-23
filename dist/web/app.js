@@ -1087,21 +1087,41 @@
   }
 
   // web/chat/operation-summary.ts
-  function withReconciliations(actions, run2, approvals) {
-    if (!actions || !run2?.operations?.some((op) => op.state === "reconciled" || op.state === "denied")) return actions;
-    const expired = new Map(approvals?.filter((a) => a.runId === run2.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
-    const overrides = /* @__PURE__ */ new Map();
-    for (const op of run2.operations) {
-      if (op.state === "reconciled") overrides.set(op.id, "reconciled");
-      if (op.state === "denied" && (op.approvalExpired || op.approvalIds?.some((id) => expired.get(id) === op.id))) overrides.set(op.id, "expired");
+  function operationMatcher(operations) {
+    const byId = new Map(operations.map((op) => [op.id, op]));
+    const byReceipt = /* @__PURE__ */ new Map();
+    for (const op of operations) {
+      if (op.evidenceId) byReceipt.set(op.evidenceId, byReceipt.has(op.evidenceId) ? void 0 : op);
     }
-    return actions.map((action) => action.id && overrides.has(action.id) ? { ...action, status: overrides.get(action.id) } : action);
+    return (action) => {
+      const exact = action.id ? byId.get(action.id) : void 0;
+      if (!action.evidenceId) return exact;
+      if (exact?.evidenceId) return exact.evidenceId === action.evidenceId ? exact : void 0;
+      const receipt = byReceipt.get(action.evidenceId);
+      return exact && receipt && receipt !== exact ? void 0 : exact ?? receipt;
+    };
+  }
+  function withReconciliations(actions, run2, approvals, taskId) {
+    if (!actions?.length || !run2?.operations?.length) return actions;
+    const match = operationMatcher(taskId === void 0 ? run2.operations : run2.operations.filter((op) => op.taskId === taskId));
+    const expired = new Map(approvals?.filter((a) => a.runId === run2.id && a.status === "expired" && !a.decidedBy && !a.parkedOperationDigest && a.decidedAt && Date.parse(a.decidedAt) >= Date.parse(a.expiresAt)).map((a) => [a.id, a.operationId]));
+    return actions.map((action) => {
+      const op = match(action);
+      if (!op || action.kind === "status") return action;
+      const provisional = !action.status || ["pending", "dispatched", "running", "inProgress", "awaiting_approval"].includes(action.status);
+      let status = action.status;
+      if (op.state === "reconciled") status = "reconciled";
+      else if (op.state === "denied" && (op.approvalExpired || op.approvalIds?.some((id) => expired.get(id) === op.id))) status = "expired";
+      else if (!status || provisional && (op.evidenceId || ["failed", "denied", "uncertain", "awaiting_approval"].includes(op.state) || status === "awaiting_approval" && op.state === "running")) status = op.state;
+      const evidenceId = action.evidenceId ?? op.evidenceId;
+      return status === action.status && evidenceId === action.evidenceId ? action : { ...action, status, evidenceId };
+    });
   }
   function operationSummary(message, run2, evidence, english, actions) {
     const recorded = /* @__PURE__ */ new Set();
     const proofs = new Map(evidence.filter((proof) => proof.runId === message.runId).map((proof) => [proof.id, proof]));
     const operations = run2?.operations?.filter((operation) => ["write", "command", "verify", "deploy"].includes(operation.kind)) ?? [];
-    const byId = new Map(operations.map((op) => [op.id, op]));
+    const match = operationMatcher(operations);
     const steps = [];
     const failures = /* @__PURE__ */ new Set();
     const shown = /* @__PURE__ */ new Set();
@@ -1134,7 +1154,7 @@
     }
     actions.forEach((action, index) => {
       if (action.kind === "status") return;
-      const operation = action.id ? byId.get(action.id) : void 0;
+      const operation = match(action);
       const key = action.evidenceId ?? action.id ?? "saved-terminal-" + index;
       if (action.status === "expired") expiredIds.add(action.id ?? key);
       if (/^download_file(?:$| · )/u.test(action.title) && action.id && action.kind === "tool")
@@ -17007,8 +17027,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const groups2 = /* @__PURE__ */ new Map();
     const run2 = progress.executionRun;
     const operations = run2?.operations?.filter((op) => progress.taskId !== void 0 ? op.taskId === progress.taskId : run2.mode !== "mission" || !run2.tasks.some((task) => task.id === op.taskId)) ?? [];
-    const byId = new Map(operations.map((op) => [op.id, op]));
-    const byReceipt = new Map(operations.filter((op) => op.evidenceId).map((op) => [op.evidenceId, op]));
+    const match = operationMatcher(operations);
     const linkedOperations = /* @__PURE__ */ new Set();
     const item = (source, content2) => {
       const group = ui.el("li", "progress-item");
@@ -17048,13 +17067,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (event.kind === "recover") recovery.set(event.id, group);
       }
     }
-    for (const { action: recorded, ordinal } of calls) {
-      const exact = recorded.id ? byId.get(recorded.id) : void 0;
-      const receipt = recorded.evidenceId ? byReceipt.get(recorded.evidenceId) : void 0;
-      const conflicting = recorded.evidenceId && exact?.evidenceId && recorded.evidenceId !== exact.evidenceId;
-      const operation = receipt ?? (conflicting ? void 0 : exact);
+    for (const { action, ordinal } of calls) {
+      const operation = match(action);
       if (operation) linkedOperations.add(operation);
-      const action = operation && (!recorded.status || !recorded.evidenceId && operation.evidenceId) ? { ...recorded, evidenceId: recorded.evidenceId ?? operation.evidenceId, status: recorded.status ?? operation.state } : recorded;
       insertEvents(ordinal);
       if (ordinal > lastPosition) remaining();
       const offset2 = action.progressOffset;
@@ -17550,7 +17565,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const repeatedError = failed && message.status === "error" && ui.run?.errorCode !== "WORKSPACE_ACTION_PARTIAL" && message.text.trim() === ui.run?.error?.trim();
     const revoked = ui.run?.errorCode === "WORKSPACE_READ_REVOKED";
     const currentRun = ui.previousAttempt ? void 0 : ui.run;
-    const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun, ui.approvals);
+    const recorded = revoked ? void 0 : withReconciliations(message.status === "streaming" ? chatTask?.actions ?? message.actions : message.actions ?? chatTask?.actions, currentRun, ui.approvals, chatTask?.id);
     const conclusion = assistant && !service && message.status === "complete" && ui.localInference && !failed && ui.run?.mode !== "mission" && !hadLegacyToolBlocks && (recorded?.length ?? 0) > 1 && recorded?.some((action) => action.kind !== "status" && action.evidenceId) ? legacyConclusion(message.text) : void 0;
     const answer = repeatedError ? "" : hadLegacyToolBlocks ? legacyToolAnswer.text : antigravityVerification && message.text.trim() === ANTIGRAVITY_VERIFICATION_DETAIL ? "" : conclusion ?? message.text;
     const label3 = request ? ui.t("Richiesta") : message.role === "system" ? ui.t("Sistema") : service ? ui.t("Servizio YED1Z") : "YED1Z";
@@ -17646,7 +17661,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       executionRun,
       timeline: revoked ? void 0 : chatTask?.timeline,
       finished: message.status === "complete" || currentRun?.status === "failed",
-      liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
+      liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, recorded, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
     }) : void 0;
     const images = messageImages(message, ui);
     const body = ui.el("div", "message-body message-content message-section");
@@ -17878,17 +17893,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     return footer;
   }
-  function progressLabel(run2, task, en, writing, reasoning, summary) {
+  function progressLabel(run2, task, actions, en, writing, reasoning, summary) {
     const operations = run2?.operations?.filter((op) => op.taskId === task?.id);
     if (operations?.some((op) => op.state === "awaiting_approval")) return en ? "Awaiting approval" : "In attesa di approvazione";
-    if (run2?.phase === "Ricerca sul web" || task?.actions?.some((a) => a.title === "web_search" && a.status === "running"))
+    if (run2?.phase === "Ricerca sul web" || actions?.some((a) => a.title === "web_search" && a.status === "running"))
       return en ? "Searching the web" : "Ricerca sul web";
     if (run2?.phase === "Lettura del terminale" || run2?.phase === "Esecuzione comando") return en ? "Running in the terminal" : "Esecuzione nel terminale";
-    if (operations?.some((op) => op.state === "running" || op.state === "dispatched") || task?.actions?.some((a) => a.status === "running" || a.status === "inProgress"))
+    if (operations?.some((op) => op.state === "running" || op.state === "dispatched") || actions?.some((a) => a.status === "running" || a.status === "inProgress"))
       return en ? "Using tools" : "Uso degli strumenti";
     if (task?.status === "queued") return en ? "Waiting for model" : "In attesa del modello";
     if (writing) return en ? "Writing reply" : "Scrittura della risposta";
-    if (summary || task?.actions?.length) return en ? "Model processing" : "Elaborazione del modello";
+    if (summary || actions?.length) return en ? "Model processing" : "Elaborazione del modello";
     if (reasoning) return en ? "Reasoning" : "Ragionamento in corso";
     return en ? "Preparing reply" : "Preparazione della risposta";
   }
@@ -17905,16 +17920,17 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     for (const task of run2.tasks) {
       const started = task.reasoningStartedAt ?? reasoningStarts.get(task.id);
       const live = activeRunStatuses.has(run2.status) && task.status === "running" && task.control !== "paused";
+      const actions = withReconciliations(task.actions, run2, void 0, task.id);
       const panel = modelActivity(ui, {
         runId: run2.id,
         taskId: task.id,
         summary: task.reasoningSummary,
         taskLabel: task.label,
-        actions: task.actions,
+        actions,
         timeline: task.timeline,
         finished: closedRunStatuses.has(run2.status),
         executionRun: run2,
-        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run2, task, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
+        liveStatus: live && (started || hasPublicProgress(task.reasoningSummary) || task.startedAt || task.actions?.length || task.timeline?.length) ? progressLabel(run2, task, actions, en, !!task.output, !!started, hasPublicProgress(task.reasoningSummary)) : void 0
       });
       if (panel) {
         panel.dataset.traceKey = "summary-" + task.id;
@@ -18260,7 +18276,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     expires;
     bind(run2, article2) {
       const task = run2?.tasks.at(-1);
-      if (!run2 || !task || !article2?.hasAttribute("data-turn-pending") || task.control === "paused" || run2.operations?.some((op) => op.taskId === task.id && op.state === "awaiting_approval")) {
+      if (!run2 || !task || !article2?.hasAttribute("data-turn-pending") || task.control === "paused" || article2.querySelector(".model-progress-state[data-active-step]") || run2.operations?.some((op) => op.taskId === task.id && op.state === "awaiting_approval")) {
         this.clear();
         this.article = this.runId = this.taskId = void 0;
         return;

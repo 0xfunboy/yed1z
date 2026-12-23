@@ -2958,13 +2958,30 @@ var WorkspaceReader = class {
     });
     return output2 ?? Buffer.alloc(0);
   }
+  /** Streaming text consumers must keep data local until validation finishes. */
+  async scanText(relative3, explicit, append2) {
+    const digest6 = createHash2("sha256");
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const decode = (part) => {
+      try {
+        return decoder.decode(part, { stream: !!part });
+      } catch {
+        throw new Error("Workspace text must be valid UTF-8.");
+      }
+    };
+    await this.scan(relative3, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
+      if (part.includes(0)) throw new Error("Binary files are not text context.");
+      digest6.update(part);
+      append2(decode(part));
+    });
+    append2(decode());
+    return digest6.digest("hex");
+  }
   /** An explicit line window may address large logs. The hash and total
    * refer to the complete file, but only the bounded selection is retained. */
   async readLines(relative3, start3, end, explicit) {
     if (!Number.isSafeInteger(start3) || !Number.isSafeInteger(end) || start3 < 1 || end < start3 || end - start3 > 2e3)
       throw new Error("Invalid bounded line range.");
-    const digest6 = createHash2("sha256");
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const limit = 96e3;
     let line = 1, selected = start3 === 1 ? "1: " : "";
     const append2 = (text3) => {
@@ -2979,21 +2996,10 @@ var WorkspaceReader = class {
         if (line >= start3 && line <= end && selected.length <= limit) selected += (line === start3 ? "" : "\n") + line + ": ";
       }
     };
-    const decode = (part) => {
-      try {
-        return decoder.decode(part, { stream: !!part });
-      } catch {
-        throw new Error("Workspace text must be valid UTF-8.");
-      }
-    };
-    await this.scan(relative3, explicit ? 32 * 1024 * 1024 : MAX_FILE_BYTES, explicit ? "32 MiB" : "500 KB", (part) => {
-      if (part.includes(0)) throw new Error("Binary files are not text context.");
-      digest6.update(part);
-      append2(decode(part));
-    });
-    append2(decode());
-    const data = { sha256: digest6.digest("hex"), totalLines: line, firstLine: start3, lastLine: Math.min(line, end), completeLines: selected.length <= limit };
-    return { data, text: selected.slice(0, limit) };
+    const hash3 = await this.scanText(relative3, explicit, append2);
+    const data = { sha256: hash3, totalLines: line, firstLine: start3, lastLine: Math.min(line, end), completeLines: start3 <= line && selected.length <= limit };
+    const cut = /[\uD800-\uDBFF]/u.test(selected[limit - 1] ?? "") ? limit - 1 : limit;
+    return { data, text: selected.slice(0, cut) };
   }
   async read(relative3) {
     const bytes = await this.readBytes(relative3, MAX_FILE_BYTES, "500 KB");
@@ -3067,7 +3073,7 @@ var Workspace = class extends WorkspaceReader {
 };
 async function workspaceDigest(workspace2, files2, options = {}) {
   const exclude = options.exclude ?? protectedPath;
-  const manifest = createHash2("sha256");
+  const manifest2 = createHash2("sha256");
   let entries3 = 0;
   let bytes = 0;
   const scratch = Buffer.allocUnsafe(128 * 1024);
@@ -3084,12 +3090,12 @@ async function workspaceDigest(workspace2, files2, options = {}) {
       if (++entries3 > 3e4) throw new Error("Workspace exceeds the verification snapshot entry limit.");
       const info = await lstat(absolute);
       if (info.isDirectory()) {
-        manifest.update(JSON.stringify(["directory", relative3, info.mode & 511]));
+        manifest2.update(JSON.stringify(["directory", relative3, info.mode & 511]));
         await visit(absolute, depth + 1);
         continue;
       }
       if (info.isSymbolicLink()) {
-        manifest.update(JSON.stringify(["symlink", relative3, await readlink(absolute)]));
+        manifest2.update(JSON.stringify(["symlink", relative3, await readlink(absolute)]));
         continue;
       }
       if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
@@ -3119,7 +3125,7 @@ async function workspaceDigest(workspace2, files2, options = {}) {
         const digest6 = content2.digest("hex");
         files2?.set(relative3, digest6);
         if (preview3) options.rememberText?.(relative3, preview3);
-        manifest.update(JSON.stringify(["file", relative3, info.mode & 511, digest6]));
+        manifest2.update(JSON.stringify(["file", relative3, info.mode & 511, digest6]));
       } finally {
         await file.close();
       }
@@ -3127,7 +3133,7 @@ async function workspaceDigest(workspace2, files2, options = {}) {
   }
   await visit(workspace2.root, 0);
   workspace2.signal.throwIfAborted();
-  return manifest.digest("hex");
+  return manifest2.digest("hex");
 }
 
 // src/execution/workbench-protection.ts
@@ -6792,9 +6798,9 @@ async function publishAsset(request2, deliver, beforeEffect) {
   const identity3 = await inspect2();
   const delivery2 = await deliver(identity3);
   if (!delivery2) return { ok: false, denied: true, evidence: [], output: "Esportazione non approvata.", data: { identity: identity3 } };
-  const { bytes, manifest } = delivery2;
+  const { bytes, manifest: manifest2 } = delivery2;
   assert(
-    isDeepStrictEqual2(outputs({ kind: "export-asset", path: op.path, jobId: op.jobId, file: op.file, manifest }), files2),
+    isDeepStrictEqual2(outputs({ kind: "export-asset", path: op.path, jobId: op.jobId, file: op.file, manifest: manifest2 }), files2),
     409,
     "MEDIA_DIGEST",
     "Manifest diverso dalla ricevuta originale."
@@ -6807,7 +6813,7 @@ async function publishAsset(request2, deliver, beforeEffect) {
   beforeEffect?.();
   await mkdir3(destinationFolder2, { recursive: true, mode: 448 });
   const folder = await ws.resolve(parent), folderId = directoryIdentity(await lstat9(folder));
-  const contents = [bytes, ...manifest ? [Buffer.from(manifest)] : []];
+  const contents = [bytes, ...manifest2 ? [Buffer.from(manifest2)] : []];
   const staged = [];
   try {
     for (const [index, file] of files2.entries()) {
@@ -7073,6 +7079,51 @@ function applyTextEdits(bytes, expected2, edits) {
   const text3 = parts.join("") + content2.slice(end);
   if (Buffer.byteLength(text3) > MAX_FILE_BYTES || text3.includes("\0")) throw new Error("Patched text exceeds the file limit or contains a null byte.");
   return text3;
+}
+
+// src/execution/text-matches.ts
+function lineMatches(query, capacity3) {
+  const width = Math.max(600, query.length);
+  const hits = [];
+  let line = 1, carry = "", clipped = false, captured = false;
+  function consume(chunk) {
+    for (let start3 = 0; start3 < chunk.length && hits.length < capacity3; ) {
+      const end = chunk.indexOf("\n", start3);
+      if (!captured) {
+        const text3 = carry + chunk.slice(start3, end < 0 ? void 0 : end);
+        const index = text3.indexOf(query);
+        if (index < 0) {
+          if (end < 0) {
+            const keep = width + query.length;
+            clipped ||= text3.length > keep;
+            carry = text3.slice(-keep);
+          }
+        } else {
+          const context = Math.floor((width - query.length) / 2);
+          let from = Math.max(0, Math.min(index - context, text3.length - width));
+          if (from && /[\uDC00-\uDFFF]/u.test(text3[from])) from--;
+          const rest = text3.slice(from);
+          if (end < 0 && rest.length <= width) {
+            carry = rest;
+            clipped ||= from > 0;
+          } else {
+            const last = width + (/[\uDC00-\uDFFF]/u.test(rest[width] ?? "") ? 1 : 0);
+            hits.push({ line, text: (clipped || from ? "\u2026" : "") + rest.slice(0, last) + (rest.length > last ? "\u2026" : "") });
+            captured = true;
+          }
+        }
+      }
+      if (end < 0) break;
+      start3 = end + 1;
+      line++;
+      carry = "";
+      clipped = captured = false;
+    }
+  }
+  return { consume, finish: () => {
+    consume("\n");
+    return hits;
+  } };
 }
 
 // src/execution/worktree.ts
@@ -8285,11 +8336,11 @@ async function stageArtifact(root, signal) {
     await rm4(parent, { recursive: true, force: true });
   };
   try {
-    const manifest = await collect(root, signal, stagedRoot);
-    await writeFile3(manifestPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 256 });
-    for (const entry of manifest.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path17.join(stagedRoot, entry.path), 365);
+    const manifest2 = await collect(root, signal, stagedRoot);
+    await writeFile3(manifestPath, JSON.stringify(manifest2, null, 2) + "\n", { flag: "wx", mode: 256 });
+    for (const entry of manifest2.entries.filter((entry2) => entry2.kind === "directory").reverse()) await chmod(path17.join(stagedRoot, entry.path), 365);
     await chmod(stagedRoot, 365);
-    return { root: stagedRoot, manifestPath, manifest, dispose };
+    return { root: stagedRoot, manifestPath, manifest: manifest2, dispose };
   } catch (error) {
     await dispose();
     throw error;
@@ -8339,30 +8390,32 @@ function result(request2, startedAt, output2, data) {
 }
 async function searchText(request2, startedAt, query, scope3, read) {
   const matches2 = [];
+  let omitted = 0;
   for (const file of typeof scope3 === "string" ? [scope3] : scope3.files) {
     request2.signal.throwIfAborted();
-    let text3;
+    const scan2 = lineMatches(query, 101 - matches2.length);
     try {
-      text3 = await read(file);
+      await read(file, scan2.consume);
     } catch (error) {
       request2.signal.throwIfAborted();
       if (typeof scope3 === "string") throw error;
+      omitted++;
       continue;
     }
-    for (const [index, line] of text3.split("\n").entries()) {
-      if (line.includes(query)) matches2.push(`${file}:${index + 1}: ${line.slice(0, 600)}`);
-      if (matches2.length >= 100) break;
-    }
-    if (matches2.length >= 100) break;
+    for (const hit of scan2.finish()) matches2.push(file + ":" + hit.line + ": " + hit.text);
+    if (matches2.length > 100) break;
   }
   request2.signal.throwIfAborted();
   await request2.assertReadable?.();
-  const truncated = typeof scope3 !== "string" && scope3.truncated || matches2.length >= 100;
-  const output2 = matches2.join("\n") || "No matches in the bounded scan.";
-  return result(request2, startedAt, output2 + (truncated ? "\n[Search truncated]" : ""), {
-    matches: matches2.length,
+  const truncated = typeof scope3 !== "string" && scope3.truncated || omitted > 0 || matches2.length > 100;
+  const rows = matches2.slice(0, 100);
+  const output2 = rows.join("\n") || "No matches in the bounded scan.";
+  const skipped2 = omitted ? "\n[" + omitted + " file(s) omitted. Search a specific readable text file directly for larger logs.]" : "";
+  return result(request2, startedAt, output2 + skipped2 + (truncated ? "\n[Search truncated]" : ""), {
+    matches: rows.length,
     bounded: true,
     truncated,
+    ...omitted && { omitted },
     ...typeof scope3 === "string" && { searchedFile: scope3 }
   });
 }
@@ -8513,8 +8566,8 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
   if (op.kind === "read") {
     const start3 = op.startLine ?? 1, end = op.endLine ?? start3 + 299;
     const { data, text: text3 } = await workspace2.readLines(op.path, start3, end, op.startLine !== void 0 || op.endLine !== void 0);
-    const output2 = `SHA256 ${data.sha256} \xB7 lines ${start3}-${data.lastLine} / ${data.totalLines}
-` + text3;
+    const description2 = start3 > data.totalLines ? "Requested line " + start3 + " is past the end of the file (" + data.totalLines + " lines)." : "lines " + start3 + "-" + data.lastLine + " / " + data.totalLines + (data.completeLines ? "" : " [Text truncated. Request fewer lines or use search_files for a long line.]");
+    const output2 = "SHA256 " + data.sha256 + " \xB7 " + description2 + "\n" + text3;
     return result(request2, startedAt, output2, data);
   }
   if (op.kind === "search" || op.kind === "search-workbench-text") {
@@ -8530,7 +8583,7 @@ ${format(availableBytes)} GiB available of ${format(totalBytes)} GiB (${availabl
     const scope3 = directory2 && directory2 !== "." ? await lstat13(await workspace2.resolve(directory2)) : void 0;
     if (scope3 && !scope3.isDirectory() && !scope3.isFile()) throw new Error("Search requires a directory or a regular text file.");
     const singleFile = scope3?.isFile() && directory2 ? path18.posix.normalize(directory2) : void 0;
-    return searchText(request2, startedAt, op.query, singleFile ?? await workspace2.list(directory2, excluded2), (file) => workspace2.read(file));
+    return searchText(request2, startedAt, op.query, singleFile ?? await workspace2.list(directory2, excluded2), (file, consume) => workspace2.scanText(file, !!singleFile, consume));
   }
   if (op.kind === "create-directory") {
     let destination;
@@ -8902,14 +8955,14 @@ var AssetSender = class {
   constructor(request2, read) {
     this.request = request2;
     this.read = read;
-    const { jobId, file, path: path50, manifest } = request2.operation;
+    const { jobId, file, path: path50, manifest: manifest2 } = request2.operation;
     this.intent = {
       kind: "receive-asset",
       workspaceRoot: request2.target.workspaceRoot,
       jobId,
       file,
       path: path50,
-      ...manifest && { manifestSha256: sha256(manifest) }
+      ...manifest2 && { manifestSha256: sha256(manifest2) }
     };
   }
   async transfer(frame, input, approve2) {
@@ -12509,12 +12562,19 @@ async function execute(request2) {
     requireInfrastructureOperation(request2.operation, request2.target.infrastructure);
   }
   if (isWorkspaceMutation(request2.operation.kind)) await request2.assertWritable?.();
+  const checkRead = ["read", "read-output", "list"].includes(request2.operation.kind);
+  if (checkRead) await request2.assertReadable?.();
+  let result2;
   if (request2.target.kind === "editor") {
     if (request2.operation.kind === "hash-file") throw new Error("File hashing requires a registered workspace target.");
     if (!request2.target.editorExecute) throw new Error("The editor session is not available.");
-    return await request2.target.editorExecute(request2);
+    result2 = await request2.target.editorExecute(request2);
+  } else result2 = request2.target.kind === "local" ? await executeLocal(request2) : await executeRemote(request2);
+  if (checkRead) {
+    await request2.assertReadable?.();
+    request2.signal.throwIfAborted();
   }
-  return request2.target.kind === "local" ? await executeLocal(request2) : await executeRemote(request2);
+  return result2;
 }
 var schema = (properties, required2 = []) => ({ type: "object", properties, required: required2, additionalProperties: false });
 var string = (description2) => ({ type: "string", description: description2 });
@@ -12535,7 +12595,7 @@ function toolDefinitions(target2, readOnly = false, editorRoot = false, allowReg
       sha256: { ...string("Optional expected SHA-256 in hexadecimal"), pattern: "^[a-fA-F0-9]{64}$" }
     }, ["path"])
   });
-  tools.push({ name: "search_files", description: "Search for literal text in a workspace directory or one text file, up to 100 matches.", parameters: schema({ query: string("Literal text"), directory: string("Relative directory or exact relative file path. Defaults to the workspace root.") }, ["query"]) });
+  tools.push({ name: "search_files", description: "Search for literal text in a workspace directory or one text file, up to 100 matching lines. For large logs search the exact file path. A truncated search cannot prove absence.", parameters: schema({ query: string("Literal text"), directory: string("Relative directory or exact relative file path. Defaults to the workspace root.") }, ["query"]) });
   if (target2.kind === "editor" ? editorRoot && target2.editorFindFiles === true : true) tools.push({
     name: "find_files",
     description: "Find visible files and directories by name using the server Explorer search. Results have workspace-relative paths. The search skips protected, dependency and generated directories and reports traversal limits.",
@@ -12597,12 +12657,12 @@ async function executeTextSearch(request2, operation) {
     request2.signal.throwIfAborted();
     await request2.assertReadable?.();
     const relative3 = path20.posix.normalize(relativePath(file));
-    return searchText(search, startedAt, operation.query, relative3, async (path50) => {
+    return searchText(search, startedAt, operation.query, relative3, async (path50, consume) => {
       const observed2 = await execute({ ...request2, operationId: void 0, operation: { kind: "read-output", path: path50 } });
       const data = observed2.data;
       if (!observed2.ok || observed2.denied || data?.encoding !== void 0 || typeof data?.content !== "string" || Buffer.byteLength(data.content) > MAX_FILE_BYTES || data.content.includes("\0") || Buffer.from(data.content).toString("utf8") !== data.content || sha256(data.content) !== data.sha256)
         throw new Error("The host could not verify the requested text file for search.");
-      return data.content;
+      consume(data.content);
     });
   }
 }
@@ -28325,7 +28385,10 @@ ${offeredTaskModels(offered)}`,
 // src/orchestration/project-check.ts
 import path33 from "node:path";
 var relative = (value2) => /^[a-zA-Z0-9._][a-zA-Z0-9._/-]*$/u.test(value2) && !value2.split("/").includes("..");
-var testFile = (value2) => relative(value2.replaceAll("*", "x")) && /\.[cm]?js$/u.test(value2);
+var testFile = (value2) => relative(value2.replaceAll("*", "x")) && /\.[cm]?[jt]s$/u.test(value2);
+var packageManager = (exe) => ["npm", "pnpm", "yarn", "bun"].includes(exe);
+var scriptPrefix = (argument) => argument === "run" || argument === "run-script";
+var nativeProject = (exe) => ["go", "cargo", "dotnet"].includes(exe);
 function projectCheck(args2) {
   if (args2.recipeId || typeof args2.executable !== "string" || !Array.isArray(args2.args) || !args2.args.every((arg) => typeof arg === "string")) return;
   const base = args2.cwd ?? ".";
@@ -28348,10 +28411,11 @@ function projectCheck(args2) {
     }
     [exe, ...argv] = script.trim().split(/[ \t]+/u);
   }
-  const scripts = ["npm", "pnpm", "yarn", "bun"].includes(exe);
-  const command = scripts && ["run", "run-script"].includes(argv[0]) ? argv.slice(1) : argv;
-  if ((scripts || ["cargo", "go", "dotnet"].includes(exe)) && command.length === 1 && ["test", "check", "build", "typecheck"].includes(command[0])) {
-    return { kind: command[0], cwd, compound, summary: [exe, ...argv].join(" ") };
+  const scripts = packageManager(exe);
+  const command = scripts && scriptPrefix(argv[0]) ? argv.slice(1) : argv;
+  const [kind5] = command;
+  if (command.length === 1 && (scripts && (kind5 === "test" || (exe !== "npm" || scriptPrefix(argv[0])) && ["check", "build", "typecheck"].includes(kind5)) || nativeProject(exe) && (kind5 === "test" || kind5 === "build" || exe === "cargo" && kind5 === "check"))) {
+    return { kind: kind5, cwd, compound, summary: [exe, ...argv].join(" ") };
   }
   if (exe !== "node") return;
   let i = 0;
@@ -28363,14 +28427,40 @@ function projectCheck(args2) {
   if (filter >= 0) compound = true;
   const selection = files2.slice(0, filter >= 0 ? filter : files2.length);
   if (!selection.every(testFile)) return;
+  const all2 = selection.length === 1 && /^(?:\.\/)?(?:tests?\/)?(?:\*\*\/)?\*(?:\.(?:test|spec))?\.[cm]?[jt]s$/u.test(selection[0]);
+  const glob = selection.some((file) => file.includes("*"));
   return {
     kind: "test",
     cwd,
     compound,
     summary: visibleToolText(["node", ...argv.slice(0, i), ...selection].join(" ")).slice(0, 360),
-    filtered: filter >= 0,
-    files: selection.length && !selection.some((file) => file.includes("*")) ? selection.length : void 0
+    filtered: filter >= 0 || glob && !all2,
+    files: selection.length && !glob ? selection.length : void 0
   };
+}
+function checkEvidence(args2, exe, argv) {
+  const preview3 = argv.some((part) => part !== "--watch=false" && /^(?:--help|-h|--version|--dry-run|--list(?:-tests)?|--collect(?:-only)?|--listTests|--no-run|--showConfig|--print-config|--test-list|--watch|--list-files|-list)(?:=|$)/u.test(part));
+  const none = { test: false, build: false, targeted: false, preview: preview3 };
+  if (preview3 || args2.recipeId) return none;
+  const bin = exe.replace(/\.(?:cmd|exe)$/iu, "").toLowerCase();
+  const check3 = projectCheck({ ...args2, executable: bin, args: argv });
+  if (check3 && !check3.compound)
+    return { test: check3.kind === "test", build: check3.kind === "build", targeted: !!(check3.files || check3.filtered), preview: preview3 };
+  const scripts = packageManager(bin);
+  const [verb, ...rest] = scripts && scriptPrefix(argv[0]) ? argv.slice(1) : argv;
+  if (scripts || nativeProject(bin)) {
+    if (verb === "build" && (bin !== "npm" || scriptPrefix(argv[0]))) return { ...none, build: true };
+    if (verb !== "test" && !(scripts && /^test:[\w.-]+$/u.test(verb))) return none;
+    const targeted = verb !== "test" || rest.some((arg) => !(bin === "go" && arg === "./...") && !["--", "--runInBand", "--verbose", "-v", "--quiet", "-q", "--coverage", "--watch=false"].includes(arg));
+    return { ...none, test: true, targeted };
+  }
+  const python = /^python(?:\d+(?:\.\d+)?)?$/u.test(bin) && verb === "-m";
+  if (["pytest", "unittest"].includes(python ? rest[0] : bin))
+    return { ...none, test: true, targeted: (python ? rest.slice(1) : argv).some((arg) => !["-q", "-v", "-vv", "--quiet", "--verbose"].includes(arg)) };
+  if (bin === "node" && verb === "--test") return { ...none, test: true, targeted: true };
+  if (bin === "make" && (!argv.length || argv.length === 1 && ["all", "build"].includes(verb)) || bin === "cmake" && verb === "--build" && rest.length && !rest.some((arg) => ["--target", "-t", "--"].includes(arg)))
+    return { ...none, build: true };
+  return none;
 }
 function checkReplay(args2, prior, commandKey, operations2, task) {
   const check3 = projectCheck(args2);
@@ -28674,16 +28764,11 @@ function deliveryFacts(name, args2, result2) {
   if (name === "run_command") {
     const exe = String(args2.executable ?? args2.recipeId ?? "").split(/[\\/]/u).at(-1) ?? "";
     const argv = Array.isArray(args2.args) ? args2.args : [];
-    const cmd = [exe, ...argv].join(" ");
-    const preview3 = argv.some((part) => ["--help", "-h", "--version", "--dry-run", "--list", "--collect-only", "--listTests"].includes(part));
-    const check3 = projectCheck(args2);
-    const test = check3?.kind === "test" && !check3.compound || !preview3 && /^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?(?:test|check)\b|(?:python\d* -m )?(?:pytest|unittest)\b|node --test\b|test$)/iu.test(cmd);
-    const build = check3?.kind === "build" && !check3.compound || /^(?:(?:npm|yarn|pnpm|cargo|go|dotnet) (?:run )?build\b|cmake --build\b|make\b|build$)/iu.test(cmd);
-    const launch = /\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : void 0;
+    const { test, build, preview: preview3, targeted } = checkEvidence(args2, exe, argv);
+    const launch = !preview3 && /\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : void 0;
     const script = /^(?:python(?:[23](?:\.\d+)?)?|node|bash|sh|pwsh)(?:\.exe)?$/iu.test(exe) ? argv.find((part) => typeof part === "string" && !part.startsWith("-")) : void 0;
     const program = typeof script === "string" && !argv.some((part) => ["-c", "-e", "-Command", "--eval"].includes(part)) ? path34.posix.basename(script.replaceAll("\\", "/")) : exe;
     const benchmark = !preview3 && program !== "test" && /(?:^|[._-])(?:bench(?:mark)?s?|smoke|eval|test|inference)(?:$|[._-])/iu.test(program);
-    const targeted = test && (check3?.files || check3?.filtered);
     return { commandCheck: { test, build, launch, ...targeted && { targeted: true }, ...benchmark && { benchmark: true }, passed: result2.ok && (result2.exitCode ?? result2.evidence.at(-1)?.exitCode) === 0 } };
   }
   if (!["download_file", "inspect_file"].includes(name) || typeof args2.path !== "string") return {};
@@ -28765,17 +28850,24 @@ function transferItems(goal, receipts, completed) {
 function softwareRequirements(goal) {
   const game = /\b(?:implementa|crea|sviluppa|build|create|implement|develop)\b[^.?!\n]{0,40}\b(?:gioco|videogioco|game)\b/iu.test(goal);
   const build = /\b(?:consegna|genera|crea|esporta|compila|produce|deliver|export)\b[^.?!\n]{0,30}\b(?:build|eseguibile|executable)\b/iu.test(goal);
-  const test = /\b(?:esegui|lancia|avvia|run|verifica|verify)\b[^.?!\n]{0,16}\b(?:test|tests|suite)\b/iu.test(goal);
+  const test = /\b(?:(?:ri)?esegui|(?:ri)?lancia|avvia|(?:re)?run|verifica|verify)\b[^.?!\n]{0,16}\b(?:test|tests|suite)\b/iu.test(goal);
   const launch = build && /\b(?:avvia(?:la|lo)?|lancia(?:la|lo)?|launch|start|avvio)\b/iu.test(goal);
   const checkBuild = /\b(?:verifica|prova|verify|check|test)\s+(?:(?:la|una|the)\s+)?build\b/iu.test(goal);
   const scripts = [...goal.matchAll(/\b(?:scrivi|implementa|correggi|modifica|write|implement|fix)\b[^.?!\n]{0,80}?\b(?:in|nel file|inside)\s+["'`]?([\w./-]+\.[\w]+)\b/giu)].map((row) => row[1]).filter((name) => source2.test(name));
-  return { game, build, test, launch, checkBuild, scripts };
+  const fullSuite = !/\b(?:non|senza|do not|don['’]t|never|without) (?:esegu|lanci|avvi|(?:re)?run)/iu.test(goal) && /\b(?:suite completa|(?:intera|tutta la|full|complete|entire) (?:test )?suite|tutti i test|all tests)\b/iu.test(goal);
+  return { game, build, test, launch, checkBuild, scripts, fullSuite: test && fullSuite };
 }
 var artifact = /\.(?:exe|appimage|x86_64|apk|aab|wasm|zip|dmg|msi|jar|ipa)$/iu;
-var source2 = /\.(?:gd|tscn|godot|cs|py|js|ts|tsx|jsx|html|lua|rs|cpp|java|swift|c|gdextension)$/iu;
+var source2 = /\.(?:gd|tscn|godot|cs|py|[cm]?[jt]sx?|html|lua|rs|go|cpp|java|swift|c|gdextension)$/iu;
+var manifest = /(?:^|[\\/])(?:package(?:-lock)?\.json|tsconfig(?:\.[\w-]+)?\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.(?:toml|lock)|go\.(?:mod|sum)|pyproject\.toml)$/iu;
+function needsFullSuite(receipts, answer) {
+  if (/\b(?:bloccat[oa]|impediment[oi]|non posso|impossibile|non disponibile|manca(?:no)?|blocked|unavailable|cannot|missing|permission|permess[oi])\b/iu.test(answer)) return false;
+  const last = receipts.findLast((row) => row.details?.commandCheck?.test);
+  const check3 = last?.details?.commandCheck;
+  return !!(last?.ok && check3?.targeted && check3.passed);
+}
 function softwareItems(goal, receipts, completed, files2) {
   const required2 = softwareRequirements(goal);
-  const fullSuite = /\b(?:suite completa|(?:intera|tutta la|full|complete|entire) (?:test )?suite|tutti i test|all tests)\b/iu.test(goal);
   const items = [];
   const proof = (name) => receipts.findLast((r) => completed.has(r.id) && Array.isArray(r.details?.fileChanges) && r.details.fileChanges.some((c) => c.path?.replaceAll("\\", "/") === name && c.kind !== "deleted" && c.sha256 !== null));
   const binary = files2.find((name) => artifact.test(name) && proof(name));
@@ -28788,8 +28880,11 @@ function softwareItems(goal, receipts, completed, files2) {
     let passed;
     for (const row of receipts) {
       const check3 = row.details?.commandCheck;
-      if (Array.isArray(row.details?.fileChanges) && row.details.fileChanges.some((c) => source2.test(c.path) || artifact.test(c.path))) passed = void 0;
-      if (kind5 === "test" && fullSuite && check3?.targeted) continue;
+      if (Array.isArray(row.details?.fileChanges) && row.details.fileChanges.some((c) => source2.test(c.path) || artifact.test(c.path) || manifest.test(c.path))) passed = void 0;
+      if (kind5 === "test" && required2.fullSuite && check3?.targeted) {
+        if (!row.ok || !check3.passed) passed = void 0;
+        continue;
+      }
       if (check3 && (kind5 === "test" ? check3.test : kind5 === "checkBuild" ? check3.build : binary && check3.launch === path34.posix.basename(binary))) passed = check3.passed && row.ok ? row : void 0;
     }
     add(kind5 === "launch" ? "launch" : "test", kind5 === "test" ? "Esecuzione dei test" : kind5 === "checkBuild" ? "Verifica della build" : "Avvio della build", passed);
@@ -31261,7 +31356,7 @@ function compile2(recipe3) {
     );
     return { path: path50, bytes: Buffer.byteLength(content2), sha256: digest3(content2) };
   });
-  const manifest = {
+  const manifest2 = {
     schema: 1,
     ...recipe3,
     assets,
@@ -31276,9 +31371,9 @@ function compile2(recipe3) {
       { id: "release", after: ["review"], humanApproval: true }
     ]
   };
-  const revision3 = digest3(JSON.stringify(manifest));
-  const files2 = Object.freeze({ ...source4, "studio.json": JSON.stringify({ ...manifest, revision: revision3 }, null, 2) + "\n" });
-  return { files: files2, manifest: { ...manifest, revision: revision3, files: Object.keys(files2) } };
+  const revision3 = digest3(JSON.stringify(manifest2));
+  const files2 = Object.freeze({ ...source4, "studio.json": JSON.stringify({ ...manifest2, revision: revision3 }, null, 2) + "\n" });
+  return { files: files2, manifest: { ...manifest2, revision: revision3, files: Object.keys(files2) } };
 }
 function blueprint(id2) {
   const recipe3 = recipes.find((r) => r.id === id2);
@@ -31486,7 +31581,7 @@ function assetForExport(service, user, run2, input) {
     "MEDIA_OUTPUT",
     "Scegli un indice valido e mantieni l\u2019estensione del file originale."
   );
-  const manifest = args2.writeManifest === true ? JSON.stringify({
+  const manifest2 = args2.writeManifest === true ? JSON.stringify({
     jobId,
     type: job.type,
     modelId: job.model.id,
@@ -31504,7 +31599,7 @@ function assetForExport(service, user, run2, input) {
     finished_at: job.finished_at
   }, null, 2) + "\n" : void 0;
   return {
-    operation: { kind: "export-asset", path: destination, jobId, file: { ...file }, ...manifest && { manifest } },
+    operation: { kind: "export-asset", path: destination, jobId, file: { ...file }, ...manifest2 && { manifest: manifest2 } },
     read: async () => service.file(user, jobId, file.name).bytes
   };
 }
@@ -44106,9 +44201,9 @@ function conversationDeliveries(store, user, conversation) {
   }
   return { conversationId: conversation.id, files: files2, unavailableCount, revision: hash(JSON.stringify([conversation.id, files2, unavailableCount])) };
 }
-function deliveryZip(knowledge, user, manifest) {
-  assert(manifest.files.length > 0, 404, "NO_DELIVERIES", "Nessun file consegnato disponibile.");
-  return zipEntries(manifest.files.map((entry) => {
+function deliveryZip(knowledge, user, manifest2) {
+  assert(manifest2.files.length > 0, 404, "NO_DELIVERIES", "Nessun file consegnato disponibile.");
+  return zipEntries(manifest2.files.map((entry) => {
     const { artifact: artifact2, bytes } = knowledge.artifactBytes(user, entry.artifactId);
     assert(bytes.length === entry.bytes && artifact2.sha256 === entry.sha256, 409, "DELIVERY_INTEGRITY", "Il file scaricato non coincide con la consegna.");
     return { archivePath: entry.archivePath, bytes };
@@ -44621,6 +44716,7 @@ async function executeAgent(user, project, run2, task, readOnly, signal, onText,
     const objective = new ChatObjective(workspaceActions && !run2.spec?.mediaRequest && !run2.spec?.workspaceLookup && (asksForTransferRecovery(run2.goal) || wantsDownloads(run2.goal)));
     const requestedMedia = run2.spec?.mediaRequest ?? (isChat && this.catalog.media ? requestedMediaOutput(run2.goal) : void 0);
     const workspaceChangeRequired = workspaceActions && !run2.spec?.mediaRequest && !objective.recovery && requestsWorkspaceChange(run2.goal);
+    const fullSuiteRequest = workspaceActions && !requestedMedia && !objective.recovery && run2.permissions.commands && softwareRequirements(run2.goal).fullSuite && (workspaceChangeRequired || /^(?:(?:please|per favore)[, ]+)?(?:(?:ri)?esegui|(?:ri)?lancia|avvia|(?:re)?run)\b/iu.test(run2.goal.trim()));
     const toolReadOnly = readOnly && !workspaceActions;
     const workspaceInspection = isChat && run2.spec?.workspaceInspection === true;
     const serverReadTools = isChat && !!project.serverConversationHome && !!run2.spec?.serverId && !run2.spec.terminal;
@@ -45008,7 +45104,7 @@ ${item.output.slice(0, 2e3)}`).join("\n");
       this.assertCurrentInputs(user, conversation, assembled.report, run2);
       const attempt = task.attempts?.at(-1);
       this.store.put("run", run2);
-      const manifest = this.store.recordContextManifest(user, {
+      const manifest2 = this.store.recordContextManifest(user, {
         runId: run2.id,
         taskId: task.id,
         attemptId: attempt?.id,
@@ -45018,13 +45114,13 @@ ${item.output.slice(0, 2e3)}`).join("\n");
         messages: assembled.messages,
         routing: task.routing
       });
-      if (attempt) (attempt.contextManifestIds ??= []).push(manifest.id);
+      if (attempt) (attempt.contextManifestIds ??= []).push(manifest2.id);
       this.store.put("run", run2);
       this.emit(run2, "context.manifest", "Contesto e intento registrati per questo tentativo", {
-        manifestId: manifest.id,
+        manifestId: manifest2.id,
         checkpointId: frozenContextInput.checkpoint?.id,
         routeId: chosen.id,
-        promptDigest: manifest.promptDigest
+        promptDigest: manifest2.promptDigest
       }, task.id);
     };
     const compileForRoute = (chosen) => {
@@ -45594,11 +45690,11 @@ ${m.content}`).join("\n\n");
       return receipt4 ? [receipt4] : [];
     }), resume?.byId);
     const updateDelivery = () => {
-      if (!isChat || !(objective.recovery || workspaceChangeRequired || requestedMedia)) return;
+      if (!isChat || !(objective.recovery || workspaceChangeRequired || fullSuiteRequest || requestedMedia)) return;
       const state = completionState();
       run2.delivery = delivery(run2, state.current, state.completed, {
         transfer: objective.recovery,
-        files: workspaceChangeRequired ? assessWorkspaceDelivery(run2, state).applied : void 0,
+        files: workspaceChangeRequired ? assessWorkspaceDelivery(run2, state).applied : fullSuiteRequest ? [] : void 0,
         media: (id2) => {
           try {
             return this.catalog.media?.get(this.store.require("user", user.id), id2);
@@ -45682,6 +45778,7 @@ ${m.content}`).join("\n\n");
     };
     let staleRounds = 0;
     let skippedCheck = "";
+    let suiteReminder = false;
     const verificationContext = () => [
       directServer && !toolReadOnly && "This turn uses the registered Linux account directly. Earlier sandbox errors are historical. Distinguish operations not attempted from current, verified access failures. Stay within the authorized task.",
       skippedCheck
@@ -46357,6 +46454,14 @@ ${m.content}`).join("\n\n");
       if (!reply.calls.length) {
         await assertReadsCurrent();
         const report = updateDelivery();
+        if (fullSuiteRequest && !suiteReminder && report?.items.some((i) => i.kind === "test" && i.status === "pending") && !reply.text.trimEnd().endsWith("?") && anotherRound(round) && registry.some((tool) => tool.name === "run_command") && run2.operations?.every((op) => op.taskId !== task.id || op.state === "succeeded" || op.state === "failed" && !op.reconciliation && task.actions?.some((a) => a.id === op.id && a.terminal && !a.terminal.interruption && Number.isInteger(a.terminal.exitCode))) && needsFullSuite(completionState().current, reply.text) && objective.canRepair(reply.text)) {
+          suiteReminder = true;
+          output2 = "";
+          replanBoundary = run2.operations.length;
+          messages.push({ role: "system", content: "A targeted check ran. The requested full suite still needs its own successful receipt. Run the distinct full suite within current permissions using direct arguments and project cwd. Never replay a previous effect or bypass approvals. Report a concrete blocker if unavailable." });
+          this.emit(run2, "task.objective_replan", "Ho una verifica mirata. Controllo la suite completa richiesta.", { round }, task.id);
+          continue;
+        }
         const pendingRecovery = objective.recovery && (report?.items.some((item) => item.status === "pending" && (item.kind === "download" || item.kind === "test" && report.items.every((i) => i.kind !== "download" || i.status === "verified"))) || objective.reportsMissing(reply.text));
         const handoffTransfer = !!pendingRecovery && manualHandoff(reply.text) && registry.some((tool) => tool.name === "download_file") && !report?.items.some((i) => i.status === "denied" || i.status === "expired");
         if (isChat && !lookup4 && (pendingRecovery || effectiveTools(snapshots).length && objective.abandoned(reply.text))) {
@@ -51170,9 +51275,9 @@ function runtimeIdentity(root) {
   return { files: files2, artifactDigest: hash2(JSON.stringify(files2)) };
 }
 function verifyRuntime(root, version, expected2) {
-  const manifest = JSON.parse(readFileSync6(path45.join(root, "build.json"), "utf8"));
+  const manifest2 = JSON.parse(readFileSync6(path45.join(root, "build.json"), "utf8"));
   const observed2 = runtimeIdentity(root);
-  if (manifest.version !== version || manifest.artifactDigest !== observed2.artifactDigest || JSON.stringify(manifest.files) !== JSON.stringify(observed2.files) || expected2 && expected2 !== observed2.artifactDigest)
+  if (manifest2.version !== version || manifest2.artifactDigest !== observed2.artifactDigest || JSON.stringify(manifest2.files) !== JSON.stringify(observed2.files) || expected2 && expected2 !== observed2.artifactDigest)
     throw new Error("Runtime digest mismatch: install the complete approved dist directory.");
   return observed2.artifactDigest;
 }
@@ -56815,17 +56920,17 @@ var Store = class {
     }
     const manifests = this.db.prepare("SELECT data FROM entities WHERE kind='context-manifest' AND EXISTS(SELECT 1 FROM json_each(entities.data,'$.report.sources') source WHERE json_extract(source.value,'$.id')=?)").all(sourceId);
     for (const row of manifests) {
-      const manifest = JSON.parse(String(row.data));
-      delete manifest.assembledMessages;
-      manifest.unavailableReason = "Una fonte \xE8 stata modificata o ritirata; conservati soltanto digest e provenienza.";
-      this.put("context-manifest", manifest);
+      const manifest2 = JSON.parse(String(row.data));
+      delete manifest2.assembledMessages;
+      manifest2.unavailableReason = "Una fonte \xE8 stata modificata o ritirata; conservati soltanto digest e provenienza.";
+      this.put("context-manifest", manifest2);
     }
   }
   recordContextManifest(user, input) {
     const run2 = this.own(user, "run", input.runId), task = run2.tasks.find((task2) => task2.id === input.taskId);
     assert(task, 404, "NOT_FOUND", "Task non trovato.");
     assert(!input.attemptId || task.attempts?.some((attempt) => attempt.id === input.attemptId), 404, "NOT_FOUND", "Tentativo non trovato.");
-    const manifest = {
+    const manifest2 = {
       id: id("ctxm"),
       ownerId: user.id,
       projectId: run2.projectId,
@@ -56843,8 +56948,8 @@ var Store = class {
       routing: input.routing ? structuredClone(input.routing) : void 0,
       messages: input.messages.map((message) => ({ role: message.role, sha256: hash(message.content), estimatedTokens: estimateTokens(message.content) }))
     };
-    this.put("context-manifest", manifest);
-    return manifest;
+    this.put("context-manifest", manifest2);
+    return manifest2;
   }
   contextManifests(user, runId, options = {}) {
     const run2 = accessibleRun(this, user, runId);
@@ -56852,13 +56957,13 @@ var Store = class {
     const payload = options.includeMessages && personal ? "data" : "json_remove(data,'$.assembledMessages') AS data";
     const rows = this.db.prepare(`SELECT ${payload} FROM entities WHERE kind='context-manifest' AND owner=? AND project=? AND json_extract(data,'$.runId')=? ORDER BY updated,id`).all(run2.ownerId, run2.projectId, runId);
     return rows.map((row) => {
-      const manifest = JSON.parse(String(row.data));
-      const presentation = contextPresentation(this, user, run2, manifest.report);
-      manifest.report = presentation.report;
+      const manifest2 = JSON.parse(String(row.data));
+      const presentation = contextPresentation(this, user, run2, manifest2.report);
+      manifest2.report = presentation.report;
       const accessible = presentation.exactAvailable;
-      if (!options.includeMessages || !accessible) delete manifest.assembledMessages;
-      if (!accessible) manifest.unavailableReason = "Una fonte non \xE8 pi\xF9 accessibile; il contesto originale non viene riesposto.";
-      return manifest;
+      if (!options.includeMessages || !accessible) delete manifest2.assembledMessages;
+      if (!accessible) manifest2.unavailableReason = "Una fonte non \xE8 pi\xF9 accessibile; il contesto originale non viene riesposto.";
+      return manifest2;
     });
   }
   recover() {
@@ -57884,14 +57989,14 @@ var Application = class {
         return;
       }
       assert(segments.length === 4 && segments[3] === "download", 404, "NOT_FOUND", "Download non disponibile.");
-      const { files: files2, manifest } = blueprint(key3);
+      const { files: files2, manifest: manifest2 } = blueprint(key3);
       const zip = zipEntries(Object.entries(files2).map(([name, value2]) => ({
-        archivePath: "yed1z-" + manifest.id + "/" + name,
+        archivePath: "yed1z-" + manifest2.id + "/" + name,
         bytes: Buffer.from(value2)
       })));
       res.writeHead(200, {
         "Content-Type": "application/zip",
-        "Content-Disposition": 'attachment; filename="yed1z-' + manifest.id + '.zip"',
+        "Content-Disposition": 'attachment; filename="yed1z-' + manifest2.id + '.zip"',
         "Content-Length": zip.length,
         "X-Content-Type-Options": "nosniff"
       });
@@ -58669,20 +58774,20 @@ var Application = class {
       }
     }
     if (segments[1] === "conversations" && segments[3] === "deliveries" && method === "GET") {
-      const manifest = threadDeliveries(this.store, user, key3);
+      const manifest2 = threadDeliveries(this.store, user, key3);
       if (segments.length === 4) {
-        json(res, 200, manifest);
+        json(res, 200, manifest2);
         return;
       }
       assert(segments.length === 5 && segments[4] === "download", 404, "NOT_FOUND", "Download non disponibile.");
       const revision3 = url2.searchParams.get("revision");
-      assert(revision3 === null || revision3 === manifest.revision, 409, "DELIVERY_CHANGED", "La consegna \xE8 cambiata. Aggiorna l\u2019elenco prima di scaricare.");
-      const zip = deliveryZip(this.knowledge, user, manifest);
+      assert(revision3 === null || revision3 === manifest2.revision, 409, "DELIVERY_CHANGED", "La consegna \xE8 cambiata. Aggiorna l\u2019elenco prima di scaricare.");
+      const zip = deliveryZip(this.knowledge, user, manifest2);
       res.writeHead(200, {
         "Content-Type": "application/zip",
         "Content-Disposition": `attachment; filename="yed1z-${key3.slice(-12).replace(/[^a-zA-Z0-9_-]/g, "_")}.zip"`,
         "Content-Length": zip.length,
-        "ETag": '"' + manifest.revision + '"',
+        "ETag": '"' + manifest2.revision + '"',
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff"
       });

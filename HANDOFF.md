@@ -1,5 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**23 dicembre 2026 · Verifiche, ricerca e continuità tra sessioni**
+
+Sorgenti `0096aa94b69e`, runtime `4e9ebbfb2303`, VSIX `28051964e662`. Il [verbale di verifica](release/evidence/yed1z-harness-continuity-2026-12-23/validation.json) distingue i test automatici dalle prove interattive.
+
+Dopo la riconnessione, le operazioni parallele vengono associate alle rispettive ricevute e le misure di generazione scadute lasciano spazio ai dati nuovi. In VS Code la scelta più recente della cartella prevale sulle risposte SSH arrivate in ritardo. Le finestre di selezione e di salvataggio appartengono alla sessione che le ha aperte.
+
+Per una richiesta esplicita di suite completa, il coordinatore distingue i test filtrati, le anteprime e le build dalle verifiche pertinenti. La ricerca di testo su un percorso esplicito legge file fino a 32 MiB e mostra la corrispondenza anche su righe molto lunghe. Le ricerche in cartella mantengono i limiti di scansione e segnalano eventuali file omessi.
+
+Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+
+**Consegne precedenti**
+
 **23 dicembre 2026 · Passaggi e verifiche del progetto**
 
 Sorgenti `cce5335557b1`, runtime `f99d256f7bbd`, VSIX `fba3e706e201`. Il [verbale di verifica](release/evidence/yed1z-chat-trace-2026-12-23/validation.json) distingue i test automatici dalle prove interattive.
@@ -9,8 +21,6 @@ Webapp e VS Code raccolgono comandi e ricevute nei passaggi numerati. Le descriz
 Una modifica registrata nel progetto permette di rieseguire le verifiche riconosciute con esito precedente certo. Un test mirato lascia aperta una richiesta di suite completa. Il messaggio di recupero distingue le ripetizioni saltate dai problemi di accesso attuali. Il runner legge intervalli di testo da log fino a 32 MiB e calcola l’impronta dell’intero file.
 
 La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/55c1d6ad2e201eff5a2a4fddb0b19a8d5eb18be6) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/55c1d6ad2e201eff5a2a4fddb0b19a8d5eb18be6/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51323279105) della pubblicazione sono superate.
-
-**Consegne precedenti**
 
 **22 dicembre 2026 · Continuità della chat e dei comandi**
 

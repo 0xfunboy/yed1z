@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-23T11:47:25+00:00",
-  "revision": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
-  "qualificationRevision": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
-  "sourceRevision": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
-  "sourceTree": "638f03748f0408c47cdf8abeed022f5b5e1cd317",
+  "generatedAt": "2026-12-23T11:57:47.721Z",
+  "revision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
+  "qualificationRevision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
+  "sourceRevision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
+  "sourceTree": "9c885df01f455891b0cc2ea69d6f593a4ee234f9",
   "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
+  "runtimeArtifactDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "fba3e706e2010464076198e488dc09d8059180c5caf32648f962bc5629a56616",
-  "vsixBytes": 2083943,
+  "vsixSha256": "28051964e662f0a02bf957bcc4d2ff3fd535bb37a18070d3837b0eef7c5c195c",
+  "vsixBytes": 2085291,
   "validation": {
     "tests": {
-      "tests": 2514,
-      "pass": 2514,
+      "tests": 2529,
+      "pass": 2529,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,36 +41,36 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-chat-trace-2026-12-23/validation.json"
+    "detail": "release/evidence/yed1z-harness-continuity-2026-12-23/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "fa871bb803bdc1bd9e87c4b9aa1a6e5a7341c9ef474ffa2bf4c65c3bb90e90c0",
-    "previousLiveDigest": "fa871bb803bdc1bd9e87c4b9aa1a6e5a7341c9ef474ffa2bf4c65c3bb90e90c0",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
+    "previousLiveDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
+    "head": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-chat-trace-2026-12-23/validation.json"
+    "release/evidence/yed1z-harness-continuity-2026-12-23/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-chat-trace-2026-12-23",
-  "operationalIncrement": "Comandi nei passaggi, misure in diretta, verifiche dopo le modifiche e lettura dei log per intervallo",
+  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-2026-12-23",
+  "operationalIncrement": "Verifica della suite richiesta, ricerca nei log e continuità tra sessioni e ricevute parallele",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-chat-trace-2026-12-23/validation.json",
+  "verification": "release/evidence/yed1z-harness-continuity-2026-12-23/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "a9f94663834dd86807a240cdf1e7e716b5bddabb",
-    "runtimeArtifactDigest": "fa871bb803bdc1bd9e87c4b9aa1a6e5a7341c9ef474ffa2bf4c65c3bb90e90c0",
-    "vsixSha256": "60fdcdcea73c188b5869011bc2c20ea7a7f0446bcfa4e9a0009bc0a2eab0490a",
-    "evidence": "release/evidence/yed1z-harness-audit-2026-12-22/validation.json"
+    "sourceRevision": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
+    "runtimeArtifactDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
+    "vsixSha256": "fba3e706e2010464076198e488dc09d8059180c5caf32648f962bc5629a56616",
+    "evidence": "release/evidence/yed1z-chat-trace-2026-12-23/validation.json"
   },
   "limits": [
     "Prove interattive con Chromium e VS Code per Linux in profili isolati. Le simulazioni usano modelli di prova e destinazioni SSH temporanee.",
@@ -122,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "cce5335557b15d5595b13d96b2f22f0dc9a4fe47",
+    "sourceCommit": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
     "status": "qualified",
-    "runtimeArtifactDigest": "f99d256f7bbd194a98dd99eb5871462116c7fbd748c3ca8a6c1af5d25043fffd",
-    "commit": "55c1d6ad2e201eff5a2a4fddb0b19a8d5eb18be6"
+    "runtimeArtifactDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376"
   },
   "ci": {
-    "status": "success",
-    "commit": "55c1d6ad2e201eff5a2a4fddb0b19a8d5eb18be6",
-    "observedAt": "2026-12-23T11:47:25+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51323279105"
+    "status": "pending-publication-verification"
   },
-  "qualificationScope": "chat-trace",
+  "qualificationScope": "harness-continuity",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
