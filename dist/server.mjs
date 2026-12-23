@@ -4187,14 +4187,45 @@ function workspaceInvocation(name, args2, partial = false) {
 
 // src/execution/process-limit.ts
 var MAX_PROCESS_MS = 25 * 6e4;
-var processTimingHint = "Omit timeoutMs for complete test suites and builds. They default to 25 minutes. For a known slow check allow up to 1500000 ms or split independent checks. Never rerun an interrupted command to obtain its result.";
+var processTimingHint = "Use direct executable, args and project cwd for tests and builds so the exit code belongs to the check. Recognized checks default to 25 minutes, other commands to 90 seconds. For a known slow check allow up to 1500000 ms or split independent checks. Never rerun an interrupted command to obtain its result.";
+var program = (value2) => value2.split(/[\\/]/u).at(-1).toLowerCase().replace(/\.(?:cmd|exe)$/u, "");
+function nodeTests(args2) {
+  for (let i = 0; i < args2.length; i++) {
+    const arg = args2[i];
+    if (arg === "--test") return true;
+    if (["--require", "-r", "--loader", "--import", "--conditions", "--test-concurrency"].includes(arg)) i++;
+    else if (!/^--[\w-]+(?:=.+)?$/u.test(arg) || /^--(?:eval|print|check)(?:=|$)/u.test(arg)) return false;
+  }
+  return false;
+}
+function boundedCheck(bin, args2) {
+  if (args2.some((arg) => arg === "-w" || /^--watch(?:All|[-=]|$)|:watch(?:$|:)/iu.test(arg))) return false;
+  const [first, second] = args2;
+  const script = ["npm", "pnpm", "yarn", "bun"].includes(bin) && (first === "run" || first === "run-script") ? second : first;
+  return ["npm", "pnpm", "yarn", "bun", "deno", "cargo", "go", "dotnet", "make", "gradle", "gradlew", "mvn"].includes(bin) && /^(?:test|tests|build|check|verify|typecheck|lint)(?:$|:)/u.test(script ?? "") || bin === "node" && nodeTests(args2) || /^python(?:3(?:\.\d+)?)?$/u.test(bin) && first === "-m" && (second === "pytest" || second === "unittest") || ["pytest", "jest", "tsc"].includes(bin) || bin === "vitest" && first === "run";
+}
+function scriptArgument(bin, args2) {
+  if (["bash", "sh", "dash", "zsh"].includes(bin) && args2.length === 2 && ["-c", "-lc"].includes(args2[0])) return args2[1];
+  if (bin === "cmd" && args2.length === 2 && args2[0].toLowerCase() === "/c") return args2[1];
+  if (["powershell", "pwsh"].includes(bin) && /^-(?:Command|c)$/iu.test(args2.at(-2) ?? "") && args2.slice(0, -2).every((arg) => /^-(?:NoProfile|NonInteractive)$/iu.test(arg))) return args2.at(-1);
+}
+function logOutput(command) {
+  return /^(?:tail|head)(?:\s+(?:-n\s*)?-?\d+)?(?:\s+[\w./][\w./-]*)?$/u.test(command) || /^tee(?:\s+-a)?\s+[\w./][\w./-]*$/u.test(command) || /^echo\s+["']?(?:\w+=)?\$\?["']?$/u.test(command);
+}
+function shellCheck(bin, args2) {
+  const script = scriptArgument(bin, args2);
+  if (!script || /[\r\n]/u.test(script)) return false;
+  const [head, ...rest] = script.trim().replace(/^cd\s+(?:[\w./-]+|'[\w. /-]+'|"[\w. /-]+")\s*&&\s*/u, "").split(/[;|]/u);
+  if (!rest.every((part) => logOutput(part.trim()))) return false;
+  const line = head.replace(/(?:^|\s)(?:2>&1|[12]?>>?\s*[\w./-]+)/gu, " ").trim();
+  if (!/^[\w.\/*:@=,+ \t-]+$/u.test(line)) return false;
+  const [exe, ...argv] = line.split(/[ \t]+/u);
+  return boundedCheck(program(exe), argv);
+}
 function processTimeout(op) {
   if (op.timeoutMs !== void 0) return op.timeoutMs;
-  const bin = op.executable.split(/[\\/]/u).at(-1).toLowerCase().replace(/\.(?:cmd|exe)$/u, "");
-  const [first, second] = op.args;
-  const script = first === "run" || first === "run-script" ? second : first;
-  const suite = ["npm", "pnpm", "yarn", "bun", "deno", "cargo", "go", "dotnet", "make", "gradle", "gradlew", "mvn"].includes(bin) && /^(?:test|tests|build|check|verify|typecheck|lint)(?:$|:)/u.test(script ?? "") || bin === "node" && op.args.includes("--test") || /^python(?:3(?:\.\d+)?)?$/u.test(bin) && first === "-m" && (second === "pytest" || second === "unittest") || ["pytest", "jest", "tsc"].includes(bin) || bin === "vitest" && first === "run";
-  return suite && !op.args.some((arg) => /^--watch(?:$|=)/u.test(arg)) ? MAX_PROCESS_MS : 9e4;
+  const bin = program(op.executable);
+  return boundedCheck(bin, op.args) || shellCheck(bin, op.args) ? MAX_PROCESS_MS : 9e4;
 }
 
 // src/execution/controlled-command.ts
@@ -21458,6 +21489,9 @@ var RouteRouter = class {
     const maxWaitMs = request2.maxWaitMs ?? (request2.purpose === "chat" ? 8e3 : 3e4);
     if (!Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0 || maxWaitMs > 3e5) throw new AppError(400, "ROUTING", "Attesa massima non valida.");
     const started = Date.now();
+    const refreshLoad = request2.purpose === "chat" && request2.waitForExternal && request2.refreshUnavailableLoad;
+    const maxRefreshes = 8;
+    let refreshes = 0;
     const family = request2.accountSelection === "same-model";
     if (family && (strategy !== "auto" || request2.alternativeRouteIds?.length)) throw new AppError(400, "ROUTING", "La selezione del modello consente solo i suoi account.");
     const automaticSwitch = request2.automaticSwitch ?? (strategy === "auto" && !family);
@@ -21538,6 +21572,35 @@ var RouteRouter = class {
       eligible2 = immediateOnly ? [preferred] : order2(candidates2.filter((candidate) => !candidate.unavailable));
       if (!eligible2.length) {
         const issue = candidates2.find((c) => c.route.id === request2.preferredRouteId)?.unavailable ?? candidates2[0]?.unavailable;
+        const missing2 = candidates2.filter((c) => c.unavailable?.code === "LOAD_UNAVAILABLE");
+        const left = maxWaitMs - (Date.now() - started);
+        if (refreshLoad && missing2.length && refreshes < maxRefreshes && left > 0) {
+          const backoff = refreshes ? Math.min(8e3, 500 * 2 ** (refreshes - 1)) : 0;
+          refreshes++;
+          try {
+            request2.onQueued?.({
+              queuedAt: new Date(started).toISOString(),
+              waitedMs: Date.now() - started,
+              position: 0,
+              positionKnown: false,
+              source: "engine",
+              refreshingLoad: true,
+              candidateIds: missing2.map((c) => c.route.id),
+              busyResourceIds: []
+            });
+          } catch {
+          }
+          const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(left)]);
+          try {
+            if (backoff) await delay5(backoff, void 0, { signal: bounded2 });
+            const targets = missing2.flatMap((c) => this.relatedLoadTargets(c.provider.id, c.groups));
+            await this.catalog.loadMonitor.sampleNow(targets, bounded2);
+          } catch (error) {
+            signal.throwIfAborted();
+            if (!bounded2.aborted) throw error;
+          }
+          if (Date.now() - started < maxWaitMs) continue;
+        }
         if (request2.waitForExternal && candidates2.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
           const waiting = candidates2.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? ""));
           const remaining = maxWaitMs - (Date.now() - started);
@@ -21555,6 +21618,8 @@ var RouteRouter = class {
           }
           if (Date.now() - started < maxWaitMs) continue;
         }
+        if (refreshLoad && issue?.code === "LOAD_UNAVAILABLE" && refreshes)
+          throw new AppError(503, "LOAD_UNAVAILABLE", "Il motore non ha fornito un dato di carico valido entro il tempo di attesa. I risultati gi\xE0 ricevuti sono salvati.");
         if (issue) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(issue.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
@@ -21640,6 +21705,7 @@ var RouteRouter = class {
       } catch (error) {
         lease.release();
         if (signal.aborted) throw error;
+        if (refreshLoad && error instanceof AppError && error.code === "LOAD_UNAVAILABLE" && refreshes < maxRefreshes && Date.now() - started < maxWaitMs) continue;
         if (request2.waitForExternal && error instanceof AppError && error.code === "EXTERNAL_BUSY" && Date.now() - started < maxWaitMs) continue;
         if (strategy !== "auto" || !(error instanceof AppError) || !["QUOTA", "QUOTA_RESERVE", "DISABLED", "CONNECTION", "CAPABILITY", "CONTEXT", "NOT_FOUND", "NATIVE_TARGET", "TRUSTED_EXECUTION", "READ_ONLY_UNSUPPORTED", "QUALITY_TIER", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(error.code)) throw error;
         lastFailure = error;
@@ -25885,7 +25951,7 @@ var tooMuchText = () => new AppError(
 );
 async function convert(format, input, signal) {
   signal?.throwIfAborted();
-  const program = format === "pdf" ? "pdftotext" : "unzip";
+  const program2 = format === "pdf" ? "pdftotext" : "unzip";
   const inputs = typeof input === "string" ? ["--ro-bind", input, "/input.docx"] : [
     "--ro-bind-try",
     "/usr/share/poppler",
@@ -25922,15 +25988,15 @@ async function convert(format, input, signal) {
     "/usr/bin/prlimit",
     "/runtime/prlimit",
     "--ro-bind",
-    "/usr/bin/" + program,
-    "/runtime/" + program,
+    "/usr/bin/" + program2,
+    "/runtime/" + program2,
     ...inputs,
     "--",
     "/runtime/prlimit",
     "--as=536870912",
     "--cpu=8",
     "--",
-    "/runtime/" + program,
+    "/runtime/" + program2,
     ...args2
   ], {
     encoding: "buffer",
@@ -26530,9 +26596,9 @@ var probeLauncher = [
   "done;",
   "echo NODE24_REQUIRED >&2; exit 127"
 ].join(" ");
-async function sshProvisionTransport(alias2, nodePath, program, input, signal, sshPort) {
+async function sshProvisionTransport(alias2, nodePath, program2, input, signal, sshPort) {
   assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,249}$/u.test(alias2), 400, "SSH_ALIAS", "Alias SSH non valido.");
-  const args2 = program === SERVER_PROBE_PROGRAM ? ["/bin/sh", "-c", probeLauncher, "yed1z-probe", nodePath, "-e", program] : [nodePath, "-e", program];
+  const args2 = program2 === SERVER_PROBE_PROGRAM ? ["/bin/sh", "-c", probeLauncher, "yed1z-probe", nodePath, "-e", program2] : [nodePath, "-e", program2];
   const command = args2.map(quoteRemote).join(" ");
   assert(sshPort === void 0 || Number.isInteger(sshPort) && sshPort > 0 && sshPort <= 65535, 400, "SSH_PORT", "Porta SSH configurata non valida.");
   const result2 = await runProcess(["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=2", ...sshPort ? ["-p", String(sshPort)] : [], "--", alias2, command], { signal, timeoutMs: 6e4, input: JSON.stringify(input) });
@@ -28760,16 +28826,31 @@ import path34 from "node:path";
 var sha2 = (s) => typeof s === "string" && /^[a-f0-9]{64}$/iu.test(s) ? s.toLowerCase() : void 0;
 var deliveryGoal = (run2) => [run2.goal, ...(run2.guidance ?? []).map((row) => row.text)].join("\n");
 var segment = /^(.*?)(\d{5})-of-(\d{5})(\.\w+)$/iu;
+function commandProgram(exe, argv) {
+  const bin = exe.replace(/\.exe$/iu, "").toLowerCase();
+  const options = /^python(?:[23](?:\.\d+)?)?$/u.test(bin) ? /^-[uOIB]+$/u : bin === "node" ? /^--(?:experimental-strip-types|enable-source-maps|no-warnings)$/u : bin === "pwsh" ? /^-(?:nologo|noprofile|noninteractive|file)$/iu : ["bash", "sh"].includes(bin) ? /^-[eux]+$/u : void 0;
+  if (!options) return exe;
+  const script = argv.find((part) => !options.test(part));
+  return typeof script === "string" && !script.startsWith("-") ? path34.posix.basename(script.replaceAll("\\", "/")) : exe;
+}
 function deliveryFacts(name, args2, result2) {
   if (name === "run_command") {
     const exe = String(args2.executable ?? args2.recipeId ?? "").split(/[\\/]/u).at(-1) ?? "";
     const argv = Array.isArray(args2.args) ? args2.args : [];
     const { test, build, preview: preview3, targeted } = checkEvidence(args2, exe, argv);
     const launch = !preview3 && /\.(?:exe|appimage|x86_64)$/iu.test(exe) ? exe : void 0;
-    const script = /^(?:python(?:[23](?:\.\d+)?)?|node|bash|sh|pwsh)(?:\.exe)?$/iu.test(exe) ? argv.find((part) => typeof part === "string" && !part.startsWith("-")) : void 0;
-    const program = typeof script === "string" && !argv.some((part) => ["-c", "-e", "-Command", "--eval"].includes(part)) ? path34.posix.basename(script.replaceAll("\\", "/")) : exe;
-    const benchmark = !preview3 && program !== "test" && /(?:^|[._-])(?:bench(?:mark)?s?|smoke|eval|test|inference)(?:$|[._-])/iu.test(program);
-    return { commandCheck: { test, build, launch, ...targeted && { targeted: true }, ...benchmark && { benchmark: true }, passed: result2.ok && (result2.exitCode ?? result2.evidence.at(-1)?.exitCode) === 0 } };
+    const program2 = commandProgram(exe, argv);
+    const benchmark = !preview3 && program2 !== "test" && /(?:^|[._-])(?:bench(?:mark)?s?|smoke|eval|test|inference)(?:$|[._-])/iu.test(program2);
+    const cancelled2 = test && /^(?:#|ℹ)\s+cancelled\s+[1-9]\d*\s*$/imu.test(result2.output);
+    return { commandCheck: {
+      test,
+      build,
+      launch,
+      ...targeted && { targeted: true },
+      ...benchmark && { benchmark: true },
+      ...cancelled2 && { cancelled: true },
+      passed: !cancelled2 && result2.ok && (result2.exitCode ?? result2.evidence.at(-1)?.exitCode) === 0
+    } };
   }
   if (!["download_file", "inspect_file"].includes(name) || typeof args2.path !== "string") return {};
   const data = result2.data;
@@ -29155,7 +29236,14 @@ function manualHandoff(answer) {
   const text3 = answer.replace(/`{3}[^]*?`{3}/gu, " ");
   return /\b(?:esegui(?:re)?|lancia(?:re)?|incolla(?:re)?|avvia(?:re)?|copia(?:re)?|run|paste|execute)\b[^.?!\n]{0,65}\b(?:comand[oi]|terminale|script|shell|command|terminal|yourself)\b|\b(?:scrivimi|dimmi|rispondi|tell me|let me know)\s+[«"'“]?(?:fatto|finito|done|quando|when)\b/iu.test(text3);
 }
-var guide = "Work to the original objective in this turn. Compare every requested outcome with actual receipts. Advance the missing steps now using the offered tools. Start independent work together. Never repeat a dispatched effect, bypass a denial, change destination without checking it or treat a receipt as permission. Stop for a real constraint or missing user decision and identify it precisely.";
+function defersIndependentWork(goal, answer) {
+  const request2 = goal.trim().replace(/\s+/gu, " ");
+  if (!/^(?:(?:ok|please|per favore)[, ]+)?(?:chiudi|completa|finisci|sistema|risolvi|porta a termine|finish|complete|resolve|close)\b/iu.test(request2) || /\b(?:aspetta|fermati|chiedimi|solo|soltanto|prima di|non|wait|stop|ask me|only|do not|don['’]t)\b/iu.test(request2)) return false;
+  const text3 = answer.replace(/`{3}[^]*?`{3}|`[^`]*`/gu, " ").replace(/[*_]/gu, "");
+  const offer = /\b(?:posso (?:già |anche |intanto |comunque )?(?:partire|iniziare|procedere|continuare|lavorare|implementare|scrivere|preparare)|i can (?:still |already )?(?:start|begin|continue|implement|prepare|work|proceed))\b/iu;
+  return text3.split(/[.?!\n]/u).some((sentence) => offer.test(sentence) && /\b(?:intanto|nel frattempo|in parallelo|senza (?:dover )?(?:aspettare|attendere)|indipendentemente|meanwhile|in parallel|in the meantime|without waiting|independently)\b/iu.test(sentence) && !/\b(?:non|solo se|previa|autorizza\w*|permess[oi]|consenso|approval|permission|unless|sudo|deploy|produzione|production)\b/iu.test(sentence));
+}
+var guide = "Work to the original objective in this turn. Compare each requested outcome with actual receipts. Advance the missing steps now using the offered tools. Start independent work together. Never repeat a dispatched effect, bypass a denial, change destination without checking it or treat a receipt as permission. A missing decision blocks only the steps depending on it. Complete other authorized work before asking. Map each requested item to the actual outcome or the specific blocker. Use a completion count only for an explicit list with verifiable results. Never add isolated reruns to a cancelled or incomplete suite or call it green.";
 var transfers = "Check existing files at their actual destinations. Use inspect_file with expected SHA-256 from the verified manifest when available. Reading manifests or repeating directory listings does not verify binaries. Check the full set, including absent parts. For missing files use download_file only when offered, with a pinned URL and checksum, after checking placement and approvals. For a set larger than one batch, keep submitting the remaining files in bounded batches (up to 32 per batch). After the last verified receipt, execute requested tests with authorized tools in this same turn. Preparing a script, a preflight or a checksum is not an inference test. Do not overwrite or duplicate existing files.";
 var ChatObjective = class {
   recovery;
@@ -29327,11 +29415,12 @@ async function smartAdmission(catalog, router, run2, task, request2, canTransfer
         ...request2,
         maxWaitMs,
         localOnly: request2.localOnly || policy?.preference === "local-only",
+        refreshUnavailableLoad: automaticWait && run2.mode === "chat" && (policy?.resume ?? true),
         reservePercent: policy?.saveQuota ? policy.reservePercent : request2.reservePercent,
         alternativeRouteIds: restricted ? request2.alternativeRouteIds?.filter(isLocal) : request2.alternativeRouteIds,
         onQueued: (wait4) => {
           waited = true;
-          const reason = (restricted ? "Priorit\xE0 locale. " : reconsidered ? "Alternative rivalutate. " : "") + (wait4.positionKnown === false ? "Motore occupato." : "Posizione in coda " + wait4.position + ".");
+          const reason = wait4.refreshingLoad ? "Aggiorno la disponibilit\xE0 del motore prima di proseguire." : (restricted ? "Priorit\xE0 locale. " : reconsidered ? "Alternative rivalutate. " : "") + (wait4.positionKnown === false ? "Motore occupato." : "Posizione in coda " + wait4.position + ".");
           const signature = JSON.stringify([reason, wait4.source, wait4.candidateIds, wait4.busyResourceIds]);
           const now2 = Date.now();
           if (signature === lastWait && now2 - lastUpdate < 3e3) return;
@@ -44825,9 +44914,9 @@ async function executeAgent(user, project, run2, task, readOnly, signal, onText,
         signal: admissionSignal,
         onQueued: (wait4) => {
           task.status = "queued";
-          const waitingForPrevious = wait4.source === "engine" && previousActive();
+          const waitingForPrevious = !wait4.refreshingLoad && wait4.source === "engine" && previousActive();
           if (waitingForPrevious && task.timeline?.at(-1)?.kind === "queue") task.timeline.at(-1).reason = "La richiesta precedente \xE8 ancora in esecuzione.";
-          run2.phase = waitingForPrevious ? "Attendo la fine della richiesta precedente sul motore." : wait4.positionKnown === false ? `Attesa modello \xB7 ${wait4.source === "engine" ? "motore occupato da altre richieste" : "commutazione in corso"}. Posizione non disponibile; puoi interrompere o scegliere un\u2019alternativa.` : `Attesa modello \xB7 posizione ${wait4.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
+          run2.phase = wait4.refreshingLoad ? "Verifico di nuovo la disponibilit\xE0 del motore." : waitingForPrevious ? "Attendo la fine della richiesta precedente sul motore." : wait4.positionKnown === false ? `Attesa modello \xB7 ${wait4.source === "engine" ? "motore occupato da altre richieste" : "commutazione in corso"}. Posizione non disponibile; puoi interrompere o scegliere un\u2019alternativa.` : `Attesa modello \xB7 posizione ${wait4.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
           this.store.put("run", run2);
           this.emit(run2, "route.queued", run2.phase, { ...wait4, ...waitingForPrevious && { waitingForPrevious } }, task.id);
         }
@@ -45899,7 +45988,22 @@ ${m.content}`).join("\n\n");
         }
         if (run2.guidance?.length) frozenContextInput.goal = task.instruction + run2.guidance.map((item) => "\n\nUSER CLARIFICATION (" + item.createdAt + "):\n" + item.text).join("");
       }
-      if (!reservation) reservation = await selectRoute(route.id, false);
+      if (!reservation) {
+        try {
+          reservation = await selectRoute(route.id, false);
+        } catch (error) {
+          if (isChat && pipeline.size && !signal.aborted && error instanceof AppError && capacityWait.has(error.code)) {
+            assertRoundAuthorized(round);
+            this.emit(run2, "tool.status", "Attendo il risultato degli strumenti gi\xE0 avviati prima di proseguire.", {}, task.id);
+            await pipeline.collect(messages, "all");
+            signal.throwIfAborted();
+            assertRoundAuthorized(round);
+          }
+          throw error;
+        }
+        if (isChat && pipeline.size) await pipeline.collect(messages, "ready");
+        assertRoundAuthorized(round);
+      }
       const snapshots = webAllowed ? webSources() : [];
       const stalled = isChat && !lookup4 && !synthesisOnly && staleRounds >= MAX_STALE_CHAT_ROUNDS;
       const outstanding = stalled && unfinished();
@@ -46461,6 +46565,18 @@ ${m.content}`).join("\n\n");
           messages.push({ role: "system", content: "A targeted check ran. The requested full suite still needs its own successful receipt. Run the distinct full suite within current permissions using direct arguments and project cwd. Never replay a previous effect or bypass approvals. Report a concrete blocker if unavailable." });
           this.emit(run2, "task.objective_replan", "Ho una verifica mirata. Controllo la suite completa richiesta.", { round }, task.id);
           continue;
+        }
+        if (workspaceActions && !lookup4 && !objective.recovery && !requestedMedia && !run2.spec?.terminal && registry.length && anotherRound(round) && !partialOutput.trim() && defersIndependentWork(run2.guidance?.at(-1)?.text ?? run2.goal, reply.text) && !this.store.hasRunEvent(run2, "task.independent_work_review", task.id) && !run2.operations?.some((op) => op.taskId === task.id && (op.state !== "succeeded" && op.state !== "failed" || !op.evidenceId || op.approvalExpired || op.reconciliation))) {
+          const receipts = completionState().current;
+          if (receipts.some((row) => row.ok) && !receipts.some((row) => row.details?.denied || row.details?.approvalExpired)) {
+            output2 = "";
+            replanBoundary = run2.operations?.length ?? 0;
+            messages.push({ role: "system", content: "INDEPENDENT WORK REVIEW. Check the original user request against receipts. Your offer is not authorization. Complete only already requested, safe, independent work now. Leave privileged, consequential or ambiguous actions for explicit authorization. If no such work remains, answer now. Map each requested item to its result or specific blocker. Avoid unsupported totals. " + objective.instruction });
+            const reason = "Controllo quali attivit\xE0 posso completare senza attendere la decisione sui punti bloccati.";
+            taskStep(task, "recover", { title: "Verifica dei punti aperti", reason });
+            this.emit(run2, "task.independent_work_review", reason, { round }, task.id);
+            continue;
+          }
         }
         const pendingRecovery = objective.recovery && (report?.items.some((item) => item.status === "pending" && (item.kind === "download" || item.kind === "test" && report.items.every((i) => i.kind !== "download" || i.status === "verified"))) || objective.reportsMissing(reply.text));
         const handoffTransfer = !!pendingRecovery && manualHandoff(reply.text) && registry.some((tool) => tool.name === "download_file") && !report?.items.some((i) => i.status === "denied" || i.status === "expired");
@@ -47221,7 +47337,7 @@ ${m.content}`).join("\n\n");
       code = "MISSION_MODEL_WAIT";
     }
     const failedBeforeDispatch = run2.mode === "chat" && !run2.operations?.length && !mutatingToolCompleted && ["MODEL_IDLE_TIMEOUT", "MODEL_STREAM_INCOMPLETE", "OUTPUT_LIMIT"].includes(code);
-    const settledLimit = run2.mode === "chat" && (code === "BUDGET" || code === "TOOL_LIMIT" || code === "OUTPUT_LIMIT") && (run2.operations ?? []).every((op) => op.finishedAt && op.evidenceId && ["succeeded", "failed", "denied", "reconciled"].includes(op.state));
+    const settledLimit = run2.mode === "chat" && (code === "BUDGET" || code === "TOOL_LIMIT" || code === "OUTPUT_LIMIT" || code === "LOAD_UNAVAILABLE" && !partialOutput && !pipeline.size) && (run2.operations ?? []).every((op) => op.finishedAt && op.evidenceId && ["succeeded", "failed", "denied", "reconciled"].includes(op.state));
     const reportedToolError = ["WORKSPACE_ACTION_NOT_PERFORMED", "WORKSPACE_ACTION_PARTIAL", "WORKSPACE_RECEIPT_INVALID", "WEB_SEARCH_NOT_OBSERVED", "WEB_SOURCE_NOT_OBSERVED", "REVIEW_SOURCE_REQUIRED"].includes(code) || !mutatingToolCompleted && (code.startsWith("WEB_SEARCH_") || code.startsWith("ACTION_") || ["TOOL_FORMAT", "EMPTY_ANSWER", "WORKSPACE_NOT_INSPECTED", "WORKSPACE_TOOL_UNAVAILABLE", "WORKSPACE_READ_REVOKED", "REVIEW_DECISION_CONFLICT"].includes(code));
     const canHandOver = smart?.switchModel && smart.resume && run2.mode === "chat" && !partialOutput && !pipeline.size && (quotaWait.has(code) || capacityWait.has(code) || ["MODEL_STREAM_INCOMPLETE", "MODEL_IDLE_TIMEOUT", "OUTPUT_LIMIT"].includes(code)) && (run2.operations ?? []).every((op) => op.finishedAt && op.evidenceId && ["succeeded", "failed", "denied"].includes(op.state));
     const parked = ["APPROVAL_PARKED", "MISSION_MODEL_WAIT"].includes(code);

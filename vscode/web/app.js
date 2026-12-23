@@ -2033,7 +2033,7 @@
         receipt.append(ui.el("summary", "", en ? "Call and receipt" : "Chiamata e ricevuta"), body);
         card.append(receipt);
       } else card.append(body);
-      const outcome = actionOutcome(action, !!scope.liveStatus, en, info);
+      const outcome2 = actionOutcome(action, !!scope.liveStatus, en, info);
       const render = (terminal, output, historical, source = "") => {
         body.replaceChildren();
         if (fullAccessApproved) body.append(ui.el(
@@ -2047,7 +2047,7 @@
           body.append(terminalRow(terminal, ui, source, waiting));
           return;
         }
-        if (outcome) body.append(outcomeBox(ui, outcome));
+        if (outcome2) body.append(outcomeBox(ui, outcome2));
         if (listing && terminal) {
           if (terminal.cwd) body.append(ui.el("small", "trace-command-meta", visibleToolText(terminal.cwd)));
           field(ui, body, en ? "Call" : "Chiamata", listing, false);
@@ -16783,24 +16783,36 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const heading = panel.querySelector(":scope > summary .model-progress-heading");
     const footer = panel.querySelector(":scope > button.turn-collapse");
     if (!heading || !footer) return;
-    const bottom = panel.hasAttribute("open") && status.hasAttribute("data-sample");
+    const bottom = panel.hasAttribute("open");
     if (bottom && status.parentElement !== footer) footer.prepend(status);
     if (!bottom && status.parentElement !== heading) heading.append(status);
+    const phase = status.querySelector(".model-progress-label")?.textContent;
+    if (bottom && phase && footer.getAttribute("aria-description") !== phase) footer.setAttribute("aria-description", phase);
   }
   function addTurnCollapse(ui, ...groups2) {
     for (const group of groups2) for (const panel of group.children) {
       const heading = panel.firstElementChild;
       if (panel.tagName === "DETAILS" && heading?.tagName === "SUMMARY") {
         const button = collapseButton(ui, heading);
-        const status = heading.querySelector(".model-progress-state[data-inference]");
-        if (status) {
+        panel.append(button);
+        if (panel.classList.contains("model-progress")) {
           const label3 = ui.document.createElement("span");
           label3.className = "collapse-label";
           label3.append(...button.childNodes);
           button.append(label3);
-          panel.addEventListener("toggle", () => positionReading(status));
+          const status = heading.querySelector(".model-progress-state");
+          if (status && !status.hasAttribute("data-active-step")) {
+            panel.addEventListener("toggle", () => positionReading(status));
+            positionReading(status);
+          } else {
+            const phase = ui.document.createElement("span");
+            phase.className = "model-progress-label";
+            phase.textContent = status?.getAttribute("aria-label") || panel.getAttribute("data-outcome");
+            if (phase.textContent) button.setAttribute("aria-description", phase.textContent);
+            if (status) phase.setAttribute("role", "status");
+            button.prepend(phase);
+          }
         }
-        panel.append(button);
       }
     }
   }
@@ -16991,6 +17003,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
 
   // web/chat/turn-activity.ts
+  function outcome(progress, en) {
+    const { executionRun: run2, taskId, messageStatus, observation } = progress;
+    const task = run2?.tasks.find((t) => t.id === taskId);
+    if (observation === "uncertain") return en ? "Outcome uncertain" : "Esito incerto";
+    if (run2?.status === "interrupted") return en ? "Turn interrupted" : "Turno interrotto";
+    if (run2?.status === "cancelled" || messageStatus === "cancelled" || task?.status === "cancelled")
+      return en ? "Cancelled" : "Annullato";
+    if (run2?.status === "paused" || task?.control === "paused") return en ? "Paused" : "In pausa";
+    if (run2?.status === "awaiting_release") return en ? "Awaiting release" : "In attesa del rilascio";
+    if (run2?.status === "blocked" || task?.status === "blocked" || run2?.delivery?.status === "blocked")
+      return en ? "Action required" : "Intervento richiesto";
+    if (run2?.delivery?.status === "partial") return en ? "Partial delivery" : "Consegna parziale";
+    if (run2?.status === "failed" || task?.status === "failed" || messageStatus === "error") return en ? "Incomplete reply" : "Risposta incompleta";
+    if (observation === "warning") return en ? "Ended with warnings" : "Concluso con avvisi";
+    if (run2?.status === "queued" || task?.status === "queued") return en ? "Queued" : "In coda";
+    if (messageStatus === "complete" || task?.status === "succeeded" || run2?.status === "succeeded") return en ? "Completed" : "Completato";
+    return en ? "Recorded steps" : "Passaggi registrati";
+  }
   var hasPublicProgress = isPublicSummary;
   function blocks(ui, text) {
     return Array.from(renderMarkdown(ui.document, text, void 0, ui.links).children).filter((block) => !block.matches("hr") && block.textContent?.trim());
@@ -17097,7 +17127,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         group.dataset.phase = waitingForSlot ? "pending" : info.state;
         const sample = transferSample(action, en);
         if (sample) group.querySelector(".progress-step")?.append(ui.el("small", "transfer-sample", sample));
-        if (!waitingForSlot && (info.state === "running" || info.state === "dispatched")) group.dataset.executing = "";
+        if (!waitingForSlot && (info.state === "running" || info.state === "dispatched"))
+          group.dataset.executing = toolNames.get(info.tool)?.[en ? 1 : 0] ?? "";
       }
       if (progress.attempts?.size) groups2.set(ordinal, group);
       const entry = ui.el("div", "progress-record");
@@ -17153,10 +17184,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     row.append(label3);
     if (liveStatus) {
       const status = ui.el("span", "model-progress-state");
-      const running = list.querySelector(":scope > [data-executing]");
-      if (running) {
+      const running = list.querySelectorAll(":scope > [data-executing]");
+      if (running.length) {
         status.dataset.activeStep = "";
-        status.setAttribute("aria-label", en ? "Action in progress" : "Azione in corso");
+        const title2 = running[0].dataset.executing || running[0].querySelector(".trace-event .trace-tool-title")?.textContent;
+        const phase = running.length > 1 ? en ? "Running tools in parallel" : "Esecuzione in parallelo" : title2 ? (en ? "In progress \xB7 " : "In corso \xB7 ") + title2 : liveStatus;
+        status.setAttribute("aria-label", phase);
       } else {
         const waiting = list.querySelectorAll(":scope > [data-phase]");
         const current2 = waiting[0];
@@ -17164,7 +17197,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         status.append(caption);
         if (current2) {
           status.dataset.waiting = "";
-          caption.textContent = current2.dataset.phase === "awaiting_approval" ? en ? "Awaiting approval" : "Da approvare" : current2.dataset.phase === "retrying" ? en ? "Retrying" : "Nuovo tentativo" : en ? "Waiting" : "In attesa";
+          caption.textContent = current2.dataset.phase === "awaiting_approval" ? en ? "Awaiting approval" : "Da approvare" : current2.dataset.phase === "retrying" ? en ? "Retrying" : "Nuovo tentativo" : current2.dataset.phase === "waiting" && current2.querySelector(".trace-event") ? en ? "Waiting for model" : "In attesa del modello" : current2.dataset.phase === "pending" ? en ? "Action queued" : "Azione in coda" : en ? "Waiting" : "In attesa";
         }
         if (!current2 || waiting.length === 1 && current2.dataset.phase === "waiting" && current2.querySelector(".trace-event")) {
           status.dataset.inference = caption.textContent;
@@ -17198,7 +17231,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (liveStatus) {
       panel.open = true;
       panel.dataset.liveProgress = "";
-    }
+    } else panel.dataset.outcome = outcome(progress, en);
     if (hasPublicProgress(summary) && summary.truncated) panel.append(ui.el("small", "fine-print", en ? "Recorded excerpt" : "Estratto registrato"));
     return panel;
   }
@@ -17661,6 +17694,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       executionRun,
       timeline: revoked ? void 0 : chatTask?.timeline,
       finished: message.status === "complete" || currentRun?.status === "failed",
+      messageStatus: message.status,
+      observation: observed?.state,
       liveStatus: live && (started || hasPublicProgress(summary) || chatTask?.startedAt || recorded?.length || chatTask?.timeline?.length) ? progressLabel(ui.run, chatTask, recorded, english, !!answer.trim(), !!started, hasPublicProgress(summary)) : void 0
     }) : void 0;
     const images = messageImages(message, ui);
@@ -18276,7 +18311,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     expires;
     bind(run2, article2) {
       const task = run2?.tasks.at(-1);
-      if (!run2 || !task || !article2?.hasAttribute("data-turn-pending") || task.control === "paused" || article2.querySelector(".model-progress-state[data-active-step]") || run2.operations?.some((op) => op.taskId === task.id && op.state === "awaiting_approval")) {
+      if (!run2 || !task || !article2?.hasAttribute("data-turn-pending") || task.control === "paused" || article2.querySelector(".model-progress-state:not([data-inference])") || run2.operations?.some((op) => op.taskId === task.id && op.state === "awaiting_approval")) {
         this.clear();
         this.article = this.runId = this.taskId = void 0;
         return;
@@ -22309,8 +22344,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const titles = { "approval.decided": this.t("Approvazione aggiornata"), "task.attempt_started": this.t("Tentativo avviato"), "task.attempt_finished": this.t("Tentativo concluso"), "operation.started": this.t("Operazione avviata"), "operation.updated": this.t("Operazione aggiornata"), "operation.reconciled": this.t("Effetto riconciliato"), "run.recovered": this.t("Attivit\xE0 recuperata"), "plan.created": this.t("Piano registrato") };
       return titles[type] ?? type;
     }
-    reconciliationLabel(outcome) {
-      return { applied: this.t("Effetto applicato"), not_applied: this.t("Effetto non applicato"), rolled_back: this.t("Effetto annullato sul target") }[outcome];
+    reconciliationLabel(outcome2) {
+      return { applied: this.t("Effetto applicato"), not_applied: this.t("Effetto non applicato"), rolled_back: this.t("Effetto annullato sul target") }[outcome2];
     }
     relativeTime(date) {
       if (!date) return this.t("mai");
@@ -29511,8 +29546,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const form = this.el("form");
       form.noValidate = true;
-      const outcome = this.select([{ value: "", label: this.t("Scegli un esito") }, ...["applied", "not_applied", "rolled_back"].map((value) => ({ value, label: this.reconciliationLabel(value) }))], "");
-      outcome.required = true;
+      const outcome2 = this.select([{ value: "", label: this.t("Scegli un esito") }, ...["applied", "not_applied", "rolled_back"].map((value) => ({ value, label: this.reconciliationLabel(value) }))], "");
+      outcome2.required = true;
       const note = this.el("textarea");
       note.required = true;
       note.minLength = 8;
@@ -29528,7 +29563,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const controls = this.el("div", "row");
       controls.append(save, this.button(this.english ? "Verify later" : "Verifica pi\xF9 tardi", () => dialog.close(), { className: "button subtle" }));
       const noteHint = this.english ? "Describe what you checked on the target (at least 8 characters)." : "Descrivi cosa hai verificato sulla macchina (almeno 8 caratteri).";
-      form.append(this.field(this.t("Esito verificato"), outcome), this.field(this.t("Evidenza osservata"), note, noteHint), this.field(this.t("Ho verificato che il vecchio esecutore sia terminato o non possa pi\xF9 modificare la risorsa"), stopped), error, controls);
+      form.append(this.field(this.t("Esito verificato"), outcome2), this.field(this.t("Evidenza osservata"), note, noteHint), this.field(this.t("Ho verificato che il vecchio esecutore sia terminato o non possa pi\xF9 modificare la risorsa"), stopped), error, controls);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -29538,12 +29573,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           error.hidden = false;
           field2.focus();
         };
-        if (!outcome.value) return invalid(outcome, this.t("Scegli un esito"));
+        if (!outcome2.value) return invalid(outcome2, this.t("Scegli un esito"));
         if (note.value.trim().length < note.minLength) return invalid(note, noteHint);
         if (!stopped.checked) return invalid(stopped, this.english ? "Check that the previous executor can no longer modify the resource." : "Verifica che il vecchio esecutore non possa pi\xF9 modificare la risorsa.");
         void this.formAction(save, error, async () => {
           try {
-            await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/reconcile`, { operationId: operation.id, outcome: outcome.value, note: note.value.trim(), executorStopped: stopped.checked });
+            await this.api.request("POST", `/api/runs/${encodeURIComponent(run2.id)}/reconcile`, { operationId: operation.id, outcome: outcome2.value, note: note.value.trim(), executorStopped: stopped.checked });
           } catch (reason) {
             if (reason instanceof ApiError && reason.code === "RUNNER_STILL_RUNNING")
               throw new Error(this.english ? "The operation is still running. Check again when it stops." : "L\u2019operazione \xE8 ancora in corso. Verifica di nuovo quando termina.");
@@ -29555,7 +29590,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           await this.refresh();
         });
       });
-      outcome.focus();
+      outcome2.focus();
     }
     renderBranchOrigin(chat) {
       const slot = this.q("#chat-branch-origin");
@@ -33587,7 +33622,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     reconcileLifecycleDialog(operation) {
       const { dialog, body } = this.modal(this.t("Riconcilia commutazione"), this.t("Verifica il nodo originale e termina il vecchio esecutore prima di riaprire l\u2019ammissione."));
       const form = this.el("form");
-      const outcome = this.select([{ value: "completed", label: this.t("Operazione completata e verificata") }, { value: "not_applied", label: this.t("Nessun effetto applicato") }, { value: "rolled_back", label: this.t("Stato precedente ripristinato") }], "");
+      const outcome2 = this.select([{ value: "completed", label: this.t("Operazione completata e verificata") }, { value: "not_applied", label: this.t("Nessun effetto applicato") }, { value: "rolled_back", label: this.t("Stato precedente ripristinato") }], "");
       const note = this.el("textarea");
       note.required = true;
       note.minLength = 8;
@@ -33602,12 +33637,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       submit.type = "submit";
       const error = this.el("p", "form-error");
       error.hidden = true;
-      form.append(this.field(this.t("Esito osservato"), outcome), this.field(this.t("Evidenza"), note), confirm, error, submit);
+      form.append(this.field(this.t("Esito osservato"), outcome2), this.field(this.t("Evidenza"), note), confirm, error, submit);
       body.append(form);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         void this.formAction(submit, error, async () => {
-          await this.api.request("POST", `/api/lifecycle/${encodeURIComponent(operation.id)}/reconcile`, { outcome: outcome.value, note: note.value, executorStopped: stopped.checked });
+          await this.api.request("POST", `/api/lifecycle/${encodeURIComponent(operation.id)}/reconcile`, { outcome: outcome2.value, note: note.value, executorStopped: stopped.checked });
           dialog.close();
           await this.refresh();
           this.toast(this.t("Ricevuta riconciliata. La disponibilit\xE0 \xE8 stata rivalutata."));

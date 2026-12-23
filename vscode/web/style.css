@@ -7631,21 +7631,27 @@ fieldset.choice-panel {
   border-radius: 0; background: transparent; color: var(--muted);
   font-size: 12px; line-height: 1.3; cursor: pointer;
 }
-.turn-collapse .collapse-label { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-:root[data-theme] .model-progress > button.turn-collapse:has(.model-progress-state) {
-  container: progress-footer / inline-size; flex-wrap: wrap; justify-content: space-between; padding: 7px var(--message-section-gutter, .75rem);
-  gap: 6px 12px; white-space: normal; text-align: start;
+:root[data-theme] .model-progress > button.turn-collapse {
+  container: progress-footer / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 12px; padding: 7px var(--message-section-gutter, .75rem); white-space: normal; text-align: start;
 }
-.turn-collapse .model-progress-state { flex: 1 1 max-content; text-align: start; }
-.turn-collapse .model-progress-reading { overflow-wrap: anywhere; }
-.turn-collapse .model-progress-state + .collapse-label {
+.turn-collapse .collapse-label {
+  grid-column: 2; grid-row: 1; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   border-inline-start: 1px solid var(--message-section-border, var(--line)); padding-inline-start: 12px;
 }
+.turn-collapse > .model-progress-label {
+  display: inline-flex; align-items: center; gap: 7px; font-weight: 400; overflow-wrap: anywhere;
+}
+.turn-collapse > .model-progress-label[role=status] { color: var(--accent); }
+.turn-collapse .model-progress-state[data-sample] {
+  display: grid; grid-template-columns: 6px auto minmax(0, 1fr); padding-inline-start: 0;
+}
+.turn-collapse .model-progress-state[data-sample]::before { margin-inline-start: 0; }
+.turn-collapse .model-progress-reading { overflow-wrap: anywhere; }
 @container progress-footer (max-width: 34rem) {
-  .turn-collapse .model-progress-state + .collapse-label {
-    flex-basis: 100%; padding-inline-start: 0; border-inline-start: 0;
-  }
-  .turn-collapse .model-progress-state { justify-content: center; }
+  .turn-collapse .model-progress-state[data-sample] { grid-template-columns: 6px minmax(0, 1fr); }
+  .turn-collapse .model-progress-reading { grid-column: 2; padding-inline-start: 0; border-inline-start: 0; }
+  .turn-collapse .collapse-label { padding-inline-start: 8px; }
 }
 .turn-collapse .icon { width: 14px; height: 14px; flex-basis: 14px; transform: rotate(180deg); }
 :root[data-theme] button.turn-collapse:is(:hover, :focus-visible) { background: var(--hover); color: var(--text); }
@@ -7684,7 +7690,7 @@ fieldset.choice-panel {
   display: inline-flex; align-items: center; gap: 7px; max-inline-size: 100%; min-width: 0;
   color: var(--accent); font-size: 12px; font-weight: 400; overflow-wrap: anywhere;
 }
-.model-progress[open] > summary .model-progress-state[data-active-step] { display: none; }
+.model-progress[open] > summary :is(.model-progress-state[data-active-step], .model-progress-complete) { display: none; }
 .model-progress-state[data-sample] { flex-wrap: wrap; row-gap: 3px; padding-inline-start: 13px; }
 .model-progress-state[data-sample]::before { margin-inline-start: -13px; }
 .model-progress-reading {
@@ -7692,9 +7698,12 @@ fieldset.choice-panel {
   border-inline-start: 1px solid var(--line); padding-inline-start: 7px;
 }
 .model-progress-state[data-sample]:not([data-sample=generating]) { color: var(--amber); }
-.model-progress-state::before { content: ""; flex: 0 0 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.model-progress-state::before, .turn-collapse > .model-progress-label::before {
+  content: ""; flex: 0 0 6px; height: 6px; background: currentColor; border-radius: 50%;
+}
 @media (prefers-reduced-motion: no-preference) {
-  [data-motion=on] .model-progress-state::before { animation: model-pulse 1.6s ease-in-out infinite; }
+  [data-motion=on] .model-progress-state::before,
+  [data-motion=on] .turn-collapse > .model-progress-label[role=status]::before { animation: model-pulse 1.6s ease-in-out infinite; }
 }
 @keyframes model-pulse { 50% { opacity: .4; } }
 .progress-step + .trace-event { margin-block-start: 6px; }
@@ -7704,21 +7713,24 @@ fieldset.choice-panel {
 }
 .message-activity-panel > .model-progress:first-child { border-block-start: 0; }
 .model-progress > .message-operation-summary { margin: 0; background: transparent; padding-block-end: 0; }
+/* Reserve space for the thick active border even before a step starts. */
+.trace-summary { --step-width: 22px; }
+.trace-summary:has(> :nth-child(100)) { --step-width: 30px; }
+.trace-summary[data-long] { --step-width: 42px; }
 .trace-summary > .progress-item {
-  position: relative; padding-inline-start: 2.45em; min-block-size: 1.65em;
+  position: relative; padding-inline-start: calc(var(--step-width) + 10px); min-block-size: 22px;
 }
 .trace-summary > li + li { margin: 0; }
 .progress-item::before {
   content: attr(data-step); position: absolute; inset-inline-start: 0; inset-block-start: 0;
-  display: grid; place-items: center; inline-size: 2em; block-size: 2em; box-sizing: border-box;
+  display: grid; place-items: center; inline-size: var(--step-width); block-size: 22px; box-sizing: border-box;
+  white-space: nowrap; overflow-wrap: normal;
   font: 11px/1 var(--mono); color: var(--muted); border: 1px solid var(--line);
 }
-.trace-summary[data-long] > .progress-item { padding-inline-start: 3.6em; }
-.trace-summary[data-long] > .progress-item::before { inline-size: 3.6em; }
-.trace-summary[data-long] > .progress-item::after { inset-inline-start: 19px; }
 .progress-item:not(:last-child) { padding-block-end: 14px; }
 .progress-item:not(:last-child)::after {
-  content: ""; position: absolute; inset-inline-start: 10.5px; inset-block: 22px 0; border-inline-start: 1px solid var(--line);
+  content: ""; position: absolute; inset-inline-start: calc((var(--step-width) - 1px) / 2);
+  inset-block: 22px 0; border-inline-start: 1px solid var(--line);
 }
 /* Illuminate the actual execution, independently of position and expanded state. */
 .progress-item[data-executing]::before {

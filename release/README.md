@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Ripresa del lavoro e stato dei passaggi](evidence/yed1z-step-recovery-2026-12-23/validation.json) | Aggiornamento del carico, ricevute parallele, verifiche nella shell e passaggio 156 su web ed editor. |
 | [Verifiche e continuità tra sessioni](evidence/yed1z-harness-continuity-2026-12-23/validation.json) | Suite completa, ricerca nei log, riconnessione dei passaggi e cambio di cartella in VS Code. |
 | [Passaggi e verifiche del progetto](evidence/yed1z-chat-trace-2026-12-23/validation.json) | Comandi e ricevute, misure accanto a Comprimi, ripetizione dei test dopo le modifiche e lettura dei log. |
 | [Continuità della chat e dei comandi](evidence/yed1z-harness-audit-2026-12-22/validation.json) | Allegati, ripresa del turno, permessi, rilevazione dei file sul server e riconnessione di VS Code. |
