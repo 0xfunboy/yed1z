@@ -72,7 +72,7 @@ export class WorkspaceReader {
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.nlink !== 1) throw new Error('Expected a regular file. External or hard-linked files (hard links) are not allowed.');
-      if (stat.size > maximum) throw new Error(`File exceeds ${limit}.`+(maximum===MAX_FILE_BYTES?' Use startLine and endLine for large text logs up to 32 MiB.':''));
+      if (stat.size > maximum) throw new Error(`Expected a regular file up to ${limit}.`+(maximum===MAX_FILE_BYTES?' Use startLine and endLine for large text logs up to 32 MiB.':''));
       const bytes=Buffer.allocUnsafe(Math.min(64*1024,stat.size));
       let offset=0;
       while (offset<stat.size) {
