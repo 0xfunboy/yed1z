@@ -8,7 +8,7 @@ Webapp e VS Code raccolgono comandi e ricevute nei passaggi numerati. Le descriz
 
 Una modifica registrata nel progetto permette di rieseguire le verifiche riconosciute con esito precedente certo. Un test mirato lascia aperta una richiesta di suite completa. Il messaggio di recupero distingue le ripetizioni saltate dai problemi di accesso attuali. Il runner legge intervalli di testo da log fino a 32 MiB e calcola l’impronta dell’intero file.
 
-Prima di dichiarare attiva la distribuzione verificare il runtime, i runner SSH e il VSIX sui cinque server.
+La [pubblicazione](https://github.com/0xfunboy/yed1z/commit/55c1d6ad2e201eff5a2a4fddb0b19a8d5eb18be6) è attiva sui quattro ingressi verificati. Il [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/55c1d6ad2e201eff5a2a4fddb0b19a8d5eb18be6/artifacts/yed1z-1.0.0-rc.6.vsix) è installato sui cinque server. Le finestre già aperte possono richiedere **Developer: Reload Window**. I runner aggiornati coprono sei destinazioni su quattro host SSH. Il controllo dei pacchetti ha verificato l’impronta e la presenza di `admin-server-process-v1` su ogni host. Su ciascuna macchina una prova in sola lettura ha verificato l’utente di sistema e l’accesso al gestore dei servizi utente con il runner pubblicato e un registro temporaneo. Le [verifiche automatiche](https://github.com/0xfunboy/yed1z/actions/runs/51323279105) della pubblicazione sono superate.
 
 **Consegne precedenti**
 
