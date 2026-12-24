@@ -22,7 +22,7 @@
   "qualificationRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
   "sourceRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
   "sourceTree": "7aac08f830a48cab882b795a642ee410c5015ce6",
-  "revisionMeaning": "Commit dei sorgenti qualificati. Il pacchetto del servizio è installato localmente senza pubblicazione GitHub.",
+  "revisionMeaning": "Commit dei sorgenti qualificati. Il campo artifactPublication.commit identifica il commit dei bundle.",
   "node": "v24.18.0",
   "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
   "buildManifest": "dist/build.json",
@@ -123,7 +123,7 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
-    "status": "local",
+    "status": "qualified",
     "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
     "commit": "4688d4b77b747c9669fad3f4074b07e50cd1c19a"
   },
