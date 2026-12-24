@@ -9,7 +9,8 @@ import { Catalog } from '../src/catalog.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { defaultConfig, type Config } from '../src/config.ts';
 import { RouteRouter } from '../src/routing.ts';
-import { LifecycleJournal, lifecycleJournal, lifecycleResources } from '../src/lifecycle-journal.ts';
+import { LifecycleJournal, lifecycleJournal, lifecycleResources, recoverStoppedStartup } from '../src/lifecycle-journal.ts';
+import { confirmedStrixStop } from '../src/adapters/lifecycle.ts';
 
 async function listen(t:test.TestContext,server:Server){await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise<void>(r=>{server.closeAllConnections();server.close(()=>r());}));const a=server.address();assert.ok(a&&typeof a!=='string');return 'http://127.0.0.1:'+a.port;}
 
@@ -45,6 +46,131 @@ test('interrupted HTTP activation is persisted and cannot be blindly dispatched 
   await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000)));
   assert.equal(switches,1);assert.equal(lifecycleJournal(store).list()[0].state,'uncertain');
   await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000)),{code:'LIFECYCLE_UNCERTAIN'});assert.equal(switches,1);
+});
+
+async function strixStartupFixture(t:test.TestContext, loseReply:boolean) {
+  const directory = await mkdtemp(path.join(tmpdir(),'yed1z-strix-receipt-'));
+  let store = new Store(directory);
+  t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});
+  const id = 'strix-nixlab1214', resources = ['strix01-memory','strix02-memory'];
+  const secret = 'fixture-node-only-strix-recovery';
+  const bridge = {
+    posts:0, reads:0, savedGeneration:undefined as number|undefined, sentGeneration:'',
+    generation:21, status:200, overrides:{} as Record<string,unknown>, unexpected:[] as string[]
+  };
+  const job = {id:'',generation:21,kind:'lifecycle',lifecycleAction:id,resources,status:'failed',
+    httpStatus:503,reason:'NODE_START_FAILED_STOPPED'};
+  const origin = await listen(t,createServer((req,res)=>{
+    res.setHeader('content-type','application/json');
+    if (req.method==='GET' && req.url==='/v1/models') return res.end('{"data":[]}');
+    if (req.headers.authorization!=='Bearer '+secret) {res.statusCode=401;return res.end('{}');}
+    if (req.method==='GET' && req.url==='/health')
+      return res.end(JSON.stringify({protocol:'yed1z-node/1',durable:true,generation:21}));
+    if (req.method==='POST' && req.url==='/node/v1/lifecycle/'+id) {
+      bridge.posts++;
+      job.id = String(req.headers['x-yed1z-job-id']);
+      bridge.sentGeneration = String(req.headers['x-yed1z-node-generation']);
+      bridge.savedGeneration = lifecycleJournal(store).list().find(op=>op.id===job.id)?.nodeGeneration;
+      if (loseReply) return res.destroy();
+      res.statusCode=503;
+      return res.end(JSON.stringify({error:{code:job.reason},operationId:job.id,terminationConfirmed:true,job}));
+    }
+    if (req.method==='GET' && req.url==='/node/v1/jobs/'+job.id && req.headers['cache-control']==='no-store') {
+      bridge.reads++;
+      res.statusCode=bridge.status;
+      return res.end(JSON.stringify({generation:bridge.generation,job:{...job,...bridge.overrides}}));
+    }
+    bridge.unexpected.push(req.method+' '+req.url);
+    res.statusCode=404;res.end('{}');
+  }));
+  const activation = {switchUrl:origin+'/node/v1/lifecycle/'+id,modelsUrl:origin+'/v1/models',expectedModel:'deepseek',
+    nodeProtocol:true,switchSecret:secret,timeoutMs:2500};
+  const config = {...defaultConfig(),targets:[],providers:[{id,label:'DeepSeek',kind:'openai-compatible',enabled:true,
+    nodeIds:['strix01','strix02'],resourceGroupIds:resources,baseUrl:origin+'/v1',activation,
+    loadProbe:{kind:'json',url:origin+'/load',capacity:1,pressureProfile:'dual-strix-v1'},
+    models:[{model:'deepseek',label:'DeepSeek',capabilities:['chat']}]}]} as Config;
+  const catalog = new Catalog(store,config,new Scheduler(config.resourceGroups));
+  catalog.seed(store.createUser('owner','admin').user);
+  const restart = () => {
+    store.close();
+    store = new Store(directory);
+    return new Catalog(store,config,new Scheduler(config.resourceGroups));
+  };
+  return {id,activation,catalog,bridge,restart};
+}
+
+test('a guarded DeepSeek 503 needs an authenticated terminal GET receipt in the generation saved before dispatch', async t=>{
+  const {id,catalog,bridge} = await strixStartupFixture(t,false);
+  await assert.rejects(catalog.activate(id,AbortSignal.timeout(4000)),{status:503,code:'NODE_START_FAILED_STOPPED'});
+  const journal = lifecycleJournal(catalog.store), op = journal.list()[0];
+  assert.equal(bridge.sentGeneration,'21');
+  assert.equal(bridge.savedGeneration,21);
+  assert.equal(op.nodeGeneration,21);
+  assert.equal(op.state,'rolled_back');
+  assert.equal(op.reconciliation?.actorId,'yed1z:dual-strix-v1');
+  assert.equal(op.reconciliation?.executorStopped,true);
+  journal.assertAvailable(op.resources);
+  assert.equal(await recoverStoppedStartup(catalog,op.id,AbortSignal.timeout(1000)),false);
+  assert.equal(bridge.reads,1);
+  assert.equal(bridge.posts,1);
+  assert.deepEqual(bridge.unexpected,[]);
+});
+
+test('a stopped claim in the POST body alone cannot clear quarantine and concurrent receipt reads settle it once', async t=>{
+  const {id,catalog,bridge} = await strixStartupFixture(t,false);
+  bridge.overrides={status:'uncertain'};
+  await assert.rejects(catalog.activate(id,AbortSignal.timeout(4000)));
+  const journal = lifecycleJournal(catalog.store), op = journal.list()[0];
+  assert.equal(op.state,'uncertain');
+  assert.equal(bridge.reads,1);
+  bridge.overrides={};
+  const recover = () => recoverStoppedStartup(catalog,op.id,AbortSignal.timeout(2000));
+  const results = await Promise.all([recover(),recover()]);
+  assert.deepEqual(results.sort(),[false,true]);
+  assert.equal(journal.list()[0].state,'rolled_back');
+  assert.equal(bridge.posts,1);
+  assert.deepEqual(bridge.unexpected,[]);
+});
+
+test('a lost activation reply keeps both ranks quarantined across restart until a matching delayed receipt arrives', async t=>{
+  const {id,catalog,activation,bridge,restart} = await strixStartupFixture(t,true);
+  bridge.overrides={status:'running'};
+  await assert.rejects(catalog.activate(id,AbortSignal.timeout(4000)));
+  assert.equal(bridge.reads,1);
+  assert.equal(bridge.savedGeneration,21);
+  const resumed = restart();
+  const journal = lifecycleJournal(resumed.store), op = journal.list()[0];
+  assert.equal(op.nodeGeneration,21);
+  assert.equal(op.state,'uncertain');
+  await assert.rejects(resumed.activate(id,AbortSignal.timeout(1000)),{code:'LIFECYCLE_UNCERTAIN'});
+  const recover = () => recoverStoppedStartup(resumed,op.id,AbortSignal.timeout(2000));
+  bridge.overrides={};
+  const endpoint = activation.switchUrl;
+  activation.switchUrl = endpoint.replace(id,'strix-qwen');
+  assert.equal(await recover(),false);
+  assert.equal(await confirmedStrixStop(activation,op.id,21,AbortSignal.timeout(1000)),false);
+  assert.equal(bridge.reads,1);
+  activation.switchUrl = endpoint;
+  bridge.generation=22;
+  assert.equal(await recover(),false);
+  bridge.generation=21;
+  bridge.status=404;
+  assert.equal(await recover(),false);
+  bridge.status=200;
+  for (const mismatch of [{generation:20},{id:'life_'+'a'.repeat(32)},{kind:'inference'},{lifecycleAction:'strix-qwen'},
+    {status:'uncertain'},{status:'completed'},{reason:'NODE_BUSY'},{httpStatus:502},{resources:['strix01-memory']},
+    {resources:['strix01-memory','cuda3090-memory']},{reconciliation:{executorStopped:true}}]) {
+    bridge.overrides=mismatch;
+    assert.equal(await recover(),false,JSON.stringify(mismatch));
+    for (const group of ['group:strix01-memory','group:strix02-memory'])
+      assert.throws(()=>journal.assertAvailable([group]),{code:'LIFECYCLE_UNCERTAIN'});
+  }
+  bridge.overrides={};
+  assert.equal(await recover(),true);
+  assert.equal(journal.list()[0].state,'rolled_back');
+  journal.assertAvailable(op.resources);
+  assert.equal(bridge.posts,1);
+  assert.deepEqual(bridge.unexpected,[]);
 });
 
 test('a coordinator restart marks previously running lifecycle records uncertain before any new dispatch',async t=>{

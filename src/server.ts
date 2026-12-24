@@ -31,7 +31,7 @@ import { machineFingerprint } from './execution/workbench-fs.ts';
 import { Knowledge } from './knowledge.ts';
 import { binaryAttachment } from './attachment-upload.ts';
 import { ATTACHMENT_BINARY_MIME, binaryAttachmentMime, MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
-import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLifecycleOperation } from './lifecycle-journal.ts';
+import { lifecycleJournal,lifecycleResources,reconcileLifecycleOperation,stopLifecycleOperation,recoverStoppedStartup } from './lifecycle-journal.ts';
 import { personalConversationModel,personalProjectModels,validateModelSelection } from './model-accounts.ts';
 import { Orchestrator,type Completion } from './orchestrator.ts';
 import { applyProjectVisibility,developerCandidates,editProjectDevelopers,initializeProjectVisibility,notifyProjectMembers,projectDevelopers,replaceProjectMembers } from './project-developers.ts';
@@ -561,13 +561,15 @@ export class Application {
             resourceUsage: state.resourceUsage,
             engines: this.config.providers.filter(p => ['local','cluster'].includes(p.tag ?? '') && p.enabled).map(p => {
                 const status=this.engineStatus(p.id), sample=this.readiness.get(p.id);
+                const load=this.catalog.loadMonitor.snapshot(this.config.providers).find(l=>l.providerId===p.id);
                 const observedAt=sample && new Date(sample.observedAt).toISOString();
                 const label = servers.displayLabel(p.label,p);
                 const placement = servers.connectionDetail(label,p);
                 return {
                     id:p.id,label:placement ? `${label} · ${placement}` : label,nodeIds:p.nodeIds,switchable:Boolean(p.activation),canStop:Boolean(p.activation?.stop),status,
                     ...(observedAt && sample && (status==='unknown' ? {lastReadiness:{status:sample.ready?'ready':'standby',observedAt}} : {readinessObservedAt:observedAt})),
-                    load:this.catalog.loadMonitor.snapshot(this.config.providers).find(l=>l.providerId===p.id)?.status ?? 'unknown'
+                    load:load?.status ?? 'unknown',
+                    ...(load?.status==='busy' && (load.protection || load.switchProtection) ? {loadReason:load.reason} : {})
                 };
             }),
             speculative: this.speculativeTelemetry.snapshot(),
@@ -1985,7 +1987,16 @@ export class Application {
         if (hasLoadProbes) {
             await this.catalog.loadMonitor.refresh(this.config.providers, this.shutdown.signal);
         }
+        // A restart or a broken socket may lose the POST response before
+        // the bridge commits its stop receipt. Never send another activation.
+        let nextReceiptRead = 0;
         this.loadTimer = setInterval(() => {
+            if (hasLoadProbes && performance.now() >= nextReceiptRead) {
+                nextReceiptRead = performance.now() + 30_000;
+                const pending = lifecycleJournal(this.store).list().find(op=>op.state==='uncertain' &&
+                    op.providerId==='strix-nixlab1214' && op.action!=='stop' && op.nodeGeneration);
+                if (pending) void recoverStoppedStartup(this.catalog,pending.id,this.shutdown.signal).catch(()=>{});
+            }
             this.broadcastRouting();
             this.orchestrator.resumeBackgroundMissions();
             if (hasLoadProbes) void this.catalog.loadMonitor.refresh(this.config.providers, this.shutdown.signal).catch(() => {});

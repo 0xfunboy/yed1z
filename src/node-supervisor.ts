@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { runProcess } from './execution/process.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { runProcess, type ProcessResult } from './execution/process.ts';
 import { NodeAdmissionError, type NodeAdmission, type NodeJob } from './node-admission.ts';
 import { hasResident, shouldDrain, NodePressureGuard, type NodePressureAssessment } from './node-pressure.ts';
 import type { NodeBridgeOptions } from './node-bridge.ts';
@@ -11,6 +12,7 @@ export interface PressureConfig {
 }
 const targets = ['strix-qwen', 'strix-nixlab1214'] as const;
 type Target = typeof targets[number];
+export type StrixGuard = Pick<NodePressureGuard, 'check' | 'confirmStopped'>;
 
 /** No native endpoint or alternate mount can opt out of the physical pair. */
 export function validateDomain(options: NodeBridgeOptions) {
@@ -46,10 +48,10 @@ export class NodeSupervisor {
     private lastPressure?: { at:number; resident:string; revision:number };
     private previousSignal = '';
     readonly admission: NodeAdmission;
-    private readonly guard: Pick<NodePressureGuard, 'check'>;
+    private readonly guard: StrixGuard;
     private readonly config: PressureConfig;
 
-    constructor(admission: NodeAdmission, config: PressureConfig, guard: Pick<NodePressureGuard,'check'> = new NodePressureGuard()) {
+    constructor(admission: NodeAdmission, config: PressureConfig, guard: StrixGuard = new NodePressureGuard()) {
         this.admission = admission;
         this.config = config;
         this.guard = guard;
@@ -74,6 +76,23 @@ export class NodeSupervisor {
         signal.throwIfAborted();
         this.admission.assertRunning(job);
         if (!result.ok) throw denied(result.reason);
+    }
+    /** Exit 76 means the guarded controller failed to start DeepSeek and
+     * confirmed shutdown on both ranks. Verify independently under the lease. */
+    async confirmFailedStartup(job: NodeJob, revision: number, result: ProcessResult, signal: AbortSignal) {
+        if (job.kind !== 'lifecycle' || job.lifecycleAction !== 'strix-nixlab1214' ||
+            result.exitCode !== 76 || result.signal || result.timedOut || result.cancelled) return;
+        const start = performance.now();
+        const scoped = AbortSignal.any([signal, this.abort.signal, AbortSignal.timeout(3500)]);
+        for (let pass = 0; pass < 2; pass++) {
+            if (pass) await delay(1000, undefined, { signal: scoped });
+            scoped.throwIfAborted();
+            this.admission.assertRunning(job);
+            if (!await this.guard.confirmStopped(scoped)) return;
+        }
+        scoped.throwIfAborted();
+        if (performance.now() - start >= 3500) return;
+        return this.admission.failStoppedStartup(job, revision);
     }
     start() {
         const schedule = (ms: number) => {

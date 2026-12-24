@@ -39,7 +39,7 @@ export interface StopEngineSpec { url: string; healthUrl: string; secret?: strin
 interface LifecycleControl {
   shutdown?: AbortSignal;
   beforeDispatch?(): Promise<void>;
-  onDispatch(): void;
+  onDispatch(generation?: number): void;
 }
 
 /** Before the POST the caller can still prevent the change. From dispatch on,
@@ -51,9 +51,9 @@ function lifecycleWindow(request: AbortSignal, milliseconds: number, control?: L
   const preflight = AbortSignal.any([request, execution]);
   return {
     preflight,
-    dispatch() {
+    dispatch(generation?: number) {
       preflight.throwIfAborted();
-      control?.onDispatch();
+      control?.onDispatch(generation);
       return control ? execution : preflight;
     }
   };
@@ -130,6 +130,26 @@ async function nodeHeaders(target: URL, secret: string | undefined, signal: Abor
   const state = record(await readJSON(response, signal, 65536));
   if (state.protocol !== 'yed1z-node/1' || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError('The configured node does not confirm durable admission and fencing.');
   return { 'x-yed1z-node-generation': String(state.generation), 'x-yed1z-job-id': operationId };
+}
+/** A failed HTTP exchange cannot establish that an engine stopped. Read the
+ * terminal record written by the guarded bridge after both ranks were checked.
+ * The caller persists the negotiated generation before dispatching the POST. */
+export async function confirmedStrixStop(spec: HttpEngineSpec, operationId: string, generation: number, signal: AbortSignal): Promise<boolean> {
+  if (!spec.nodeProtocol || !spec.switchUrl || !/^life_[0-9a-f]{32}$/.test(operationId) ||
+      !Number.isSafeInteger(generation) || generation < 1) return false;
+  const endpoint = url(spec.switchUrl), secret = switchCredential(spec);
+  if (!secret || endpoint.pathname !== '/node/v1/lifecycle/strix-nixlab1214') return false;
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
+  const response = await pinnedFetch(new URL('/node/v1/jobs/' + operationId, endpoint), {
+    headers: {...auth(secret), 'cache-control': 'no-store'}, signal: bounded
+  });
+  if (response.status !== 200) { await response.body?.cancel(); return false; }
+  const data = record(await readJSON(response, bounded, 65536)), job = record(data.job);
+  return data.generation === generation && job.generation === generation && job.id === operationId &&
+    job.kind === 'lifecycle' && job.lifecycleAction === 'strix-nixlab1214' &&
+    job.status === 'failed' && job.httpStatus === 503 && job.reason === 'NODE_START_FAILED_STOPPED' &&
+    job.reconciliation === undefined && Array.isArray(job.resources) && job.resources.length === 2 &&
+    job.resources[0] === 'strix01-memory' && job.resources[1] === 'strix02-memory';
 }
 /** Reconcile the matching node receipt first. The coordinator must retain its
  * quarantine when the node is unavailable, fenced, or still running. */
@@ -218,7 +238,7 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
         'x-yed1z-residency-revision':String(spec.residency.revision), 'x-yed1z-residency-groups':spec.residency.groups.join(',')
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       if (control?.beforeDispatch) await control.beforeDispatch();
-      scoped = window.dispatch();
+      scoped = window.dispatch(spec.nodeProtocol ? Number(headers['x-yed1z-node-generation']) : undefined);
       const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(secret), ...headers, 'content-type': 'application/json' }, signal: scoped });
       if (!response.ok) {
         await checkRefusal(response, scoped, headers['x-yed1z-job-id']);

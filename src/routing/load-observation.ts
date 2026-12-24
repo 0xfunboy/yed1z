@@ -1,3 +1,4 @@
+import { needsStrixReclaim } from '../strix-cold.ts';
 import { pinnedFetch, readJSON } from '../adapters/http-utils.ts';
 import type { LoadProbe, LoadProbeTarget, PressureProfile, ProviderLoadObservation } from '../load-types.ts';
 export type { LoadProbe, LoadProbeTarget, ProviderLoadObservation } from '../load-types.ts';
@@ -143,6 +144,16 @@ export async function sampleProviderLoad(target: LoadProbeTarget, signal: AbortS
         const payload=await readJSON(response, attempt, 512 * 1024);
         const values = counters(payload, probe);
         let switchProtection: string | undefined;
+        if (probe.pressureProfile==='dual-strix-v1' && target.id==='strix-nixlab1214' && !values.protection && !values.uncertainRequests) {
+            const { nodes } = (payload as {pressure:{nodes:Record<string,unknown>[]}}).pressure;
+            for (const { resident, normalReserveKiB, gpuActiveKiB, reclaimReady } of nodes) {
+                if (typeof resident !== 'string' || !['none','strix-qwen','strix-nixlab1214'].includes(resident) ||
+                    typeof reclaimReady !== 'boolean' || typeof normalReserveKiB !== 'number' || typeof gpuActiveKiB !== 'number' ||
+                    !Number.isSafeInteger(normalReserveKiB) || normalReserveKiB < 0 ||
+                    !Number.isSafeInteger(gpuActiveKiB) || gpuActiveKiB < 0) invalid();
+                if (!reclaimReady && needsStrixReclaim(resident,normalReserveKiB,gpuActiveKiB)) switchProtection='PRESSURE_COLD_NORMAL';
+            }
+        }
         if (probe.pressureProfile==='rtx-3090-v1' && !values.protection) {
             const blocked=(payload as {pressure:{blockedSwitches?:unknown}}).pressure.blockedSwitches;
             if (blocked!==undefined) {
@@ -160,7 +171,9 @@ export async function sampleProviderLoad(target: LoadProbeTarget, signal: AbortS
         return {
             ...base, ...values, ...(switchProtection ? {switchProtection} : {}), status: values.uncertainRequests ? 'unknown' : saturated ? 'busy' : uncertain ? 'unknown' : 'available', observedAt,
             expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-            reason: values.uncertainRequests ? 'Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione.' : values.protection ? protectionReason(values.protection) : switchProtection ? 'Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero.' : saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
+            reason: values.uncertainRequests ? 'Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione.' : values.protection ? protectionReason(values.protection) :
+                switchProtection === 'PRESSURE_COLD_NORMAL' ? 'Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO.' :
+                switchProtection ? 'Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero.' : saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
         };
     } catch (error) {
         signal.throwIfAborted();

@@ -1,4 +1,6 @@
+import { needsStrixReclaim } from './strix-cold.ts';
 import { execFile } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 
 type NodeName = '01-EVO-X3' | '02-EVO-X3';
 type Profile = 'strix-nixlab1214' | 'strix-qwen';
@@ -18,6 +20,7 @@ export interface NodePressureSample {
     swapFreeKiB: number;
     gpuActiveKiB: number;
     normalReserveKiB: number;
+    reclaimReady?: boolean;
     psiFull10: number;
     cpuMilliC: number;
 }
@@ -30,7 +33,7 @@ export interface NodePressureAssessment {
 // Self-contained TypeScript. Type stripping and the production bundle both
 // yield a plain function we can send on stdin to the two managed Node hosts.
 // No HTTP data, credentials or per-call parameters become part of the script.
-async function collect(): Promise<void> {
+async function collect(verifyStop: boolean): Promise<void> {
     const { readFileSync, readdirSync, statSync } = await import('node:fs');
     const { execFileSync } = await import('node:child_process');
     const read = (file: string) => readFileSync(file, 'utf8').trim();
@@ -43,12 +46,13 @@ async function collect(): Promise<void> {
         ? { 'strix-nixlab1214': 'yed1z-evo-resident.service', 'strix-qwen': 'qwen-gufo.service' }
         : { 'strix-nixlab1214': 'yed1z-evo-resident-rank1.service' };
     const guard = 'evo-guard.service';
-    const raw = execFileSync('/usr/bin/systemctl', ['--user', 'show', '-p', 'Id', '-p', 'ActiveState', '--', guard, ...Object.values(units)], {
+    const proofFields = verifyStop ? ['--all', '-p', 'LoadState', '-p', 'Job', '-p', 'MainPID', '-p', 'ControlPID'] : [];
+    const raw = execFileSync('/usr/bin/systemctl', ['--user', 'show', '-p', 'Id', '-p', 'ActiveState', ...proofFields, '--', guard, ...Object.values(units)], {
         timeout: 350, killSignal: 'SIGKILL', encoding: 'utf8', env: { XDG_RUNTIME_DIR: runtime, LC_ALL: 'C' }
     });
     const states = new Map(raw.trim().split('\n\n').map(block => {
         const fields = Object.fromEntries(block.split('\n').map(line => line.split('=')));
-        return [fields.Id, fields.ActiveState];
+        return [fields.Id, fields];
     }));
     const populated = (unit: string) => {
         if (!statSync(app + unit, { throwIfNoEntry: false })) return false;
@@ -56,15 +60,31 @@ async function collect(): Promise<void> {
         if (!/^frozen 0$/m.test(events) || !/^populated [01]$/m.test(events)) throw new Error();
         return /^populated 1$/m.test(events);
     };
-    const guardActive = states.get(guard) === 'active' && populated(guard);
+    const guardActive = states.get(guard)?.ActiveState === 'active' && populated(guard);
     const active: string[] = [];
     for (const [profile, unit] of Object.entries(units)) {
-        const state = states.get(unit);
+        const state = states.get(unit)?.ActiveState;
         const used = populated(unit);
         if (state === 'active' && used) active.push(profile);
         else if (used || (state !== 'inactive' && state !== 'failed')) active.push('transition');
     }
     const resident = active.length > 1 ? 'conflict' : active[0] ?? 'none';
+    let unitsStopped, listenersClear;
+    if (verifyStop) {
+        unitsStopped = Object.values(units).every(unit => {
+            const fields = states.get(unit);
+            // The rank services are transient and are collected on stop.
+            const collected = unit.startsWith('yed1z-evo-resident') && fields?.LoadState === 'not-found' && fields.ActiveState === 'inactive';
+            return (fields?.LoadState === 'loaded' || collected) && fields.Job === '' && fields.MainPID === '0' && fields.ControlPID === '0';
+        });
+        // StrixFold control and data channels, plus the two HTTP engines on rank 0.
+        const ports = [19951, 19952, 19960];
+        if (node === '01-EVO-X3') ports.push(18239, 18562);
+        const filter = ports.map(port => 'sport = :' + port).join(' or ');
+        listenersClear = execFileSync('/usr/bin/ss', ['-H', '-ltn', filter], {
+            timeout: 150, killSignal: 'SIGKILL', encoding: 'utf8', env: { LC_ALL: 'C' }
+        }).trim() === '';
+    }
     const archiving = readdirSync(app).some(unit => /^archivio-(?:evo|gufo)-.*\.service$/.test(unit) && populated(unit));
     const marker = statSync(runtime + '/evo-guard.cooldown', { throwIfNoEntry: false });
     const cooldownSeconds = marker ? Math.max(0, Math.min(600, Math.ceil((marker.mtimeMs + 600000 - Date.now()) / 1000))) : 0;
@@ -84,15 +104,17 @@ async function collect(): Promise<void> {
         return (pages - cma - min) * pageKiB;
     });
     const normalReserveKiB = Math.max(0, Math.min(...margins));
+    const socket = statSync('/run/yed1z-evo-reclaim.sock', { throwIfNoEntry: false });
+    const reclaimReady = socket?.isSocket() === true && socket.uid === uid && (socket.mode & 0o777) === 0o600;
     const mem = Object.fromEntries(Array.from(read('/proc/meminfo').matchAll(/^(\w+):\s+(\d+) kB$/gm), m => [m[1], Number(m[2])]));
     const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read('/proc/pressure/memory'))?.[1]);
-    console.log(JSON.stringify({ node, guardActive, archiving, cooldownSeconds, resident,
+    console.log(JSON.stringify({ node, guardActive, archiving, cooldownSeconds, resident, unitsStopped, listenersClear,
         availableKiB: mem.MemAvailable, freeKiB: mem.MemFree, cmaFreeKiB: mem.CmaFree, swapFreeKiB: mem.SwapFree,
-        gpuActiveKiB: mem.GPUActive, normalReserveKiB, psiFull10, cpuMilliC }));
+        gpuActiveKiB: mem.GPUActive, normalReserveKiB, reclaimReady, psiFull10, cpuMilliC }));
 }
-const script = 'await (' + collect.toString() + ')();\n';
+const script = 'await (' + collect.toString() + ')';
 
-function probe(node: NodeName): Promise<string> {
+function probe(node: NodeName, verifyStop = false, signal?: AbortSignal): Promise<string> {
     const local = node === pair[0];
     const args = local ? ['--input-type=module', '-'] : [
         '-T', '-S', 'none', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=1', '-o', 'ConnectionAttempts=1',
@@ -101,17 +123,19 @@ function probe(node: NodeName): Promise<string> {
     ];
     return new Promise((resolve, reject) => {
         const child = execFile(local ? '/usr/bin/node' : '/usr/bin/ssh', args, {
-            timeout: local ? 650 : 850, killSignal: 'SIGKILL', maxBuffer: 4096,
+            timeout: local ? 650 : 850, killSignal: 'SIGKILL', maxBuffer: 4096, signal,
             env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, encoding: 'utf8'
         }, (err, stdout) => err ? reject(err) : resolve(stdout));
-        child.stdin?.on('error', reject).end(script);
+        child.stdin?.on('error', reject).end(script + (verifyStop ? '(true);\n' : '(false);\n'));
     });
 }
 
 const numeric = ['availableKiB', 'freeKiB', 'cmaFreeKiB', 'swapFreeKiB', 'gpuActiveKiB', 'normalReserveKiB', 'cpuMilliC', 'cooldownSeconds'] as const;
-function parse(node: NodeName, raw: string): NodePressureSample {
+function parse(node: NodeName, raw: string, verifyStop = false): NodePressureSample {
     const s = JSON.parse(raw);
     if (s?.node !== node || typeof s.guardActive !== 'boolean' || typeof s.archiving !== 'boolean' ||
+        (s.reclaimReady !== undefined && typeof s.reclaimReady !== 'boolean') ||
+        (verifyStop && (s.unitsStopped !== true || s.listenersClear !== true)) ||
         !['none', 'transition', 'conflict', 'strix-qwen', 'strix-nixlab1214'].includes(s.resident) ||
         numeric.some(k => !Number.isSafeInteger(s[k]) || s[k] < 0) || s.cooldownSeconds > 600 ||
         !Number.isFinite(s.psiFull10) || s.psiFull10 < 0 || s.psiFull10 > 100 ||
@@ -120,7 +144,7 @@ function parse(node: NodeName, raw: string): NodePressureSample {
     return Object.freeze({ node, guardActive: s.guardActive, archiving: s.archiving, resident: s.resident,
         cooldownSeconds: s.cooldownSeconds, availableKiB: s.availableKiB, freeKiB: s.freeKiB,
         cmaFreeKiB: s.cmaFreeKiB, swapFreeKiB: s.swapFreeKiB, gpuActiveKiB: s.gpuActiveKiB,
-        normalReserveKiB: s.normalReserveKiB, psiFull10: s.psiFull10, cpuMilliC: s.cpuMilliC });
+        normalReserveKiB: s.normalReserveKiB, reclaimReady: s.reclaimReady, psiFull10: s.psiFull10, cpuMilliC: s.cpuMilliC });
 }
 
 function resident(nodes: NodePressureSample[]): Profile | 'none' | 'conflict' {
@@ -158,8 +182,9 @@ function pressure(n: NodePressureSample): string | undefined {
 // after release, just before allocating the new model.
 function cold(n: NodePressureSample, target: Profile): string | undefined {
     if (target === 'strix-qwen' && n.node === pair[1]) return;
-    if (n.resident !== 'none') return;
     const ds = target === 'strix-nixlab1214';
+    if (ds && n.reclaimReady === false && needsStrixReclaim(n.resident,n.normalReserveKiB,n.gpuActiveKiB)) return 'PRESSURE_COLD_NORMAL';
+    if (n.resident !== 'none') return;
     if (n.availableKiB < (ds ? 115 : 100) * GiB || n.availableKiB - n.cmaFreeKiB < (ds ? 102 : 88) * GiB) return 'PRESSURE_COLD_RAM';
     if (n.swapFreeKiB < 4 * GiB) return 'PRESSURE_COLD_SWAP';
     if (n.gpuActiveKiB > 2 * GiB) return 'PRESSURE_COLD_GPU';
@@ -188,6 +213,20 @@ export class NodePressureGuard {
     private cached?: { until: number; nodes: NodePressureSample[] };
 
     constructor(read: typeof probe = probe) { this.read = read; }
+
+    /** Never share a stop proof with a probe already in flight at controller exit.
+     * The OS cooldown and residual pressure still veto any subsequent admission. */
+    async confirmStopped(signal: AbortSignal): Promise<boolean> {
+        const start = performance.now();
+        const samples = Promise.all(pair.map(async node => {
+            try {
+                const s = parse(node, await this.read(node, true, signal), true);
+                return s.guardActive && !s.archiving && s.resident === 'none' && s.gpuActiveKiB <= 2 * GiB;
+            } catch { return false; }
+        }));
+        const result = await Promise.race([samples, delay(1000, undefined, { signal, ref: false })]);
+        return !signal.aborted && performance.now() - start < 1000 && result?.every(Boolean) === true;
+    }
 
     async check(fresh = false, target?: Profile, operation?: 'recipe' | 'inference'): Promise<NodePressureAssessment> {
         // Coalesce all readers, including fresh admissions, but cache measurements

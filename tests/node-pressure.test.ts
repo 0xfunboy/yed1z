@@ -76,7 +76,7 @@ test('a late callback after an event loop stall revokes the previous load snapsh
 test('missing, malformed or conflicting telemetry cannot authorize a dispatch or leak stderr', async () => {
     for (const bad of [undefined, 'private-error', JSON.stringify({ node: '01-EVO-X3', ...idle }), '{}',
         ...[{ availableKiB: null }, { psiFull10: -1 }, { cooldownSeconds: 900 }, { resident: 'other' },
-            { guardActive: 1 }, { normalReserveKiB: 1.5 }, { freeKiB: -1 }, { cpuMilliC: 0 }]
+            { guardActive: 1 }, { normalReserveKiB: 1.5 }, { reclaimReady: 1 }, { freeKiB: -1 }, { cpuMilliC: 0 }]
             .map(overrides => JSON.stringify({ node: '02-EVO-X3', ...idle, ...overrides }))]) {
         const g = new NodePressureGuard(async node => {
             if (node === '01-EVO-X3') return JSON.stringify({ node, ...idle, ...warm, privateKey: 'secret' });
@@ -138,6 +138,48 @@ test('cold starts honor guard-preflight on each required rank including the idle
     assert.equal((await guard({ availableKiB: 100 * GiB, cmaFreeKiB: 12 * GiB }, { availableKiB: 55 * GiB }).check(true, gufo, 'recipe')).ok, true);
     assert.equal((await guard({ availableKiB: 100 * GiB - 1 }).check(true, gufo, 'recipe')).ok, false);
     assert.equal((await guard({ availableKiB: 100 * GiB, cmaFreeKiB: 12 * GiB + 1 }).check(true, gufo, 'recipe')).ok, false);
+});
+
+test('a cold DeepSeek rank without the reclaim socket requires 112 GiB of Normal reserve', async () => {
+    const low = { reclaimReady: false, normalReserveKiB: 112 * GiB - 1 };
+    const available = { ...low, reclaimReady: true };
+    const boundary = { ...low, normalReserveKiB: 112 * GiB };
+    for (const g of [guard(low, available), guard(available, low), guard({ ...warm, resident: gufo }, low)]) {
+        assert.equal((await g.check(true, ds, 'recipe')).reason, 'PRESSURE_COLD_NORMAL');
+        assert.equal((await g.check(true, gufo, 'recipe')).ok, true);
+    }
+    assert.equal((await guard(boundary, available).check(true, ds, 'recipe')).ok, true);
+    assert.equal((await guard({ ...warm, ...low }, { ...warm, ...low }).check(true, ds, 'inference')).ok, true);
+});
+
+test('a shutdown proof needs a new, timely sample with a stopped service and no listener on both ranks', async t => {
+    const clear = { ...idle, unitsStopped: true, listenersClear: true, cooldownSeconds: 600, psiFull10: 6 };
+    const signal = new AbortController().signal;
+    for (const incomplete of [{ unitsStopped: false }, { unitsStopped: undefined }, { listenersClear: false },
+        { listenersClear: 'true' }, { guardActive: false }, { archiving: true }, { resident: 'transition' },
+        { gpuActiveKiB: 2 * GiB + 1 }]) {
+        for (const rank of ['01-EVO-X3', '02-EVO-X3']) {
+            const g = new NodePressureGuard(async node => JSON.stringify({ node, ...clear, ...(node === rank && incomplete) }));
+            assert.equal(await g.confirmStopped(signal), false);
+        }
+    }
+    let now = 0, proofs = 0;
+    t.mock.method(performance, 'now', () => now);
+    const ongoing = Promise.withResolvers<void>();
+    const g = new NodePressureGuard(async (node, proof) => {
+        if (proof) proofs++;
+        else await ongoing.promise;
+        return JSON.stringify({ node, ...clear });
+    });
+    const load = g.check();
+    assert.equal(await g.confirmStopped(signal), true);
+    assert.equal(proofs, 2);
+    ongoing.resolve();
+    await load;
+    const late = g.confirmStopped(signal);
+    now += 1000;
+    assert.equal(await late, false);
+    assert.equal(proofs, 4);
 });
 
 test('the 13:40 signature is refused on either rank before further work is dispatched', async () => {

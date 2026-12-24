@@ -4,7 +4,7 @@ import type { Provider } from './contracts.ts';
 import type { Store } from './store.ts';
 import { AppError, now } from './util.ts';
 import type { Catalog } from './catalog.ts';
-import { LifecycleNotAdmitted, lifecycleSecret, reconcileNodeLifecycle, stopStrataEngine } from './adapters/lifecycle.ts';
+import { confirmedStrixStop, LifecycleNotAdmitted, lifecycleSecret, reconcileNodeLifecycle, stopStrataEngine } from './adapters/lifecycle.ts';
 import { execute } from './execution/index.ts';
 
 export interface LifecycleOperation {
@@ -18,6 +18,7 @@ export interface LifecycleOperation {
     recipeId?: string;
     controlEndpoint?: string;
     nodeProtocol?: boolean;
+    nodeGeneration?: number;
     action?: 'activate' | 'stop';
     state: 'running' | 'completed' | 'uncertain' | 'not_applied' | 'rolled_back';
     instanceId: string;
@@ -65,6 +66,13 @@ export class LifecycleJournal {
         if (current.instanceId !== this.instanceId || current.state !== 'running') throw new AppError(409,'LIFECYCLE_FENCED','La commutazione non appartiene più all’esecutore corrente.');
         this.store.put('lifecycle-operation',{...current,state,updatedAt:now()});
     }
+    recordGeneration(id: string, generation: number): void {
+        const op = this.store.require<LifecycleOperation>('lifecycle-operation',id);
+        if (op.instanceId !== this.instanceId || op.state !== 'running' || op.nodeGeneration !== undefined ||
+            !op.nodeProtocol || !Number.isSafeInteger(generation) || generation < 1)
+            throw new AppError(409,'LIFECYCLE_FENCED','Generazione del nodo non confermata.');
+        this.store.put('lifecycle-operation',{...op,nodeGeneration:generation,updatedAt:now()});
+    }
     uncertain(id: string): void {
         const current = this.store.require<LifecycleOperation>('lifecycle-operation',id);
         if (current.instanceId !== this.instanceId || current.state !== 'running') return;
@@ -78,6 +86,30 @@ export class LifecycleJournal {
         const at=now();
         return this.store.put<LifecycleOperation>('lifecycle-operation',{...current,state:input.outcome,updatedAt:at,reconciliation:{actorId:input.actorId,note:input.note.trim(),executorStopped:true,at}});
     }
+}
+
+// Never infer a successful rollback from health, elapsed time or a missing
+// listener. The node records this special failure only after a fenced stop.
+export async function recoverStoppedStartup(catalog: Catalog, id: string, signal: AbortSignal): Promise<boolean> {
+    const operation = catalog.store.require<LifecycleOperation>('lifecycle-operation',id);
+    if (operation.state !== 'uncertain' || operation.action === 'stop' || !operation.nodeProtocol ||
+        !operation.nodeGeneration || operation.providerId !== 'strix-nixlab1214') return false;
+    const provider = catalog.config.providers.find(p=>p.id === operation.providerId);
+    const spec = provider?.activation;
+    if (provider?.loadProbe?.pressureProfile !== 'dual-strix-v1' || !spec?.switchUrl ||
+        operation.controlEndpoint !== spec.switchUrl || !operation.resources.includes('group:strix01-memory') ||
+        !operation.resources.includes('group:strix02-memory')) return false;
+    if (!await confirmedStrixStop(spec,id,operation.nodeGeneration,signal)) return false;
+    signal.throwIfAborted();
+    const current = catalog.store.require<LifecycleOperation>('lifecycle-operation',id);
+    if (current.state !== 'uncertain' || current.nodeGeneration !== operation.nodeGeneration ||
+        current.instanceId !== operation.instanceId || current.updatedAt !== operation.updatedAt) return false;
+    lifecycleJournal(catalog.store).reconcile(id,{
+        outcome:'rolled_back', actorId:'yed1z:dual-strix-v1', executorStopped:true,
+        note:'Avvio DeepSeek fallito. Il bridge ha verificato l’arresto di entrambi i processi e registrato la pausa di sicurezza nella generazione ' + operation.nodeGeneration + '.'
+    });
+    catalog.loadMonitor.afterRelease(catalog.config.providers.filter(p=>p.loadProbe?.pressureProfile==='dual-strix-v1').map(p=>p.id));
+    return true;
 }
 
 /** One operator action reconciles the remote receipt before clearing central

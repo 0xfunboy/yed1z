@@ -124,15 +124,37 @@ export class NodeAdmission {
             return { job, duplicate: false };
         });
     }
-    assertRunning(expected: NodeJob): void {
+    assertRunning(expected: NodeJob): NodeJob {
         this.current();
         const job = this.get(expected.id);
         if (!job || job.status !== 'running' || job.holder !== this.holder || job.generation !== this.generation || job.requestDigest !== expected.requestDigest)
             throw new NodeAdmissionError(409, 'NODE_FENCED', 'Prenotazione del nodo non più valida.');
+        return job;
     }
     pressureCooldownUntil(): number {
         this.current();
         return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='pressure_cooldown_until'").get()?.value ?? 0);
+    }
+    private startPressureCooldown(): void {
+        this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 600_000));
+    }
+    /** Commit only the live, exclusive startup lease. No previously uncertain
+     * receipt can be rewritten or released through this path. */
+    failStoppedStartup(expected: NodeJob, revision: number): NodeJob {
+        return this.transaction(() => {
+            const job = this.assertRunning(expected);
+            const state = this.snapshot();
+            if (!state.durable || !Number.isSafeInteger(revision) || revision !== state.admissionRevision ||
+                state.activeRequests !== 1 || state.uncertainRequests || state.queuedRequests ||
+                job.kind !== 'lifecycle' || job.lifecycleAction !== 'strix-nixlab1214' ||
+                job.resources.length !== 2 || job.resources[0] !== 'strix01-memory' || job.resources[1] !== 'strix02-memory')
+                throw new NodeAdmissionError(409, 'NODE_FENCED', 'Prenotazione esclusiva Dual Strix non confermata.');
+            const receipt: NodeJob = { ...job, status: 'failed', reason: 'NODE_START_FAILED_STOPPED',
+                httpStatus: 503, updatedAt: new Date().toISOString() };
+            this.startPressureCooldown();
+            this.put(receipt);
+            return receipt;
+        });
     }
     settle(id: string, status: Exclude<NodeJobStatus, 'running'>, details: Pick<NodeJob, 'reason' | 'resultDigest' | 'httpStatus'> = {}): void {
         if (this.closed) return;
@@ -140,9 +162,7 @@ export class NodeAdmission {
             this.current();
             const job = this.get(id);
             if (!job || job.generation !== this.generation || job.holder !== this.holder || job.status !== 'running') return;
-            if (job.lifecycleAction === 'pressure-release' && status === 'completed') {
-                this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 600_000));
-            }
+            if (job.lifecycleAction === 'pressure-release' && status === 'completed') this.startPressureCooldown();
             this.put({ ...job, ...details, status, updatedAt: new Date().toISOString() });
         });
     }

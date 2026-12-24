@@ -25,7 +25,7 @@ import { InferenceLoadMonitor } from './inference-load.ts';
 import { inferenceSourceAllowed, localInferenceSource } from './inference-sources.ts';
 import { builtInLocalReasoning } from './model-reasoning.ts';
 import { orderedReasoningEfforts } from './shared/reasoning.ts';
-import { lifecycleJournal,lifecycleResources } from './lifecycle-journal.ts';
+import { lifecycleJournal,lifecycleResources,recoverStoppedStartup } from './lifecycle-journal.ts';
 import type { ProviderLoadObservation } from './load-types.ts';
 import { QuotaCredits } from './quota-credit.ts';
 import { effectiveAccessPolicy, isAccessQuarantined, providerAccessFailure } from './provider-access.ts';
@@ -994,7 +994,11 @@ export class Catalog {
                     if (signal.aborted) return;
                     if (delegated && status==='switching') onStatus('Attivazione del modello configurato');
                     onStatus(status);
-                }, { shutdown: lifecycleSignal ?? this.shutdown, onDispatch: () => { httpDispatched = true; } });
+                }, { shutdown: lifecycleSignal ?? this.shutdown, onDispatch: generation => {
+                    if (generation !== undefined && providerId === 'strix-nixlab1214' && configured.loadProbe?.pressureProfile === 'dual-strix-v1')
+                        journal.recordGeneration(operationId,generation);
+                    httpDispatched = true;
+                } });
             }
             else {
                 // The controller owns the cold launch until readiness, even after the HTTP client disconnects.
@@ -1013,7 +1017,12 @@ export class Catalog {
             }
             if (operation) {
                 if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, 'not_applied');
-                else journal.uncertain(operation.id);
+                else {
+                    journal.uncertain(operation.id);
+                    if (httpDispatched && providerId === 'strix-nixlab1214' &&
+                        await recoverStoppedStartup(this,operation.id,lifecycleSignal ?? this.shutdown ?? signal).catch(()=>false))
+                        throw new AppError(503,'NODE_START_FAILED_STOPPED','Avvio DeepSeek interrotto prima dell’inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.');
+                }
             }
             throw error;
         }

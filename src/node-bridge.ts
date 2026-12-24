@@ -17,8 +17,7 @@ import { CudaSupervisor } from './cuda-supervisor.ts';
 import { nodeSecret } from './node-secret.ts';
 import { nodeEngineSpec, ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
 import { nativeAdmissionServer, type NativeAdmissionConfig } from './native-admission.ts';
-import { NodeSupervisor, reservedCommand, validateDomain, type PressureConfig } from './node-supervisor.ts';
-import type { NodePressureGuard } from './node-pressure.ts';
+import { NodeSupervisor, reservedCommand, validateDomain, type PressureConfig, type StrixGuard } from './node-supervisor.ts';
 import { NodeAdmission, NodeAdmissionError, type NodeJob, type NodeResource } from './node-admission.ts';
 
 const openAI = new Map([['/v1/models','GET'],['/v1/chat/completions','POST'],['/v1/embeddings','POST'],['/v1/responses','POST']]);
@@ -197,7 +196,7 @@ function upstreamKey(item:EngineUpstream) {
     }
     return item.secretEnv?process.env[item.secretEnv]:undefined;
 }
-export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePressureGuard, 'check'>, hardware?:typeof readCudaHardware) {
+export function createNodeBridge(options: NodeBridgeOptions, guard?: StrixGuard, hardware?:typeof readCudaHardware) {
     validateDomain(options);
     if (!['openai', 'ollama'].includes(options.kind)) throw new Error('Protocollo nodo non valido.');
     const upstream = endpoint(options.upstream);
@@ -255,7 +254,8 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
             if (jobRoute) {
                 const found = admission.get(jobRoute[1]);
                 if (!found) throw new NodeAdmissionError(404, 'NODE_JOB', 'Lavoro non trovato.');
-                if (req.method === 'GET' && !jobRoute[2]) { json({ job: found, generation: admission.generation }); return; }
+                // A superseded bridge cannot attest to a receipt in its old generation.
+                if (req.method === 'GET' && !jobRoute[2]) { json({ job: found, generation: admission.snapshot().generation }); return; }
                 if (req.method !== 'POST' || !jobRoute[2]) throw new NodeAdmissionError(405, 'NODE_METHOD', 'Metodo non ammesso.');
                 if (!isAdmin) throw new NodeAdmissionError(403, 'NODE_CONTROL_AUTH', 'Chiave di controllo operatore richiesta.');
                 const expectedGeneration = generation(req, true)!;
@@ -316,6 +316,7 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
                 }
                 else if (!await isEngineReady(action.readiness,signal)) {
                     if (supervisor) await supervisor.authorize(job,actionRoute[1],signal);
+                    const revision = supervisor && admission.snapshot().admissionRevision;
                     beforeDispatch = false;
                     const result=await runProcess(supervisor ? reservedCommand(job,action.argv) : action.argv,{cwd:action.cwd,signal,timeoutMs:action.readiness.timeoutMs ?? 300000});
                     // The guarded controller reserves exit 75 for a veto before
@@ -324,7 +325,13 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
                         beforeDispatch = true;
                         throw new NodeAdmissionError(503,'NODE_BUSY','Il controller ha rifiutato il cambio prima di avviare o fermare un modello.');
                     }
-                    if (!result.ok) throw new Error('La ricetta registrata del motore non si è conclusa.');
+                    if (!result.ok) {
+                        const stopped = supervisor && revision !== undefined && await supervisor.confirmFailedStartup(job, revision, result, signal);
+                        if (!stopped) throw new Error('La ricetta registrata del motore non si è conclusa.');
+                        fail(503, 'NODE_START_FAILED_STOPPED', 'Avvio di DeepSeek fallito. I motori sono fermi su entrambi i nodi. Pausa di sicurezza di 10 minuti.',
+                            { operationId: stopped.id, terminationConfirmed: true, job: stopped });
+                        return;
+                    }
                     await waitEngineReady(action.readiness,signal);
                 }
                 if(native)await native.confirmDelegate(job,signal,nativeDispatched);

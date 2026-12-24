@@ -517,3 +517,32 @@ test('missing telemetry cannot bypass chat deadlines, cancellation or probe fail
     assert.equal(probes,1);
     assert.equal(f.scheduler.snapshot().gpu ?? 0,0);
 });
+
+test('DeepSeek cold reserve is checked on both EVOs without blocking Gufo or an already hot model', async t => {
+    const dual = bridgeLoad('dual-strix-v1');
+    const url = await http(t, (_req, res) => res.end(JSON.stringify(dual)));
+    const ds = { ...target(url, {pressureProfile:'dual-strix-v1'}), id:'strix-nixlab1214' };
+    const gufo = {...ds,id:'strix-qwen'};
+    const read = () => sampleProviderLoad(ds, signal());
+    assert.equal((await read()).status,'unknown');
+    const gib = 1024 ** 2;
+    const [a,b] = dual.pressure.nodes.map(n => Object.assign(n, {resident:'none',normalReserveKiB:112*gib,gpuActiveKiB:0,reclaimReady:false}));
+    assert.equal((await read()).status,'available');
+    b.normalReserveKiB--;
+    const hold = await read();
+    assert.equal(hold.status,'busy');
+    assert.equal(hold.switchProtection,'PRESSURE_COLD_NORMAL');
+    assert.match(hold.reason,/DeepSeek/);
+    assert.equal((await sampleProviderLoad(gufo,signal())).status,'available');
+    b.reclaimReady = true;
+    assert.equal((await read()).status,'available');
+    a.resident='strix-qwen'; a.normalReserveKiB=70*gib; a.gpuActiveKiB=30*gib;
+    assert.equal((await read()).status,'busy');
+    a.gpuActiveKiB=44*gib;
+    assert.equal((await read()).status,'available');
+    a.resident=b.resident='strix-nixlab1214';
+    a.normalReserveKiB=b.normalReserveKiB=gib;
+    assert.equal((await read()).status,'available');
+    dual.uncertainRequests=1;
+    assert.equal((await read()).status,'unknown');
+});

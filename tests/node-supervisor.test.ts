@@ -187,6 +187,145 @@ test('cold Qwen takes one leased recipe, explicit preflight veto is retryable, a
     assert.equal((await launch('no-replay')).status,423);
 });
 
+async function failedStartup(t:test.TestContext, guard:NodePressureGuard, target='strix-nixlab1214', exit=76) {
+    const upstream = await listen(t,createServer((_req,res)=>res.end('{"data":[]}')));
+    const {options} = fixture(t,upstream+'/v1');
+    const recipe = options.lifecycleActions![target];
+    assert.equal(recipe.kind,'recipe');
+    recipe.argv = [process.execPath,'-e','process.exit('+exit+')'];
+    const server = createNodeBridge(options,guard);
+    const base = await listen(t,server);
+    const headers = {authorization:'Bearer '+adminToken,'x-yed1z-node-generation':'1','x-yed1z-job-id':'cold'};
+    const launch = () => fetch(base+'/node/v1/lifecycle/'+target,{method:'POST',headers});
+    return {options,server,base,headers,launch};
+}
+
+test('confirmed DeepSeek shutdown records a terminal failure and restart-safe cooldown under the original lease', async t=>{
+    const seen:string[] = [];
+    const begun = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+    const guard = new NodePressureGuard(async (node,proof)=>{
+        if (proof) {
+            seen.push(node);
+            begun.resolve();
+            await finish.promise;
+        }
+        return JSON.stringify({...sample(node),resident:'none',
+            ...(proof && {unitsStopped:true,listenersClear:true,cooldownSeconds:600})});
+    });
+    const {options,server,base,headers,launch} = await failedStartup(t,guard);
+    const pending = launch();
+    await begun.promise;
+    assert.equal((await inference(base,'cannot-race')).status,503);
+    assert.equal(server.admission.snapshot().admissionRevision,1);
+    assert.equal(server.admission.get('cold')?.status,'running');
+    const before = Date.now();
+    finish.resolve();
+    const response = await pending;
+    assert.equal(response.status,503);
+    assert.equal(response.headers.get('x-yed1z-not-dispatched'),null);
+    assert.deepEqual(seen,['01-EVO-X3','02-EVO-X3','01-EVO-X3','02-EVO-X3']);
+    const result = await response.json();
+    assert.equal(result.error.code,'NODE_START_FAILED_STOPPED');
+    assert.equal(result.terminationConfirmed,true);
+    assert.equal(result.admitted,undefined);
+    assert.equal(result.operationId,'cold');
+    assert.equal(result.job.status,'failed');
+    assert.equal(result.job.httpStatus,503);
+    assert.equal(result.job.reason,result.error.code);
+    assert.equal(result.job.lifecycleAction,'strix-nixlab1214');
+    assert.deepEqual(result.job.resources,groupIds);
+    const receipt = await (await fetch(base+'/node/v1/jobs/cold',{headers})).json();
+    assert.deepEqual(receipt,{job:result.job,generation:1});
+    assert.equal((await launch()).status,409);
+    const state = await (await fetch(base+'/load',{headers})).json();
+    assert.equal(state.uncertainRequests,0);
+    assert.equal(state.activeRequests,0);
+    assert.equal(state.capacity,0);
+    assert.equal(state.pressure.reason,'PRESSURE_RECOVERY');
+    const resume = server.admission.pressureCooldownUntil();
+    assert.ok(resume >= before + 600000 && resume <= Date.now() + 600000);
+    const restarted = new NodeAdmission(options.admission!.statePath,options.admission!.resources);
+    t.after(()=>restarted.close());
+    assert.equal(restarted.pressureCooldownUntil(),resume);
+    assert.deepEqual(restarted.get('cold'),result.job);
+    assert.equal((await fetch(base+'/node/v1/jobs/cold',{headers})).status,409);
+});
+
+test('a different recipe, generic process error, timeout or returning listener preserves quarantine', async t=>{
+    for (const [target,exit,expected] of [['strix-qwen',76,0],['strix-nixlab1214',1,0],['strix-nixlab1214',76,4]] as const) {
+        let probes = 0;
+        const guard = new NodePressureGuard(async (node,proof)=>{
+            if (proof) probes++;
+            return JSON.stringify({...sample(node),resident:'none',unitsStopped:true,listenersClear:probes !== 4});
+        });
+        const {server,launch} = await failedStartup(t,guard,target,exit);
+        const response = await launch();
+        assert.equal(response.status,502);
+        assert.equal((await response.json()).terminationConfirmed,undefined);
+        assert.equal(probes,expected);
+        assert.equal(server.admission.get('cold')?.status,'uncertain');
+        assert.equal(server.admission.pressureCooldownUntil(),0);
+    }
+    let probes = 0;
+    const guard = new NodePressureGuard(async (node,proof)=>{
+        if (proof) probes++;
+        return JSON.stringify({...sample(node),resident:'none',unitsStopped:true,listenersClear:true});
+    });
+    const {options,server,launch} = await failedStartup(t,guard);
+    const recipe = options.lifecycleActions!['strix-nixlab1214'];
+    assert.equal(recipe.kind,'recipe');
+    recipe.argv = [process.execPath,'-e',"process.on('SIGTERM',()=>process.exit(76));setInterval(()=>{},1000)"];
+    recipe.readiness.timeoutMs = 200;
+    assert.equal((await launch()).status,502);
+    assert.equal(server.admission.get('cold')?.status,'uncertain');
+    assert.equal(probes,0);
+});
+
+test('a cancellation or new owner during shutdown verification cannot release the lease', async t=>{
+    for (const cancel of [true,false]) {
+        const begun = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+        const guard = new NodePressureGuard(async (node,proof)=>{
+            if (proof) { begun.resolve(); await finish.promise; }
+            return JSON.stringify({...sample(node),resident:'none',unitsStopped:true,listenersClear:true});
+        });
+        const {options,server,base,headers,launch} = await failedStartup(t,guard);
+        const pending = launch();
+        await begun.promise;
+        let owner = server.admission;
+        if (cancel) {
+            const response = await fetch(base+'/node/v1/jobs/cold/cancel',{method:'POST',headers});
+            assert.equal((await response.json()).terminationConfirmed,false);
+        } else {
+            owner = new NodeAdmission(options.admission!.statePath,options.admission!.resources);
+            t.after(()=>owner.close());
+        }
+        finish.resolve();
+        const response = await pending;
+        assert.equal(response.status,cancel ? 502 : 409);
+        assert.equal((await response.json()).terminationConfirmed,undefined);
+        assert.equal(owner.get('cold')?.status,'uncertain');
+        assert.equal(owner.pressureCooldownUntil(),0);
+    }
+});
+
+test('shutdown settlement rejects an inference, a different admission revision or an already quarantined receipt', t=>{
+    const {options} = fixture(t,'http://127.0.0.1');
+    const state = new NodeAdmission(options.admission!.statePath,options.admission!.resources);
+    t.after(()=>state.close());
+    const requestDigest = 'b'.repeat(64);
+    const run = state.begin({kind:'inference',requestDigest}).job;
+    const revision = state.snapshot().admissionRevision;
+    assert.throws(()=>state.failStoppedStartup(run,revision),{code:'NODE_FENCED'});
+    assert.equal(state.get(run.id)?.status,'running');
+    state.settle(run.id,'completed');
+    const startup = state.begin({kind:'lifecycle',lifecycleAction:'strix-nixlab1214',requestDigest}).job;
+    assert.throws(()=>state.failStoppedStartup(startup,revision),{code:'NODE_FENCED'});
+    state.settle(startup.id,'uncertain');
+    assert.throws(()=>state.failStoppedStartup(startup,state.snapshot().admissionRevision),{code:'NODE_FENCED'});
+    assert.equal(state.get(startup.id)?.status,'uncertain');
+    assert.equal(state.pressureCooldownUntil(),0);
+});
+
 test('warm distributed inference checks both native counters before a single SSE dispatch', async t=>{
     let queued=1, posts=0;
     const upstream=await listen(t,createServer((req,res)=>{
