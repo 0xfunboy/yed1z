@@ -1,9 +1,9 @@
 // src/node-bridge.ts
 import { createServer as createServer2 } from "node:http";
-import { timingSafeEqual as timingSafeEqual2, createHash as createHash3 } from "node:crypto";
+import { timingSafeEqual as timingSafeEqual2, createHash as createHash4 } from "node:crypto";
 import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
-import path2 from "node:path";
+import path3 from "node:path";
 import { Readable as Readable2, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
@@ -945,6 +945,7 @@ var NodeAdmission = class {
       this.current();
       if (input.expectedGeneration !== void 0 && input.expectedGeneration !== this.generation) throw new NodeAdmissionError(409, "NODE_FENCED", "La generazione del nodo \xE8 cambiata: rileggere stato e ricevuta.");
       const id = input.id ?? randomUUID2();
+      if (input.lifecycleAction !== void 0 && (input.kind !== "lifecycle" || !validId(input.lifecycleAction))) throw new NodeAdmissionError(400, "NODE_JOB", "Ricetta non valida.");
       if (!validId(id) || !/^[a-f0-9]{64}$/.test(input.requestDigest) || !["inference", "embedding", "lifecycle"].includes(input.kind)) throw new NodeAdmissionError(400, "NODE_JOB", "Identit\xE0 o digest del lavoro non valido.");
       const resources = [...new Set(input.resources ?? this.resources.map((r) => r.id))].sort();
       if (!resources.length || resources.some((id2) => !this.resources.some((r) => r.id === id2))) throw new NodeAdmissionError(400, "NODE_RESOURCE", "La richiesta usa risorse non registrate.");
@@ -966,10 +967,20 @@ var NodeAdmission = class {
         throw new NodeAdmissionError(409, "RESIDENCY_CHANGED", "Risorse o ammissioni cambiate dopo la verifica di residenza.");
       this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('admission_revision',?)").run(String(revision + 1));
       const timestamp = (/* @__PURE__ */ new Date()).toISOString();
-      const job = { id, ...input.source ? { source: input.source } : {}, generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: "running", createdAt: timestamp, updatedAt: timestamp };
+      const job = { id, ...input.source ? { source: input.source } : {}, generation: this.generation, holder: this.holder, kind: input.kind, ...input.lifecycleAction ? { lifecycleAction: input.lifecycleAction } : {}, resources, requestDigest: input.requestDigest, status: "running", createdAt: timestamp, updatedAt: timestamp };
       this.put(job);
       return { job, duplicate: false };
     });
+  }
+  assertRunning(expected2) {
+    this.current();
+    const job = this.get(expected2.id);
+    if (!job || job.status !== "running" || job.holder !== this.holder || job.generation !== this.generation || job.requestDigest !== expected2.requestDigest)
+      throw new NodeAdmissionError(409, "NODE_FENCED", "Prenotazione del nodo non pi\xF9 valida.");
+  }
+  pressureCooldownUntil() {
+    this.current();
+    return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='pressure_cooldown_until'").get()?.value ?? 0);
   }
   settle(id, status, details = {}) {
     if (this.closed) return;
@@ -977,6 +988,9 @@ var NodeAdmission = class {
       this.current();
       const job = this.get(id);
       if (!job || job.generation !== this.generation || job.holder !== this.holder || job.status !== "running") return;
+      if (job.lifecycleAction === "pressure-release" && status === "completed") {
+        this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 6e5));
+      }
       this.put({ ...job, ...details, status, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
     });
   }
@@ -1241,11 +1255,342 @@ function nativeAdmissionServer(admission, config) {
   return { server, delegate, confirmDelegate, revoke };
 }
 
+// src/node-supervisor.ts
+import { createHash as createHash3 } from "node:crypto";
+import path2 from "node:path";
+
+// src/node-pressure.ts
+import { execFile as execFile2 } from "node:child_process";
+var pair = ["01-EVO-X3", "02-EVO-X3"];
+var GiB = 1024 * 1024;
+async function collect() {
+  const { readFileSync: readFileSync3, readdirSync: readdirSync2, statSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const read2 = (file) => readFileSync3(file, "utf8").trim();
+  const node = read2("/proc/sys/kernel/hostname");
+  const uid = process.getuid();
+  const runtime = "/run/user/" + uid;
+  const app = "/sys/fs/cgroup/user.slice/user-" + uid + ".slice/user@" + uid + ".service/app.slice/";
+  if (!statSync(runtime).isDirectory()) throw new Error();
+  const units = node === "01-EVO-X3" ? { "strix-nixlab1214": "yed1z-evo-resident.service", "strix-qwen": "qwen-gufo.service" } : { "strix-nixlab1214": "yed1z-evo-resident-rank1.service" };
+  const guard = "evo-guard.service";
+  const raw = execFileSync("/usr/bin/systemctl", ["--user", "show", "-p", "Id", "-p", "ActiveState", "--", guard, ...Object.values(units)], {
+    timeout: 350,
+    killSignal: "SIGKILL",
+    encoding: "utf8",
+    env: { XDG_RUNTIME_DIR: runtime, LC_ALL: "C" }
+  });
+  const states = new Map(raw.trim().split("\n\n").map((block) => {
+    const fields = Object.fromEntries(block.split("\n").map((line) => line.split("=")));
+    return [fields.Id, fields.ActiveState];
+  }));
+  const populated = (unit) => {
+    if (!statSync(app + unit, { throwIfNoEntry: false })) return false;
+    const events = read2(app + unit + "/cgroup.events");
+    if (!/^frozen 0$/m.test(events) || !/^populated [01]$/m.test(events)) throw new Error();
+    return /^populated 1$/m.test(events);
+  };
+  const guardActive = states.get(guard) === "active" && populated(guard);
+  const active2 = [];
+  for (const [profile, unit] of Object.entries(units)) {
+    const state = states.get(unit);
+    const used = populated(unit);
+    if (state === "active" && used) active2.push(profile);
+    else if (used || state !== "inactive" && state !== "failed") active2.push("transition");
+  }
+  const resident2 = active2.length > 1 ? "conflict" : active2[0] ?? "none";
+  const archiving = readdirSync2(app).some((unit) => /^archivio-(?:evo|gufo)-.*\.service$/.test(unit) && populated(unit));
+  const marker = statSync(runtime + "/evo-guard.cooldown", { throwIfNoEntry: false });
+  const cooldownSeconds = marker ? Math.max(0, Math.min(600, Math.ceil((marker.mtimeMs + 6e5 - Date.now()) / 1e3))) : 0;
+  const sensors = "/sys/class/hwmon/";
+  const cpu = readdirSync2(sensors).find((hw) => read2(sensors + hw + "/name") === "k10temp");
+  if (!cpu || read2(sensors + cpu + "/temp1_label") !== "Tctl") throw new Error();
+  const cpuMilliC = Number(read2(sensors + cpu + "/temp1_input"));
+  const pageKiB = Number(execFileSync("/usr/bin/getconf", ["PAGESIZE"], { timeout: 100, encoding: "utf8" })) / 1024;
+  const zones = read2("/proc/zoneinfo").split(/^Node /m).filter((block) => /^\d+, zone\s+Normal$/m.test(block));
+  const margins = zones.map((block) => {
+    const pages = Number(/^\s*pages free\s+(\d+)$/m.exec(block)?.[1]);
+    const cma = Number(/^\s*nr_free_cma\s+(\d+)$/m.exec(block)?.[1]);
+    const min = Number(/^\s*min\s+(\d+)$/m.exec(block)?.[1]);
+    return (pages - cma - min) * pageKiB;
+  });
+  const normalReserveKiB = Math.max(0, Math.min(...margins));
+  const mem = Object.fromEntries(Array.from(read2("/proc/meminfo").matchAll(/^(\w+):\s+(\d+) kB$/gm), (m) => [m[1], Number(m[2])]));
+  const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read2("/proc/pressure/memory"))?.[1]);
+  console.log(JSON.stringify({
+    node,
+    guardActive,
+    archiving,
+    cooldownSeconds,
+    resident: resident2,
+    availableKiB: mem.MemAvailable,
+    freeKiB: mem.MemFree,
+    cmaFreeKiB: mem.CmaFree,
+    swapFreeKiB: mem.SwapFree,
+    gpuActiveKiB: mem.GPUActive,
+    normalReserveKiB,
+    psiFull10,
+    cpuMilliC
+  }));
+}
+var script = "await (" + collect.toString() + ")();\n";
+function probe(node) {
+  const local = node === pair[0];
+  const args = local ? ["--input-type=module", "-"] : [
+    "-T",
+    "-S",
+    "none",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=1",
+    "-o",
+    "ConnectionAttempts=1",
+    "-o",
+    "StrictHostKeyChecking=yes",
+    "-o",
+    "UpdateHostKeys=no",
+    "-o",
+    "ClearAllForwardings=yes",
+    "-o",
+    "ForwardAgent=no",
+    "02-evo-x3-tb",
+    "/usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/node --input-type=module -"
+  ];
+  return new Promise((resolve, reject) => {
+    const child = execFile2(local ? "/usr/bin/node" : "/usr/bin/ssh", args, {
+      timeout: local ? 650 : 850,
+      killSignal: "SIGKILL",
+      maxBuffer: 4096,
+      env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
+      encoding: "utf8"
+    }, (err, stdout) => err ? reject(err) : resolve(stdout));
+    child.stdin?.on("error", reject).end(script);
+  });
+}
+var numeric2 = ["availableKiB", "freeKiB", "cmaFreeKiB", "swapFreeKiB", "gpuActiveKiB", "normalReserveKiB", "cpuMilliC", "cooldownSeconds"];
+function parse(node, raw) {
+  const s = JSON.parse(raw);
+  if (s?.node !== node || typeof s.guardActive !== "boolean" || typeof s.archiving !== "boolean" || !["none", "transition", "conflict", "strix-qwen", "strix-nixlab1214"].includes(s.resident) || numeric2.some((k) => !Number.isSafeInteger(s[k]) || s[k] < 0) || s.cooldownSeconds > 600 || !Number.isFinite(s.psiFull10) || s.psiFull10 < 0 || s.psiFull10 > 100 || s.cpuMilliC < 1e3 || s.cpuMilliC > 14e4) throw new Error("Invalid node sample");
+  return Object.freeze({
+    node,
+    guardActive: s.guardActive,
+    archiving: s.archiving,
+    resident: s.resident,
+    cooldownSeconds: s.cooldownSeconds,
+    availableKiB: s.availableKiB,
+    freeKiB: s.freeKiB,
+    cmaFreeKiB: s.cmaFreeKiB,
+    swapFreeKiB: s.swapFreeKiB,
+    gpuActiveKiB: s.gpuActiveKiB,
+    normalReserveKiB: s.normalReserveKiB,
+    psiFull10: s.psiFull10,
+    cpuMilliC: s.cpuMilliC
+  });
+}
+function resident(nodes) {
+  const [a, b] = nodes;
+  if (a?.node !== pair[0] || b?.node !== pair[1]) return "conflict";
+  if (a.resident === "strix-nixlab1214" && b.resident === a.resident) return a.resident;
+  if (b.resident === "none" && (a.resident === "none" || a.resident === "strix-qwen")) return a.resident;
+  return "conflict";
+}
+function unavailable(nodes) {
+  if (nodes.length !== 2) return nodes[0]?.node === pair[0] ? "PRESSURE_SAMPLE_02" : "PRESSURE_SAMPLE_01";
+  if (nodes.some((n) => !n.guardActive)) return "PRESSURE_GUARD";
+  if (nodes.some((n) => n.cooldownSeconds)) return "PRESSURE_COOLDOWN";
+  if (nodes.some((n) => n.archiving)) return "PRESSURE_ARCHIVE";
+  if (resident(nodes) === "conflict") return "PRESSURE_RESIDENT_CONFLICT";
+}
+function pressure(n) {
+  const net = n.availableKiB - n.cmaFreeKiB;
+  const spare = n.freeKiB - n.cmaFreeKiB;
+  if (n.cpuMilliC >= 95e3) return "PRESSURE_THERMAL";
+  if (n.gpuActiveKiB >= 110 * GiB || n.gpuActiveKiB >= 107 * GiB && n.cmaFreeKiB > 5 * GiB && net < 3 * GiB) return "PRESSURE_GPU";
+  if (n.normalReserveKiB === 0 || n.normalReserveKiB < 256 * 1024 && (net < 2 * GiB || n.psiFull10 >= 1 || n.swapFreeKiB < 2 * GiB)) return "PRESSURE_NORMAL";
+  if (n.availableKiB < 8 * GiB || net < 1.5 * GiB && spare < 2 * GiB) return "PRESSURE_RAM";
+  if (n.psiFull10 >= 0.5 && n.swapFreeKiB < 3.25 * GiB && n.availableKiB < 18 * GiB || n.psiFull10 >= 5 || n.psiFull10 >= 1 && (n.swapFreeKiB < 4 * GiB || n.availableKiB < 18 * GiB || net < 5 * GiB)) return "PRESSURE_PSI";
+  if (n.swapFreeKiB < 2 * GiB && n.availableKiB < 18 * GiB) return "PRESSURE_SWAP";
+}
+function cold(n, target) {
+  if (target === "strix-qwen" && n.node === pair[1]) return;
+  if (n.resident !== "none") return;
+  const ds = target === "strix-nixlab1214";
+  if (n.availableKiB < (ds ? 115 : 100) * GiB || n.availableKiB - n.cmaFreeKiB < (ds ? 102 : 88) * GiB) return "PRESSURE_COLD_RAM";
+  if (n.swapFreeKiB < 4 * GiB) return "PRESSURE_COLD_SWAP";
+  if (n.gpuActiveKiB > 2 * GiB) return "PRESSURE_COLD_GPU";
+  if (n.psiFull10 >= 1) return "PRESSURE_COLD_PSI";
+}
+function hasResident({ nodes }) {
+  const profile = resident(nodes);
+  return profile !== "none" && profile !== "conflict";
+}
+function shouldDrain({ nodes, ok, reason }) {
+  return !ok && !unavailable(nodes) && nodes.some((n) => n.resident !== "none" && pressure(n) === reason);
+}
+function assess(nodes, target, operation) {
+  let reason = unavailable(nodes) || nodes.map(pressure).find(Boolean);
+  if (!reason && target && operation === "inference" && target !== resident(nodes)) reason = "PRESSURE_RESIDENT_MISMATCH";
+  if (!reason && target && operation === "recipe") reason = nodes.map((n) => cold(n, target)).find(Boolean);
+  return { ok: !reason, reason: reason ?? "OK", nodes: [...nodes] };
+}
+var NodePressureGuard = class {
+  read;
+  pending;
+  cached;
+  constructor(read2 = probe) {
+    this.read = read2;
+  }
+  async check(fresh = false, target, operation) {
+    const now = performance.now();
+    if (!this.pending && !fresh && this.cached && this.cached.until > now) return assess(this.cached.nodes, target, operation);
+    this.pending ??= Promise.all(pair.map(async (node) => {
+      try {
+        return parse(node, await this.read(node));
+      } catch {
+        return void 0;
+      }
+    })).then((samples) => {
+      if (performance.now() - now >= 1e3) {
+        this.cached = void 0;
+        return void 0;
+      }
+      const nodes2 = samples.filter((s) => !!s);
+      this.cached = { nodes: nodes2, until: now + 2e3 };
+      return nodes2;
+    }).finally(() => {
+      this.pending = void 0;
+    });
+    const nodes = await this.pending;
+    return nodes ? assess(nodes, target, operation) : { ok: false, reason: "PRESSURE_SAMPLE_STALE", nodes: [] };
+  }
+};
+
+// src/node-supervisor.ts
+var targets = ["strix-qwen", "strix-nixlab1214"];
+function validateDomain(options) {
+  const config = options.pressureGuard;
+  if (config === void 0) return;
+  const admission = options.admission;
+  const ids = ["strix01-memory", "strix02-memory"];
+  const pair2 = (groups) => !!groups && groups.length === 2 && ids.every((id) => groups.includes(id));
+  if (config?.profile !== "dual-strix-v1" || !admission?.statePath || admission.statePath === ":memory:" || !pair2(admission.resources?.map((r) => r.id)) || admission.resources.some((r) => r.capacity !== 1) || !pair2(options.inferenceResources) || options.nativeAdmission || options.modelUpstreams || options.kind !== "openai" || !options.adminToken || Object.keys(options.engineMounts ?? {}).length !== targets.length || Object.keys(options.lifecycleActions ?? {}).length !== targets.length || targets.some((id) => !pair2(options.engineMounts?.[id]?.resources) || !pair2(options.lifecycleActions?.[id]?.resources) || options.lifecycleActions?.[id]?.kind !== "recipe") || !Array.isArray(config.release?.argv) || !config.release.argv.every((v) => typeof v === "string" && v && !v.includes("\0")) || !path2.isAbsolute(config.release.argv[0] ?? "") || !path2.isAbsolute(config.release.cwd))
+    throw new Error("Dominio Dual Strix incompleto. Servono due risorse esclusive, journal persistente e ricette registrate.");
+}
+function reservedCommand(job, argv) {
+  if (!job.lifecycleAction || job.kind !== "lifecycle") throw new Error("Prenotazione ricetta mancante.");
+  return [
+    "/usr/bin/env",
+    "YED1Z_ADMITTED_JOB=" + job.id,
+    "YED1Z_ADMITTED_GENERATION=" + job.generation,
+    "YED1Z_ADMITTED_ACTION=" + job.lifecycleAction,
+    ...argv
+  ];
+}
+var NodeSupervisor = class {
+  timer;
+  abort = new AbortController();
+  pressureSince;
+  lastPressure;
+  previousSignal = "";
+  admission;
+  guard;
+  config;
+  constructor(admission, config, guard = new NodePressureGuard()) {
+    this.admission = admission;
+    this.config = config;
+    this.guard = guard;
+  }
+  async sample(fresh, target, operation) {
+    const sample = await this.guard.check(fresh, target, operation);
+    const until = this.admission.pressureCooldownUntil();
+    const state = !Number.isSafeInteger(until) || until > Date.now() ? { ...sample, ok: false, reason: "PRESSURE_RECOVERY", cooldownUntil: until } : sample;
+    if (state.reason !== this.previousSignal) {
+      this.previousSignal = state.reason;
+      process.stderr.write(JSON.stringify({ event: "node.pressure", reason: state.reason }) + "\n");
+    }
+    return state;
+  }
+  async observe() {
+    return this.sample(false);
+  }
+  async authorize(job, target, signal) {
+    const denied = (code) => new NodeAdmissionError(503, "NODE_BUSY", "Ammissione sospesa per proteggere la memoria dei nodi (" + code + ").");
+    if (!targets.includes(target)) throw denied("PRESSURE_TARGET");
+    const result = await this.sample(true, target, job.kind === "lifecycle" ? "recipe" : "inference").catch((error) => {
+      if (error instanceof NodeAdmissionError) throw error;
+      throw denied("PRESSURE_UNAVAILABLE");
+    });
+    signal.throwIfAborted();
+    this.admission.assertRunning(job);
+    if (!result.ok) throw denied(result.reason);
+  }
+  start() {
+    const schedule = (ms) => {
+      if (this.abort.signal.aborted) return;
+      this.timer = setTimeout(() => {
+        void this.tick().then((resident2) => schedule(resident2 ? 5e3 : 3e4), () => {
+          this.pressureSince = void 0;
+          schedule(1e4);
+        });
+      }, ms);
+      this.timer.unref();
+    };
+    schedule(5e3);
+  }
+  close() {
+    clearTimeout(this.timer);
+    this.abort.abort();
+  }
+  async tick() {
+    const state = await this.sample(true);
+    const resident2 = hasResident(state);
+    if (!shouldDrain(state) || this.abort.signal.aborted) {
+      this.pressureSince = void 0;
+      return resident2;
+    }
+    const now = performance.now();
+    const snapshot = this.admission.snapshot();
+    if (!this.lastPressure || now - this.lastPressure.at > 15e3 || this.lastPressure.resident !== state.nodes[0].resident || this.lastPressure.revision !== snapshot.admissionRevision) this.pressureSince = now;
+    this.lastPressure = { at: now, resident: state.nodes[0].resident, revision: snapshot.admissionRevision };
+    this.pressureSince ??= now;
+    if (now - this.pressureSince < 4500) return true;
+    if (snapshot.activeRequests || snapshot.uncertainRequests) return true;
+    this.pressureSince = void 0;
+    await this.drain(state);
+    return true;
+  }
+  async drain(state) {
+    const { argv, cwd } = this.config.release;
+    const requestDigest = createHash3("sha256").update(JSON.stringify({ action: "pressure-release", argv, cwd })).digest("hex");
+    const { job } = this.admission.begin({ kind: "lifecycle", lifecycleAction: "pressure-release", requestDigest });
+    let dispatched = false;
+    try {
+      const confirm = await this.sample(true);
+      this.abort.signal.throwIfAborted();
+      this.admission.assertRunning(job);
+      if (!shouldDrain(confirm) || confirm.nodes[0].resident !== state.nodes[0].resident) {
+        this.admission.settle(job.id, "cancelled", { reason: "Pressione non confermata, nessun arresto." });
+        return;
+      }
+      dispatched = true;
+      const result = await runProcess(reservedCommand(job, argv), { cwd, signal: this.abort.signal, timeoutMs: 18e4 });
+      const after = result.ok ? await this.guard.check(true) : void 0;
+      const stopped = after?.nodes.length === 2 && after.nodes.every((n) => n.resident === "none");
+      const status = result.ok && stopped ? "completed" : result.exitCode === 75 && !result.timedOut && !result.cancelled ? "failed" : "uncertain";
+      this.admission.settle(job.id, status, { reason: state.reason });
+      process.stderr.write(JSON.stringify({ event: "node.pressure_release", status, reason: state.reason }) + "\n");
+    } catch {
+      this.admission.settle(job.id, dispatched ? "uncertain" : "cancelled", { reason: state.reason });
+    }
+  }
+};
+
 // src/node-bridge.ts
 var openAI = /* @__PURE__ */ new Map([["/v1/models", "GET"], ["/v1/chat/completions", "POST"], ["/v1/embeddings", "POST"], ["/v1/responses", "POST"]]);
 var ollama = /* @__PURE__ */ new Map([["/api/tags", "GET"], ["/api/show", "POST"], ["/api/chat", "POST"], ["/api/embed", "POST"]]);
-var digest = (input) => createHash3("sha256").update(input).digest();
-var hash = (input) => createHash3("sha256").update(input).digest("hex");
+var digest = (input) => createHash4("sha256").update(input).digest();
+var hash = (input) => createHash4("sha256").update(input).digest("hex");
 function endpoint(value2) {
   const result = new URL(value2);
   if (!["http:", "https:"].includes(result.protocol) || result.username || result.password || result.search || result.hash) throw new Error("Usa la base HTTP del motore, senza credenziali o query.");
@@ -1268,7 +1613,7 @@ async function body(req, maximum = 7 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 function completionObserver(route, contentType, httpStatus, completed) {
-  const checksum = createHash3("sha256");
+  const checksum = createHash4("sha256");
   const lines = /event-stream|ndjson/.test(contentType);
   let pending = "", json = "", tooLarge = false, terminal = false, streamEnded = false, recorded = false;
   const record2 = (confirmed) => {
@@ -1388,7 +1733,30 @@ async function generatedTokens(selected, secret, parent) {
   } catch {
   }
 }
-function createNodeBridge(options) {
+async function assertIdleEngine(mount, selected, secret, parent) {
+  const names = mount === "strix-qwen" ? ["llamacpp:requests_processing", "llamacpp:requests_deferred"] : ["tensorfold:requests_running", "tensorfold:requests_waiting"];
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(1200)]);
+  try {
+    const response = await pinnedFetch(new URL("/metrics", selected), { signal, headers: secret ? { authorization: "Bearer " + secret } : {} });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error();
+    }
+    const text = await readBoundedText(response, signal, 128 * 1024);
+    const seen = /* @__PURE__ */ new Set();
+    for (const line of text.split(/\r?\n/)) {
+      const [key, value2, ...extra] = line.trim().split(/\s+/);
+      if (!names.includes(key)) continue;
+      if (extra.length || seen.has(key) || !/^0(?:\.0+)?$/.test(value2)) throw new Error();
+      seen.add(key);
+    }
+    if (seen.size !== names.length) throw new Error();
+  } catch {
+    throw new NodeAdmissionError(503, "NODE_BUSY", "Coda del motore occupata o non verificabile. Nessuna richiesta inoltrata.");
+  }
+}
+function createNodeBridge(options, guard) {
+  validateDomain(options);
   if (!["openai", "ollama"].includes(options.kind)) throw new Error("Protocollo nodo non valido.");
   const upstream = endpoint(options.upstream);
   if (options.token.length < 24) throw new Error("La chiave del nodo deve avere almeno 24 caratteri.");
@@ -1399,12 +1767,14 @@ function createNodeBridge(options) {
     endpoint(item.upstream);
     if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error("Variabile credenziale non valida.");
   }
-  for (const action of Object.values(options.lifecycleActions ?? {})) if (action.kind === "recipe" && (!Array.isArray(action.argv) || !action.argv.length || !path2.isAbsolute(action.argv[0]) || !path2.isAbsolute(action.cwd) || !action.readiness?.expectedModel)) throw new Error("Ricetta locale e readiness del nodo non valide.");
+  for (const action of Object.values(options.lifecycleActions ?? {})) if (action.kind === "recipe" && (!Array.isArray(action.argv) || !action.argv.length || !path3.isAbsolute(action.argv[0]) || !path3.isAbsolute(action.cwd) || !action.readiness?.expectedModel)) throw new Error("Ricetta locale e readiness del nodo non valide.");
   const timeoutMs = options.timeoutMs ?? 6e5;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 36e5) throw new Error("Timeout nodo non valido.");
   const expected2 = digest("Bearer " + options.token), admin = options.adminToken ? digest("Bearer " + options.adminToken) : void 0;
   const routes = options.kind === "openai" ? openAI : ollama;
   const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
+  const supervisor = options.pressureGuard && new NodeSupervisor(admission, options.pressureGuard, guard);
+  let incoming = 0;
   const native = options.nativeAdmission && nativeAdmissionServer(admission, options.nativeAdmission);
   const active2 = /* @__PURE__ */ new Map();
   const monitors = /* @__PURE__ */ new Map();
@@ -1430,15 +1800,24 @@ function createNodeBridge(options) {
     });
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
     let job;
-    let lifecycleAttempt;
+    let attempt;
+    let slot = false, beforeDispatch = true;
     try {
       if (req.method === "GET" && (req.url === "/health" || req.url === "/load")) {
         const id = req.headers["x-yed1z-observe-job"];
         const monitor = req.url === "/load" && typeof id === "string" && monitors.get(id);
-        const generated = monitor ? await monitor.sample() : void 0;
+        const [generated, pressure2] = await Promise.all([monitor ? monitor.sample() : void 0, supervisor?.observe()]);
         const current = admission.snapshot();
         const inference = monitor && monitors.get(monitor.job.id) === monitor && admission.get(monitor.job.id)?.status === "running" ? { id: monitor.job.id, generation: monitor.job.generation, running: true, generated } : void 0;
-        json({ ok: true, kind: options.kind, scope: "registered-ingress", ...current, inference });
+        json({
+          ok: true,
+          kind: options.kind,
+          scope: "registered-ingress",
+          ...current,
+          inference,
+          pressure: pressure2,
+          ...pressure2 && !pressure2.ok ? { capacity: 0 } : {}
+        });
         return;
       }
       if (req.method === "GET" && req.url === "/telemetry") {
@@ -1486,8 +1865,8 @@ function createNodeBridge(options) {
           if (typeof revision !== "string" || !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)) || typeof scope !== "string") throw new NodeAdmissionError(400, "RESIDENCY_FENCE", "Precondizioni residenza non valide.");
           residency = { revision: Number(revision), groups: scope.split(",").sort() };
         }
-        lifecycleAttempt = typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0;
-        const result = admission.begin({ residency, id: lifecycleAttempt, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
+        attempt = typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0;
+        const result = admission.begin({ residency, id: attempt, lifecycleAction: actionRoute[1], requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: "lifecycle", resources: action.resources, expectedGeneration: generation(req, true) });
         if (result.duplicate) {
           fail(409, "NODE_JOB_EXISTS", "Operazione gi\xE0 registrata: consulta la ricevuta; nessun reinvio.", { job: result.job });
           return;
@@ -1496,18 +1875,27 @@ function createNodeBridge(options) {
         active2.set(job.id, controller);
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
+        if (supervisor) await supervisor.authorize(job, actionRoute[1], signal);
         let nativeDispatched = false;
         if (action.kind === "switch") {
+          beforeDispatch = false;
           const token = native?.delegate(job, "switch", action.spec.switchUrl);
           await ensureHttpEngine(token ? { ...action.spec, switchSecret: token, switchSecretEnv: void 0, lifecycleSecretEnv: void 0 } : action.spec, signal, (phase) => {
             if (token && phase === "switching") nativeDispatched = true;
           });
         } else if (action.kind === "stop") {
+          beforeDispatch = false;
           const token = native?.delegate(job, "stop", action.spec.url);
           nativeDispatched = Boolean(token);
           await stopStrataEngine(token ? { ...action.spec, secret: token, secretEnv: void 0 } : action.spec, signal);
         } else if (!await isEngineReady(action.readiness, signal)) {
-          const result2 = await runProcess(action.argv, { cwd: action.cwd, signal, timeoutMs: action.readiness.timeoutMs ?? 3e5 });
+          if (supervisor) await supervisor.authorize(job, actionRoute[1], signal);
+          beforeDispatch = false;
+          const result2 = await runProcess(supervisor ? reservedCommand(job, action.argv) : action.argv, { cwd: action.cwd, signal, timeoutMs: action.readiness.timeoutMs ?? 3e5 });
+          if (supervisor && result2.exitCode === 75 && !result2.timedOut && !result2.cancelled) {
+            beforeDispatch = true;
+            throw new NodeAdmissionError(503, "NODE_BUSY", "Il controller ha rifiutato il cambio prima di avviare o fermare un modello.");
+          }
           if (!result2.ok) throw new Error("La ricetta registrata del motore non si \xE8 conclusa.");
           await waitEngineReady(action.readiness, signal);
         }
@@ -1524,8 +1912,20 @@ function createNodeBridge(options) {
         fail(404, "NODE_ENDPOINT", "Endpoint non disponibile.");
         return;
       }
-      const payload = await body(req);
       const mutating = req.method === "POST" && route !== "/api/show";
+      if (mutating) {
+        attempt = typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0;
+        if (supervisor) {
+          if (!mount) throw new NodeAdmissionError(400, "NODE_TARGET", "Seleziona un motore registrato.");
+          if (incoming >= 4) {
+            res.setHeader("Connection", "close");
+            throw new NodeAdmissionError(503, "NODE_BUSY", "Troppe richieste contemporanee al nodo.");
+          }
+          incoming++;
+          slot = true;
+        }
+      }
+      const payload = await body(req, req.method === "GET" ? 0 : void 0);
       let selected = mount ? endpoint(mount.upstream) : upstream;
       let secret = mount ? mount.secretEnv ? process.env[mount.secretEnv] : void 0 : options.upstreamToken;
       let resources = mount?.resources ?? options.inferenceResources;
@@ -1533,6 +1933,13 @@ function createNodeBridge(options) {
       if (mutating) {
         const parsed = JSON.parse(payload.toString("utf8"));
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new NodeAdmissionError(400, "NODE_BODY", "Richiesta modello non valida.");
+        if (supervisor && mounted) {
+          const recipe = options.lifecycleActions?.[mounted[1]];
+          if (parsed.n !== void 0 && parsed.n !== 1 || parsed.best_of !== void 0 && parsed.best_of !== 1)
+            throw new NodeAdmissionError(400, "NODE_BATCH", "Il nodo consente una generazione per prenotazione.");
+          if (recipe?.kind !== "recipe" || parsed.model !== recipe.readiness.expectedModel)
+            throw new NodeAdmissionError(400, "NODE_TARGET", "Il modello richiesto non corrisponde al motore selezionato.");
+        }
         const configured = !mount && typeof parsed.model === "string" && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : void 0;
         if (configured) {
           selected = endpoint(configured.upstream);
@@ -1541,7 +1948,7 @@ function createNodeBridge(options) {
           if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, "NODE_CONFIG", "Credenziale del motore configurato non disponibile.");
         }
         const result = admission.begin({
-          id: typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0,
+          id: attempt,
           requestDigest: hash(selected.href + "\n" + route + "\n" + payload.toString("utf8")),
           kind: /\/embed(?:dings)?$/.test(route) ? "embedding" : "inference",
           resources,
@@ -1553,6 +1960,12 @@ function createNodeBridge(options) {
         }
         job = result.job;
         active2.set(job.id, controller);
+        if (supervisor && mounted) {
+          await supervisor.authorize(job, mounted[1], signal);
+          await assertIdleEngine(mounted[1], selected, secret, signal);
+          signal.throwIfAborted();
+          admission.assertRunning(job);
+        }
         if (job.kind === "inference" && mount && typeof req.headers["x-yed1z-job-id"] === "string") {
           const engine = selected, credential = secret;
           const exclusive = admission.snapshot().resources.some((r) => job.resources.includes(r.id) && r.capacity === 1);
@@ -1568,6 +1981,7 @@ function createNodeBridge(options) {
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
       }
+      beforeDispatch = false;
       drainInference = !!job;
       const url2 = new URL(selected);
       url2.pathname = selected.pathname.replace(/\/(?:v1|api)\/?$/, "").replace(/\/$/, "") + route;
@@ -1626,21 +2040,25 @@ function createNodeBridge(options) {
     } catch (error) {
       if (job) {
         try {
-          admission.settle(job.id, "uncertain", { reason: "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata." });
+          if (beforeDispatch) admission.settle(job.id, "failed", {
+            httpStatus: error instanceof NodeAdmissionError ? error.status : 503,
+            reason: error instanceof NodeAdmissionError ? error.message : "Interruzione prima dell\u2019invio al motore."
+          });
+          else admission.settle(job.id, "uncertain", { reason: "Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata." });
         } catch {
+          beforeDispatch = false;
         }
       }
       if (!res.headersSent && !res.destroyed) {
-        if (error instanceof NodeAdmissionError) fail(
-          error.status,
-          error.code,
-          error.message,
-          !job && lifecycleAttempt ? { admitted: false, operationId: lifecycleAttempt } : void 0
-        );
-        else if (error instanceof SyntaxError) fail(400, "NODE_BODY", "JSON non valido.");
+        if (error instanceof NodeAdmissionError) {
+          const refused = beforeDispatch && attempt && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(attempt);
+          if (refused && error.code === "NODE_BUSY") res.setHeader("X-Yed1z-Not-Dispatched", attempt);
+          fail(error.status, error.code, error.message, refused ? { admitted: false, operationId: attempt } : void 0);
+        } else if (error instanceof SyntaxError) fail(400, "NODE_BODY", "JSON non valido.");
         else fail(502, "NODE_UPSTREAM", "Motore del nodo irraggiungibile o risposta interrotta.");
       } else if (!res.destroyed) res.destroy();
     } finally {
+      if (slot) incoming--;
       if (job) {
         monitors.delete(job.id);
         active2.delete(job.id);
@@ -1648,7 +2066,14 @@ function createNodeBridge(options) {
       }
     }
   });
+  if (supervisor) {
+    server.requestTimeout = 15e3;
+    server.headersTimeout = 1e4;
+    server.maxConnections = 128;
+    server.once("listening", () => supervisor.start());
+  }
   server.on("close", () => {
+    supervisor?.close();
     for (const controller of active2.values()) controller.abort();
     admission.close();
   });
@@ -1668,6 +2093,8 @@ function createNodeBridge(options) {
 if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync2(process.argv[1])).href) {
   const bind = process.env.YED1Z_NODE_BIND || "127.0.0.1", port = Number(process.env.YED1Z_NODE_PORT ?? 8181);
   const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync2(process.env.YED1Z_NODE_CONFIG, "utf8")) : {};
+  if (process.env.YED1Z_REQUIRE_PRESSURE_GUARD && config.pressureGuard?.profile !== process.env.YED1Z_REQUIRE_PRESSURE_GUARD)
+    throw new Error("Profilo di protezione del nodo mancante o incompatibile.");
   const server = createNodeBridge({
     ...config,
     upstream: process.env.YED1Z_NODE_UPSTREAM ?? config.upstream ?? "http://127.0.0.1:8080/v1",
@@ -1675,7 +2102,7 @@ if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathT
     token: process.env.YED1Z_NODE_TOKEN ?? "",
     adminToken: process.env.YED1Z_NODE_ADMIN_TOKEN,
     upstreamToken: process.env.YED1Z_ENGINE_TOKEN,
-    admission: { ...config.admission, statePath: process.env.YED1Z_NODE_STATE ?? config.admission?.statePath ?? path2.join(homedir(), ".local", "state", "yed1z-node", "admission.sqlite") }
+    admission: { ...config.admission, statePath: process.env.YED1Z_NODE_STATE ?? config.admission?.statePath ?? path3.join(homedir(), ".local", "state", "yed1z-node", "admission.sqlite") }
   });
   server.listen(port, bind, () => process.stdout.write("Adapter di inferenza con ammissione persistente in ascolto su " + bind + ":" + port + "\n"));
   const stop = () => {

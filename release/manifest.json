@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-23T13:53:05+00:00",
-  "revision": "5e32f7649b016a0067aec19607db1b9982c4fa42",
-  "qualificationRevision": "5e32f7649b016a0067aec19607db1b9982c4fa42",
-  "sourceRevision": "5e32f7649b016a0067aec19607db1b9982c4fa42",
-  "sourceTree": "fe7bf205f0e6b97d170413664f45a6b34d7aa556",
-  "revisionMeaning": "Commit dei sorgenti riprodotti; il commit che contiene i bundle è registrato separatamente in artifactPublication.",
+  "generatedAt": "2026-12-24T00:37:41+00:00",
+  "revision": "7506055135334a4bce3af3c2e13173f0576ba286",
+  "qualificationRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
+  "sourceRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
+  "sourceTree": "9b31f46fcab6db815795ecf26f8864678325e92a",
+  "revisionMeaning": "Commit dei sorgenti qualificati. Il pacchetto del servizio è installato localmente senza pubblicazione GitHub.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+  "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2540,
-      "pass": 2540,
+      "tests": 2561,
+      "pass": 2561,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,42 +41,42 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-step-recovery-2026-12-23/validation.json"
+    "detail": "release/evidence/yed1z-memory-admission-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376",
-    "previousLiveDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "previousLiveDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "5e32f7649b016a0067aec19607db1b9982c4fa42",
+    "head": "7506055135334a4bce3af3c2e13173f0576ba286",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-step-recovery-2026-12-23/validation.json"
+    "release/evidence/yed1z-memory-admission-2026-12-24/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-step-recovery-2026-12-23",
-  "operationalIncrement": "Recupero del carico del motore, conclusione del lavoro indipendente e stato dei passaggi",
+  "evidenceDirectory": "release/evidence/yed1z-memory-admission-2026-12-24",
+  "operationalIncrement": "Ammissione fisica Dual Strix, code limitate, controllo preventivo di pressione e contabilizzazione delle quote",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-step-recovery-2026-12-23/validation.json",
+  "verification": "release/evidence/yed1z-memory-admission-2026-12-24/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "0096aa94b69e6fdd507c1c9730dec77b44ccd882",
-    "runtimeArtifactDigest": "4e9ebbfb23033f48a0c0b6676c1cb3fc1aa514816445068c185526049f562376",
-    "vsixSha256": "28051964e662f0a02bf957bcc4d2ff3fd535bb37a18070d3837b0eef7c5c195c",
-    "evidence": "release/evidence/yed1z-harness-continuity-2026-12-23/validation.json"
+    "sourceRevision": "5e32f7649b016a0067aec19607db1b9982c4fa42",
+    "runtimeArtifactDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+    "evidence": "release/evidence/yed1z-step-recovery-2026-12-23/validation.json"
   },
   "limits": [
-    "Prove interattive con Chromium e VS Code per Linux in profili isolati. Le simulazioni usano modelli di prova e destinazioni SSH temporanee.",
-    "Le prove del dialogo verificano le autorizzazioni senza eseguire comandi sui server di produzione. La presenza della capacità nel pacchetto del runner viene controllata sui byte della build.",
-    "I controlli automatici di accessibilità coprono le regole axe-core eseguite sui layout e sui dialoghi di prova.",
-    "La prova di ripristino SQLite usa uno stato di prova e il pacchetto della precedente pubblicazione."
+    "Nessuna inferenza di prova con i modelli reali, nessuna saturazione forzata e nessun riavvio delle macchine.",
+    "I servizi dei motori e i loro controlli di avvio sono configurazioni operative separate dal bundle.",
+    "I binari e i listener locali raggiungibili direttamente da processi privilegiati restano al di fuori della garanzia del gateway.",
+    "Nessuna verifica di reset elettrico o di funzionamento sotto carico reale prolungato."
   ],
   "priorArchive": {
     "historical": true,
@@ -122,18 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "5e32f7649b016a0067aec19607db1b9982c4fa42",
-    "status": "qualified",
-    "runtimeArtifactDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
-    "commit": "af7836e2ecc987efa0ef9cdd3f97dbc949f8068c"
+    "sourceCommit": "7506055135334a4bce3af3c2e13173f0576ba286",
+    "status": "local",
+    "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611"
   },
   "ci": {
-    "status": "success",
-    "commit": "af7836e2ecc987efa0ef9cdd3f97dbc949f8068c",
-    "observedAt": "2026-12-23T13:53:05+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/51347243809"
+    "status": "not-run"
   },
-  "qualificationScope": "step-recovery",
+  "qualificationScope": "memory-admission",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

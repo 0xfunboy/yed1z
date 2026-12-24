@@ -1,0 +1,58 @@
+{
+  "sourceRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
+  "sourceTree": "9b31f46fcab6db815795ecf26f8864678325e92a",
+  "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+  "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+  "vsixBytes": 2086749,
+  "node": "v24.18.0",
+  "scope": "memory-admission",
+  "qualifiedAt": "2026-12-24T00:37:41+00:00",
+  "declaredLimits": [
+    "Nessuna inferenza di prova con i modelli reali, nessuna saturazione forzata e nessun riavvio delle macchine.",
+    "I servizi dei motori e i loro controlli di avvio sono configurazioni operative separate dal bundle.",
+    "I binari e i listener locali raggiungibili direttamente da processi privilegiati restano al di fuori della garanzia del gateway.",
+    "Nessuna verifica di reset elettrico o di funzionamento sotto carico reale prolungato."
+  ],
+  "sourceTests": {
+    "tests": 2561,
+    "pass": 2561,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "reproducibleBuild": true,
+  "previousArtifactDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "runner": {
+    "changed": false,
+    "sha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10"
+  },
+  "vsixChanged": false,
+  "liveInference": false,
+  "fixtures": [
+    "ordered reservation and refusal across generations",
+    "pressure replay with zero upstream dispatch",
+    "native queue and SSE",
+    "on-demand Qwen from standby",
+    "quota replay protection and credit accounting",
+    "disconnected client and silent prefill",
+    "media and shared ingress backpressure"
+  ],
+  "infrastructureChecks": {
+    "isolatedControllerTests": 31,
+    "isolatedInstallTests": 2,
+    "guardProfile": "dual-strix-v1",
+    "pressureSensorsOnRealNodes": 2,
+    "guardedManifestSha256": "d20ddeda68913a6ee41b1f95b54e4b55627e80ba29783c556f5940627719ccf7"
+  }
+}

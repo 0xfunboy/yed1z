@@ -3685,8 +3685,8 @@ function unknownQuota() {
 function quotaHeaders(headers2, status) {
   return quotaFromLimits(observedLimits(headers2), status);
 }
-function quotaFromLimits(limits2, status) {
-  const result2 = { ...unknownQuota(), ...limits2 };
+function quotaFromLimits(limits3, status) {
+  const result2 = { ...unknownQuota(), ...limits3 };
   const counts = [result2.remainingRequests, result2.remainingTokens, result2.remainingProjectTokens];
   if (counts.some((value2) => value2 !== void 0)) {
     result2.state = counts.includes(0) ? "limited" : "known";
@@ -4031,6 +4031,475 @@ async function stopStrataEngine(spec, signal, legacySecret, control) {
     await delay(350, void 0, { signal: scope3 });
   }
 }
+
+// src/routing/load-observation.ts
+var isCount = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 && Number(value2) <= 1e6;
+function invalid() {
+  throw new Error("LOAD_SCHEMA");
+}
+function config(probe) {
+  const url2 = new URL(probe.url);
+  if (!["llama-slots", "json"].includes(probe.kind) || !["http:", "https:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash) throw new Error("LOAD_CONFIG");
+  if (probe.capacity !== void 0 && (!isCount(probe.capacity) || probe.capacity < 1 || probe.capacity > 1024)) throw new Error("LOAD_CONFIG");
+  if (probe.secretEnv !== void 0 && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(probe.secretEnv)) throw new Error("LOAD_CONFIG");
+  const timeoutMs2 = probe.timeoutMs ?? 1500, maxAgeMs = probe.maxAgeMs ?? 6e3;
+  if (!Number.isSafeInteger(timeoutMs2) || timeoutMs2 < 50 || timeoutMs2 > 1e4 || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 100 || maxAgeMs > 6e4) throw new Error("LOAD_CONFIG");
+  return { url: url2, timeoutMs: timeoutMs2, maxAgeMs };
+}
+function validateLoadProbe(probe) {
+  config(probe);
+}
+function counters(payload, probe) {
+  if (probe.kind === "llama-slots") {
+    if (!Array.isArray(payload) || payload.length > 1024) invalid();
+    let activeRequests = 0;
+    const ids = /* @__PURE__ */ new Set();
+    for (const slot of payload) {
+      if (!slot || typeof slot !== "object" || Array.isArray(slot) || typeof slot.is_processing !== "boolean") invalid();
+      if (slot.id !== void 0) {
+        if (!isCount(slot.id) || ids.has(slot.id)) invalid();
+        ids.add(slot.id);
+      }
+      if (slot.is_processing) activeRequests++;
+    }
+    return { activeRequests, capacity: probe.capacity === void 0 ? payload.length : Math.min(payload.length, probe.capacity) };
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) invalid();
+  const raw = payload;
+  if (!isCount(raw.activeRequests)) invalid();
+  if (raw.queuedRequests !== void 0 && !isCount(raw.queuedRequests)) invalid();
+  if (raw.uncertainRequests !== void 0 && !isCount(raw.uncertainRequests)) invalid();
+  if (raw.capacity !== void 0 && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid();
+  let protection;
+  if (raw.protocol === "yed1z-node/1" && raw.pressure !== void 0) {
+    const pressure = raw.pressure;
+    if (typeof pressure?.ok !== "boolean") invalid();
+    if (!pressure.ok) {
+      if (raw.capacity !== 0 || typeof pressure.reason !== "string" || !/^PRESSURE_[A-Z0-9_]{1,48}$/.test(pressure.reason)) invalid();
+      protection = pressure.reason;
+    }
+  }
+  const reported = raw.capacity;
+  const capacity3 = probe.capacity === void 0 ? reported : reported === void 0 ? probe.capacity : Math.min(probe.capacity, reported);
+  const residentModel = typeof raw.residentModel === "string" && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : void 0;
+  return { activeRequests: raw.activeRequests, ...protection ? { protection } : {}, ...raw.queuedRequests !== void 0 ? { queuedRequests: raw.queuedRequests } : {}, ...capacity3 !== void 0 ? { capacity: capacity3 } : {}, ...residentModel ? { residentModel } : {}, ...raw.uncertainRequests !== void 0 ? { uncertainRequests: raw.uncertainRequests } : {} };
+}
+function currentLoad(observation2, probe, now2 = Date.now()) {
+  if (!observation2) return void 0;
+  if (observation2.kind !== probe.kind) return { ...observation2, status: "unknown", reason: "Il probe configurato \xE8 cambiato; serve una nuova osservazione." };
+  if (observation2.status === "unknown" && !observation2.observedAt) return observation2;
+  const observedAt = observation2.observedAt ? Date.parse(observation2.observedAt) : NaN;
+  const age = now2 - observedAt;
+  const maximum = probe.maxAgeMs ?? 6e3;
+  if (!Number.isFinite(observedAt) || age < -1e3 || age > maximum || observation2.expiresAt && Date.parse(observation2.expiresAt) < now2)
+    return { ...observation2, status: "stale", reason: "Il dato di carico \xE8 scaduto; attendo un nuovo campione dal motore." };
+  return observation2;
+}
+function protectionReason(code) {
+  if (code === "PRESSURE_ARCHIVE") return "Archiviazione in corso. Il nodo attende che la copia termini.";
+  if (["PRESSURE_RECOVERY", "PRESSURE_COOLDOWN"].includes(code)) return "Pausa di sicurezza dopo un allarme di memoria. Il carico verr\xE0 ricontrollato automaticamente.";
+  if (code.startsWith("PRESSURE_SAMPLE_") || code === "PRESSURE_GUARD") return "Verifica della memoria incompleta. Attendo misure valide da entrambi i nodi.";
+  if (code === "PRESSURE_RESIDENT_CONFLICT") return "Lo stato dei motori sui due nodi non coincide. Attendo una nuova verifica.";
+  if (code === "PRESSURE_THERMAL") return "Temperatura elevata. Attendo il raffreddamento dei nodi.";
+  return "Memoria sotto pressione. Il nodo sospende le nuove richieste finch\xE9 il margine torna sufficiente.";
+}
+async function sampleProviderLoad(target2, signal) {
+  if (!target2.loadProbe) throw new Error("LOAD_CONFIG");
+  const probe = target2.loadProbe, lastAttemptAt = (/* @__PURE__ */ new Date()).toISOString();
+  const base = { providerId: target2.id, kind: probe.kind, lastAttemptAt, source: "engine" };
+  let attempt;
+  try {
+    const validated = config(probe);
+    attempt = AbortSignal.any([signal, AbortSignal.timeout(validated.timeoutMs)]);
+    const secret = probe.secretEnv ? process.env[probe.secretEnv] : void 0;
+    if (probe.secretEnv && !secret) throw new Error("LOAD_CONFIG");
+    const response = await pinnedFetch(validated.url, { method: "GET", signal: attempt, headers: { accept: "application/json", "cache-control": "no-cache", ...secret ? { authorization: "Bearer " + secret } : {} } });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error("LOAD_HTTP_" + response.status);
+    }
+    const values = counters(await readJSON(response, attempt, 512 * 1024), probe);
+    const observedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const saturated = (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
+    const uncertain = values.capacity === void 0 && values.activeRequests > 0 && !saturated;
+    return {
+      ...base,
+      ...values,
+      status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
+      observedAt,
+      expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+    };
+  } catch (error) {
+    signal.throwIfAborted();
+    const code = error instanceof Error ? error.message : "";
+    const reason = attempt?.aborted ? "Il probe del motore ha superato il timeout." : /^LOAD_HTTP_\d{3}$/.test(code) ? "Il probe del motore ha risposto HTTP " + code.slice(-3) + "." : code === "LOAD_CONFIG" ? "Configurazione del probe non valida." : "Carico del motore non verificabile: probe non raggiungibile o risposta non valida.";
+    return { ...base, status: "unknown", reason };
+  }
+}
+
+// src/scheduler.ts
+var MAX_WAITING = 256;
+var MAX_WAITING_PER_USER = 64;
+var Scheduler = class {
+  groups;
+  used = /* @__PURE__ */ new Map();
+  queue = [];
+  peer;
+  /** A resident single-node engine and its lifecycle use different hardware.
+   * Reserve the original constraints in full. An auxiliary worker conflicts
+   * with every user of the peer except the one certified single-node route. */
+  pairWorker(physical, exclusive2, compatible2) {
+    if (this.peer || this.used.size || this.queue.length || this.groups.has(exclusive2) || this.groups.get(physical)?.capacity !== 1 || !compatible2) throw new AppError(409, "RESOURCE", "Abbinamento del nodo non valido.");
+    this.ensureGroup({ id: exclusive2, label: "Elaborazione multimediale", nodeIds: [], capacity: 1 }, true);
+    this.peer = { physical, exclusive: exclusive2, compatible: compatible2 };
+  }
+  workerActive = false;
+  routeGroups(input, provider) {
+    const groups = new Set(input);
+    if (this.peer && groups.has(this.peer.physical) && provider !== this.peer.compatible)
+      groups.add(this.peer.exclusive);
+    return [...groups];
+  }
+  hidden = /* @__PURE__ */ new Set();
+  sequence = 0;
+  draining = false;
+  dirty = false;
+  lastUserGrant = /* @__PURE__ */ new Map();
+  lastProjectGrant = /* @__PURE__ */ new Map();
+  grantSequence = 0;
+  constructor(groups) {
+    this.groups = /* @__PURE__ */ new Map();
+    for (const group of groups) {
+      if (this.groups.has(group.id)) throw new AppError(400, "RESOURCE", "Risorsa duplicata: " + group.id);
+      this.ensureGroup(group);
+    }
+  }
+  /** Private account semaphores must not appear in the public fleet snapshot. */
+  ensureGroup(group, hidden2 = false) {
+    if (!group.id || !Number.isSafeInteger(group.capacity) || group.capacity < 1 || group.capacity > 64)
+      throw new AppError(400, "RESOURCE", "Capacit\xE0 della risorsa non valida.");
+    const changed = this.groups.get(group.id)?.capacity !== group.capacity;
+    this.groups.set(group.id, { ...group, nodeIds: [...group.nodeIds] });
+    if (hidden2) this.hidden.add(group.id);
+    if (changed && this.queue.length) this.drain();
+  }
+  snapshot() {
+    return Object.fromEntries([...this.used].filter(([key3]) => !this.hidden.has(key3)));
+  }
+  inspect(groupIds) {
+    const groups = new Set(groupIds), waiters2 = this.queue.filter((item) => item.groups.some((g) => groups.has(g)));
+    const busyResourceIds = groupIds.filter((g) => (this.used.get(g) ?? 0) >= (this.groups.get(g)?.capacity ?? 1));
+    return {
+      activeCount: Math.max(0, ...groupIds.map((g) => this.used.get(g) ?? 0)),
+      queueCount: waiters2.length,
+      busyResourceIds,
+      ...waiters2.length ? { oldestWaitMs: Math.max(0, Date.now() - Math.min(...waiters2.map((item) => item.queuedAt))) } : {}
+    };
+  }
+  async acquire(groupIds, signal, options = {}) {
+    return (await this.acquireAny([{ id: "selected", groups: groupIds }], signal, options)).release;
+  }
+  acquireAny(input, signal, options = {}) {
+    signal.throwIfAborted();
+    if (options.scope && (!options.scope.userId || options.scope.userId.length > 200 || (options.scope.projectId?.length ?? 0) > 200))
+      throw new AppError(400, "QUEUE_SCOPE", "Identit\xE0 della coda non valida.");
+    if (!input.length || input.length > 64 || new Set(input.map((c) => c.id)).size !== input.length)
+      throw new AppError(400, "RESOURCE", "Elenco delle alternative non valido.");
+    if (options.maxWaitMs !== void 0 && (!Number.isSafeInteger(options.maxWaitMs) || options.maxWaitMs < 0 || options.maxWaitMs > 3e5))
+      throw new AppError(400, "RESOURCE", "Attesa massima non valida.");
+    if (options.priority && !["interactive", "normal", "background"].includes(options.priority))
+      throw new AppError(400, "RESOURCE", "Priorit\xE0 non valida.");
+    const choices = input.map((choice) => ({ id: choice.id, groups: this.routeGroups(choice.groups, choice.provider).sort() }));
+    const groups = [...new Set(choices.flatMap((choice) => choice.groups))];
+    for (const key3 of groups)
+      if (!this.groups.has(key3)) throw new AppError(400, "RESOURCE", "Risorsa non configurata: " + key3);
+    if (this.queue.length >= MAX_WAITING || options.scope && this.queue.filter((waiter) => waiter.scope?.userId === options.scope.userId).length >= MAX_WAITING_PER_USER) {
+      if (this.draining || !choices.some((choice) => choice.groups.every((group) => (this.used.get(group) ?? 0) < this.groups.get(group).capacity && !this.queue.some((waiter) => waiter.groups.includes(group)))))
+        throw new AppError(429, "QUEUE_LIMIT", "Limite richieste in coda raggiunto. Attendi il completamento dei task gi\xE0 accettati.");
+    }
+    return new Promise((resolve, reject) => {
+      const item = {
+        choices,
+        groups,
+        signal,
+        scope: options.scope,
+        priority: options.priority ?? "normal",
+        queuedAt: Date.now(),
+        sequence: ++this.sequence,
+        bypasses: 0,
+        auxiliaryWork: options.auxiliaryWork && this.peer && groups.includes(this.peer.exclusive),
+        pauseForWorker: options.pauseForWorker && this.peer && groups.includes(this.peer.physical),
+        deadline: options.maxWaitMs ? performance.now() + options.maxWaitMs : void 0,
+        resolve,
+        reject,
+        onQueued: options.onQueued,
+        abort: () => this.reject(item, signal.reason instanceof Error ? signal.reason : new DOMException("Cancelled", "AbortError"))
+      };
+      signal.addEventListener("abort", item.abort, { once: true });
+      this.queue.push(item);
+      this.drain();
+      if (!this.queue.includes(item)) return;
+      if (options.maxWaitMs === 0) this.expire(item);
+      else this.arm(item);
+    });
+  }
+  arm(item) {
+    if (item.deadline === void 0 || item.timer) return;
+    const remainingMs = Math.ceil(item.deadline - performance.now());
+    if (remainingMs <= 0) this.expire(item);
+    else item.timer = setTimeout(() => this.expire(item), remainingMs);
+  }
+  // Count only non-media waits against the default local model budget.
+  // Keep the same waiter and fairness position. AbortSignal always applies.
+  updateWorkerWait(item) {
+    if (!item.pauseForWorker) return;
+    if (this.workerActive && item.deadline !== void 0 && item.deadline > performance.now()) {
+      item.pausedMs = item.deadline - performance.now();
+      clearTimeout(item.timer);
+      item.timer = void 0;
+      item.deadline = void 0;
+    } else if (!this.workerActive && item.pausedMs !== void 0) {
+      item.deadline = performance.now() + item.pausedMs;
+      item.pausedMs = void 0;
+      this.arm(item);
+    }
+  }
+  remove(item) {
+    const index = this.queue.indexOf(item);
+    if (index < 0) return false;
+    this.queue.splice(index, 1);
+    item.signal.removeEventListener("abort", item.abort);
+    clearTimeout(item.timer);
+    return true;
+  }
+  reject(item, error) {
+    if (!this.remove(item)) return;
+    item.reject(error);
+    this.drain();
+  }
+  expire(item) {
+    this.reject(item, new AppError(503, "QUEUE_TIMEOUT", "Risorse occupate: attesa massima raggiunta. Scegli una connessione disponibile o riprova."));
+  }
+  ordered() {
+    const rank = { interactive: 0, normal: 1, background: 2 };
+    return [...this.queue].sort((a, b) => {
+      const protectedA = a.bypasses >= 3, protectedB = b.bypasses >= 3;
+      if (protectedA !== protectedB) return protectedA ? -1 : 1;
+      const priority = protectedA ? 0 : rank[a.priority] - rank[b.priority];
+      if (priority || protectedA) return priority || a.sequence - b.sequence;
+      const userOrder = (a.scope ? this.lastUserGrant.get(a.scope.userId) ?? 0 : 0) - (b.scope ? this.lastUserGrant.get(b.scope.userId) ?? 0 : 0);
+      const projectOrder = (this.lastProjectGrant.get(this.projectKey(a)) ?? 0) - (this.lastProjectGrant.get(this.projectKey(b)) ?? 0);
+      return userOrder || projectOrder || a.sequence - b.sequence;
+    });
+  }
+  projectKey(item) {
+    return JSON.stringify([item.scope?.userId, item.scope?.projectId ?? ""]);
+  }
+  drain() {
+    if (this.draining) {
+      this.dirty = true;
+      return;
+    }
+    this.draining = true;
+    try {
+      do {
+        this.dirty = false;
+        const blocked = /* @__PURE__ */ new Set();
+        for (const item of this.ordered()) {
+          if (!this.queue.includes(item)) continue;
+          if (item.signal.aborted) {
+            this.reject(item, item.signal.reason instanceof Error ? item.signal.reason : new DOMException("Cancelled", "AbortError"));
+            continue;
+          }
+          this.updateWorkerWait(item);
+          if (item.deadline !== void 0 && performance.now() >= item.deadline) {
+            this.expire(item);
+            continue;
+          }
+          const choice = item.choices.find((candidate) => candidate.groups.every((g) => !blocked.has(g) && (this.used.get(g) ?? 0) < this.groups.get(g).capacity));
+          if (!choice) {
+            for (const g of item.groups) blocked.add(g);
+            continue;
+          }
+          let newlyProtected = false;
+          for (const other of this.queue) {
+            if (other.sequence < item.sequence && other.groups.some((g) => choice.groups.includes(g))) {
+              other.bypasses++;
+              newlyProtected ||= other.bypasses === 3;
+            }
+          }
+          this.remove(item);
+          if (item.scope) {
+            const sequence = ++this.grantSequence;
+            this.lastUserGrant.set(item.scope.userId, sequence);
+            this.lastProjectGrant.set(this.projectKey(item), sequence);
+            if (this.lastUserGrant.size > 4096) this.lastUserGrant.delete(this.lastUserGrant.keys().next().value);
+            if (this.lastProjectGrant.size > 8192) this.lastProjectGrant.delete(this.lastProjectGrant.keys().next().value);
+          }
+          for (const group of choice.groups) this.used.set(group, (this.used.get(group) ?? 0) + 1);
+          if (item.auxiliaryWork) {
+            this.workerActive = true;
+            this.dirty = true;
+          }
+          let released = false;
+          item.resolve({ choiceId: choice.id, waitMs: Math.max(0, Date.now() - item.queuedAt), release: () => {
+            if (released) return;
+            released = true;
+            if (item.auxiliaryWork) this.workerActive = false;
+            for (const group of choice.groups) this.used.set(group, Math.max(0, (this.used.get(group) ?? 0) - 1));
+            this.drain();
+          } });
+          if (newlyProtected || item.scope) {
+            this.dirty = true;
+            break;
+          }
+        }
+        const remaining = this.ordered();
+        for (const item of remaining) {
+          if (!this.queue.includes(item) || !item.onQueued) continue;
+          const inspection = this.inspect(item.groups);
+          try {
+            item.onQueued({ queuedAt: new Date(item.queuedAt).toISOString(), waitedMs: Math.max(0, Date.now() - item.queuedAt), position: remaining.slice(0, remaining.indexOf(item) + 1).filter((other) => other.groups.some((g) => item.groups.includes(g))).length, candidateIds: item.choices.map((c) => c.id), busyResourceIds: inspection.busyResourceIds });
+          } catch {
+          }
+        }
+      } while (this.dirty);
+    } finally {
+      this.draining = false;
+    }
+  }
+};
+
+// src/routing/load-monitor.ts
+var InferenceLoadMonitor = class {
+  observations;
+  refreshing;
+  sequence = 0;
+  releaseBarriers = /* @__PURE__ */ new Map();
+  observationSequence = /* @__PURE__ */ new WeakMap();
+  pending = /* @__PURE__ */ new Map();
+  slots = new Scheduler([{ id: "load-probes", label: "Load probes", nodeIds: [], capacity: 4 }]);
+  constructor(observations3 = /* @__PURE__ */ new Map()) {
+    this.observations = observations3;
+  }
+  /** A sample started before a local release cannot distinguish our finished
+   * request from external work. Require a new read, never subtract a count. */
+  afterRelease(providerIds) {
+    if (!providerIds.length) return;
+    const barrier = ++this.sequence;
+    for (const id2 of providerIds) this.releaseBarriers.set(id2, barrier);
+  }
+  needsReconciliation(providerId) {
+    const barrier = this.releaseBarriers.get(providerId);
+    if (barrier === void 0) return false;
+    const observation2 = this.observations.get(providerId);
+    return !observation2 || (this.observationSequence.get(observation2) ?? -1) <= barrier;
+  }
+  /** A caller owns its subscription, never another caller's network request.
+   * The last departing subscriber cancels the shared read and frees its slot. */
+  subscribe(providerId, reading, signal) {
+    signal.throwIfAborted();
+    reading.subscribers++;
+    return new Promise((resolve, reject) => {
+      let waiting = true;
+      const leave = () => {
+        if (!waiting) return false;
+        waiting = false;
+        signal.removeEventListener("abort", abort);
+        reading.subscribers--;
+        if (!reading.settled && reading.subscribers === 0) {
+          if (this.pending.get(providerId) === reading) this.pending.delete(providerId);
+          reading.controller.abort();
+        }
+        return true;
+      };
+      const abort = () => {
+        if (leave()) reject(signal.reason);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      reading.promise.then((value2) => {
+        if (leave()) resolve(value2);
+      }, (error) => {
+        if (leave()) reject(error);
+      });
+    });
+  }
+  read(target2, signal, priority) {
+    signal.throwIfAborted();
+    const pending3 = this.pending.get(target2.id);
+    if (pending3) return this.subscribe(target2.id, pending3, signal);
+    const controller = new AbortController();
+    const promise = (async () => {
+      const release = await this.slots.acquire(["load-probes"], controller.signal, { priority });
+      try {
+        controller.signal.throwIfAborted();
+        const sequence = ++this.sequence;
+        const observation2 = await sampleProviderLoad(target2, controller.signal);
+        controller.signal.throwIfAborted();
+        this.observationSequence.set(observation2, sequence);
+        this.observations.set(target2.id, observation2);
+        return observation2;
+      } finally {
+        release();
+      }
+    })();
+    const reading = { promise, controller, subscribers: 0, settled: false };
+    this.pending.set(target2.id, reading);
+    const settled = () => {
+      reading.settled = true;
+      if (this.pending.get(target2.id) === reading) this.pending.delete(target2.id);
+    };
+    void promise.then(settled, settled);
+    return this.subscribe(target2.id, reading, signal);
+  }
+  /** Only operator-configured related probes; no eviction of other observations.
+   * Caller supplies a deadline covering queueing and any pre-release read. */
+  async reconcile(providers, signal) {
+    const targets = [...new Map(providers.filter((provider) => provider.enabled !== false && provider.loadProbe).map((provider) => [provider.id, provider])).values()];
+    await Promise.all(targets.map(async (target2) => {
+      while (this.needsReconciliation(target2.id)) {
+        signal.throwIfAborted();
+        await this.read(target2, signal, "interactive");
+      }
+    }));
+  }
+  /** Bounded admission retry for known external work. Preserve observations of
+   * unrelated providers and coalesce reads with normal polling. */
+  async sampleNow(providers, signal) {
+    await Promise.all([...new Map(providers.filter((provider) => provider.enabled !== false && provider.loadProbe).map((provider) => [provider.id, provider])).values()].map((provider) => this.read(provider, signal, "interactive")));
+  }
+  refresh(providers, signal) {
+    if (this.refreshing) return this.refreshing;
+    const targets = providers.filter((provider) => provider.enabled !== false && provider.loadProbe).slice(0, 200);
+    const activeIds = new Set(targets.map((target2) => target2.id));
+    for (const id2 of this.observations.keys()) if (!activeIds.has(id2)) {
+      this.observations.delete(id2);
+      this.releaseBarriers.delete(id2);
+    }
+    this.refreshing = (async () => {
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < targets.length) {
+          signal.throwIfAborted();
+          const target2 = targets[cursor++];
+          await this.read(target2, signal, "background");
+        }
+      };
+      await Promise.allSettled(Array.from({ length: Math.min(4, targets.length) }, worker));
+      return this.snapshot(providers);
+    })().finally(() => {
+      this.refreshing = void 0;
+    });
+    return this.refreshing;
+  }
+  snapshot(providers) {
+    return providers.filter((target2) => target2.enabled !== false && target2.loadProbe).flatMap((target2) => {
+      const observation2 = currentLoad(this.observations.get(target2.id), target2.loadProbe);
+      return observation2 ? [observation2] : [];
+    });
+  }
+};
 
 // src/lifecycle-journal.ts
 import { randomUUID as randomUUID9 } from "node:crypto";
@@ -7491,7 +7960,7 @@ import os3 from "node:os";
 // src/execution/infra-rpc.ts
 import { request } from "node:http";
 import { setTimeout as delay2 } from "node:timers/promises";
-var invalid = () => new Error("Invalid RPC health response.");
+var invalid2 = () => new Error("Invalid RPC health response.");
 var Unavailable = class extends Error {
   reason;
   constructor(code) {
@@ -7500,12 +7969,12 @@ var Unavailable = class extends Error {
   }
 };
 function quantity(value2) {
-  if (typeof value2 !== "string" || !/^0x(?:0|[1-9A-Fa-f][0-9A-Fa-f]{0,13})$/u.test(value2) || !Number.isSafeInteger(Number(value2))) throw invalid();
+  if (typeof value2 !== "string" || !/^0x(?:0|[1-9A-Fa-f][0-9A-Fa-f]{0,13})$/u.test(value2) || !Number.isSafeInteger(Number(value2))) throw invalid2();
   return Number(value2);
 }
 function syncProgress(value2) {
   if (value2 === false) return false;
-  if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw invalid();
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw invalid2();
   const row = value2;
   return { startingBlock: quantity(row.startingBlock), currentBlock: quantity(row.currentBlock), highestBlock: quantity(row.highestBlock) };
 }
@@ -7522,10 +7991,10 @@ async function call(port, method, id2, signal) {
       maxHeaderSize: 8192,
       headers: { "Content-Type": "application/json", Accept: "application/json" }
     }, resolve);
-    req.once("error", (error) => reject(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT"].includes(error.code ?? "") ? new Unavailable() : invalid()));
+    req.once("error", (error) => reject(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT"].includes(error.code ?? "") ? new Unavailable() : invalid2()));
     req.once("upgrade", (_, socket) => {
       socket.destroy();
-      reject(invalid());
+      reject(invalid2());
     });
     req.end(JSON.stringify({ jsonrpc: "2.0", id: id2, method, params: [] }));
   });
@@ -7533,19 +8002,19 @@ async function call(port, method, id2, signal) {
   let size = 0;
   try {
     if (response.statusCode && response.statusCode >= 400 && response.statusCode < 600) throw new Unavailable();
-    if (response.statusCode !== 200 || response.headers["content-encoding"]) throw invalid();
+    if (response.statusCode !== 200 || response.headers["content-encoding"]) throw invalid2();
     for await (const chunk of response) {
       size += chunk.length;
-      if (size > 16 * 1024) throw invalid();
+      if (size > 16 * 1024) throw invalid2();
       chunks2.push(chunk);
     }
   } finally {
     response.destroy();
   }
   const row = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks2)));
-  if (row?.jsonrpc !== "2.0" || row.id !== id2 || Object.hasOwn(row, "result") === Object.hasOwn(row, "error")) throw invalid();
+  if (row?.jsonrpc !== "2.0" || row.id !== id2 || Object.hasOwn(row, "result") === Object.hasOwn(row, "error")) throw invalid2();
   if (Object.hasOwn(row, "error")) {
-    if (!Number.isSafeInteger(row.error?.code) || typeof row.error?.message !== "string") throw invalid();
+    if (!Number.isSafeInteger(row.error?.code) || typeof row.error?.message !== "string") throw invalid2();
     throw new Unavailable(row.error.code);
   }
   return row.result;
@@ -7737,14 +8206,14 @@ async function containerStatus(signal) {
   return { engine: "docker", containers, truncated: rows.length > containers.length };
 }
 var stateFields = ["LoadState", "ActiveState", "SubState", "UnitFileState", "Result"];
-var counters = ["MainPID", "NRestarts", "MemoryCurrent", "TasksCurrent", "CPUUsageNSec"];
+var counters2 = ["MainPID", "NRestarts", "MemoryCurrent", "TasksCurrent", "CPUUsageNSec"];
 async function serviceStatus(unit, mode, signal) {
   const stdout = await run("systemctl", [
     ...mode,
     "--no-pager",
     "--no-ask-password",
     "show",
-    "--property=" + [...stateFields, ...counters].join(","),
+    "--property=" + [...stateFields, ...counters2].join(","),
     "--",
     unit
   ], signal);
@@ -7752,7 +8221,7 @@ async function serviceStatus(unit, mode, signal) {
   for (const line of stdout.split("\n")) {
     const [field, value2] = line.split("=");
     if (value2 && stateFields.includes(field) && /^[a-z-]{1,40}$/u.test(value2)) status[field] = value2;
-    if (counters.includes(field) && /^\d+$/u.test(value2) && Number.isSafeInteger(Number(value2))) status[field] = Number(value2);
+    if (counters2.includes(field) && /^\d+$/u.test(value2) && Number.isSafeInteger(Number(value2))) status[field] = Number(value2);
   }
   if (!status.ActiveState || !status.LoadState) throw new Error("Service metadata unavailable.");
   return status;
@@ -13066,27 +13535,46 @@ var MediaAdmission = class {
     const provider = config2.providers.find((p) => p.id === warmProvider && p.enabled);
     assert(provider?.activation?.nodeProtocol && provider.activation.expectedModel === "qwen38-uncensored-gufo" && [primary, peer].every((id2) => provider.resourceGroupIds.includes(id2)), 503, "MEDIA_CONFIG", "Profilo Dual Strix non verificato.");
     lifecycleJournal(this.catalog.store).assertAvailable(lifecycleResources(provider, config2));
-    return provider.activation;
+    return { activation: provider.activation, loadProbe: provider.loadProbe };
+  }
+  async checkPressure(signal) {
+    const { loadProbe } = this.spec();
+    if (loadProbe?.kind !== "json") return;
+    const observation2 = await sampleProviderLoad({ id: warmProvider, loadProbe }, signal);
+    signal.throwIfAborted();
+    const load = currentLoad(observation2, loadProbe);
+    assert(
+      load && !load.protection && !load.uncertainRequests && load.capacity !== 0 && load.status !== "unknown" && load.status !== "stale",
+      503,
+      "MEDIA_PRESSURE",
+      load?.reason ?? "Stato delle risorse Dual Strix non verificabile."
+    );
   }
   async reserve(signal, options, check3) {
     const { scheduler } = this.catalog;
     options = { ...options, auxiliaryWork: true };
     if (!this.shared) return scheduler.acquire([mediaGroup], signal, options);
     const release = await scheduler.acquire([mediaGroup], signal, options);
-    let warm = false;
+    let granted = false;
     try {
       check3();
-      warm = await isEngineReady(this.spec(), signal);
-      if (warm) return release;
+      if (await isEngineReady(this.spec().activation, signal)) {
+        await this.checkPressure(signal);
+        check3();
+        granted = true;
+        return release;
+      }
     } finally {
-      if (!warm) release();
+      if (!granted) release();
     }
     const full = await scheduler.acquire([primary, peer, mediaGroup], signal, options);
     try {
       check3();
-      const spec = this.spec();
+      await this.checkPressure(signal);
+      check3();
       await this.catalog.activate(warmProvider, signal, void 0, { userId: options.scope.userId });
-      assert(await isEngineReady(spec, signal), 503, "MEDIA_COLD", "EVO02 ancora impegnato.");
+      assert(await isEngineReady(this.spec().activation, signal), 503, "MEDIA_COLD", "EVO02 ancora impegnato.");
+      await this.checkPressure(signal);
       check3();
       return full;
     } catch (error) {
@@ -13588,6 +14076,62 @@ function installedMedia(file) {
   };
 }
 
+// src/server/ingress.ts
+var MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
+var limits = {
+  inference: { requests: 32, perUser: 8, bytes: 4 * MAX_HTTP_BODY_BYTES, perUserBytes: 2 * MAX_HTTP_BODY_BYTES },
+  control: { requests: 128, perUser: 48, bytes: 4 * MAX_HTTP_BODY_BYTES, perUserBytes: 2 * MAX_HTTP_BODY_BYTES },
+  login: { requests: 16, perUser: 8, bytes: 2 * MAX_HTTP_BODY_BYTES, perUserBytes: MAX_HTTP_BODY_BYTES }
+};
+var HttpIngress = class {
+  active = /* @__PURE__ */ new Map();
+  reserve(req, lane, owner) {
+    const limit = limits[lane];
+    const entry = { lane, owner, bytes: 0 };
+    const grow = (bytes) => {
+      let requests = 1, userRequests = 1, total = bytes, userBytes = bytes;
+      for (const other of this.active.values()) {
+        if (other === entry || other.lane !== lane) continue;
+        requests++;
+        total += other.bytes;
+        if (other.owner === owner) {
+          userRequests++;
+          userBytes += other.bytes;
+        }
+      }
+      assert(
+        requests <= limit.requests && userRequests <= limit.perUser && total <= limit.bytes && userBytes <= limit.perUserBytes,
+        429,
+        "INGRESS_BUSY",
+        "Capacit\xE0 delle richieste simultanee raggiunta. Riprova tra qualche secondo."
+      );
+      entry.bytes = bytes;
+    };
+    grow(0);
+    this.active.set(req, entry);
+    return grow;
+  }
+  release(req, res) {
+    if (!this.active.has(req)) return;
+    if (res.destroyed || res.writableFinished) {
+      this.active.delete(req);
+      return;
+    }
+    const timer = setTimeout(() => res.destroy(), 3e4).unref();
+    const release = () => {
+      clearTimeout(timer);
+      res.removeListener("finish", release);
+      res.removeListener("close", release);
+      this.active.delete(req);
+    };
+    res.once("finish", release);
+    res.once("close", release);
+  }
+  cancelUploads() {
+    for (const req of this.active.keys()) if (!req.complete) req.destroy();
+  }
+};
+
 // src/server/http.ts
 function json(res, status, data) {
   if (res.writableEnded) return;
@@ -13599,6 +14143,7 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 function sendHttpError(res, error, inference = false) {
+  if (res.destroyed) return;
   if (res.headersSent) {
     res.end();
     return;
@@ -13606,6 +14151,20 @@ function sendHttpError(res, error, inference = false) {
   const status = error instanceof AppError ? error.status : 500;
   const code = error instanceof AppError ? error.code : "INTERNAL";
   const message = error instanceof AppError ? error.message : "Errore interno. Controlla la configurazione e i log locali.";
+  if ([
+    "INGRESS_BUSY",
+    "QUEUE_LIMIT",
+    "CONCURRENCY",
+    "QUEUE_TIMEOUT",
+    "EXTERNAL_BUSY",
+    "NODE_BUSY",
+    "LIFECYCLE_BUSY",
+    "RESIDENCY_WAIT",
+    "LOAD_UNAVAILABLE",
+    "MODEL_CAPACITY"
+  ].includes(code) && !res.hasHeader("Retry-After"))
+    res.setHeader("Retry-After", "5");
+  if (!res.req.complete) res.setHeader("Connection", "close");
   if (inference) {
     const types = { 401: "authentication_error", 403: "permission_error", 429: "rate_limit_error" };
     const type = types[status] ?? (status >= 500 ? "server_error" : "invalid_request_error");
@@ -13614,13 +14173,12 @@ function sendHttpError(res, error, inference = false) {
   } else json(res, status, { error: message, code });
   if (!(error instanceof AppError)) process.stderr.write("[yed1z] " + safeError(error) + "\n");
 }
-var MAX_HTTP_BODY_BYTES = 7 * 1024 * 1024;
 var STANDARD_CONTEXT_CHARS = 5e5;
 var bodies = /* @__PURE__ */ new WeakMap();
-function body(req) {
+function body(req, reserveBytes) {
   let pending3 = bodies.get(req);
   if (!pending3) {
-    pending3 = readBody(req);
+    pending3 = readBody(req, reserveBytes);
     bodies.set(req, pending3);
   }
   return pending3;
@@ -13628,17 +14186,47 @@ function body(req) {
 function hasJsonBody(req) {
   return !["GET", "HEAD", "OPTIONS"].includes(req.method ?? "GET") && (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase() === "application/json" && (Number(req.headers["content-length"] ?? 0) > 0 || !!req.headers["transfer-encoding"]);
 }
-async function readBody(req) {
-  assert((req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase() === "application/json", 415, "CONTENT_TYPE", "Usa application/json.");
-  let bytes = 0;
-  const parts = [];
-  for await (const part of req) {
-    bytes += part.length;
-    assert(bytes <= MAX_HTTP_BODY_BYTES, 413, "SIZE", "Richiesta troppo grande.");
-    parts.push(Buffer.from(part));
+function checkStructure(text3) {
+  let depth = 0, items = 0, quoted = false;
+  for (let i = 0; i < text3.length; i++) {
+    const c = text3[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "}" || c === "]") depth--;
+    else if (c === "{" || c === "[" || c === ",") {
+      if (c !== ",") depth++;
+      if (++items > 1e5 || depth > 256)
+        throw new AppError(413, "SIZE", "Struttura JSON troppo complessa.");
+    }
   }
+}
+async function readBody(req, reserveBytes) {
+  assert((req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase() === "application/json", 415, "CONTENT_TYPE", "Usa application/json.");
+  const declared = Number(req.headers["content-length"] ?? 0);
+  assert(Number.isSafeInteger(declared) && declared >= 0 && declared <= MAX_HTTP_BODY_BYTES, 413, "SIZE", "Richiesta troppo grande.");
+  if (declared) reserveBytes?.(declared);
+  let buffer = Buffer.allocUnsafe(declared);
+  let bytes = 0;
+  for await (const part of req.iterator({ destroyOnReturn: false })) {
+    const next = bytes + part.length;
+    assert(next <= MAX_HTTP_BODY_BYTES, 413, "SIZE", "Richiesta troppo grande.");
+    if (next > buffer.length) {
+      const capacity3 = Math.min(MAX_HTTP_BODY_BYTES, Math.max(next, 8192, buffer.length * 2));
+      reserveBytes?.(capacity3);
+      const replacement2 = Buffer.allocUnsafe(capacity3);
+      buffer.copy(replacement2, 0, 0, bytes);
+      buffer = replacement2;
+    }
+    buffer.set(part, bytes);
+    bytes = next;
+  }
+  if (bytes < buffer.length) reserveBytes?.(bytes);
   try {
-    return object(JSON.parse(Buffer.concat(parts).toString("utf8")));
+    const text3 = buffer.toString("utf8", 0, bytes);
+    checkStructure(text3);
+    return object(JSON.parse(text3));
   } catch (e) {
     if (e instanceof AppError) throw e;
     throw new AppError(400, "JSON", "JSON non valido.");
@@ -14807,7 +15395,7 @@ var claudePeriods = {
 var percentage = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
 function claudeUsageQuota(response) {
   if (response.rate_limits_available !== true) return;
-  const limits2 = record(response.rate_limits);
+  const limits3 = record(response.rate_limits);
   const buckets = /* @__PURE__ */ new Map();
   const add = (value2, period, id2, label3) => {
     const { utilization, utilization_precise: precise, resets_at: reset } = record(value2);
@@ -14825,13 +15413,13 @@ function claudeUsageQuota(response) {
     });
     buckets.set(id2, bucket);
   };
-  add(limits2.five_hour, "five_hour", "claude-subscription", "Claude");
-  add(limits2.seven_day, "seven_day", "claude-subscription", "Claude");
-  add(limits2.seven_day_opus, "seven_day", "claude-opus", "Claude Opus");
-  add(limits2.seven_day_sonnet, "seven_day", "claude-sonnet", "Claude Sonnet");
-  add(limits2.seven_day_oauth_apps, "seven_day", "claude-oauth-apps", "Claude OAuth");
-  if (Array.isArray(limits2.model_scoped)) {
-    for (const raw of limits2.model_scoped.slice(0, 32)) {
+  add(limits3.five_hour, "five_hour", "claude-subscription", "Claude");
+  add(limits3.seven_day, "seven_day", "claude-subscription", "Claude");
+  add(limits3.seven_day_opus, "seven_day", "claude-opus", "Claude Opus");
+  add(limits3.seven_day_sonnet, "seven_day", "claude-sonnet", "Claude Sonnet");
+  add(limits3.seven_day_oauth_apps, "seven_day", "claude-oauth-apps", "Claude OAuth");
+  if (Array.isArray(limits3.model_scoped)) {
+    for (const raw of limits3.model_scoped.slice(0, 32)) {
       const name = record(raw).display_name;
       if (typeof name !== "string") continue;
       const match = /^(?:Claude )?(Opus|Sonnet|Haiku|Fable)(?: (\d{1,2}(?:\.\d{1,2})?))?$/iu.exec(name);
@@ -16266,8 +16854,28 @@ var HttpProviderError = class extends Error {
     this.retryAfterMs = details.retryAfterMs;
     this.remainingRequests = details.remainingRequests;
     this.code = details.code;
-    const { status, code, ...limits2 } = details;
-    this.limits = limits2;
+    const { status, code, ...limits3 } = details;
+    this.limits = limits3;
+  }
+};
+var BridgeNotDispatched = class _BridgeNotDispatched extends Error {
+  providerId;
+  origin;
+  constructor(providerId, origin) {
+    super("Il nodo \xE8 occupato. La richiesta non \xE8 stata inoltrata al modello.");
+    this.providerId = providerId;
+    this.origin = origin;
+  }
+  static verify(providerId, origin, jobId, response, raw) {
+    if (response.status !== 503 || response.headers.get("x-yed1z-not-dispatched") !== jobId || Buffer.byteLength(raw) >= 16 * 1024) return;
+    let payload;
+    try {
+      payload = object4(JSON.parse(raw));
+    } catch {
+      return;
+    }
+    if (payload.admitted === false && payload.operationId === jobId && object4(payload.error).code === "NODE_BUSY")
+      return new _BridgeNotDispatched(providerId, origin);
   }
 };
 function createHttpCompleter(options = {}) {
@@ -16303,15 +16911,23 @@ function createHttpCompleter(options = {}) {
         const serialized = JSON.stringify(body2);
         if (Buffer.byteLength(serialized) > MAX_BODY_BYTES) throw new HttpProviderError("The model request exceeds the 16 MiB limit. Reduce the conversation or attached context.");
         const headers2 = requestHeaders(request2);
+        const managed = request2.profile.kind === "openai-compatible" && url2.origin === options.admissionOrigin;
+        let jobId;
         if (input.generationWatch && input.onProgress && request2.profile.kind === "openai-compatible" && url2.origin === new URL(input.generationWatch.probe.url).origin) {
-          headers2.set("x-yed1z-job-id", input.generationWatch.id);
+          jobId = input.generationWatch.id;
           stopWatch = watchGeneration(input.generationWatch, signal, deadline.progress);
         }
+        if (managed && !jobId) jobId = randomUUID11();
+        if (jobId) headers2.set("x-yed1z-job-id", jobId);
         const response = await pinnedFetch(url2, { method: "POST", headers: headers2, body: serialized, signal, redirect: "error" });
         details = observedLimits(response.headers);
         details.status = response.status;
         if (!response.ok) {
           const raw = await readBody2(response, signal, 16 * 1024, true);
+          if (managed && jobId) {
+            const refusal = BridgeNotDispatched.verify(request2.profile.id, url2.origin, jobId, response, raw);
+            if (refusal) throw refusal;
+          }
           try {
             const payload = object4(JSON.parse(raw)), code2 = string2(object4(payload.error).code) || string2(payload.code);
             if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code2)) details.code = safeError2(code2, request2);
@@ -16341,10 +16957,11 @@ function createHttpCompleter(options = {}) {
         }
         signal.throwIfAborted();
         if (details.remainingRequests !== void 0) result2.remainingRequests = details.remainingRequests;
-        const { status, code, ...limits2 } = details;
-        result2.limits = limits2;
+        const { status, code, ...limits3 } = details;
+        result2.limits = limits3;
         return result2;
       } catch (error) {
+        if (error instanceof BridgeNotDispatched) throw error;
         if (request2.signal.aborted) throw request2.signal.reason ?? new DOMException("Cancelled.", "AbortError");
         if (signal.aborted) throw new HttpProviderError(input.onProgress ? "The model request timed out waiting for further activity." : "The model request timed out. Check the server or reduce the context.", { ...details, code: "timeout" });
         if (error instanceof ClaudeToolOutputLimit) throw new HttpProviderError("Claude reached the tool call output limit.", { ...details, code: "tool_output_limit" });
@@ -17080,7 +17697,10 @@ async function complete(request2) {
     observed2 = true;
   };
   try {
-    const result2 = await createHttpCompleter({ requestTimeoutMs: request2.timeoutMs ?? 15 * 6e4 }).complete({
+    const result2 = await createHttpCompleter({
+      requestTimeoutMs: request2.timeoutMs ?? 15 * 6e4,
+      admissionOrigin: request2.connection.admissionOrigin
+    }).complete({
       profile: profile(request2.connection, request2.model),
       apiKey: request2.secret,
       messages: request2.messages,
@@ -17946,8 +18566,8 @@ function codexAccountIdentity(accountRead) {
   if (account.type === "chatgpt" && email && email.length <= 320)
     return createHash13("sha256").update(email).digest("hex");
 }
-function codexIncludedQuotaRemaining(limits2, at = Date.now()) {
-  const response = record2(limits2);
+function codexIncludedQuotaRemaining(limits3, at = Date.now()) {
+  const response = record2(limits3);
   const baseline = record2(response.rateLimits ?? record2(response.rateLimitsByLimitId).codex);
   const current = [baseline.primary, baseline.secondary].map(record2).flatMap((window2) => {
     const { usedPercent, resetsAt } = window2;
@@ -17957,11 +18577,11 @@ function codexIncludedQuotaRemaining(limits2, at = Date.now()) {
   });
   return current.length ? Math.min(...current) : void 0;
 }
-function codexIncludedUsage(accountRead, limits2, extraCreditsAuthorized = false) {
+function codexIncludedUsage(accountRead, limits3, extraCreditsAuthorized = false) {
   const account = record2(record2(accountRead).account);
   if (account.type !== "chatgpt" || !personalPlans.has(String(account.planType)))
     return { eligible: false, reason: "Accedi a Codex con un piano ChatGPT personale nel profilo ufficiale di YED1Z." };
-  const response = record2(limits2);
+  const response = record2(limits3);
   const byLimit = record2(response.rateLimitsByLimitId);
   const baseline = record2(response.rateLimits ?? byLimit.codex);
   const credits = record2(baseline.credits ?? record2(byLimit.codex).credits);
@@ -18077,7 +18697,7 @@ async function inspectCodex(profile3, cwd, signal, timeoutMs2, includedUsage = f
   let accountChecked = false;
   let account = { label: profile3.name, state: "unknown" };
   let quota2 = quotaSnapshot({});
-  let accountRead, limits2;
+  let accountRead, limits3;
   let profileConfirmed = false;
   const login_help = "On the server, run the official codex login command in the same isolated account directory configured for this profile. No credentials are returned by inspection.";
   const rpc = new JsonRpcProcess({
@@ -18147,8 +18767,8 @@ async function inspectCodex(profile3, cwd, signal, timeoutMs2, includedUsage = f
       })(),
       (async () => {
         try {
-          limits2 = await rpc.request("account/rateLimits/read", {}, { signal });
-          quota2 = quotaSnapshot(limits2);
+          limits3 = await rpc.request("account/rateLimits/read", {}, { signal });
+          quota2 = quotaSnapshot(limits3);
         } catch (error) {
           quota2 = quotaSnapshot({});
           throw error;
@@ -18169,7 +18789,7 @@ async function inspectCodex(profile3, cwd, signal, timeoutMs2, includedUsage = f
     rpc.dispose();
   }
   signal.throwIfAborted();
-  const includedUsageCheck = !includedUsage ? void 0 : profileConfirmed ? codexIncludedUsage(accountRead, limits2) : { eligible: false, reason: "Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator." };
+  const includedUsageCheck = !includedUsage ? void 0 : profileConfirmed ? codexIncludedUsage(accountRead, limits3) : { eligible: false, reason: "Codex non ha confermato il profilo ChatGPT testuale isolato sul coordinator." };
   return {
     models: models2,
     catalogComplete,
@@ -18524,7 +19144,7 @@ var CodexBackend = class {
         webSearch
       );
       if (includedUsage) {
-        const [account, limits2] = await Promise.all([
+        const [account, limits3] = await Promise.all([
           rpc.request("account/read", { refreshToken: false }, { signal }),
           rpc.request("account/rateLimits/read", {}, { signal })
         ]);
@@ -18532,10 +19152,10 @@ var CodexBackend = class {
         const extraCreditsAuthorized = !!request2.codexExtraCreditsIdentity;
         if (extraCreditsAuthorized && identity3 !== request2.codexExtraCreditsIdentity)
           throw Object.assign(new Error("Il profilo ChatGPT attuale \xE8 diverso da quello autorizzato per i crediti Codex."), { code: "INCLUDED_USAGE_ONLY" });
-        const access8 = codexIncludedUsage(account, limits2, extraCreditsAuthorized);
+        const access8 = codexIncludedUsage(account, limits3, extraCreditsAuthorized);
         const configuredReserve = request2.observedQuotaReservePercent ?? 0;
         const reserve2 = request2.codexSharedIncludedOnly ? Math.max(5, configuredReserve) : configuredReserve;
-        const remaining = codexIncludedQuotaRemaining(limits2);
+        const remaining = codexIncludedQuotaRemaining(limits3);
         const atReserve = reserve2 > 0 && remaining !== void 0 && remaining <= reserve2;
         if (!access8.eligible && (!access8.quotaExhausted || !atReserve))
           throw Object.assign(new Error(access8.reason), { code: "INCLUDED_USAGE_ONLY" });
@@ -18544,7 +19164,7 @@ var CodexBackend = class {
         if (!extraCreditsAuthorized && (!request2.codexNoReloadIdentity || identity3 !== request2.codexNoReloadIdentity))
           throw Object.assign(new Error("Per questo profilo Codex serve la conferma del titolare che la ricarica automatica \xE8 disattivata."), { code: "INCLUDED_USAGE_ONLY" });
         knownQuotaObserved = true;
-        request2.onEvent({ type: "quota", quota: { ...quotaSnapshot(limits2), source: "codex_app_server", partial: false } });
+        request2.onEvent({ type: "quota", quota: { ...quotaSnapshot(limits3), source: "codex_app_server", partial: false } });
         if (atReserve)
           throw Object.assign(
             new Error(`Riserva quota Codex del ${reserve2}% raggiunta. Residuo ${remaining.toLocaleString("it-IT", { maximumFractionDigits: 2 })}%. Attendi il ripristino o scegli un modello disponibile.`),
@@ -19801,454 +20421,6 @@ async function residencyFence(provider, config2, telemetry, signal) {
   return fence;
 }
 
-// src/routing/load-observation.ts
-var isCount = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 && Number(value2) <= 1e6;
-function invalid2() {
-  throw new Error("LOAD_SCHEMA");
-}
-function config(probe) {
-  const url2 = new URL(probe.url);
-  if (!["llama-slots", "json"].includes(probe.kind) || !["http:", "https:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash) throw new Error("LOAD_CONFIG");
-  if (probe.capacity !== void 0 && (!isCount(probe.capacity) || probe.capacity < 1 || probe.capacity > 1024)) throw new Error("LOAD_CONFIG");
-  if (probe.secretEnv !== void 0 && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(probe.secretEnv)) throw new Error("LOAD_CONFIG");
-  const timeoutMs2 = probe.timeoutMs ?? 1500, maxAgeMs = probe.maxAgeMs ?? 6e3;
-  if (!Number.isSafeInteger(timeoutMs2) || timeoutMs2 < 50 || timeoutMs2 > 1e4 || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 100 || maxAgeMs > 6e4) throw new Error("LOAD_CONFIG");
-  return { url: url2, timeoutMs: timeoutMs2, maxAgeMs };
-}
-function validateLoadProbe(probe) {
-  config(probe);
-}
-function counters2(payload, probe) {
-  if (probe.kind === "llama-slots") {
-    if (!Array.isArray(payload) || payload.length > 1024) invalid2();
-    let activeRequests = 0;
-    const ids = /* @__PURE__ */ new Set();
-    for (const slot of payload) {
-      if (!slot || typeof slot !== "object" || Array.isArray(slot) || typeof slot.is_processing !== "boolean") invalid2();
-      if (slot.id !== void 0) {
-        if (!isCount(slot.id) || ids.has(slot.id)) invalid2();
-        ids.add(slot.id);
-      }
-      if (slot.is_processing) activeRequests++;
-    }
-    return { activeRequests, capacity: probe.capacity === void 0 ? payload.length : Math.min(payload.length, probe.capacity) };
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) invalid2();
-  const raw = payload;
-  if (!isCount(raw.activeRequests)) invalid2();
-  if (raw.queuedRequests !== void 0 && !isCount(raw.queuedRequests)) invalid2();
-  if (raw.uncertainRequests !== void 0 && !isCount(raw.uncertainRequests)) invalid2();
-  if (raw.capacity !== void 0 && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid2();
-  const reported = raw.capacity;
-  const capacity3 = probe.capacity === void 0 ? reported : reported === void 0 ? probe.capacity : Math.min(probe.capacity, reported);
-  const residentModel = typeof raw.residentModel === "string" && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : void 0;
-  return { activeRequests: raw.activeRequests, ...raw.queuedRequests !== void 0 ? { queuedRequests: raw.queuedRequests } : {}, ...capacity3 !== void 0 ? { capacity: capacity3 } : {}, ...residentModel ? { residentModel } : {}, ...raw.uncertainRequests !== void 0 ? { uncertainRequests: raw.uncertainRequests } : {} };
-}
-function currentLoad(observation2, probe, now2 = Date.now()) {
-  if (!observation2) return void 0;
-  if (observation2.kind !== probe.kind) return { ...observation2, status: "unknown", reason: "Il probe configurato \xE8 cambiato; serve una nuova osservazione." };
-  if (observation2.status === "unknown" && !observation2.observedAt) return observation2;
-  const observedAt = observation2.observedAt ? Date.parse(observation2.observedAt) : NaN;
-  const age = now2 - observedAt;
-  const maximum = probe.maxAgeMs ?? 6e3;
-  if (!Number.isFinite(observedAt) || age < -1e3 || age > maximum || observation2.expiresAt && Date.parse(observation2.expiresAt) < now2)
-    return { ...observation2, status: "stale", reason: "Il dato di carico \xE8 scaduto; attendo un nuovo campione dal motore." };
-  return observation2;
-}
-async function sampleProviderLoad(target2, signal) {
-  if (!target2.loadProbe) throw new Error("LOAD_CONFIG");
-  const probe = target2.loadProbe, lastAttemptAt = (/* @__PURE__ */ new Date()).toISOString();
-  const base = { providerId: target2.id, kind: probe.kind, lastAttemptAt, source: "engine" };
-  let attempt;
-  try {
-    const validated = config(probe);
-    attempt = AbortSignal.any([signal, AbortSignal.timeout(validated.timeoutMs)]);
-    const secret = probe.secretEnv ? process.env[probe.secretEnv] : void 0;
-    if (probe.secretEnv && !secret) throw new Error("LOAD_CONFIG");
-    const response = await pinnedFetch(validated.url, { method: "GET", signal: attempt, headers: { accept: "application/json", "cache-control": "no-cache", ...secret ? { authorization: "Bearer " + secret } : {} } });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error("LOAD_HTTP_" + response.status);
-    }
-    const values = counters2(await readJSON(response, attempt, 512 * 1024), probe);
-    const observedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const saturated = (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
-    const uncertain = values.capacity === void 0 && values.activeRequests > 0 && !saturated;
-    return {
-      ...base,
-      ...values,
-      status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
-      observedAt,
-      expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
-    };
-  } catch (error) {
-    signal.throwIfAborted();
-    const code = error instanceof Error ? error.message : "";
-    const reason = attempt?.aborted ? "Il probe del motore ha superato il timeout." : /^LOAD_HTTP_\d{3}$/.test(code) ? "Il probe del motore ha risposto HTTP " + code.slice(-3) + "." : code === "LOAD_CONFIG" ? "Configurazione del probe non valida." : "Carico del motore non verificabile: probe non raggiungibile o risposta non valida.";
-    return { ...base, status: "unknown", reason };
-  }
-}
-
-// src/scheduler.ts
-var Scheduler = class {
-  groups;
-  used = /* @__PURE__ */ new Map();
-  queue = [];
-  peer;
-  /** A resident single-node engine and its lifecycle use different hardware.
-   * Reserve the original constraints in full. An auxiliary worker conflicts
-   * with every user of the peer except the one certified single-node route. */
-  pairWorker(physical, exclusive2, compatible2) {
-    if (this.peer || this.used.size || this.queue.length || this.groups.has(exclusive2) || this.groups.get(physical)?.capacity !== 1 || !compatible2) throw new AppError(409, "RESOURCE", "Abbinamento del nodo non valido.");
-    this.ensureGroup({ id: exclusive2, label: "Elaborazione multimediale", nodeIds: [], capacity: 1 }, true);
-    this.peer = { physical, exclusive: exclusive2, compatible: compatible2 };
-  }
-  workerActive = false;
-  routeGroups(input, provider) {
-    const groups = new Set(input);
-    if (this.peer && groups.has(this.peer.physical) && provider !== this.peer.compatible)
-      groups.add(this.peer.exclusive);
-    return [...groups];
-  }
-  hidden = /* @__PURE__ */ new Set();
-  sequence = 0;
-  draining = false;
-  dirty = false;
-  lastUserGrant = /* @__PURE__ */ new Map();
-  lastProjectGrant = /* @__PURE__ */ new Map();
-  grantSequence = 0;
-  constructor(groups) {
-    this.groups = /* @__PURE__ */ new Map();
-    for (const group of groups) {
-      if (this.groups.has(group.id)) throw new AppError(400, "RESOURCE", "Risorsa duplicata: " + group.id);
-      this.ensureGroup(group);
-    }
-  }
-  /** Private account semaphores must not appear in the public fleet snapshot. */
-  ensureGroup(group, hidden2 = false) {
-    if (!group.id || !Number.isSafeInteger(group.capacity) || group.capacity < 1 || group.capacity > 64)
-      throw new AppError(400, "RESOURCE", "Capacit\xE0 della risorsa non valida.");
-    const changed = this.groups.get(group.id)?.capacity !== group.capacity;
-    this.groups.set(group.id, { ...group, nodeIds: [...group.nodeIds] });
-    if (hidden2) this.hidden.add(group.id);
-    if (changed && this.queue.length) this.drain();
-  }
-  snapshot() {
-    return Object.fromEntries([...this.used].filter(([key3]) => !this.hidden.has(key3)));
-  }
-  inspect(groupIds) {
-    const groups = new Set(groupIds), waiters2 = this.queue.filter((item) => item.groups.some((g) => groups.has(g)));
-    const busyResourceIds = groupIds.filter((g) => (this.used.get(g) ?? 0) >= (this.groups.get(g)?.capacity ?? 1));
-    return {
-      activeCount: Math.max(0, ...groupIds.map((g) => this.used.get(g) ?? 0)),
-      queueCount: waiters2.length,
-      busyResourceIds,
-      ...waiters2.length ? { oldestWaitMs: Math.max(0, Date.now() - Math.min(...waiters2.map((item) => item.queuedAt))) } : {}
-    };
-  }
-  async acquire(groupIds, signal, options = {}) {
-    return (await this.acquireAny([{ id: "selected", groups: groupIds }], signal, options)).release;
-  }
-  acquireAny(input, signal, options = {}) {
-    signal.throwIfAborted();
-    if (options.scope && (!options.scope.userId || options.scope.userId.length > 200 || (options.scope.projectId?.length ?? 0) > 200))
-      throw new AppError(400, "QUEUE_SCOPE", "Identit\xE0 della coda non valida.");
-    if (this.queue.length >= 4096 || options.scope && this.queue.filter((waiter) => waiter.scope?.userId === options.scope.userId).length >= 256)
-      throw new AppError(429, "QUEUE_LIMIT", "Limite richieste in coda raggiunto. Attendi il completamento dei task gi\xE0 accettati.");
-    if (!input.length || input.length > 64 || new Set(input.map((c) => c.id)).size !== input.length)
-      throw new AppError(400, "RESOURCE", "Elenco delle alternative non valido.");
-    if (options.maxWaitMs !== void 0 && (!Number.isSafeInteger(options.maxWaitMs) || options.maxWaitMs < 0 || options.maxWaitMs > 3e5))
-      throw new AppError(400, "RESOURCE", "Attesa massima non valida.");
-    if (options.priority && !["interactive", "normal", "background"].includes(options.priority))
-      throw new AppError(400, "RESOURCE", "Priorit\xE0 non valida.");
-    const choices = input.map((choice) => ({ id: choice.id, groups: this.routeGroups(choice.groups, choice.provider).sort() }));
-    const groups = [...new Set(choices.flatMap((choice) => choice.groups))];
-    for (const key3 of groups)
-      if (!this.groups.has(key3)) throw new AppError(400, "RESOURCE", "Risorsa non configurata: " + key3);
-    return new Promise((resolve, reject) => {
-      const item = {
-        choices,
-        groups,
-        signal,
-        scope: options.scope,
-        priority: options.priority ?? "normal",
-        queuedAt: Date.now(),
-        sequence: ++this.sequence,
-        bypasses: 0,
-        auxiliaryWork: options.auxiliaryWork && this.peer && groups.includes(this.peer.exclusive),
-        pauseForWorker: options.pauseForWorker && this.peer && groups.includes(this.peer.physical),
-        deadline: options.maxWaitMs ? performance.now() + options.maxWaitMs : void 0,
-        resolve,
-        reject,
-        onQueued: options.onQueued,
-        abort: () => this.reject(item, signal.reason instanceof Error ? signal.reason : new DOMException("Cancelled", "AbortError"))
-      };
-      signal.addEventListener("abort", item.abort, { once: true });
-      this.queue.push(item);
-      this.drain();
-      if (!this.queue.includes(item)) return;
-      if (options.maxWaitMs === 0) this.expire(item);
-      else this.arm(item);
-    });
-  }
-  arm(item) {
-    if (item.deadline === void 0 || item.timer) return;
-    const remainingMs = Math.ceil(item.deadline - performance.now());
-    if (remainingMs <= 0) this.expire(item);
-    else item.timer = setTimeout(() => this.expire(item), remainingMs);
-  }
-  // Count only non-media waits against the default local model budget.
-  // Keep the same waiter and fairness position. AbortSignal always applies.
-  updateWorkerWait(item) {
-    if (!item.pauseForWorker) return;
-    if (this.workerActive && item.deadline !== void 0 && item.deadline > performance.now()) {
-      item.pausedMs = item.deadline - performance.now();
-      clearTimeout(item.timer);
-      item.timer = void 0;
-      item.deadline = void 0;
-    } else if (!this.workerActive && item.pausedMs !== void 0) {
-      item.deadline = performance.now() + item.pausedMs;
-      item.pausedMs = void 0;
-      this.arm(item);
-    }
-  }
-  remove(item) {
-    const index = this.queue.indexOf(item);
-    if (index < 0) return false;
-    this.queue.splice(index, 1);
-    item.signal.removeEventListener("abort", item.abort);
-    clearTimeout(item.timer);
-    return true;
-  }
-  reject(item, error) {
-    if (!this.remove(item)) return;
-    item.reject(error);
-    this.drain();
-  }
-  expire(item) {
-    this.reject(item, new AppError(503, "QUEUE_TIMEOUT", "Risorse occupate: attesa massima raggiunta. Scegli una connessione disponibile o riprova."));
-  }
-  ordered() {
-    const rank = { interactive: 0, normal: 1, background: 2 };
-    return [...this.queue].sort((a, b) => {
-      const protectedA = a.bypasses >= 3, protectedB = b.bypasses >= 3;
-      if (protectedA !== protectedB) return protectedA ? -1 : 1;
-      const priority = protectedA ? 0 : rank[a.priority] - rank[b.priority];
-      if (priority || protectedA) return priority || a.sequence - b.sequence;
-      const userOrder = (a.scope ? this.lastUserGrant.get(a.scope.userId) ?? 0 : 0) - (b.scope ? this.lastUserGrant.get(b.scope.userId) ?? 0 : 0);
-      const projectOrder = (this.lastProjectGrant.get(this.projectKey(a)) ?? 0) - (this.lastProjectGrant.get(this.projectKey(b)) ?? 0);
-      return userOrder || projectOrder || a.sequence - b.sequence;
-    });
-  }
-  projectKey(item) {
-    return JSON.stringify([item.scope?.userId, item.scope?.projectId ?? ""]);
-  }
-  drain() {
-    if (this.draining) {
-      this.dirty = true;
-      return;
-    }
-    this.draining = true;
-    try {
-      do {
-        this.dirty = false;
-        const blocked = /* @__PURE__ */ new Set();
-        for (const item of this.ordered()) {
-          if (!this.queue.includes(item)) continue;
-          if (item.signal.aborted) {
-            this.reject(item, item.signal.reason instanceof Error ? item.signal.reason : new DOMException("Cancelled", "AbortError"));
-            continue;
-          }
-          this.updateWorkerWait(item);
-          if (item.deadline !== void 0 && performance.now() >= item.deadline) {
-            this.expire(item);
-            continue;
-          }
-          const choice = item.choices.find((candidate) => candidate.groups.every((g) => !blocked.has(g) && (this.used.get(g) ?? 0) < this.groups.get(g).capacity));
-          if (!choice) {
-            for (const g of item.groups) blocked.add(g);
-            continue;
-          }
-          let newlyProtected = false;
-          for (const other of this.queue) {
-            if (other.sequence < item.sequence && other.groups.some((g) => choice.groups.includes(g))) {
-              other.bypasses++;
-              newlyProtected ||= other.bypasses === 3;
-            }
-          }
-          this.remove(item);
-          if (item.scope) {
-            const sequence = ++this.grantSequence;
-            this.lastUserGrant.set(item.scope.userId, sequence);
-            this.lastProjectGrant.set(this.projectKey(item), sequence);
-            if (this.lastUserGrant.size > 4096) this.lastUserGrant.delete(this.lastUserGrant.keys().next().value);
-            if (this.lastProjectGrant.size > 8192) this.lastProjectGrant.delete(this.lastProjectGrant.keys().next().value);
-          }
-          for (const group of choice.groups) this.used.set(group, (this.used.get(group) ?? 0) + 1);
-          if (item.auxiliaryWork) {
-            this.workerActive = true;
-            this.dirty = true;
-          }
-          let released = false;
-          item.resolve({ choiceId: choice.id, waitMs: Math.max(0, Date.now() - item.queuedAt), release: () => {
-            if (released) return;
-            released = true;
-            if (item.auxiliaryWork) this.workerActive = false;
-            for (const group of choice.groups) this.used.set(group, Math.max(0, (this.used.get(group) ?? 0) - 1));
-            this.drain();
-          } });
-          if (newlyProtected || item.scope) {
-            this.dirty = true;
-            break;
-          }
-        }
-        const remaining = this.ordered();
-        for (const item of remaining) {
-          if (!this.queue.includes(item) || !item.onQueued) continue;
-          const inspection = this.inspect(item.groups);
-          try {
-            item.onQueued({ queuedAt: new Date(item.queuedAt).toISOString(), waitedMs: Math.max(0, Date.now() - item.queuedAt), position: remaining.slice(0, remaining.indexOf(item) + 1).filter((other) => other.groups.some((g) => item.groups.includes(g))).length, candidateIds: item.choices.map((c) => c.id), busyResourceIds: inspection.busyResourceIds });
-          } catch {
-          }
-        }
-      } while (this.dirty);
-    } finally {
-      this.draining = false;
-    }
-  }
-};
-
-// src/routing/load-monitor.ts
-var InferenceLoadMonitor = class {
-  observations;
-  refreshing;
-  sequence = 0;
-  releaseBarriers = /* @__PURE__ */ new Map();
-  observationSequence = /* @__PURE__ */ new WeakMap();
-  pending = /* @__PURE__ */ new Map();
-  slots = new Scheduler([{ id: "load-probes", label: "Load probes", nodeIds: [], capacity: 4 }]);
-  constructor(observations3 = /* @__PURE__ */ new Map()) {
-    this.observations = observations3;
-  }
-  /** A sample started before a local release cannot distinguish our finished
-   * request from external work. Require a new read, never subtract a count. */
-  afterRelease(providerIds) {
-    if (!providerIds.length) return;
-    const barrier = ++this.sequence;
-    for (const id2 of providerIds) this.releaseBarriers.set(id2, barrier);
-  }
-  needsReconciliation(providerId) {
-    const barrier = this.releaseBarriers.get(providerId);
-    if (barrier === void 0) return false;
-    const observation2 = this.observations.get(providerId);
-    return !observation2 || (this.observationSequence.get(observation2) ?? -1) <= barrier;
-  }
-  /** A caller owns its subscription, never another caller's network request.
-   * The last departing subscriber cancels the shared read and frees its slot. */
-  subscribe(providerId, reading, signal) {
-    signal.throwIfAborted();
-    reading.subscribers++;
-    return new Promise((resolve, reject) => {
-      let waiting = true;
-      const leave = () => {
-        if (!waiting) return false;
-        waiting = false;
-        signal.removeEventListener("abort", abort);
-        reading.subscribers--;
-        if (!reading.settled && reading.subscribers === 0) {
-          if (this.pending.get(providerId) === reading) this.pending.delete(providerId);
-          reading.controller.abort();
-        }
-        return true;
-      };
-      const abort = () => {
-        if (leave()) reject(signal.reason);
-      };
-      signal.addEventListener("abort", abort, { once: true });
-      reading.promise.then((value2) => {
-        if (leave()) resolve(value2);
-      }, (error) => {
-        if (leave()) reject(error);
-      });
-    });
-  }
-  read(target2, signal, priority) {
-    signal.throwIfAborted();
-    const pending3 = this.pending.get(target2.id);
-    if (pending3) return this.subscribe(target2.id, pending3, signal);
-    const controller = new AbortController();
-    const promise = (async () => {
-      const release = await this.slots.acquire(["load-probes"], controller.signal, { priority });
-      try {
-        controller.signal.throwIfAborted();
-        const sequence = ++this.sequence;
-        const observation2 = await sampleProviderLoad(target2, controller.signal);
-        controller.signal.throwIfAborted();
-        this.observationSequence.set(observation2, sequence);
-        this.observations.set(target2.id, observation2);
-        return observation2;
-      } finally {
-        release();
-      }
-    })();
-    const reading = { promise, controller, subscribers: 0, settled: false };
-    this.pending.set(target2.id, reading);
-    const settled = () => {
-      reading.settled = true;
-      if (this.pending.get(target2.id) === reading) this.pending.delete(target2.id);
-    };
-    void promise.then(settled, settled);
-    return this.subscribe(target2.id, reading, signal);
-  }
-  /** Only operator-configured related probes; no eviction of other observations.
-   * Caller supplies a deadline covering queueing and any pre-release read. */
-  async reconcile(providers, signal) {
-    const targets = [...new Map(providers.filter((provider) => provider.enabled !== false && provider.loadProbe).map((provider) => [provider.id, provider])).values()];
-    await Promise.all(targets.map(async (target2) => {
-      while (this.needsReconciliation(target2.id)) {
-        signal.throwIfAborted();
-        await this.read(target2, signal, "interactive");
-      }
-    }));
-  }
-  /** Bounded admission retry for known external work. Preserve observations of
-   * unrelated providers and coalesce reads with normal polling. */
-  async sampleNow(providers, signal) {
-    await Promise.all([...new Map(providers.filter((provider) => provider.enabled !== false && provider.loadProbe).map((provider) => [provider.id, provider])).values()].map((provider) => this.read(provider, signal, "interactive")));
-  }
-  refresh(providers, signal) {
-    if (this.refreshing) return this.refreshing;
-    const targets = providers.filter((provider) => provider.enabled !== false && provider.loadProbe).slice(0, 200);
-    const activeIds = new Set(targets.map((target2) => target2.id));
-    for (const id2 of this.observations.keys()) if (!activeIds.has(id2)) {
-      this.observations.delete(id2);
-      this.releaseBarriers.delete(id2);
-    }
-    this.refreshing = (async () => {
-      let cursor = 0;
-      const worker = async () => {
-        while (cursor < targets.length) {
-          signal.throwIfAborted();
-          const target2 = targets[cursor++];
-          await this.read(target2, signal, "background");
-        }
-      };
-      await Promise.allSettled(Array.from({ length: Math.min(4, targets.length) }, worker));
-      return this.snapshot(providers);
-    })().finally(() => {
-      this.refreshing = void 0;
-    });
-    return this.refreshing;
-  }
-  snapshot(providers) {
-    return providers.filter((target2) => target2.enabled !== false && target2.loadProbe).flatMap((target2) => {
-      const observation2 = currentLoad(this.observations.get(target2.id), target2.loadProbe);
-      return observation2 ? [observation2] : [];
-    });
-  }
-};
-
 // src/route-cost.ts
 function validateRouteCostEstimate(value2) {
   if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new AppError(400, "ROUTING_ESTIMATE", "Stima del modello non valida.");
@@ -20933,7 +21105,7 @@ var QuotaCredits = class {
   cancel(key3) {
     this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=? WHERE id=? AND phase='reserved'").run(Date.now(), key3);
   }
-  /** A first-party CLI may report current quota before it receives a prompt. */
+  /** A CLI preflight or a verified admission refusal can prove no prompt was sent to the model. */
   cancelBeforeDispatch(key3) {
     this.db.prepare("UPDATE quota_credit_attempts SET phase='cancelled',ended_ms=?,ended_order=? WHERE id=? AND phase='sent'").run(Date.now(), this.tick(), key3);
   }
@@ -21175,7 +21347,7 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     if (released) throw new AppError(409, "CREDIT_STATE", "La prenotazione della rotta \xE8 scaduta.");
     const actor = catalog.store.require("user", actorId);
     if (actor.role === "viewer") throw new AppError(403, "FORBIDDEN", "Il profilo lettore non pu\xF2 inviare richieste.");
-    const { account, route, provider } = catalog.resolve(actor, routeId, { isolatedMission: access8.isolatedMission });
+    const { account, route, provider, connection } = catalog.resolve(actor, routeId, { isolatedMission: access8.isolatedMission });
     const denied4 = accessPolicyDenial(
       provider,
       account,
@@ -21205,7 +21377,11 @@ function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, sign
     try {
       result2 = await dispatch((observation2) => catalog.store.transaction(() => record7(observation2)));
     } catch (error) {
-      if (error?.code === "QUOTA_RESERVE") {
+      if (error instanceof BridgeNotDispatched && error.providerId === provider.id && error.origin === connection.admissionOrigin) {
+        credits.cancelBeforeDispatch(attempt);
+        throw new AppError(503, "EXTERNAL_BUSY", error.message);
+      }
+      if ((error instanceof AppError || provider.kind === "codex") && error?.code === "QUOTA_RESERVE") {
         credits.cancelBeforeDispatch(attempt);
         throw error;
       }
@@ -21391,7 +21567,7 @@ var RouteRouter = class {
       }
       const exclusive2 = (configured.id === providerId ? hardware2 : shared2).some((group) => this.catalog.scheduler.groups.get(group)?.capacity === 1);
       if (load && load.status !== "stale" && load.observedAt && (exclusive2 && (load.activeRequests ?? 0) > 0 || load.status === "busy"))
-        return { code: "EXTERNAL_BUSY", status: "busy", load, reason: "Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione." };
+        return { code: "EXTERNAL_BUSY", status: "busy", load, reason: load.protection ? load.reason : "Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione." };
       if (!load || load.status === "unknown" || load.status === "stale") unknown ??= {
         code: "LOAD_UNAVAILABLE",
         status: "unavailable",
@@ -22213,6 +22389,10 @@ var Catalog = class {
       else delete connection.codexExtraCreditsIdentity;
     }
     const configured = this.config.providers.find((p) => p.id === route.providerId);
+    if (configured?.activation?.nodeProtocol === true && configured.loadProbe?.kind === "json" && configured.kind === "openai-compatible" && provider.kind === configured.kind && configured.baseUrl && provider.baseUrl === configured.baseUrl && localInferenceSource(configured)) {
+      const origin = URL.parse(configured.baseUrl)?.origin;
+      if (origin && origin === URL.parse(configured.loadProbe.url)?.origin) connection.admissionOrigin = origin;
+    }
     if (route.mayaAbliteration) {
       connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };
     } else if (configured?.models?.some((m) => m.mayaAbliteration?.baseModel === route.model)) {
@@ -27299,7 +27479,7 @@ function strings(value2, maximum, label3) {
 function validateTeamLimits(raw, previous = LEGACY_TEAM_LIMITS) {
   const input = raw === void 0 ? {} : object(raw);
   assert(Object.keys(input).every((key3) => Object.hasOwn(LEGACY_TEAM_LIMITS, key3)), 400, "TEAM_LIMIT", "Limite squadra sconosciuto.");
-  const limits2 = {
+  const limits3 = {
     maxTasks: integer3(input.maxTasks, previous.maxTasks, 1, MAX_LOGICAL_TASKS, "Task logici"),
     maxParallel: integer3(input.maxParallel, previous.maxParallel, 1, 16, "Agenti attivi"),
     maxWriterParallel: integer3(input.maxWriterParallel, previous.maxWriterParallel, 1, 16, "Writer isolati"),
@@ -27309,9 +27489,9 @@ function validateTeamLimits(raw, previous = LEGACY_TEAM_LIMITS) {
     maxDurationMs: integer3(input.maxDurationMs, previous.maxDurationMs, 6e4, 288e5, "Durata massima in millisecondi"),
     planRepairAttempts: integer3(input.planRepairAttempts, previous.planRepairAttempts, 0, 3, "Riparazioni del piano")
   };
-  assert(limits2.maxWriterParallel <= limits2.maxParallel, 400, "TEAM_LIMIT", "I writer attivi non possono superare il parallelismo totale.");
-  assert(limits2.maxModelCalls >= limits2.maxTasks + 2 && limits2.maxOutputTokens >= limits2.maxTasks * 128, 400, "TEAM_BUDGET", "Il budget deve coprire almeno una chiamata e 128 token per task, pi\xF9 piano e revisione. Aumenta il budget oppure riduci i task.");
-  return limits2;
+  assert(limits3.maxWriterParallel <= limits3.maxParallel, 400, "TEAM_LIMIT", "I writer attivi non possono superare il parallelismo totale.");
+  assert(limits3.maxModelCalls >= limits3.maxTasks + 2 && limits3.maxOutputTokens >= limits3.maxTasks * 128, 400, "TEAM_BUDGET", "Il budget deve coprire almeno una chiamata e 128 token per task, pi\xF9 piano e revisione. Aumenta il budget oppure riduci i task.");
+  return limits3;
 }
 function updateTeamProfile(catalog, user, projectId, raw, expectedVersion) {
   const input = object(raw);
@@ -29192,8 +29372,8 @@ async function consultAgents(ctx) {
     while (pending3.size || active8.size) {
       signal.throwIfAborted();
       checkAuthority();
-      const limits2 = profile3().limits;
-      const parallel = Math.min(run2.routing?.intelligent?.parallel === false ? 1 : Infinity, team.limits.maxParallel, limits2.maxParallel, team.limits.maxTasks, limits2.maxTasks);
+      const limits3 = profile3().limits;
+      const parallel = Math.min(run2.routing?.intelligent?.parallel === false ? 1 : Infinity, team.limits.maxParallel, limits3.maxParallel, team.limits.maxTasks, limits3.maxTasks);
       if (!Number.isSafeInteger(parallel) || parallel < 1) {
         for (const index of pending3) answers[index] = { index, category: questions[index].category, ok: false, status: "denied" };
         pending3.clear();
@@ -32915,7 +33095,7 @@ var BrowserPipe = class {
 };
 
 // src/web-browser.ts
-var limits = { requests: 48, totalBytes: 8 * 1024 * 1024, resourceBytes: 2 * 1024 * 1024, htmlBytes: 2 * 1024 * 1024, deadlineMs: 2e4, settleMs: 8e3 };
+var limits2 = { requests: 48, totalBytes: 8 * 1024 * 1024, resourceBytes: 2 * 1024 * 1024, htmlBytes: 2 * 1024 * 1024, deadlineMs: 2e4, settleMs: 8e3 };
 var launcher = "/usr/local/libexec/yed1z-public-browser.mjs";
 var digest4 = (bytes) => createHash15("sha256").update(bytes).digest("hex");
 var object6 = (value2) => !!value2 && typeof value2 === "object" && !Array.isArray(value2);
@@ -32975,7 +33155,7 @@ async function renderPublicDocument(input, signal) {
   signal.throwIfAborted();
   if (active5 >= 2) throw new AppError(429, "WEB_BROWSER_BUSY", "Il browser pubblico \xE8 occupato. Riprova tra poco.");
   active5++;
-  const controller = new AbortController(), deadline = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(limits.deadlineMs)]);
+  const controller = new AbortController(), deadline = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(limits2.deadlineMs)]);
   let child, pipe, unit;
   let requests = 0, bytes = 0, blockedRequests = 0, pending3 = 0, lastActivity = Date.now(), loaded = false;
   let documentSha256 = "", documentUrl = "", documentCount = 0, mainSession, mainFrame, mainTarget;
@@ -33009,7 +33189,7 @@ async function renderPublicDocument(input, signal) {
       try {
         deadline.throwIfAborted();
         requests++;
-        if (requests > limits.requests) throw new AppError(413, "WEB_BROWSER_LIMIT", "La pagina supera il limite delle richieste.");
+        if (requests > limits2.requests) throw new AppError(413, "WEB_BROWSER_LIMIT", "La pagina supera il limite delle richieste.");
         const destination = publicDocumentUrl(request2.url);
         if (request2.method !== "GET" || !destination || !["Document", "Script", "Stylesheet", "XHR", "Fetch"].includes(String(event.params.resourceType))) return await fail();
         if (event.params.resourceType === "Document") {
@@ -33019,9 +33199,9 @@ async function renderPublicDocument(input, signal) {
         }
         const received = await publicDocumentTransport.fetch(destination, deadline, { accept: "text/html, application/xhtml+xml, application/javascript, text/css, application/json, text/plain;q=0.8", followRedirects: false });
         const response = received.response;
-        const body2 = await publicDocumentBytes(response, Math.min(limits.resourceBytes, limits.totalBytes - bytes), deadline, (count5) => {
+        const body2 = await publicDocumentBytes(response, Math.min(limits2.resourceBytes, limits2.totalBytes - bytes), deadline, (count5) => {
           bytes += count5;
-          if (bytes > limits.totalBytes) throw new AppError(413, "WEB_BROWSER_LIMIT", "La pagina supera il limite complessivo di dati.");
+          if (bytes > limits2.totalBytes) throw new AppError(413, "WEB_BROWSER_LIMIT", "La pagina supera il limite complessivo di dati.");
         });
         const redirect = [301, 302, 303, 307, 308].includes(response.status);
         if (redirect) {
@@ -33076,7 +33256,7 @@ async function renderPublicDocument(input, signal) {
     mainFrame = tree.frameTree.frame.id;
     loaded = false;
     await browser.call("Page.navigate", { url: url2.href }, mainSession);
-    const settleDeadline = Date.now() + limits.settleMs;
+    const settleDeadline = Date.now() + limits2.settleMs;
     while (Date.now() < settleDeadline) {
       deadline.throwIfAborted();
       if (loaded && pending3 === 0 && Date.now() - lastActivity >= 750) break;
@@ -33099,7 +33279,7 @@ async function renderPublicDocument(input, signal) {
     if (!before || !after || before.id !== mainFrame || after.id !== mainFrame || before.loaderId !== after.loaderId || before.url !== after.url || typeof after.url !== "string" || !publicDocumentUrl(after.url) || new URL(after.url).origin !== new URL(documentUrl).origin)
       throw new AppError(502, "WEB_BROWSER_DOCUMENT", "La pagina \xE8 cambiata durante la lettura. Riprova la consultazione.");
     const html = evaluated.result.value;
-    if (Buffer.byteLength(html) > limits.htmlBytes)
+    if (Buffer.byteLength(html) > limits2.htmlBytes)
       throw new AppError(413, "WEB_BROWSER_LIMIT", "Il contenuto della pagina supera i limiti di consultazione.");
     return { html, url: documentUrl, requests, bytes, blockedRequests, settled: loaded && pending3 === 0 && Date.now() - lastActivity >= 750, documentSha256 };
   } catch (error) {
@@ -51894,7 +52074,8 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const responses = pathname === "/v1/responses";
   assert((responses || pathname === "/v1/chat/completions") && req.method === "POST", 404, "NOT_FOUND", "Endpoint non supportato.");
   assert(user.role !== "viewer", 403, "FORBIDDEN", "Profilo lettore.");
-  const input = await body(req);
+  const input = await body(req, context.ingress.reserve(req, "inference", user.id));
+  if (res.destroyed) return;
   user = context.authenticate();
   assert(user.role !== "viewer", 403, "FORBIDDEN", "Profilo lettore.");
   assert(
@@ -52001,6 +52182,16 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" });
     streamed = true;
   };
+  const writeFrame = (frame) => {
+    begin();
+    if (res.writableNeedDrain && res.writableLength > 4 * 1024 * 1024) {
+      const error = new AppError(503, "SLOW_CLIENT", "Connessione troppo lenta per lo stream.");
+      controller.abort(error);
+      res.destroy();
+      throw error;
+    }
+    res.write(frame);
+  };
   const comment = () => {
     if (signal.aborted || res.destroyed || res.writableEnded || res.writableNeedDrain) return;
     begin();
@@ -52014,15 +52205,24 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
     } }) + "\n\ndata: [DONE]\n\n");
   };
   assert(remaining.length, 409, "NATIVE_TARGET", "Questo modello CLI richiede una conversazione con un workspace locale autorizzato.");
-  let retryingAdmission = false;
+  let admissionDelay = 0;
   while (remaining.length) {
-    if (retryingAdmission) await delay8(Math.min(250, Math.max(0, waitUntil - Date.now())), void 0, { signal });
+    if (admissionDelay) {
+      await delay8(Math.min(admissionDelay, Math.max(0, waitUntil - Date.now())), void 0, { signal });
+      if (Date.now() >= waitUntil) {
+        const error = new AppError(503, "NODE_BUSY", "Il nodo \xE8 ancora occupato. Riprova tra qualche secondo.");
+        if (!streamed) throw error;
+        streamFailure(error, error.code);
+        return;
+      }
+    }
     const reservation = new RouteRouter(context.catalog).reserve({
       user,
       originalRouteId: preferredId,
       preferredRouteId: remaining[0],
       strategy: preferences.strategy,
       waitForExternal: true,
+      refreshUnavailableLoad: local,
       activity: { kind: "gateway" },
       optimization: preferences.optimization,
       inputTokensEstimate: preferences.inputTokensEstimate,
@@ -52068,8 +52268,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       if (heartbeat) clearInterval(heartbeat);
     };
     const chunk = (value2) => {
-      begin();
-      res.write("data: " + JSON.stringify(value2) + "\n\n");
+      writeFrame("data: " + JSON.stringify(value2) + "\n\n");
       heartbeat?.refresh();
     };
     const responseModel = preferredId === route2.id && isLegacyModelName(route2.providerId, selected) ? selected : route2.id;
@@ -52079,8 +52278,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
       sentChatChunk = true;
     };
     const responseOutput2 = responses ? new ResponsesOutput(route2.id, (event) => {
-      begin();
-      res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
+      writeFrame("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
     }) : void 0;
     if (responseOutput2) responseOutput2.names = b.names;
     const tStart = Date.now();
@@ -52237,9 +52435,10 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
     } catch (error) {
       if (repliedLoading || res.destroyed) return;
       if (local && !inferenceStarted && error instanceof AppError && error.code === "NODE_BUSY" && !signal.aborted && Date.now() < waitUntil) {
-        retryingAdmission = true;
+        admissionDelay = Math.min(5e3, admissionDelay ? admissionDelay * 2 : 250);
         continue;
       }
+      if (!streamed && error instanceof AppError && ["NODE_BUSY", "EXTERNAL_BUSY"].includes(error.code)) throw error;
       if (!streamed && error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL", "MODEL_VARIANT"].includes(error.code)) throw error;
       const details = error;
       if (error instanceof AppError && ["CREDIT_STATE", "FORBIDDEN", "UNAUTHORIZED", "VISION_CONTEXT_REJECTED", "PROVIDER_ACCESS_POLICY", "PROVIDER_SUSPENDED", "PROVIDER_AUTH_REQUIRED"].includes(error.code) && !streamed) throw error;
@@ -52256,7 +52455,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         responseOutput2.fail(safeError(error));
         res.end();
       } else if (streamed) {
-        streamFailure(error, error instanceof AppError && error.code.startsWith("PROVIDER_") ? error.code : status);
+        streamFailure(error, error instanceof AppError && (error.code.startsWith("PROVIDER_") || error.code === "EXTERNAL_BUSY") ? error.code : status);
       } else {
         if (details.quota?.retryAfterMs !== void 0)
           res.setHeader("Retry-After", String(Math.ceil(details.quota.retryAfterMs / 1e3)));
@@ -57402,6 +57601,7 @@ var Application = class {
   orchestrator;
   server;
   inferenceServer;
+  ingress = new HttpIngress();
   acceptingRequests = false;
   staticDir;
   runtimeDigest;
@@ -57501,7 +57701,7 @@ var Application = class {
   }
   createHttpServer(inferenceOnly) {
     const server = createServer2((req, res) => {
-      this.handle(req, res, inferenceOnly).catch((error) => sendHttpError(res, error));
+      this.handle(req, res, inferenceOnly).catch((error) => sendHttpError(res, error)).finally(() => this.ingress.release(req, res));
     });
     server.headersTimeout = 15e3;
     server.requestTimeout = 3e4;
@@ -57935,6 +58135,7 @@ var Application = class {
     }
     if (pathname.startsWith("/v1/")) {
       res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Expose-Headers", "Retry-After, X-Yed1z-Queue-Ms, X-Yed1z-Route");
       try {
         rejectCredentialQuery(url2);
         if (method === "OPTIONS") {
@@ -57995,7 +58196,8 @@ var Application = class {
       return;
     }
     if (["/api/login", "/api/auth/verify"].includes(pathname) && method === "POST") {
-      const input = await body(req), ip = req.socket.remoteAddress ?? "unknown", prior = this.failures.get(ip);
+      const ip = req.socket.remoteAddress ?? "unknown";
+      const input = await body(req, this.ingress.reserve(req, "login", ip)), prior = this.failures.get(ip);
       assert(!prior || prior.until < Date.now() || prior.count < 12, 429, "RATE_LIMIT", "Troppi tentativi. Attendi un minuto.");
       const verifyBearer = pathname === "/api/auth/verify" && req.headers.authorization !== void 0;
       const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
@@ -58019,7 +58221,7 @@ var Application = class {
     let identity3 = this.guestOrUser(req);
     this.csrf(req, identity3.session);
     if (hasJsonBody(req)) {
-      await body(req);
+      await body(req, this.ingress.reserve(req, "control", identity3.user.id));
       identity3 = this.guestOrUser(req);
       this.csrf(req, identity3.session);
     }
@@ -59360,6 +59562,7 @@ var Application = class {
       store: this.store,
       catalog: this.catalog,
       shutdown: this.shutdown.signal,
+      ingress: this.ingress,
       complete: (request2) => this.orchestrator.completion(request2),
       trackInFlight: (delta) => {
         this.inFlightCount = Math.max(0, this.inFlightCount + delta);
@@ -59460,6 +59663,7 @@ var Application = class {
   }
   async close() {
     this.acceptingRequests = false;
+    this.ingress.cancelUploads();
     clearInterval(this.timer);
     if (this.loadTimer) clearInterval(this.loadTimer);
     if (this.catalogTimer) clearInterval(this.catalogTimer);
