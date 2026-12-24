@@ -535,6 +535,10 @@ test('DeepSeek cold reserve is checked on both EVOs without blocking Gufo or an 
     assert.match(hold.reason,/DeepSeek/);
     assert.equal((await sampleProviderLoad(gufo,signal())).status,'available');
     b.reclaimReady = true;
+    Object.assign(dual.pressure,{coldStartDeferred:true});
+    assert.equal((await read()).switchProtection,'PRESSURE_COLD_DEFERRED');
+    assert.equal((await sampleProviderLoad(gufo,signal())).status,'available');
+    Object.assign(dual.pressure,{coldStartDeferred:false});
     assert.equal((await read()).status,'available');
     a.resident='strix-qwen'; a.normalReserveKiB=70*gib; a.gpuActiveKiB=30*gib;
     assert.equal((await read()).status,'busy');

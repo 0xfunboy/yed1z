@@ -67,7 +67,10 @@ export class NodeSupervisor {
         }
         return state;
     }
-    async observe() { return { ...await this.sample(false), profile:this.config.profile }; }
+    async observe() {
+        return { ...await this.sample(false), profile:this.config.profile,
+            ...(this.admission.coldStartDeferred() ? {coldStartDeferred:true} : {}) };
+    }
     async authorize(job: NodeJob, target: string|undefined, signal: AbortSignal) {
         const denied = (code:string) => new NodeAdmissionError(503,'NODE_BUSY','Ammissione sospesa per proteggere la memoria dei nodi ('+code+').');
         if (!targets.includes(target as Target)) throw denied('PRESSURE_TARGET');
@@ -75,6 +78,8 @@ export class NodeSupervisor {
             .catch(error => { if (error instanceof NodeAdmissionError) throw error; throw denied('PRESSURE_UNAVAILABLE'); });
         signal.throwIfAborted();
         this.admission.assertRunning(job);
+        if (job.kind === 'lifecycle' && target === 'strix-nixlab1214' && this.admission.coldStartDeferred())
+            throw new NodeAdmissionError(503,'NODE_COLD_RESERVE','Avvio DeepSeek in pausa dopo il rifiuto del controllo memoria. Riprova tra due minuti.');
         if (!result.ok) throw denied(result.reason);
     }
     /** Exit 76 means the guarded controller failed to start DeepSeek and

@@ -107,7 +107,7 @@ async function checkRefusal(response: Response, signal: AbortSignal, operationId
   const result = record(await readJSON(response, signal, 65536));
   const error = record(result.error), code = String(error.code);
   if (result.admitted === false && result.operationId === operationId &&
-      ['RESIDENCY_CHANGED','NODE_BUSY','NODE_FENCED','NODE_QUARANTINED'].includes(code))
+      ['RESIDENCY_CHANGED','NODE_BUSY','NODE_COLD_RESERVE','NODE_FENCED','NODE_QUARANTINED'].includes(code))
     throw new LifecycleNotAdmitted(typeof error.message === 'string' ? error.message : 'Il nodo ha rifiutato la commutazione prima dell’avvio.',response.status,code);
 }
 export interface ResidencyFence { generation:number; revision:number; groups:string[]; }

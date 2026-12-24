@@ -346,3 +346,30 @@ test('warm distributed inference checks both native counters before a single SSE
     assert.equal(server.admission.jobs('completed').length,1);
     assert.equal(posts,1);
 });
+
+test('cold reserve veto is durable and never invokes the recipe twice or freezes the domain',async t=>{
+    const guard = new NodePressureGuard(async node => JSON.stringify({...sample(node),resident:'none'}));
+    const {options,server,base,headers,launch}=await failedStartup(t,guard,'strix-nixlab1214',77);
+    const refusal=await launch();
+    assert.equal(refusal.status,503);
+    assert.equal(refusal.headers.get('retry-after'),'120');
+    const data=await refusal.json();
+    assert.equal(data.error.code,'NODE_COLD_RESERVE');
+    assert.equal(data.admitted,false);
+    assert.equal(data.operationId,'cold');
+    assert.equal(server.admission.get('cold')?.reason,'NODE_COLD_RESERVE');
+    const load=await (await fetch(base+'/load',{headers})).json();
+    assert.equal(load.capacity,1);
+    assert.equal(load.pressure.coldStartDeferred,true);
+    assert.equal(load.uncertainRequests,0);
+    const recipe=options.lifecycleActions!['strix-nixlab1214'];
+    assert.equal(recipe.kind,'recipe');
+    recipe.argv=[process.execPath,'-e','process.exit(1)'];
+    const retry=await fetch(base+'/node/v1/lifecycle/strix-nixlab1214',{method:'POST',headers:{...headers,'x-yed1z-job-id':'again'}});
+    assert.equal((await retry.json()).error.code,'NODE_COLD_RESERVE');
+    assert.equal(server.admission.snapshot().uncertainRequests,0);
+    const restarted=new NodeAdmission(options.admission!.statePath,options.admission!.resources);
+    t.after(()=>restarted.close());
+    assert.equal(restarted.coldStartDeferred(),true);
+    assert.equal(restarted.pressureCooldownUntil(),0);
+});

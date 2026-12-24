@@ -105,7 +105,15 @@ async function collect(verifyStop: boolean): Promise<void> {
     });
     const normalReserveKiB = Math.max(0, Math.min(...margins));
     const socket = statSync('/run/yed1z-evo-reclaim.sock', { throwIfNoEntry: false });
-    const reclaimReady = socket?.isSocket() === true && socket.uid === uid && (socket.mode & 0o777) === 0o600;
+    let reclaimReady = false;
+    if (socket?.isSocket() === true && socket.uid === uid && (socket.mode & 0o777) === 0o600) {
+        try {
+            // A listening socket alone cannot prove systemd can spawn the
+            // worker. The original one-task sandbox failed during setup.
+            const unit = read('/etc/systemd/system/yed1z-evo-reclaim@.service');
+            reclaimReady = Number(/^TasksMax=(\d+)$/m.exec(unit)?.[1]) >= 8;
+        } catch { /* Missing worker only vetoes launches needing reclamation. */ }
+    }
     const mem = Object.fromEntries(Array.from(read('/proc/meminfo').matchAll(/^(\w+):\s+(\d+) kB$/gm), m => [m[1], Number(m[2])]));
     const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read('/proc/pressure/memory'))?.[1]);
     console.log(JSON.stringify({ node, guardActive, archiving, cooldownSeconds, resident, unitsStopped, listenersClear,

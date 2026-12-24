@@ -135,12 +135,23 @@ export class NodeAdmission {
         this.current();
         return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='pressure_cooldown_until'").get()?.value ?? 0);
     }
+    coldStartDeferred(): boolean {
+        this.current();
+        const until = Number(this.db.prepare("SELECT value FROM node_meta WHERE key='strix_cold_until'").get()?.value ?? 0);
+        return !Number.isSafeInteger(until) || until > Date.now();
+    }
     private startPressureCooldown(): void {
         this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 600_000));
     }
     /** Commit only the live, exclusive startup lease. No previously uncertain
      * receipt can be rewritten or released through this path. */
     failStoppedStartup(expected: NodeJob, revision: number): NodeJob {
+        return this.failColdStart(expected,revision,'NODE_START_FAILED_STOPPED');
+    }
+    deferColdStart(expected: NodeJob, revision: number): NodeJob {
+        return this.failColdStart(expected,revision,'NODE_COLD_RESERVE');
+    }
+    private failColdStart(expected: NodeJob, revision: number, reason: 'NODE_START_FAILED_STOPPED' | 'NODE_COLD_RESERVE'): NodeJob {
         return this.transaction(() => {
             const job = this.assertRunning(expected);
             const state = this.snapshot();
@@ -149,9 +160,10 @@ export class NodeAdmission {
                 job.kind !== 'lifecycle' || job.lifecycleAction !== 'strix-nixlab1214' ||
                 job.resources.length !== 2 || job.resources[0] !== 'strix01-memory' || job.resources[1] !== 'strix02-memory')
                 throw new NodeAdmissionError(409, 'NODE_FENCED', 'Prenotazione esclusiva Dual Strix non confermata.');
-            const receipt: NodeJob = { ...job, status: 'failed', reason: 'NODE_START_FAILED_STOPPED',
+            const receipt: NodeJob = { ...job, status: 'failed', reason,
                 httpStatus: 503, updatedAt: new Date().toISOString() };
-            this.startPressureCooldown();
+            if (reason === 'NODE_START_FAILED_STOPPED') this.startPressureCooldown();
+            else this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('strix_cold_until',?)").run(String(Date.now() + 120_000));
             this.put(receipt);
             return receipt;
         });

@@ -410,7 +410,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 admissionDelay = Math.min(5000, admissionDelay ? admissionDelay * 2 : 250);
                 continue;
             }
-            if (!streamed && error instanceof AppError && ['NODE_BUSY','EXTERNAL_BUSY','NODE_START_FAILED_STOPPED','LIFECYCLE_UNCERTAIN'].includes(error.code)) throw error;
+            if (!streamed && error instanceof AppError && ['NODE_BUSY','EXTERNAL_BUSY','NODE_START_FAILED_STOPPED','NODE_COLD_RESERVE','LIFECYCLE_UNCERTAIN'].includes(error.code)) throw error;
             if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL','MODEL_VARIANT'].includes(error.code)) throw error;
             const details = error as {
                 status?: number;
@@ -430,7 +430,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 responseOutput.fail(safeError(error)); res.end();
             } else if (streamed) {
                 streamFailure(error, error instanceof AppError && (error.code.startsWith('PROVIDER_') ||
-                    ['EXTERNAL_BUSY','NODE_START_FAILED_STOPPED','LIFECYCLE_UNCERTAIN'].includes(error.code)) ? error.code : status);
+                    ['EXTERNAL_BUSY','NODE_START_FAILED_STOPPED','NODE_COLD_RESERVE','LIFECYCLE_UNCERTAIN'].includes(error.code)) ? error.code : status);
             }
             else {
                 if (details.quota?.retryAfterMs !== undefined)

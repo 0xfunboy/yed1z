@@ -325,6 +325,16 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: StrixGuard,
                         beforeDispatch = true;
                         throw new NodeAdmissionError(503,'NODE_BUSY','Il controller ha rifiutato il cambio prima di avviare o fermare un modello.');
                     }
+                    // 77 is reserved for a refused cold-memory check before any
+                    // engine change. Do not retry this as a short queue conflict.
+                    if (supervisor && revision !== undefined && job.lifecycleAction === 'strix-nixlab1214' &&
+                        result.exitCode === 77 && !result.timedOut && !result.cancelled && !result.signal && !signal.aborted) {
+                        const receipt = admission.deferColdStart(job,revision);
+                        res.setHeader('Retry-After','120');
+                        fail(503,'NODE_COLD_RESERVE','Avvio DeepSeek rinviato. Il controllo della memoria non ha confermato il margine necessario. Riprova tra due minuti.',
+                            { operationId:receipt.id, admitted:false });
+                        return;
+                    }
                     if (!result.ok) {
                         const stopped = supervisor && revision !== undefined && await supervisor.confirmFailedStartup(job, revision, result, signal);
                         if (!stopped) throw new Error('La ricetta registrata del motore non si è conclusa.');
