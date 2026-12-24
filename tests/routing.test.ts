@@ -68,6 +68,21 @@ test('queue timeout and cancellation release waiting state without claiming half
     held(); assert.equal(s.queue.length, 0); assert.equal(s.snapshot().b, 0);
 });
 
+test('a saturated user queue rejects excess work but leaves unrelated resources and other users available', async () => {
+    const s = scheduler(), held = await s.acquire(['b'],signal());
+    const scope = {userId:'one'};
+    const queued = Array.from({length:64}, () => s.acquire(['a','b'],signal(),{scope}).then(release=>release()));
+    await assert.rejects(s.acquire(['a','b'],signal(),{scope}),code('QUEUE_LIMIT'));
+    const independent = await s.acquire(['c'],signal(),{scope,maxWaitMs:0});
+    independent();
+    queued.push(s.acquire(['b'],signal(),{scope:{userId:'two'}}).then(release=>release()));
+    assert.equal(s.queue.length,65);
+    held();
+    await Promise.all(queued);
+    assert.equal(s.queue.length,0);
+    assert.deepEqual(s.snapshot(),{a:0,b:0,c:0});
+});
+
 test('interactive priority improves latency but the fourth bypass yields to older background work', async () => {
     const s = scheduler(), held = await s.acquire(['a'], signal()), order: string[] = [];
     const background = s.acquire(['a'], signal(), { priority: 'background', maxWaitMs: 1000 }).then(release => { order.push('background'); release(); });

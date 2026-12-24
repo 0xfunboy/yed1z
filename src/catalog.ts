@@ -487,6 +487,12 @@ export class Catalog {
             else delete connection.codexExtraCreditsIdentity;
         }
         const configured = this.config.providers.find(p => p.id === route.providerId);
+        if (configured?.activation?.nodeProtocol === true && configured.loadProbe?.kind === 'json' &&
+            configured.kind === 'openai-compatible' && provider.kind === configured.kind &&
+            configured.baseUrl && provider.baseUrl === configured.baseUrl && localInferenceSource(configured)) {
+            const origin = URL.parse(configured.baseUrl)?.origin;
+            if (origin && origin === URL.parse(configured.loadProbe.url)?.origin) connection.admissionOrigin = origin;
+        }
         if (route.mayaAbliteration) {
             connection.maya = { baseModel: route.mayaAbliteration.baseModel, ablate: true };
         } else if (configured?.models?.some(m => m.mayaAbliteration?.baseModel === route.model)) {

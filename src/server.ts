@@ -53,6 +53,7 @@ import { Scheduler } from './scheduler.ts';
 import { cookie,inferenceKey,operator,rejectCredentialQuery } from './server/auth.ts';
 import { openEventStream } from './server/event-stream.ts';
 import { body,hasJsonBody,json,sendHttpError } from './server/http.ts';
+import { HttpIngress } from './server/ingress.ts';
 import { apiFacade } from './server/inference-facade.ts';
 import { connectionRoutes } from './server/routes/connections.ts';
 import { teamRoutes } from './server/routes/team.ts';
@@ -119,6 +120,7 @@ export class Application {
     orchestrator: Orchestrator;
     server: Server;
     inferenceServer?: Server;
+    private readonly ingress = new HttpIngress();
     private acceptingRequests = false;
     staticDir: string;
     runtimeDigest?: string;
@@ -227,7 +229,9 @@ export class Application {
 
     private createHttpServer(inferenceOnly: boolean): Server {
         const server = createServer((req, res) => {
-            this.handle(req, res, inferenceOnly).catch(error => sendHttpError(res, error));
+            this.handle(req, res, inferenceOnly)
+                .catch(error => sendHttpError(res, error))
+                .finally(() => this.ingress.release(req, res));
         });
         server.headersTimeout = 15000;
         server.requestTimeout = 30000;
@@ -621,6 +625,7 @@ export class Application {
         if (pathname.startsWith('/v1/')) {
             // Cross-origin access is key-only. Cookies are never used for these routes.
             res.setHeader('Access-Control-Allow-Origin', '*');
+            res.setHeader('Access-Control-Expose-Headers', 'Retry-After, X-Yed1z-Queue-Ms, X-Yed1z-Route');
             try {
                 rejectCredentialQuery(url);
                 if (method === 'OPTIONS') {
@@ -678,7 +683,8 @@ export class Application {
         }
 
         if (['/api/login', '/api/auth/verify'].includes(pathname) && method === 'POST') {
-            const input = await body(req), ip = req.socket.remoteAddress ?? 'unknown', prior = this.failures.get(ip);
+            const ip = req.socket.remoteAddress ?? 'unknown';
+            const input = await body(req, this.ingress.reserve(req, 'login', ip)), prior = this.failures.get(ip);
             assert(!prior || prior.until < Date.now() || prior.count < 12, 429, 'RATE_LIMIT', 'Troppi tentativi. Attendi un minuto.');
             // The Engine Room validates its saved bearer on startup, including in older open tabs.
             const verifyBearer = pathname === '/api/auth/verify' && req.headers.authorization !== undefined;
@@ -706,7 +712,7 @@ export class Application {
         // A slow upload must not retain the authority captured at its first byte.
         // Route handlers reuse the same parsed body without buffering it twice.
         if (hasJsonBody(req)) {
-            await body(req);
+            await body(req, this.ingress.reserve(req, 'control', identity.user.id));
             identity = this.guestOrUser(req);
             this.csrf(req, identity.session);
         }
@@ -1908,7 +1914,7 @@ export class Application {
 
     async apiFacade(req: IncomingMessage, res: ServerResponse, user: User, pathname: string, defaultChatModel?: string): Promise<void> {
         return apiFacade({
-            config: this.config, store: this.store, catalog: this.catalog, shutdown: this.shutdown.signal,
+            config: this.config, store: this.store, catalog: this.catalog, shutdown: this.shutdown.signal, ingress:this.ingress,
             complete: request => this.orchestrator.completion(request),
             trackInFlight: delta => { this.inFlightCount = Math.max(0, this.inFlightCount + delta); },
             authenticate: () => {
@@ -2005,6 +2011,7 @@ export class Application {
 
     async close(): Promise<void> {
         this.acceptingRequests = false;
+        this.ingress.cancelUploads();
         clearInterval(this.timer);
         if (this.loadTimer) clearInterval(this.loadTimer);
         if (this.catalogTimer) clearInterval(this.catalogTimer);

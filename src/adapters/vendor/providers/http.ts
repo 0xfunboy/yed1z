@@ -39,7 +39,27 @@ export class HttpProviderError extends Error {
   }
 }
 
-export interface HttpCompleterOptions { requestTimeoutMs?: number; }
+export interface HttpCompleterOptions { requestTimeoutMs?: number; admissionOrigin?: string; }
+
+/** Never infer a refusal from an upstream error code or a missing body.
+ * The bridge strips the private receipt header from proxied responses. */
+export class BridgeNotDispatched extends Error {
+  readonly providerId: string;
+  readonly origin: string;
+  private constructor(providerId: string, origin: string) {
+    super('Il nodo è occupato. La richiesta non è stata inoltrata al modello.');
+    this.providerId = providerId;
+    this.origin = origin;
+  }
+  static verify(providerId: string, origin: string, jobId: string, response: Response, raw: string) {
+    if (response.status !== 503 || response.headers.get('x-yed1z-not-dispatched') !== jobId ||
+        Buffer.byteLength(raw) >= 16 * 1024) return;
+    let payload: JsonObject;
+    try { payload = object(JSON.parse(raw)); } catch { return; }
+    if (payload.admitted === false && payload.operationId === jobId && object(payload.error).code === 'NODE_BUSY')
+      return new BridgeNotDispatched(providerId, origin);
+  }
+}
 
 /** Stateless HTTP transports. The caller owns credentials, history, approval, and tool execution. */
 export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCompleter {
@@ -75,16 +95,26 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         const serialized = JSON.stringify(body);
         if (Buffer.byteLength(serialized) > MAX_BODY_BYTES) throw new HttpProviderError('The model request exceeds the 16 MiB limit. Reduce the conversation or attached context.');
         const headers = requestHeaders(request);
+        const managed = request.profile.kind === 'openai-compatible' && url.origin === options.admissionOrigin;
+        let jobId: string | undefined;
         if (input.generationWatch && input.onProgress && request.profile.kind==='openai-compatible' &&
             url.origin===new URL(input.generationWatch.probe.url).origin) {
-          headers.set('x-yed1z-job-id',input.generationWatch.id);
+          jobId = input.generationWatch.id;
           stopWatch=watchGeneration(input.generationWatch,signal,deadline.progress);
         }
+        // API clients do not have a generation watch. Bind each HTTP invocation
+        // to an unpredictable id even if the caller supplied its own headers.
+        if (managed && !jobId) jobId = randomUUID();
+        if (jobId) headers.set('x-yed1z-job-id',jobId);
         const response = await pinnedFetch(url, { method: 'POST', headers, body: serialized, signal, redirect: 'error' });
         details = observedLimits(response.headers);
         details.status = response.status;
         if (!response.ok) {
           const raw = await readBody(response, signal, 16 * 1024, true);
+          if (managed && jobId) {
+            const refusal = BridgeNotDispatched.verify(request.profile.id, url.origin, jobId, response, raw);
+            if (refusal) throw refusal;
+          }
           try {
             const payload=object(JSON.parse(raw)), code=string(object(payload.error).code) || string(payload.code);
             if (/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(code)) details.code=safeError(code,request);
@@ -117,6 +147,7 @@ export function createHttpCompleter(options: HttpCompleterOptions = {}): HttpCom
         result.limits = limits;
         return result;
       } catch (error) {
+        if (error instanceof BridgeNotDispatched) throw error;
         if (request.signal.aborted) throw request.signal.reason ?? new DOMException('Cancelled.', 'AbortError');
         if (signal.aborted) throw new HttpProviderError(input.onProgress ? 'The model request timed out waiting for further activity.' : 'The model request timed out. Check the server or reduce the context.', { ...details, code: 'timeout' });
         if (error instanceof ClaudeToolOutputLimit) throw new HttpProviderError('Claude reached the tool call output limit.', { ...details, code: 'tool_output_limit' });

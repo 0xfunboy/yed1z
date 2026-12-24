@@ -10,6 +10,8 @@ export interface AdapterConnection {
   label: string;
   kind: AdapterKind;
   baseUrl?: string;
+  /** Only supplied by the coordinator for its own configured admission node. */
+  admissionOrigin?: string;
   accountId?: string;
   maya?: MayaModel;
   command?: string;

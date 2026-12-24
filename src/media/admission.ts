@@ -1,5 +1,6 @@
 import type {Catalog} from '../catalog.ts';
 import {isEngineReady} from '../adapters/lifecycle.ts';
+import {currentLoad,sampleProviderLoad} from '../inference-load.ts';
 import {lifecycleJournal,lifecycleResources} from '../lifecycle-journal.ts';
 import {assert} from '../util.ts';
 import type {ScheduleOptions} from '../scheduler.ts';
@@ -26,7 +27,19 @@ export class MediaAdmission {
         assert(provider?.activation?.nodeProtocol && provider.activation.expectedModel==='qwen38-uncensored-gufo'
             && [primary,peer].every(id=>provider.resourceGroupIds.includes(id)),503,'MEDIA_CONFIG','Profilo Dual Strix non verificato.');
         lifecycleJournal(this.catalog.store).assertAvailable(lifecycleResources(provider,config));
-        return provider.activation;
+        return {activation:provider.activation,loadProbe:provider.loadProbe};
+    }
+    private async checkPressure(signal:AbortSignal){
+        const {loadProbe}=this.spec();
+        if(loadProbe?.kind!=='json')return;
+        const observation=await sampleProviderLoad({id:warmProvider,loadProbe},signal);
+        signal.throwIfAborted();
+        const load=currentLoad(observation,loadProbe);
+        // A ready Qwen may be generating on EVO01 while media uses EVO02.
+        // A veto or uncertain status on their shared bridge covers both.
+        assert(load && !load.protection && !load.uncertainRequests && load.capacity!==0 &&
+            load.status!=='unknown' && load.status!=='stale',
+            503,'MEDIA_PRESSURE',load?.reason ?? 'Stato delle risorse Dual Strix non verificabile.');
     }
     async reserve(signal:AbortSignal,options:ScheduleOptions,check:()=>void){
         const {scheduler}=this.catalog;
@@ -36,18 +49,24 @@ export class MediaAdmission {
         // Only a positively identified resident Qwen permits parallel work.
         // Never hold a partial reservation while waiting to acquire the pair.
         const release=await scheduler.acquire([mediaGroup],signal,options);
-        let warm=false;
+        let granted=false;
         try {
             check();
-            warm=await isEngineReady(this.spec(),signal);
-            if(warm)return release;
-        } finally { if(!warm)release(); }
+            if(await isEngineReady(this.spec().activation,signal)) {
+                await this.checkPressure(signal);
+                check();
+                granted=true;
+                return release;
+            }
+        } finally { if(!granted)release(); }
         const full=await scheduler.acquire([primary,peer,mediaGroup],signal,options);
         try {
             check();
-            const spec=this.spec();
+            await this.checkPressure(signal);
+            check();
             await this.catalog.activate(warmProvider,signal,undefined,{userId:options.scope!.userId});
-            assert(await isEngineReady(spec,signal),503,'MEDIA_COLD','EVO02 ancora impegnato.');
+            assert(await isEngineReady(this.spec().activation,signal),503,'MEDIA_COLD','EVO02 ancora impegnato.');
+            await this.checkPressure(signal);
             check();
             return full;
         } catch(error){full();throw error;}

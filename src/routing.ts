@@ -250,7 +250,7 @@ export class RouteRouter {
             }
             const exclusive = (configured.id === providerId ? hardware : shared).some(group => this.catalog.scheduler.groups.get(group)?.capacity === 1);
             if (load && load.status !== 'stale' && load.observedAt && ((exclusive && (load.activeRequests ?? 0) > 0) || load.status === 'busy'))
-                return { code: 'EXTERNAL_BUSY', status: 'busy', load, reason: 'Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione.' };
+                return { code: 'EXTERNAL_BUSY', status: 'busy', load, reason: load.protection ? load.reason : 'Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione.' };
             if (!load || load.status === 'unknown' || load.status === 'stale') unknown ??= {
                 code: 'LOAD_UNAVAILABLE', status: 'unavailable', load,
                 reason: load?.status === 'stale' ? 'Il dato di carico del motore è scaduto; attendo una nuova verifica.' : 'Il carico del motore configurato non è verificabile; attendo il probe prima di usare o commutare le risorse.'

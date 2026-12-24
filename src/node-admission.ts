@@ -11,6 +11,7 @@ export interface NodeJob {
     source?: 'native';
     holder: string;
     kind: 'inference' | 'embedding' | 'lifecycle';
+    lifecycleAction?: string;
     resources: string[];
     requestDigest: string;
     status: NodeJobStatus;
@@ -90,11 +91,12 @@ export class NodeAdmission {
         const row = this.db.prepare('SELECT data FROM node_jobs WHERE id=?').get(id);
         return row ? JSON.parse(String(row.data)) as NodeJob : undefined;
     }
-    begin(input: { source?: 'native'; id?: string; requestDigest: string; kind: NodeJob['kind']; resources?: string[]; expectedGeneration?: number; residency?: {revision:number; groups:string[]} }): { job: NodeJob; duplicate: boolean } {
+    begin(input: { source?: 'native'; id?: string; requestDigest: string; kind: NodeJob['kind']; lifecycleAction?: string; resources?: string[]; expectedGeneration?: number; residency?: {revision:number; groups:string[]} }): { job: NodeJob; duplicate: boolean } {
         return this.transaction(() => {
             this.current();
             if (input.expectedGeneration !== undefined && input.expectedGeneration !== this.generation) throw new NodeAdmissionError(409, 'NODE_FENCED', 'La generazione del nodo è cambiata: rileggere stato e ricevuta.');
             const id = input.id ?? randomUUID();
+            if (input.lifecycleAction !== undefined && (input.kind !== 'lifecycle' || !validId(input.lifecycleAction))) throw new NodeAdmissionError(400, 'NODE_JOB', 'Ricetta non valida.');
             if (!validId(id) || !/^[a-f0-9]{64}$/.test(input.requestDigest) || !['inference', 'embedding', 'lifecycle'].includes(input.kind)) throw new NodeAdmissionError(400, 'NODE_JOB', 'Identità o digest del lavoro non valido.');
             const resources = [...new Set(input.resources ?? this.resources.map(r => r.id))].sort();
             if (!resources.length || resources.some(id => !this.resources.some(r => r.id === id))) throw new NodeAdmissionError(400, 'NODE_RESOURCE', 'La richiesta usa risorse non registrate.');
@@ -117,10 +119,20 @@ export class NodeAdmission {
                 throw new NodeAdmissionError(409,'RESIDENCY_CHANGED','Risorse o ammissioni cambiate dopo la verifica di residenza.');
             this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('admission_revision',?)").run(String(revision+1));
             const timestamp = new Date().toISOString();
-            const job: NodeJob = { id, ...(input.source?{source:input.source}:{}), generation: this.generation, holder: this.holder, kind: input.kind, resources, requestDigest: input.requestDigest, status: 'running', createdAt: timestamp, updatedAt: timestamp };
+            const job: NodeJob = { id, ...(input.source?{source:input.source}:{}), generation: this.generation, holder: this.holder, kind: input.kind, ...(input.lifecycleAction ? {lifecycleAction:input.lifecycleAction} : {}), resources, requestDigest: input.requestDigest, status: 'running', createdAt: timestamp, updatedAt: timestamp };
             this.put(job); // persisted before dispatch to the engine
             return { job, duplicate: false };
         });
+    }
+    assertRunning(expected: NodeJob): void {
+        this.current();
+        const job = this.get(expected.id);
+        if (!job || job.status !== 'running' || job.holder !== this.holder || job.generation !== this.generation || job.requestDigest !== expected.requestDigest)
+            throw new NodeAdmissionError(409, 'NODE_FENCED', 'Prenotazione del nodo non più valida.');
+    }
+    pressureCooldownUntil(): number {
+        this.current();
+        return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='pressure_cooldown_until'").get()?.value ?? 0);
     }
     settle(id: string, status: Exclude<NodeJobStatus, 'running'>, details: Pick<NodeJob, 'reason' | 'resultDigest' | 'httpStatus'> = {}): void {
         if (this.closed) return;
@@ -128,6 +140,9 @@ export class NodeAdmission {
             this.current();
             const job = this.get(id);
             if (!job || job.generation !== this.generation || job.holder !== this.holder || job.status !== 'running') return;
+            if (job.lifecycleAction === 'pressure-release' && status === 'completed') {
+                this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 600_000));
+            }
             this.put({ ...job, ...details, status, updatedAt: new Date().toISOString() });
         });
     }

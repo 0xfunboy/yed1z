@@ -17,7 +17,7 @@ function config(probe: LoadProbe): { url: URL; timeoutMs: number; maxAgeMs: numb
 /** Public validation for config loading. Does not make a network request. */
 export function validateLoadProbe(probe: LoadProbe): void { config(probe); }
 
-function counters(payload: unknown, probe: LoadProbe): Pick<ProviderLoadObservation, 'activeRequests' | 'queuedRequests' | 'capacity' | 'residentModel' | 'uncertainRequests'> {
+function counters(payload: unknown, probe: LoadProbe): Pick<ProviderLoadObservation, 'activeRequests' | 'queuedRequests' | 'capacity' | 'residentModel' | 'uncertainRequests' | 'protection'> {
     if (probe.kind === 'llama-slots') {
         if (!Array.isArray(payload) || payload.length > 1024) invalid();
         let activeRequests = 0;
@@ -39,10 +39,19 @@ function counters(payload: unknown, probe: LoadProbe): Pick<ProviderLoadObservat
     if (raw.queuedRequests !== undefined && !isCount(raw.queuedRequests)) invalid();
     if (raw.uncertainRequests !== undefined && !isCount(raw.uncertainRequests)) invalid();
     if (raw.capacity !== undefined && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid();
+    let protection: string | undefined;
+    if (raw.protocol === 'yed1z-node/1' && raw.pressure !== undefined) {
+        const pressure = raw.pressure as Record<string, unknown>;
+        if (typeof pressure?.ok !== 'boolean') invalid();
+        if (!pressure.ok) {
+            if (raw.capacity !== 0 || typeof pressure.reason !== 'string' || !/^PRESSURE_[A-Z0-9_]{1,48}$/.test(pressure.reason)) invalid();
+            protection = pressure.reason;
+        }
+    }
     const reported = raw.capacity as number | undefined;
     const capacity = probe.capacity === undefined ? reported : reported === undefined ? probe.capacity : Math.min(probe.capacity, reported);
     const residentModel = typeof raw.residentModel === 'string' && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : undefined;
-    return { activeRequests: raw.activeRequests, ...(raw.queuedRequests !== undefined ? { queuedRequests: raw.queuedRequests as number } : {}), ...(capacity !== undefined ? { capacity } : {}), ...(residentModel ? { residentModel } : {}), ...(raw.uncertainRequests !== undefined ? { uncertainRequests: raw.uncertainRequests as number } : {}) };
+    return { activeRequests: raw.activeRequests, ...(protection ? { protection } : {}), ...(raw.queuedRequests !== undefined ? { queuedRequests: raw.queuedRequests as number } : {}), ...(capacity !== undefined ? { capacity } : {}), ...(residentModel ? { residentModel } : {}), ...(raw.uncertainRequests !== undefined ? { uncertainRequests: raw.uncertainRequests as number } : {}) };
 }
 
 /** Freshness must be evaluated when routing, not only when the polling timer runs. */
@@ -56,6 +65,15 @@ export function currentLoad(observation: ProviderLoadObservation | undefined, pr
     if (!Number.isFinite(observedAt) || age < -1000 || age > maximum || (observation.expiresAt && Date.parse(observation.expiresAt) < now))
         return { ...observation, status: 'stale', reason: 'Il dato di carico è scaduto; attendo un nuovo campione dal motore.' };
     return observation;
+}
+
+function protectionReason(code: string): string {
+    if (code === 'PRESSURE_ARCHIVE') return 'Archiviazione in corso. Il nodo attende che la copia termini.';
+    if (['PRESSURE_RECOVERY','PRESSURE_COOLDOWN'].includes(code)) return 'Pausa di sicurezza dopo un allarme di memoria. Il carico verrà ricontrollato automaticamente.';
+    if (code.startsWith('PRESSURE_SAMPLE_') || code === 'PRESSURE_GUARD') return 'Verifica della memoria incompleta. Attendo misure valide da entrambi i nodi.';
+    if (code === 'PRESSURE_RESIDENT_CONFLICT') return 'Lo stato dei motori sui due nodi non coincide. Attendo una nuova verifica.';
+    if (code === 'PRESSURE_THERMAL') return 'Temperatura elevata. Attendo il raffreddamento dei nodi.';
+    return 'Memoria sotto pressione. Il nodo sospende le nuove richieste finché il margine torna sufficiente.';
 }
 
 /** One bounded GET to the exact operator-configured endpoint. No autodiscovery. */
@@ -78,7 +96,7 @@ export async function sampleProviderLoad(target: LoadProbeTarget, signal: AbortS
         return {
             ...base, ...values, status: values.uncertainRequests ? 'unknown' : saturated ? 'busy' : uncertain ? 'unknown' : 'available', observedAt,
             expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-            reason: values.uncertainRequests ? 'Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione.' : saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
+            reason: values.uncertainRequests ? 'Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione.' : values.protection ? protectionReason(values.protection) : saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
         };
     } catch (error) {
         signal.throwIfAborted();

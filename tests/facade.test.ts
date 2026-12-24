@@ -937,6 +937,61 @@ test('an API request joins the harness queue despite its own node-wide busy samp
   assert.equal(f.app.scheduler.snapshot()['fixture-resource'], 0);
 });
 
+test('only an exact refusal receipt from the configured local bridge cancels a dispatched quota attempt', {timeout:8_000}, async t => {
+  let mode = '';
+  const jobs: Array<string|undefined> = [];
+  const upstream = await httpFixture(t,(req,res)=>{
+    res.setHeader('content-type','application/json');
+    if(req.url==='/load') return res.end(JSON.stringify({activeRequests:0,capacity:1}));
+    const job=typeof req.headers['x-yed1z-job-id']==='string' ? req.headers['x-yed1z-job-id'] : undefined;
+    jobs.push(job);
+    if(mode!=='missing-header') res.setHeader('x-yed1z-not-dispatched',mode==='wrong-header' ? 'wrong' : job ?? 'untrusted');
+    res.statusCode=mode==='wrong-status' ? 500 : 503;
+    res.end(JSON.stringify({error:{code:mode==='provider-code' ? 'QUOTA_RESERVE' : 'NODE_BUSY',message:'busy'},
+      admitted:mode==='admitted',operationId:mode==='other-job' ? 'other' : job ?? 'untrusted'}));
+  });
+  const f=await fixture(t,{tag:'cluster',baseUrl:upstream+'/v1'});
+  const provider=f.config.providers[0];
+  provider.activation={nodeProtocol:true,modelsUrl:upstream+'/v1/models',expectedModel:f.route.model};
+  provider.loadProbe={kind:'json',url:upstream+'/load'};
+  t.mock.method(f.app.catalog,'activate',async()=>{});
+  for (mode of ['valid','missing-header','wrong-header','other-job','admitted','wrong-status','provider-code','not-managed']) {
+    provider.activation.nodeProtocol=mode!=='not-managed';
+    const before=jobs.length;
+    const response=await f.request('/v1/chat/completions',{model:f.route.id,stream:true,messages:[{role:'user',content:'One call'}]});
+    const body=await response.json();
+    assert.equal(jobs.length,before+1,mode+' must not replay a model request');
+    assert.equal(response.status,mode==='wrong-status' ? 500 : 503);
+    assert.equal(body.code,mode==='valid' ? 'EXTERNAL_BUSY' : 'UPSTREAM');
+    if (mode==='valid') assert.equal(response.headers.get('retry-after'),'5');
+    const attempt=response.headers.get('x-yed1z-credit-attempt');
+    assert.ok(attempt);
+    assert.equal(f.app.catalog.credits.receipt(attempt,f.owner.user.id)?.phase,mode==='valid' ? 'cancelled' : 'finished',mode);
+    assert.equal(f.app.scheduler.snapshot()['fixture-resource'],0);
+  }
+  assert.equal(jobs.at(-1),undefined);
+  assert.equal(new Set(jobs).size,jobs.length);
+  assert.equal(f.app.inFlightCount,0);
+});
+
+test('node launch contention honours a zero wait and retries a proven pre-launch refusal without reissuing inference', async t => {
+  let attempts=0, dispatched=0;
+  const f=await fixture(t,{tag:'cluster',completion:async()=>{dispatched++;return result('ok');}});
+  t.mock.method(f.app.catalog,'activate',async()=>{
+    if(++attempts<3) throw new AppError(503,'NODE_BUSY','Busy before launch');
+  });
+  const send=(maxWaitMs:number)=>f.request('/v1/chat/completions',{model:f.route.id,routing:{maxWaitMs},messages:[{role:'user',content:'hello'}]});
+  const busy=await send(0);
+  assert.equal(busy.status,503);
+  assert.equal(busy.headers.get('retry-after'),'5');
+  assert.equal((await busy.json()).code,'NODE_BUSY');
+  assert.equal(attempts,1);
+  const accepted=await send(2000);
+  assert.equal(accepted.status,200);
+  assert.equal(attempts,3);
+  assert.equal(dispatched,1);
+});
+
 test('disconnect during a controller-only launch holds the reservation until the engine is ready and skips the departed client', { timeout: 12000 }, async t => {
   const checkedAfterLaunch = Promise.withResolvers<void>(), ready = Promise.withResolvers<void>();
   let probes = 0;

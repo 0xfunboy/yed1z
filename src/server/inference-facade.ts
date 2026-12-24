@@ -19,6 +19,7 @@ import { fromResponses, ResponsesOutput } from '../responses-facade.ts';
 import { compatibleModelProfile, RouteRouter } from '../routing.ts';
 import { AppError, assert, id, integer, now, safeError, str } from '../util.ts';
 import { body, json, MAX_HTTP_BODY_BYTES, STANDARD_CONTEXT_CHARS, sendHttpError } from './http.ts';
+import type { HttpIngress } from './ingress.ts';
 import { harnessFormat } from './harness-format.ts';
 
 const qwenChatGuidance = [
@@ -36,6 +37,7 @@ function isQwenGufo(route: ModelRoute): boolean {
 
 export interface InferenceFacadeContext {
     config: Config;
+    ingress: HttpIngress;
     store: Store;
     catalog: Catalog;
     shutdown: AbortSignal;
@@ -79,7 +81,8 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     const responses = pathname === '/v1/responses';
     assert((responses || pathname === '/v1/chat/completions') && req.method === 'POST', 404, 'NOT_FOUND', 'Endpoint non supportato.');
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Profilo lettore.');
-    const input = await body(req);
+    const input = await body(req, context.ingress.reserve(req, 'inference', user.id));
+    if (res.destroyed) return;
     user = context.authenticate();
     assert(user.role !== 'viewer', 403, 'FORBIDDEN', 'Profilo lettore.');
     assert(input.vision_fallback === undefined || input.vision_fallback === 'error' || input.vision_fallback === 'text-only',
@@ -201,6 +204,18 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
         streamed = true;
     };
+    const writeFrame = (frame: string) => {
+        begin();
+        // Adapters deliver deltas through synchronous callbacks. A client
+        // that stops reading must not turn its socket into an unbounded queue.
+        if (res.writableNeedDrain && res.writableLength > 4 * 1024 * 1024) {
+            const error = new AppError(503, 'SLOW_CLIENT', 'Connessione troppo lenta per lo stream.');
+            controller.abort(error);
+            res.destroy();
+            throw error;
+        }
+        res.write(frame);
+    };
     const comment = () => {
         if (signal.aborted || res.destroyed || res.writableEnded || res.writableNeedDrain) return;
         begin();
@@ -212,10 +227,19 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         } }) + '\n\ndata: [DONE]\n\n');
     };
     assert(remaining.length, 409, 'NATIVE_TARGET', 'Questo modello CLI richiede una conversazione con un workspace locale autorizzato.');
-    let retryingAdmission = false;
+    let admissionDelay = 0;
     while (remaining.length) {
-        if (retryingAdmission) await delay(Math.min(250, Math.max(0, waitUntil - Date.now())), undefined, { signal });
+        if (admissionDelay) {
+            await delay(Math.min(admissionDelay, Math.max(0, waitUntil - Date.now())), undefined, { signal });
+            if (Date.now() >= waitUntil) {
+                const error = new AppError(503, 'NODE_BUSY', 'Il nodo è ancora occupato. Riprova tra qualche secondo.');
+                if (!streamed) throw error;
+                streamFailure(error, error.code);
+                return;
+            }
+        }
         const reservation = new RouteRouter(context.catalog).reserve({ user, originalRouteId: preferredId, preferredRouteId: remaining[0], strategy: preferences.strategy, waitForExternal: true,
+            refreshUnavailableLoad: local,
             activity: {kind:'gateway'},
             optimization: preferences.optimization, inputTokensEstimate: preferences.inputTokensEstimate, outputTokensEstimate: preferences.outputTokensEstimate, minimumQualityTier: preferences.minimumQualityTier,
             creditTokens,
@@ -245,7 +269,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
         let degraded: {reason: 'vision-omitted'; omittedImages: number} | undefined;
         const stopLoadingTimer = () => { if (loadingTimer) clearTimeout(loadingTimer); };
         const stopHeartbeat = () => { if (heartbeat) clearInterval(heartbeat); };
-        const chunk = (value: unknown) => { begin(); res.write('data: ' + JSON.stringify(value) + '\n\n'); heartbeat?.refresh(); };
+        const chunk = (value: unknown) => { writeFrame('data: ' + JSON.stringify(value) + '\n\n'); heartbeat?.refresh(); };
         const responseModel = preferredId === route.id && isLegacyModelName(route.providerId, selected) ? selected : route.id;
         const envelope = { id: requestId, created, model: responseModel };
         const chatChunk = (delta: object, finishReason: string | null, usage?: object) => {
@@ -253,7 +277,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             sentChatChunk = true;
         };
         const responseOutput = responses ? new ResponsesOutput(route.id, event => {
-            begin(); res.write('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n');
+            writeFrame('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n');
         }) : undefined;
         if (responseOutput) responseOutput.names = b.names as ResponsesOutput['names'];
         const tStart = Date.now();
@@ -383,9 +407,10 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             // Retry admission for the same public model only on a receipt
             // explicitly proving that the busy node never launched a switch.
             if (local && !inferenceStarted && error instanceof AppError && error.code === 'NODE_BUSY' && !signal.aborted && Date.now() < waitUntil) {
-                retryingAdmission = true;
+                admissionDelay = Math.min(5000, admissionDelay ? admissionDelay * 2 : 250);
                 continue;
             }
+            if (!streamed && error instanceof AppError && ['NODE_BUSY','EXTERNAL_BUSY'].includes(error.code)) throw error;
             if (!streamed && error instanceof AppError && ['TEMPLATE','STOP','REASONING','CHAT_PROTOCOL','MODEL_VARIANT'].includes(error.code)) throw error;
             const details = error as {
                 status?: number;
@@ -404,7 +429,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
             if (streamed && responseOutput) {
                 responseOutput.fail(safeError(error)); res.end();
             } else if (streamed) {
-                streamFailure(error, error instanceof AppError && error.code.startsWith('PROVIDER_') ? error.code : status);
+                streamFailure(error, error instanceof AppError && (error.code.startsWith('PROVIDER_') || error.code === 'EXTERNAL_BUSY') ? error.code : status);
             }
             else {
                 if (details.quota?.retryAfterMs !== undefined)

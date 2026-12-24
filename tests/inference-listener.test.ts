@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { MAX_HTTP_BODY_BYTES } from '../src/server/http.ts';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,7 +28,12 @@ async function fixture(t: test.TestContext, listenerPort?: number, onGeneration?
         return {text:request.model.id, toolCalls:[], finishReason:'stop', metrics:{totalMs:1,sources:{usage:'unknown',ttft:'gateway',prefill:'unknown',decode:'unknown',context:'unknown'}}, quota:{state:'unknown',source:'unknown',observedAt:new Date().toISOString()}};
     }});
     const {user,token} = app.store.createUser('Operator','operator'); app.catalog.seed(user);
-    t.after(async () => { await app.close(); await rm(directory,{recursive:true,force:true}); });
+    t.after(async () => {
+        app.server.closeAllConnections();
+        app.inferenceServer?.closeAllConnections();
+        await app.close();
+        await rm(directory,{recursive:true,force:true});
+    });
     return {app, token, calls, directory};
 }
 
@@ -84,6 +92,102 @@ test('without optional configuration the primary still requires a model and no s
     assert.equal(app.inferenceServer,undefined);
     assert.equal((await chat(primary,token)).status,400);
     assert.deepEqual(calls,[]);
+});
+
+test('both API listeners bound queued requests together, isolate controls and other users and recover from cancellations', {timeout:8_000}, async t => {
+    const {app,token,calls}=await fixture(t,0);
+    const primary=await app.listen(), secondary=app.inferenceServer!.address();
+    assert(secondary && typeof secondary!=='string');
+    const held=await app.scheduler.acquire(['shared-gpu'],new AbortController().signal);
+    const headers={'content-type':'application/json',authorization:'Bearer '+token};
+    const base='http://127.0.0.1:'+primary;
+    const cancel=new AbortController();
+    const pending=Array.from({length:8},(_,i)=>fetch('http://127.0.0.1:'+(i%2 ? primary : secondary.port)+'/v1/chat/completions',{
+        method:'POST', headers, signal:cancel.signal,
+        body:JSON.stringify({messages:[{role:'user',content:'Queued.'}],stream:i%2===0})
+    }).catch(error=>error.name));
+    const bound=AbortSignal.timeout(4000);
+    const until=async (n:number)=>{
+        while(app.scheduler.queue.length!==n) {
+            bound.throwIfAborted();
+            await delay(5);
+        }
+    };
+    try {
+        await until(8);
+        const busy=await fetch(base+'/v1/responses',{method:'POST',headers,body:JSON.stringify({model:'qwen',input:'Busy'})});
+        assert.equal(busy.status,429);
+        assert.equal(busy.headers.get('retry-after'),'5');
+        const error=await busy.json();
+        assert.equal(error.code,'INGRESS_BUSY');
+        assert.equal(error.error.type,'rate_limit_error');
+        const other=app.store.createUser('Other operator','operator');
+        app.catalog.seed(other.user);
+        const independent=await fetch(base+'/v1/chat/completions',{method:'POST',
+            headers:{...headers,authorization:'Bearer '+other.token},
+            body:JSON.stringify({model:'qwen',messages:[{role:'user',content:'Other user.'}],routing:{maxWaitMs:0}})});
+        assert.equal(independent.status,503);
+        assert.equal((await independent.json()).code,'QUEUE_TIMEOUT');
+        assert.equal((await fetch(base+'/api/auth/verify',{method:'POST',headers,body:'{}'})).status,200);
+        assert.equal((await fetch(base+'/api/conversations/missing/messages',{method:'POST',headers,body:'{}'})).status,404);
+        assert.equal((await fetch(base+'/v1/models',{headers})).status,200);
+        assert.deepEqual(calls,[]);
+        cancel.abort();
+        assert.deepEqual(await Promise.all(pending),Array(8).fill('AbortError'));
+        await until(0);
+        held();
+        assert.equal((await chat(secondary.port,token)).status,200);
+        assert.deepEqual(calls,['qwen']);
+    } finally {cancel.abort();held();}
+});
+
+test('declared and chunked data share a pre-parse budget that survives slow uploads and is released on disconnect', {timeout:8_000}, async t => {
+    const {app,token,calls}=await fixture(t,0);
+    const port=await app.listen(), secondary=app.inferenceServer!.address();
+    assert(secondary && typeof secondary!=='string');
+    const headers={'content-type':'application/json',authorization:'Bearer '+token};
+    const url='http://127.0.0.1:'+port+'/v1/chat/completions';
+    const pending=[];
+    for(let i=0;i<2;i++) {
+        const received=once(app.server,'request');
+        const upload=request(url,{method:'POST',headers:{...headers,'content-length':MAX_HTTP_BODY_BYTES}});
+        upload.on('error',()=>{});
+        upload.write('{');
+        const [incoming]=await received;
+        pending.push({upload,closed:new Promise(resolve=>incoming.socket.once('close',resolve))});
+        t.after(()=>upload.destroy());
+    }
+    const probe=async (length?:number)=>{
+        const upload=request(url,{method:'POST',headers:{...headers,...(length ? {'content-length':length}:{'transfer-encoding':'chunked'})}});
+        const reply=once(upload,'response');
+        upload.write('{');
+        try {
+            const [response]=await reply;
+            response.resume();
+            return response.statusCode;
+        } finally {upload.destroy();}
+    };
+    assert.equal(await probe(MAX_HTTP_BODY_BYTES+1),413);
+    assert.equal(await probe(),429);
+    assert.equal((await chat(secondary.port,token)).status,429);
+    assert.deepEqual(calls,[]);
+    for(const {upload,closed} of pending) {
+        upload.destroy();
+        await closed;
+    }
+    assert.equal((await chat(secondary.port,token)).status,200);
+    assert.deepEqual(calls,['qwen']);
+});
+
+test('rejects deeply nested JSON without penalizing punctuation in a prompt or leaking request slots', async t => {
+    const {app,token,calls}=await fixture(t,0);
+    const port=await app.listen();
+    const post=(body:string)=>fetch('http://127.0.0.1:'+port+'/v1/chat/completions',{
+        method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body,
+    });
+    for(let i=0;i<10;i++) assert.equal((await post('{"test":'+'['.repeat(500)+']'.repeat(500)+'}')).status,413);
+    assert.equal((await post(JSON.stringify({messages:[{role:'user',content:'"{['.repeat(500)}]}))).status,200);
+    assert.deepEqual(calls,['deepseek']);
 });
 
 test('an occupied secondary socket closes the primary listener before surfacing the bind failure', async t => {

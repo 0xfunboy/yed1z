@@ -13,6 +13,8 @@ import { collectLocalTelemetry } from './adapters/local-telemetry.ts';
 import { runProcess } from './execution/process.ts';
 import { ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
 import { nativeAdmissionServer, type NativeAdmissionConfig } from './native-admission.ts';
+import { NodeSupervisor, reservedCommand, validateDomain, type PressureConfig } from './node-supervisor.ts';
+import type { NodePressureGuard } from './node-pressure.ts';
 import { NodeAdmission, NodeAdmissionError, type NodeJob, type NodeResource } from './node-admission.ts';
 
 const openAI = new Map([['/v1/models','GET'],['/v1/chat/completions','POST'],['/v1/embeddings','POST'],['/v1/responses','POST']]);
@@ -35,6 +37,7 @@ export interface NodeBridgeOptions {
     /** Each mount keeps its own catalog while sharing a single durable admission journal. */
     engineMounts?: Record<string, EngineUpstream>;
     nativeAdmission?: NativeAdmissionConfig;
+    pressureGuard?: PressureConfig;
     lifecycleActions?: Record<string, NodeLifecycleAction>;
     timeoutMs?: number;
 }
@@ -158,7 +161,31 @@ async function generatedTokens(selected:URL,secret:string|undefined,parent:Abort
     } catch { /* Metrics are optional. Admission and cancellation take priority. */ }
 }
 
-export function createNodeBridge(options: NodeBridgeOptions) {
+// The engine can still see work outside our journal. Reject a busy or
+// unobservable native queue even if the gateway has an exclusive lease.
+async function assertIdleEngine(mount:string, selected:URL, secret:string|undefined, parent:AbortSignal) {
+    const names = mount === 'strix-qwen' ? ['llamacpp:requests_processing','llamacpp:requests_deferred'] :
+        ['tensorfold:requests_running','tensorfold:requests_waiting'];
+    const signal = AbortSignal.any([parent,AbortSignal.timeout(1200)]);
+    try {
+        const response = await pinnedFetch(new URL('/metrics',selected),{signal,headers:secret ? {authorization:'Bearer '+secret} : {}});
+        if (!response.ok) { await response.body?.cancel(); throw new Error(); }
+        const text = await readBoundedText(response,signal,128*1024);
+        const seen = new Set<string>();
+        for (const line of text.split(/\r?\n/)) {
+            const [key,value,...extra] = line.trim().split(/\s+/);
+            if (!names.includes(key)) continue;
+            if (extra.length || seen.has(key) || !/^0(?:\.0+)?$/.test(value)) throw new Error();
+            seen.add(key);
+        }
+        if (seen.size !== names.length) throw new Error();
+    } catch {
+        throw new NodeAdmissionError(503,'NODE_BUSY','Coda del motore occupata o non verificabile. Nessuna richiesta inoltrata.');
+    }
+}
+
+export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePressureGuard, 'check'>) {
+    validateDomain(options);
     if (!['openai', 'ollama'].includes(options.kind)) throw new Error('Protocollo nodo non valido.');
     const upstream = endpoint(options.upstream);
     if (options.token.length < 24) throw new Error('La chiave del nodo deve avere almeno 24 caratteri.');
@@ -172,6 +199,8 @@ export function createNodeBridge(options: NodeBridgeOptions) {
     const expected = digest('Bearer ' + options.token), admin = options.adminToken ? digest('Bearer ' + options.adminToken) : undefined;
     const routes = options.kind === 'openai' ? openAI : ollama;
     const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
+    const supervisor = options.pressureGuard && new NodeSupervisor(admission, options.pressureGuard, guard);
+    let incoming = 0;
     const native=options.nativeAdmission && nativeAdmissionServer(admission,options.nativeAdmission);
     const active = new Map<string, AbortController>();
     const monitors = new Map<string, {job:NodeJob; sample:()=>Promise<number|undefined>}>();
@@ -188,16 +217,18 @@ export function createNodeBridge(options: NodeBridgeOptions) {
         });
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
         let job: NodeJob | undefined;
-        let lifecycleAttempt: string | undefined;
+        let attempt: string | undefined;
+        let slot = false, beforeDispatch = true;
         try {
             if (req.method === 'GET' && (req.url === '/health' || req.url === '/load')) {
                 const id = req.headers['x-yed1z-observe-job'];
                 const monitor = req.url==='/load' && typeof id==='string' && monitors.get(id);
-                const generated = monitor ? await monitor.sample() : undefined;
+                const [generated,pressure] = await Promise.all([monitor ? monitor.sample() : undefined, supervisor?.observe()]);
                 const current = admission.snapshot();
                 const inference = monitor && monitors.get(monitor.job.id)===monitor && admission.get(monitor.job.id)?.status==='running'
                     ? {id:monitor.job.id,generation:monitor.job.generation,running:true,generated} : undefined;
-                json({ ok:true,kind:options.kind,scope:'registered-ingress',...current,inference });
+                json({ ok:true,kind:options.kind,scope:'registered-ingress',...current,inference,pressure,
+                    ...(pressure && !pressure.ok ? {capacity:0} : {}) });
                 return;
             }
             if (req.method === 'GET' && req.url === '/telemetry') { json(await collectLocalTelemetry(signal)); return; }
@@ -234,22 +265,33 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                     if (typeof revision!=='string' || !/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)) || typeof scope!=='string') throw new NodeAdmissionError(400,'RESIDENCY_FENCE','Precondizioni residenza non valide.');
                     residency={revision:Number(revision),groups:scope.split(',').sort()};
                 }
-                lifecycleAttempt = typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined;
-                const result = admission.begin({ residency, id: lifecycleAttempt, requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: 'lifecycle', resources: action.resources, expectedGeneration: generation(req, true) });
+                attempt = typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined;
+                const result = admission.begin({ residency, id: attempt, lifecycleAction: actionRoute[1], requestDigest: hash(JSON.stringify({ action: actionRoute[1], definition: action })), kind: 'lifecycle', resources: action.resources, expectedGeneration: generation(req, true) });
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
+                if (supervisor) await supervisor.authorize(job,actionRoute[1],signal);
                 let nativeDispatched = false;
                 if (action.kind === 'switch') {
+                    beforeDispatch = false;
                     const token=native?.delegate(job,'switch',action.spec.switchUrl);
                     await ensureHttpEngine(token?{...action.spec,switchSecret:token,switchSecretEnv:undefined,lifecycleSecretEnv:undefined}:action.spec,signal, phase => { if (token && phase === 'switching') nativeDispatched = true; });
                 } else if (action.kind==='stop') {
+                    beforeDispatch = false;
                     const token=native?.delegate(job,'stop',action.spec.url);
                     nativeDispatched = Boolean(token);
                     await stopStrataEngine(token?{...action.spec,secret:token,secretEnv:undefined}:action.spec,signal);
                 }
                 else if (!await isEngineReady(action.readiness,signal)) {
-                    const result=await runProcess(action.argv,{cwd:action.cwd,signal,timeoutMs:action.readiness.timeoutMs ?? 300000});
+                    if (supervisor) await supervisor.authorize(job,actionRoute[1],signal);
+                    beforeDispatch = false;
+                    const result=await runProcess(supervisor ? reservedCommand(job,action.argv) : action.argv,{cwd:action.cwd,signal,timeoutMs:action.readiness.timeoutMs ?? 300000});
+                    // The guarded controller reserves exit 75 for a veto before
+                    // any model start/stop. A timeout is never a refusal receipt.
+                    if (supervisor && result.exitCode === 75 && !result.timedOut && !result.cancelled) {
+                        beforeDispatch = true;
+                        throw new NodeAdmissionError(503,'NODE_BUSY','Il controller ha rifiutato il cambio prima di avviare o fermare un modello.');
+                    }
                     if (!result.ok) throw new Error('La ricetta registrata del motore non si è conclusa.');
                     await waitEngineReady(action.readiness,signal);
                 }
@@ -262,8 +304,20 @@ export function createNodeBridge(options: NodeBridgeOptions) {
             const route = mount && mounted ? mounted[2] : req.url ?? '';
             const readCounters = !!mount && options.kind === 'openai' && route === '/metrics' && req.method === 'GET';
             if (!readCounters && routes.get(route) !== req.method) { fail(404, 'NODE_ENDPOINT', 'Endpoint non disponibile.'); return; }
-            const payload = await body(req);
             const mutating = req.method === 'POST' && route !== '/api/show';
+            if (mutating) {
+                attempt = typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined;
+                if (supervisor) {
+                    if (!mount) throw new NodeAdmissionError(400,'NODE_TARGET','Seleziona un motore registrato.');
+                    if (incoming >= 4) {
+                        res.setHeader('Connection','close');
+                        throw new NodeAdmissionError(503,'NODE_BUSY','Troppe richieste contemporanee al nodo.');
+                    }
+                    incoming++;
+                    slot = true;
+                }
+            }
+            const payload = await body(req, req.method === 'GET' ? 0 : undefined);
             let selected=mount?endpoint(mount.upstream):upstream;
             let secret=mount?(mount.secretEnv?process.env[mount.secretEnv]:undefined):options.upstreamToken;
             let resources=mount?.resources ?? options.inferenceResources;
@@ -271,12 +325,25 @@ export function createNodeBridge(options: NodeBridgeOptions) {
             if (mutating) {
                 const parsed = JSON.parse(payload.toString('utf8'));
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new NodeAdmissionError(400, 'NODE_BODY', 'Richiesta modello non valida.');
+                if (supervisor && mounted) {
+                    const recipe = options.lifecycleActions?.[mounted[1]];
+                    if ((parsed.n !== undefined && parsed.n !== 1) || (parsed.best_of !== undefined && parsed.best_of !== 1))
+                        throw new NodeAdmissionError(400,'NODE_BATCH','Il nodo consente una generazione per prenotazione.');
+                    if (recipe?.kind !== 'recipe' || parsed.model !== recipe.readiness.expectedModel)
+                        throw new NodeAdmissionError(400,'NODE_TARGET','Il modello richiesto non corrisponde al motore selezionato.');
+                }
                 const configured = !mount && typeof parsed.model === 'string' && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : undefined;
                 if (configured) { selected = endpoint(configured.upstream); resources = configured.resources ?? resources; secret = configured.secretEnv ? process.env[configured.secretEnv] : undefined; if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, 'NODE_CONFIG', 'Credenziale del motore configurato non disponibile.'); }
-                const result = admission.begin({ id: typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined,
+                const result = admission.begin({ id: attempt,
                     requestDigest: hash(selected.href + '\n' + route + '\n' + payload.toString('utf8')), kind: /\/embed(?:dings)?$/.test(route) ? 'embedding' : 'inference', resources, expectedGeneration: generation(req, options.admission?.requireGeneration === true) });
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
+                if (supervisor && mounted) {
+                    await supervisor.authorize(job,mounted[1],signal);
+                    await assertIdleEngine(mounted[1],selected,secret,signal);
+                    signal.throwIfAborted();
+                    admission.assertRunning(job);
+                }
                 if (job.kind==='inference' && mount && typeof req.headers['x-yed1z-job-id']==='string') {
                     const engine=selected, credential=secret;
                     const exclusive=admission.snapshot().resources.some(r=>job!.resources.includes(r.id) && r.capacity===1);
@@ -291,6 +358,7 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 }
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
             }
+            beforeDispatch = false;
             drainInference = !!job;
             const url = new URL(selected);
             url.pathname = selected.pathname.replace(/\/(?:v1|api)\/?$/, '').replace(/\/$/, '') + route;
@@ -330,16 +398,36 @@ export function createNodeBridge(options: NodeBridgeOptions) {
                 if (!res.destroyed) res.end();
             }
         } catch (error) {
-            if (job) { try { admission.settle(job.id, 'uncertain', { reason: 'Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.' }); } catch {} }
+            if (job) {
+                try {
+                    if (beforeDispatch) admission.settle(job.id, 'failed', {
+                        httpStatus:error instanceof NodeAdmissionError ? error.status : 503,
+                        reason:error instanceof NodeAdmissionError ? error.message : 'Interruzione prima dell’invio al motore.'
+                    });
+                    else admission.settle(job.id, 'uncertain', { reason: 'Connessione interrotta o timeout dopo ammissione: terminazione del motore non confermata.' });
+                } catch { beforeDispatch = false; }
+            }
             if (!res.headersSent && !res.destroyed) {
-                if (error instanceof NodeAdmissionError) fail(error.status, error.code, error.message,
-                    !job && lifecycleAttempt ? { admitted: false, operationId: lifecycleAttempt } : undefined);
+                if (error instanceof NodeAdmissionError) {
+                    const refused = beforeDispatch && attempt && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(attempt);
+                    if (refused && error.code === 'NODE_BUSY') res.setHeader('X-Yed1z-Not-Dispatched',attempt!);
+                    fail(error.status, error.code, error.message, refused ? { admitted: false, operationId: attempt } : undefined);
+                }
                 else if (error instanceof SyntaxError) fail(400, 'NODE_BODY', 'JSON non valido.');
                 else fail(502, 'NODE_UPSTREAM', 'Motore del nodo irraggiungibile o risposta interrotta.');
             } else if (!res.destroyed) res.destroy();
-        } finally { if (job) {monitors.delete(job.id);active.delete(job.id);native?.revoke(job);} }
+        } finally {
+            if (slot) incoming--;
+            if (job) {monitors.delete(job.id);active.delete(job.id);native?.revoke(job);}
+        }
     });
-    server.on('close', () => { for (const controller of active.values()) controller.abort(); admission.close(); });
+    if (supervisor) {
+        server.requestTimeout = 15000;
+        server.headersTimeout = 10000;
+        server.maxConnections = 128;
+        server.once('listening',() => supervisor.start());
+    }
+    server.on('close', () => { supervisor?.close(); for (const controller of active.values()) controller.abort(); admission.close(); });
     if (native) {
         server.once('listening',()=>native.server.listen(options.nativeAdmission!.port,'127.0.0.1'));
         native.server.once('error',()=>{server.close();server.closeAllConnections();});
@@ -351,6 +439,8 @@ export function createNodeBridge(options: NodeBridgeOptions) {
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
     const bind = process.env.YED1Z_NODE_BIND || '127.0.0.1', port = Number(process.env.YED1Z_NODE_PORT ?? 8181);
     const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync(process.env.YED1Z_NODE_CONFIG, 'utf8')) as Partial<NodeBridgeOptions> : {};
+    if (process.env.YED1Z_REQUIRE_PRESSURE_GUARD && config.pressureGuard?.profile !== process.env.YED1Z_REQUIRE_PRESSURE_GUARD)
+        throw new Error('Profilo di protezione del nodo mancante o incompatibile.');
     const server = createNodeBridge({ ...config, upstream: process.env.YED1Z_NODE_UPSTREAM ?? config.upstream ?? 'http://127.0.0.1:8080/v1',
         kind: (process.env.YED1Z_NODE_KIND ?? config.kind ?? 'openai') as 'openai' | 'ollama',
         token: process.env.YED1Z_NODE_TOKEN ?? '', adminToken: process.env.YED1Z_NODE_ADMIN_TOKEN,

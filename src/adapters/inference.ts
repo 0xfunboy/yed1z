@@ -42,7 +42,8 @@ export async function complete(request: InferenceRequest): Promise<InferenceResu
     observed = true;
   };
   try {
-    const result = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 60_000 }).complete({ profile: profile(request.connection, request.model), apiKey: request.secret,
+    const result = await createHttpCompleter({ requestTimeoutMs: request.timeoutMs ?? 15 * 60_000,
+      admissionOrigin: request.connection.admissionOrigin }).complete({ profile: profile(request.connection, request.model), apiKey: request.secret,
       messages: request.messages, tools: request.tools ?? [], signal: request.signal, outputSchema:request.outputSchema,
       generationWatch:request.generationWatch, onReasoning: request.onReasoning, onToolDelta: request.onToolDelta, onProgress: request.onProgress,
       onReasoningActivity, onReasoningSummary: request.onReasoningSummary,

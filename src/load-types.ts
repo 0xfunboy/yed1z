@@ -18,6 +18,7 @@ export interface ProviderLoadObservation {
     capacity?: number;
     residentModel?: string;
     uncertainRequests?: number;
+    protection?: string;
     observedAt?: string;
     lastAttemptAt: string;
     expiresAt?: string;

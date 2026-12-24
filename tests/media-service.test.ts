@@ -195,13 +195,22 @@ test('a long render pauses only implicit local waits and leaves user limits and 
     busy();
 });
 
-test('cold Dual Strix activation takes both memory domains, warm media leaves the text engine free',async t=>{
+test('cold Dual Strix activation takes both domains and warm media respects pressure without blocking healthy Qwen',async t=>{
     const {createServer}=await import('node:http');
     const {MediaAdmission}=await import('../src/media/admission.ts');
     const f=await fixture(t,async()=>result);
     let warm=false,activated=0;
-    const server=createServer((_,response)=>{
+    let mode='healthy',samples=0;
+    const server=createServer((request,response)=>{
         response.setHeader('content-type','application/json');
+        if(request.url==='/load') {
+            samples++;
+            const blocked=mode==='blocked' || (mode==='after-activation' && warm);
+            response.end(JSON.stringify(mode==='unknown' ? {} : {protocol:'yed1z-node/1',
+                capacity:blocked?0:1,activeRequests:warm ? 1 : 0,uncertainRequests:mode==='uncertain'?1:0,
+                pressure:blocked ? {ok:false,reason:'PRESSURE_THERMAL'} : {ok:true}}));
+            return;
+        }
         response.end(JSON.stringify({data:warm?[{id:'qwen38-uncensored-gufo'}]:[]}));
     });
     await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -242,6 +251,26 @@ test('cold Dual Strix activation takes both memory domains, warm media leaves th
     assert.equal(activated,2);
     assert.deepEqual(scheduler.inspect(groups).busyResourceIds,groups);
     next();
+    catalog.config.providers[0].loadProbe={kind:'json',url:'http://127.0.0.1:'+address.port+'/load'};
+    for (mode of ['blocked','unknown','uncertain']) {
+        const before=samples;
+        await assert.rejects(acquire(),{code:'MEDIA_PRESSURE'});
+        assert.equal(samples,before+1);
+        assert.equal(scheduler.inspect([...groups,'media:evo02']).activeCount,0);
+    }
+    warm=false;
+    mode='blocked';
+    await assert.rejects(acquire(),{code:'MEDIA_PRESSURE'});
+    assert.equal(activated,2,'no cold launch under pressure');
+    mode='after-activation';
+    await assert.rejects(acquire(),{code:'MEDIA_PRESSURE'});
+    assert.equal(activated,3);
+    assert.equal(scheduler.inspect([...groups,'media:evo02']).activeCount,0);
+    mode='healthy';
+    const running=await scheduler.acquireAny([{id:'qwen',groups,provider:provider.id}],signal);
+    const alongside=await gate.reserve(signal,{scope:{userId:f.user.id},maxWaitMs:0},()=>{});
+    alongside();
+    running.release();
     provider.enabled=false;
     await assert.rejects(acquire(),{code:'MEDIA_CONFIG'});
     assert.equal(scheduler.inspect([...groups,'media:evo02']).activeCount,0);

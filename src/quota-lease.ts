@@ -5,6 +5,7 @@ import type { CreditResult } from './quota-credit.ts';
 import { quotaReserveDenial, routeQuotaSignal } from './account-routing-policy.ts';
 import { AppError, now } from './util.ts';
 import { accessPolicyDenial, type ProviderAccessUse } from './provider-access.ts';
+import { BridgeNotDispatched } from './adapters/vendor/providers/http.ts';
 
 export type InvokeWithCredit = <T extends CreditResult>(tokens: number, dispatch: (onQuota: (value: QuotaObservation) => void) => Promise<T>) => Promise<T>;
 
@@ -22,7 +23,7 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         if (released) throw new AppError(409,'CREDIT_STATE','La prenotazione della rotta è scaduta.');
         const actor = catalog.store.require<User>('user',actorId);
         if (actor.role === 'viewer') throw new AppError(403,'FORBIDDEN','Il profilo lettore non può inviare richieste.');
-        const {account,route,provider} = catalog.resolve(actor,routeId,{isolatedMission:access.isolatedMission});
+        const {account,route,provider,connection} = catalog.resolve(actor,routeId,{isolatedMission:access.isolatedMission});
         const denied = accessPolicyDenial(provider, account, actorId, access.use, access.automaticSelection,
             access.isolatedChat === true && catalog.teamSubscription(actor, provider, account),
             {includedUsageOnly:catalog.config.includedUsageOnly,isolatedMissionAllowed:access.isolatedMission===true && catalog.isolatedMissionAllowed(actor,provider,account)});
@@ -46,7 +47,11 @@ export function reserveQuotaAttempt(catalog: Catalog, actorId: string, selected:
         try {
             result = await dispatch(observation => catalog.store.transaction(() => record(observation)));
         } catch (error) {
-            if ((error as {code?: string})?.code === 'QUOTA_RESERVE') {
+            if (error instanceof BridgeNotDispatched && error.providerId === provider.id && error.origin === connection.admissionOrigin) {
+                credits.cancelBeforeDispatch(attempt);
+                throw new AppError(503, 'EXTERNAL_BUSY', error.message);
+            }
+            if ((error instanceof AppError || provider.kind === 'codex') && (error as {code?: string})?.code === 'QUOTA_RESERVE') {
                 credits.cancelBeforeDispatch(attempt);
                 throw error;
             }

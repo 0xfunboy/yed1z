@@ -1,6 +1,11 @@
 import type { ResourceGroup } from './contracts.ts';
 import { AppError } from './util.ts';
 
+// Limit retained prompts, callbacks and work per drain. A single user can
+// still queue all four concurrent harness turns at their maximum fan-out.
+const MAX_WAITING = 256;
+const MAX_WAITING_PER_USER = 64;
+
 export type SchedulePriority = 'interactive' | 'normal' | 'background';
 export interface ScheduleChoice {
     id: string; groups: string[];
@@ -135,8 +140,6 @@ export class Scheduler {
         signal.throwIfAborted();
         if (options.scope && (!options.scope.userId || options.scope.userId.length > 200 || (options.scope.projectId?.length ?? 0) > 200))
             throw new AppError(400, 'QUEUE_SCOPE', 'Identità della coda non valida.');
-        if (this.queue.length >= 4096 || options.scope && this.queue.filter(waiter => waiter.scope?.userId === options.scope!.userId).length >= 256)
-            throw new AppError(429, 'QUEUE_LIMIT', 'Limite richieste in coda raggiunto. Attendi il completamento dei task già accettati.');
         if (!input.length || input.length > 64 || new Set(input.map(c => c.id)).size !== input.length)
             throw new AppError(400, 'RESOURCE', 'Elenco delle alternative non valido.');
         if (options.maxWaitMs !== undefined && (!Number.isSafeInteger(options.maxWaitMs) || options.maxWaitMs < 0 || options.maxWaitMs > 300000))
@@ -147,6 +150,15 @@ export class Scheduler {
         const groups = [...new Set(choices.flatMap(choice => choice.groups))];
         for (const key of groups)
             if (!this.groups.has(key)) throw new AppError(400, 'RESOURCE', 'Risorsa non configurata: ' + key);
+        if (this.queue.length >= MAX_WAITING || options.scope &&
+            this.queue.filter(waiter => waiter.scope?.userId === options.scope!.userId).length >= MAX_WAITING_PER_USER) {
+            // A full queue on the Strix pair must not block an idle, independent
+            // resource. Only allow a synchronous grant with no competing waiter.
+            if (this.draining || !choices.some(choice => choice.groups.every(group =>
+                (this.used.get(group) ?? 0) < this.groups.get(group)!.capacity &&
+                !this.queue.some(waiter => waiter.groups.includes(group)))))
+                throw new AppError(429, 'QUEUE_LIMIT', 'Limite richieste in coda raggiunto. Attendi il completamento dei task già accettati.');
+        }
         return new Promise((resolve, reject) => {
             const item: Waiter = {
                 choices, groups, signal, scope: options.scope, priority: options.priority ?? 'normal', queuedAt: Date.now(), sequence: ++this.sequence, bypasses: 0,
