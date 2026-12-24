@@ -8069,9 +8069,9 @@ function lifecycleWindow(request2, milliseconds, control) {
   const preflight = AbortSignal.any([request2, execution]);
   return {
     preflight,
-    dispatch() {
+    dispatch(generation) {
       preflight.throwIfAborted();
-      control?.onDispatch();
+      control?.onDispatch(generation);
       return control ? execution : preflight;
     }
   };
@@ -8157,6 +8157,22 @@ async function nodeHeaders(target, secret, signal, operationId = randomUUID4()) 
   if (state.protocol !== "yed1z-node/1" || state.durable !== true || !Number.isSafeInteger(state.generation) || Number(state.generation) < 1) throw new AdapterError("The configured node does not confirm durable admission and fencing.");
   return { "x-yed1z-node-generation": String(state.generation), "x-yed1z-job-id": operationId };
 }
+async function confirmedStrixStop(spec, operationId, generation, signal) {
+  if (!spec.nodeProtocol || !spec.switchUrl || !/^life_[0-9a-f]{32}$/.test(operationId) || !Number.isSafeInteger(generation) || generation < 1) return false;
+  const endpoint5 = url(spec.switchUrl), secret = switchCredential(spec);
+  if (!secret || endpoint5.pathname !== "/node/v1/lifecycle/strix-nixlab1214") return false;
+  const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
+  const response = await pinnedFetch(new URL("/node/v1/jobs/" + operationId, endpoint5), {
+    headers: { ...auth(secret), "cache-control": "no-store" },
+    signal: bounded2
+  });
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    return false;
+  }
+  const data = record(await readJSON(response, bounded2, 65536)), job = record(data.job);
+  return data.generation === generation && job.generation === generation && job.id === operationId && job.kind === "lifecycle" && job.lifecycleAction === "strix-nixlab1214" && job.status === "failed" && job.httpStatus === 503 && job.reason === "NODE_START_FAILED_STOPPED" && job.reconciliation === void 0 && Array.isArray(job.resources) && job.resources.length === 2 && job.resources[0] === "strix01-memory" && job.resources[1] === "strix02-memory";
+}
 async function readEngineStatus(spec, signal) {
   const target = url(spec.modelsUrl), ids = expected(spec);
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
@@ -8231,7 +8247,7 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         "x-yed1z-residency-groups": spec.residency.groups.join(",")
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       if (control?.beforeDispatch) await control.beforeDispatch();
-      scoped = window.dispatch();
+      scoped = window.dispatch(spec.nodeProtocol ? Number(headers2["x-yed1z-node-generation"]) : void 0);
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
         await checkRefusal(response, scoped, headers2["x-yed1z-job-id"]);
@@ -9880,6 +9896,12 @@ async function residencyFence(provider, config2, telemetry, signal) {
   return fence;
 }
 
+// src/strix-cold.ts
+function needsStrixReclaim(resident, normalReserveKiB, gpuActiveKiB) {
+  if (resident === "strix-nixlab1214") return false;
+  return normalReserveKiB + (resident === "strix-qwen" ? gpuActiveKiB : 0) < 112 * 1024 ** 2;
+}
+
 // src/routing/load-observation.ts
 var isCount = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 && Number(value2) <= 1e6;
 var domains = {
@@ -10011,6 +10033,13 @@ async function sampleProviderLoad(target, signal) {
     const payload = await readJSON(response, attempt, 512 * 1024);
     const values = counters(payload, probe);
     let switchProtection;
+    if (probe.pressureProfile === "dual-strix-v1" && target.id === "strix-nixlab1214" && !values.protection && !values.uncertainRequests) {
+      const { nodes } = payload.pressure;
+      for (const { resident, normalReserveKiB, gpuActiveKiB, reclaimReady } of nodes) {
+        if (typeof resident !== "string" || !["none", "strix-qwen", "strix-nixlab1214"].includes(resident) || typeof reclaimReady !== "boolean" || typeof normalReserveKiB !== "number" || typeof gpuActiveKiB !== "number" || !Number.isSafeInteger(normalReserveKiB) || normalReserveKiB < 0 || !Number.isSafeInteger(gpuActiveKiB) || gpuActiveKiB < 0) invalid();
+        if (!reclaimReady && needsStrixReclaim(resident, normalReserveKiB, gpuActiveKiB)) switchProtection = "PRESSURE_COLD_NORMAL";
+      }
+    }
     if (probe.pressureProfile === "rtx-3090-v1" && !values.protection) {
       const blocked = payload.pressure.blockedSwitches;
       if (blocked !== void 0) {
@@ -10031,7 +10060,7 @@ async function sampleProviderLoad(target, signal) {
       status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
       observedAt,
       expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
     };
   } catch (error) {
     signal.throwIfAborted();
@@ -14507,6 +14536,12 @@ var LifecycleJournal = class {
     if (current.instanceId !== this.instanceId || current.state !== "running") throw new AppError(409, "LIFECYCLE_FENCED", "La commutazione non appartiene pi\xF9 all\u2019esecutore corrente.");
     this.store.put("lifecycle-operation", { ...current, state, updatedAt: now() });
   }
+  recordGeneration(id2, generation) {
+    const op = this.store.require("lifecycle-operation", id2);
+    if (op.instanceId !== this.instanceId || op.state !== "running" || op.nodeGeneration !== void 0 || !op.nodeProtocol || !Number.isSafeInteger(generation) || generation < 1)
+      throw new AppError(409, "LIFECYCLE_FENCED", "Generazione del nodo non confermata.");
+    this.store.put("lifecycle-operation", { ...op, nodeGeneration: generation, updatedAt: now() });
+  }
   uncertain(id2) {
     const current = this.store.require("lifecycle-operation", id2);
     if (current.instanceId !== this.instanceId || current.state !== "running") return;
@@ -14521,6 +14556,25 @@ var LifecycleJournal = class {
     return this.store.put("lifecycle-operation", { ...current, state: input.outcome, updatedAt: at, reconciliation: { actorId: input.actorId, note: input.note.trim(), executorStopped: true, at } });
   }
 };
+async function recoverStoppedStartup(catalog, id2, signal) {
+  const operation = catalog.store.require("lifecycle-operation", id2);
+  if (operation.state !== "uncertain" || operation.action === "stop" || !operation.nodeProtocol || !operation.nodeGeneration || operation.providerId !== "strix-nixlab1214") return false;
+  const provider = catalog.config.providers.find((p) => p.id === operation.providerId);
+  const spec = provider?.activation;
+  if (provider?.loadProbe?.pressureProfile !== "dual-strix-v1" || !spec?.switchUrl || operation.controlEndpoint !== spec.switchUrl || !operation.resources.includes("group:strix01-memory") || !operation.resources.includes("group:strix02-memory")) return false;
+  if (!await confirmedStrixStop(spec, id2, operation.nodeGeneration, signal)) return false;
+  signal.throwIfAborted();
+  const current = catalog.store.require("lifecycle-operation", id2);
+  if (current.state !== "uncertain" || current.nodeGeneration !== operation.nodeGeneration || current.instanceId !== operation.instanceId || current.updatedAt !== operation.updatedAt) return false;
+  lifecycleJournal(catalog.store).reconcile(id2, {
+    outcome: "rolled_back",
+    actorId: "yed1z:dual-strix-v1",
+    executorStopped: true,
+    note: "Avvio DeepSeek fallito. Il bridge ha verificato l\u2019arresto di entrambi i processi e registrato la pausa di sicurezza nella generazione " + operation.nodeGeneration + "."
+  });
+  catalog.loadMonitor.afterRelease(catalog.config.providers.filter((p) => p.loadProbe?.pressureProfile === "dual-strix-v1").map((p) => p.id));
+  return true;
+}
 
 // src/quota-credit.ts
 var dimensions = [
@@ -16372,7 +16426,9 @@ var Catalog = class {
           if (signal.aborted) return;
           if (delegated && status2 === "switching") onStatus("Attivazione del modello configurato");
           onStatus(status2);
-        }, { shutdown: lifecycleSignal ?? this.shutdown, onDispatch: () => {
+        }, { shutdown: lifecycleSignal ?? this.shutdown, onDispatch: (generation) => {
+          if (generation !== void 0 && providerId === "strix-nixlab1214" && configured.loadProbe?.pressureProfile === "dual-strix-v1")
+            journal.recordGeneration(operationId, generation);
           httpDispatched = true;
         } });
       } else {
@@ -16400,7 +16456,11 @@ var Catalog = class {
       }
       if (operation) {
         if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, "not_applied");
-        else journal.uncertain(operation.id);
+        else {
+          journal.uncertain(operation.id);
+          if (httpDispatched && providerId === "strix-nixlab1214" && await recoverStoppedStartup(this, operation.id, lifecycleSignal ?? this.shutdown ?? signal).catch(() => false))
+            throw new AppError(503, "NODE_START_FAILED_STOPPED", "Avvio DeepSeek interrotto prima dell\u2019inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.");
+        }
       }
       throw error;
     } finally {

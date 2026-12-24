@@ -1,0 +1,59 @@
+{
+  "sourceRevision": "a538d373988c3c5db425b79af5c52c9bb923c244",
+  "sourceTree": "c441fae91128f4eefa9fceb1b1595a1083ee0dce",
+  "runtimeArtifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+  "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+  "vsixBytes": 2086749,
+  "node": "v24.18.0",
+  "scope": "safe-start",
+  "qualifiedAt": "2026-12-24T03:49:05+00:00",
+  "declaredLimits": [
+    "Il controller di avvio e i servizi di recupero memoria sono configurazioni operative separate dal bundle. La RTX mantiene il bridge della qualifica precedente.",
+    "Nessuna prova di saturazione, di riavvio delle macchine o di inferenza a contesto massimo.",
+    "I processi avviati direttamente fuori dal gateway non condividono la prenotazione del coordinatore."
+  ],
+  "sourceTests": {
+    "tests": 2584,
+    "pass": 2584,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "reproducibleBuild": true,
+  "previousArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "runtimeArtifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "runner": {
+    "changed": false,
+    "sha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10"
+  },
+  "vsixChanged": false,
+  "liveInference": false,
+  "fixtures": [
+    "receipt identity and generation fencing",
+    "response lost before durable rollback",
+    "concurrent reconciliation",
+    "controller exit 76, partial and transient states",
+    "cold reserve on each node without blocking resident or Gufo"
+  ],
+  "infrastructureChecks": {
+    "isolatedControllerTests": 35,
+    "isolatedReclaimServiceTests": 8,
+    "controllerManifest": [
+      "7993ca524cb4acd42a1bd36710d9c2c81b61ca073f1dd6224504e3ad9db322c9  backend.py",
+      "0576a20899aa04c1052d9ae6a29f65872cffdaa49e246127812976bffa061f19  controller.py",
+      "543857a0a42a5228cd0c65638504311cf633977892e0df4a7dde44c718d3b730  cold_start.py",
+      "1a818c5530b9ca58efe5bc0ef8f05abd73fde4f4c5e7175e23cbaf79264bd802  cluster-model"
+    ],
+    "reclaimInstallerSha256": "f940817a87691d62ff5d979e7382d9e291b759307d05c770f52bdaedecb5bc29"
+  }
+}

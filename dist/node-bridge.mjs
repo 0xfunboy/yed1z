@@ -783,9 +783,9 @@ function lifecycleWindow(request, milliseconds, control) {
   const preflight = AbortSignal.any([request, execution]);
   return {
     preflight,
-    dispatch() {
+    dispatch(generation2) {
       preflight.throwIfAborted();
-      control?.onDispatch();
+      control?.onDispatch(generation2);
       return control ? execution : preflight;
     }
   };
@@ -931,7 +931,7 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         "x-yed1z-residency-groups": spec.residency.groups.join(",")
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
       if (control?.beforeDispatch) await control.beforeDispatch();
-      scoped = window.dispatch();
+      scoped = window.dispatch(spec.nodeProtocol ? Number(headers["x-yed1z-node-generation"]) : void 0);
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
         await checkRefusal(response, scoped, headers["x-yed1z-job-id"]);
@@ -1255,10 +1255,34 @@ var NodeAdmission = class {
     const job = this.get(expected2.id);
     if (!job || job.status !== "running" || job.holder !== this.holder || job.generation !== this.generation || job.requestDigest !== expected2.requestDigest)
       throw new NodeAdmissionError(409, "NODE_FENCED", "Prenotazione del nodo non pi\xF9 valida.");
+    return job;
   }
   pressureCooldownUntil() {
     this.current();
     return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='pressure_cooldown_until'").get()?.value ?? 0);
+  }
+  startPressureCooldown() {
+    this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 6e5));
+  }
+  /** Commit only the live, exclusive startup lease. No previously uncertain
+   * receipt can be rewritten or released through this path. */
+  failStoppedStartup(expected2, revision) {
+    return this.transaction(() => {
+      const job = this.assertRunning(expected2);
+      const state = this.snapshot();
+      if (!state.durable || !Number.isSafeInteger(revision) || revision !== state.admissionRevision || state.activeRequests !== 1 || state.uncertainRequests || state.queuedRequests || job.kind !== "lifecycle" || job.lifecycleAction !== "strix-nixlab1214" || job.resources.length !== 2 || job.resources[0] !== "strix01-memory" || job.resources[1] !== "strix02-memory")
+        throw new NodeAdmissionError(409, "NODE_FENCED", "Prenotazione esclusiva Dual Strix non confermata.");
+      const receipt = {
+        ...job,
+        status: "failed",
+        reason: "NODE_START_FAILED_STOPPED",
+        httpStatus: 503,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      this.startPressureCooldown();
+      this.put(receipt);
+      return receipt;
+    });
   }
   settle(id, status, details = {}) {
     if (this.closed) return;
@@ -1266,9 +1290,7 @@ var NodeAdmission = class {
       this.current();
       const job = this.get(id);
       if (!job || job.generation !== this.generation || job.holder !== this.holder || job.status !== "running") return;
-      if (job.lifecycleAction === "pressure-release" && status === "completed") {
-        this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 6e5));
-      }
+      if (job.lifecycleAction === "pressure-release" && status === "completed") this.startPressureCooldown();
       this.put({ ...job, ...details, status, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
     });
   }
@@ -1679,12 +1701,20 @@ function nativeAdmissionServer(admission, config, authorize) {
 // src/node-supervisor.ts
 import { createHash as createHash4 } from "node:crypto";
 import path2 from "node:path";
+import { setTimeout as delay4 } from "node:timers/promises";
+
+// src/strix-cold.ts
+function needsStrixReclaim(resident2, normalReserveKiB, gpuActiveKiB) {
+  if (resident2 === "strix-nixlab1214") return false;
+  return normalReserveKiB + (resident2 === "strix-qwen" ? gpuActiveKiB : 0) < 112 * 1024 ** 2;
+}
 
 // src/node-pressure.ts
 import { execFile as execFile3 } from "node:child_process";
+import { setTimeout as delay3 } from "node:timers/promises";
 var pair = ["01-EVO-X3", "02-EVO-X3"];
 var GiB2 = 1024 * 1024;
-async function collect() {
+async function collect(verifyStop) {
   const { readFileSync: readFileSync4, readdirSync: readdirSync2, statSync } = await import("node:fs");
   const { execFileSync } = await import("node:child_process");
   const read3 = (file) => readFileSync4(file, "utf8").trim();
@@ -1695,7 +1725,8 @@ async function collect() {
   if (!statSync(runtime).isDirectory()) throw new Error();
   const units = node === "01-EVO-X3" ? { "strix-nixlab1214": "yed1z-evo-resident.service", "strix-qwen": "qwen-gufo.service" } : { "strix-nixlab1214": "yed1z-evo-resident-rank1.service" };
   const guard = "evo-guard.service";
-  const raw = execFileSync("/usr/bin/systemctl", ["--user", "show", "-p", "Id", "-p", "ActiveState", "--", guard, ...Object.values(units)], {
+  const proofFields = verifyStop ? ["--all", "-p", "LoadState", "-p", "Job", "-p", "MainPID", "-p", "ControlPID"] : [];
+  const raw = execFileSync("/usr/bin/systemctl", ["--user", "show", "-p", "Id", "-p", "ActiveState", ...proofFields, "--", guard, ...Object.values(units)], {
     timeout: 350,
     killSignal: "SIGKILL",
     encoding: "utf8",
@@ -1703,7 +1734,7 @@ async function collect() {
   });
   const states = new Map(raw.trim().split("\n\n").map((block) => {
     const fields = Object.fromEntries(block.split("\n").map((line) => line.split("=")));
-    return [fields.Id, fields.ActiveState];
+    return [fields.Id, fields];
   }));
   const populated = (unit) => {
     if (!statSync(app + unit, { throwIfNoEntry: false })) return false;
@@ -1711,15 +1742,32 @@ async function collect() {
     if (!/^frozen 0$/m.test(events) || !/^populated [01]$/m.test(events)) throw new Error();
     return /^populated 1$/m.test(events);
   };
-  const guardActive = states.get(guard) === "active" && populated(guard);
+  const guardActive = states.get(guard)?.ActiveState === "active" && populated(guard);
   const active2 = [];
   for (const [profile2, unit] of Object.entries(units)) {
-    const state = states.get(unit);
+    const state = states.get(unit)?.ActiveState;
     const used = populated(unit);
     if (state === "active" && used) active2.push(profile2);
     else if (used || state !== "inactive" && state !== "failed") active2.push("transition");
   }
   const resident2 = active2.length > 1 ? "conflict" : active2[0] ?? "none";
+  let unitsStopped, listenersClear;
+  if (verifyStop) {
+    unitsStopped = Object.values(units).every((unit) => {
+      const fields = states.get(unit);
+      const collected = unit.startsWith("yed1z-evo-resident") && fields?.LoadState === "not-found" && fields.ActiveState === "inactive";
+      return (fields?.LoadState === "loaded" || collected) && fields.Job === "" && fields.MainPID === "0" && fields.ControlPID === "0";
+    });
+    const ports = [19951, 19952, 19960];
+    if (node === "01-EVO-X3") ports.push(18239, 18562);
+    const filter = ports.map((port) => "sport = :" + port).join(" or ");
+    listenersClear = execFileSync("/usr/bin/ss", ["-H", "-ltn", filter], {
+      timeout: 150,
+      killSignal: "SIGKILL",
+      encoding: "utf8",
+      env: { LC_ALL: "C" }
+    }).trim() === "";
+  }
   const archiving = readdirSync2(app).some((unit) => /^archivio-(?:evo|gufo)-.*\.service$/.test(unit) && populated(unit));
   const marker = statSync(runtime + "/evo-guard.cooldown", { throwIfNoEntry: false });
   const cooldownSeconds = marker ? Math.max(0, Math.min(600, Math.ceil((marker.mtimeMs + 6e5 - Date.now()) / 1e3))) : 0;
@@ -1736,6 +1784,8 @@ async function collect() {
     return (pages - cma - min) * pageKiB;
   });
   const normalReserveKiB = Math.max(0, Math.min(...margins));
+  const socket = statSync("/run/yed1z-evo-reclaim.sock", { throwIfNoEntry: false });
+  const reclaimReady = socket?.isSocket() === true && socket.uid === uid && (socket.mode & 511) === 384;
   const mem = Object.fromEntries(Array.from(read3("/proc/meminfo").matchAll(/^(\w+):\s+(\d+) kB$/gm), (m) => [m[1], Number(m[2])]));
   const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read3("/proc/pressure/memory"))?.[1]);
   console.log(JSON.stringify({
@@ -1744,18 +1794,21 @@ async function collect() {
     archiving,
     cooldownSeconds,
     resident: resident2,
+    unitsStopped,
+    listenersClear,
     availableKiB: mem.MemAvailable,
     freeKiB: mem.MemFree,
     cmaFreeKiB: mem.CmaFree,
     swapFreeKiB: mem.SwapFree,
     gpuActiveKiB: mem.GPUActive,
     normalReserveKiB,
+    reclaimReady,
     psiFull10,
     cpuMilliC
   }));
 }
-var script = "await (" + collect.toString() + ")();\n";
-function probe(node) {
+var script = "await (" + collect.toString() + ")";
+function probe(node, verifyStop = false, signal) {
   const local2 = node === pair[0];
   const args = local2 ? ["--input-type=module", "-"] : [
     "-T",
@@ -1783,16 +1836,17 @@ function probe(node) {
       timeout: local2 ? 650 : 850,
       killSignal: "SIGKILL",
       maxBuffer: 4096,
+      signal,
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
       encoding: "utf8"
     }, (err, stdout) => err ? reject(err) : resolve(stdout));
-    child.stdin?.on("error", reject).end(script);
+    child.stdin?.on("error", reject).end(script + (verifyStop ? "(true);\n" : "(false);\n"));
   });
 }
 var numeric2 = ["availableKiB", "freeKiB", "cmaFreeKiB", "swapFreeKiB", "gpuActiveKiB", "normalReserveKiB", "cpuMilliC", "cooldownSeconds"];
-function parse(node, raw) {
+function parse(node, raw, verifyStop = false) {
   const s = JSON.parse(raw);
-  if (s?.node !== node || typeof s.guardActive !== "boolean" || typeof s.archiving !== "boolean" || !["none", "transition", "conflict", "strix-qwen", "strix-nixlab1214"].includes(s.resident) || numeric2.some((k) => !Number.isSafeInteger(s[k]) || s[k] < 0) || s.cooldownSeconds > 600 || !Number.isFinite(s.psiFull10) || s.psiFull10 < 0 || s.psiFull10 > 100 || s.cpuMilliC < 1e3 || s.cpuMilliC > 14e4) throw new Error("Invalid node sample");
+  if (s?.node !== node || typeof s.guardActive !== "boolean" || typeof s.archiving !== "boolean" || s.reclaimReady !== void 0 && typeof s.reclaimReady !== "boolean" || verifyStop && (s.unitsStopped !== true || s.listenersClear !== true) || !["none", "transition", "conflict", "strix-qwen", "strix-nixlab1214"].includes(s.resident) || numeric2.some((k) => !Number.isSafeInteger(s[k]) || s[k] < 0) || s.cooldownSeconds > 600 || !Number.isFinite(s.psiFull10) || s.psiFull10 < 0 || s.psiFull10 > 100 || s.cpuMilliC < 1e3 || s.cpuMilliC > 14e4) throw new Error("Invalid node sample");
   return Object.freeze({
     node,
     guardActive: s.guardActive,
@@ -1805,6 +1859,7 @@ function parse(node, raw) {
     swapFreeKiB: s.swapFreeKiB,
     gpuActiveKiB: s.gpuActiveKiB,
     normalReserveKiB: s.normalReserveKiB,
+    reclaimReady: s.reclaimReady,
     psiFull10: s.psiFull10,
     cpuMilliC: s.cpuMilliC
   });
@@ -1835,8 +1890,9 @@ function pressure(n) {
 }
 function cold(n, target) {
   if (target === "strix-qwen" && n.node === pair[1]) return;
-  if (n.resident !== "none") return;
   const ds = target === "strix-nixlab1214";
+  if (ds && n.reclaimReady === false && needsStrixReclaim(n.resident, n.normalReserveKiB, n.gpuActiveKiB)) return "PRESSURE_COLD_NORMAL";
+  if (n.resident !== "none") return;
   if (n.availableKiB < (ds ? 115 : 100) * GiB2 || n.availableKiB - n.cmaFreeKiB < (ds ? 102 : 88) * GiB2) return "PRESSURE_COLD_RAM";
   if (n.swapFreeKiB < 4 * GiB2) return "PRESSURE_COLD_SWAP";
   if (n.gpuActiveKiB > 2 * GiB2) return "PRESSURE_COLD_GPU";
@@ -1861,6 +1917,21 @@ var NodePressureGuard = class {
   cached;
   constructor(read3 = probe) {
     this.read = read3;
+  }
+  /** Never share a stop proof with a probe already in flight at controller exit.
+   * The OS cooldown and residual pressure still veto any subsequent admission. */
+  async confirmStopped(signal) {
+    const start = performance.now();
+    const samples = Promise.all(pair.map(async (node) => {
+      try {
+        const s = parse(node, await this.read(node, true, signal), true);
+        return s.guardActive && !s.archiving && s.resident === "none" && s.gpuActiveKiB <= 2 * GiB2;
+      } catch {
+        return false;
+      }
+    }));
+    const result = await Promise.race([samples, delay3(1e3, void 0, { signal, ref: false })]);
+    return !signal.aborted && performance.now() - start < 1e3 && result?.every(Boolean) === true;
   }
   async check(fresh = false, target, operation) {
     const now = performance.now();
@@ -1945,6 +2016,22 @@ var NodeSupervisor = class {
     signal.throwIfAborted();
     this.admission.assertRunning(job);
     if (!result.ok) throw denied(result.reason);
+  }
+  /** Exit 76 means the guarded controller failed to start DeepSeek and
+   * confirmed shutdown on both ranks. Verify independently under the lease. */
+  async confirmFailedStartup(job, revision, result, signal) {
+    if (job.kind !== "lifecycle" || job.lifecycleAction !== "strix-nixlab1214" || result.exitCode !== 76 || result.signal || result.timedOut || result.cancelled) return;
+    const start = performance.now();
+    const scoped = AbortSignal.any([signal, this.abort.signal, AbortSignal.timeout(3500)]);
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass) await delay4(1e3, void 0, { signal: scoped });
+      scoped.throwIfAborted();
+      this.admission.assertRunning(job);
+      if (!await this.guard.confirmStopped(scoped)) return;
+    }
+    scoped.throwIfAborted();
+    if (performance.now() - start >= 3500) return;
+    return this.admission.failStoppedStartup(job, revision);
   }
   start() {
     const schedule = (ms) => {
@@ -2268,7 +2355,7 @@ function createNodeBridge(options, guard, hardware) {
         const found = admission.get(jobRoute[1]);
         if (!found) throw new NodeAdmissionError(404, "NODE_JOB", "Lavoro non trovato.");
         if (req.method === "GET" && !jobRoute[2]) {
-          json({ job: found, generation: admission.generation });
+          json({ job: found, generation: admission.snapshot().generation });
           return;
         }
         if (req.method !== "POST" || !jobRoute[2]) throw new NodeAdmissionError(405, "NODE_METHOD", "Metodo non ammesso.");
@@ -2344,13 +2431,24 @@ function createNodeBridge(options, guard, hardware) {
           await stopStrataEngine(token ? { ...action.spec, secret: token, secretEnv: void 0 } : action.spec, signal);
         } else if (!await isEngineReady(action.readiness, signal)) {
           if (supervisor) await supervisor.authorize(job, actionRoute[1], signal);
+          const revision2 = supervisor && admission.snapshot().admissionRevision;
           beforeDispatch = false;
           const result2 = await runProcess(supervisor ? reservedCommand(job, action.argv) : action.argv, { cwd: action.cwd, signal, timeoutMs: action.readiness.timeoutMs ?? 3e5 });
           if (supervisor && result2.exitCode === 75 && !result2.timedOut && !result2.cancelled) {
             beforeDispatch = true;
             throw new NodeAdmissionError(503, "NODE_BUSY", "Il controller ha rifiutato il cambio prima di avviare o fermare un modello.");
           }
-          if (!result2.ok) throw new Error("La ricetta registrata del motore non si \xE8 conclusa.");
+          if (!result2.ok) {
+            const stopped = supervisor && revision2 !== void 0 && await supervisor.confirmFailedStartup(job, revision2, result2, signal);
+            if (!stopped) throw new Error("La ricetta registrata del motore non si \xE8 conclusa.");
+            fail(
+              503,
+              "NODE_START_FAILED_STOPPED",
+              "Avvio di DeepSeek fallito. I motori sono fermi su entrambi i nodi. Pausa di sicurezza di 10 minuti.",
+              { operationId: stopped.id, terminationConfirmed: true, job: stopped }
+            );
+            return;
+          }
           await waitEngineReady(action.readiness, signal);
         }
         if (native) await native.confirmDelegate(job, signal, nativeDispatched);
