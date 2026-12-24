@@ -225,7 +225,7 @@ var init_local_telemetry = __esm({
 });
 
 // src/cli.ts
-import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as realpathSync3, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync2, mkdirSync as mkdirSync3, realpathSync as realpathSync4, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import path28 from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -8033,7 +8033,36 @@ function engineModelStatus(row) {
   }
 }
 
+// src/node-secret.ts
+import { closeSync as closeSync2, constants as constants4, fstatSync as fstatSync2, lstatSync as lstatSync3, openSync as openSync2, readSync as readSync2, realpathSync as realpathSync2 } from "node:fs";
+import { isAbsolute as isAbsolute2 } from "node:path";
+function nodeSecret(file) {
+  try {
+    if (typeof file !== "string" || !isAbsolute2(file) || !process.getuid || realpathSync2.native(file) !== file)
+      throw new Error();
+    const before = lstatSync3(file);
+    if (!before.isFile()) throw new Error();
+    const fd = openSync2(file, constants4.O_RDONLY | constants4.O_NOFOLLOW | constants4.O_NONBLOCK);
+    try {
+      const info = fstatSync2(fd);
+      if (!info.isFile() || info.dev !== before.dev || info.ino !== before.ino || info.nlink !== 1 || info.uid !== process.getuid() || (info.mode & 63) !== 0 || info.size < 1 || info.size > 4096)
+        throw new Error();
+      const bytes = Buffer.alloc(info.size + 1);
+      const count6 = readSync2(fd, bytes, 0, bytes.length, 0);
+      if (count6 !== info.size || fstatSync2(fd).ctimeMs !== info.ctimeMs) throw new Error();
+      const secret = bytes.toString("utf8", 0, count6).split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
+      if (!secret || !/^[\x21-\x7e]{24,2048}$/.test(secret)) throw new Error();
+      return secret;
+    } finally {
+      closeSync2(fd);
+    }
+  } catch {
+    throw new Error("Credenziale privata del motore non disponibile.");
+  }
+}
+
 // src/adapters/lifecycle.ts
+var localReadiness = /* @__PURE__ */ Symbol("node-engine-readiness");
 function lifecycleWindow(request2, milliseconds, control) {
   const deadline = AbortSignal.timeout(milliseconds);
   const execution = control?.shutdown ? AbortSignal.any([deadline, control.shutdown]) : deadline;
@@ -8076,6 +8105,12 @@ function configuredSecret(secret, environment) {
   return process.env[environment];
 }
 function engineObservationHeaders(spec) {
+  if (spec.modelsSecretFile !== void 0) {
+    const target = url(spec.modelsUrl);
+    if (!spec[localReadiness] || target.protocol !== "http:" || target.hostname !== "127.0.0.1" || !target.port || spec.modelsSecret !== void 0 || spec.modelsSecretEnv !== void 0)
+      throw new AdapterError("Engine file credentials require a local node readiness endpoint.");
+    return auth(nodeSecret(spec.modelsSecretFile));
+  }
   return auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv));
 }
 function switchCredential(spec) {
@@ -8195,6 +8230,7 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         "x-yed1z-residency-revision": String(spec.residency.revision),
         "x-yed1z-residency-groups": spec.residency.groups.join(",")
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      if (control?.beforeDispatch) await control.beforeDispatch();
       scoped = window.dispatch();
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers2, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
@@ -8284,7 +8320,7 @@ import { lookup } from "node:dns/promises";
 import { isIP as isIP5 } from "node:net";
 import { createHash as createHash6, randomUUID as randomUUID5 } from "node:crypto";
 import path12 from "node:path";
-import { constants as constants6 } from "node:fs";
+import { constants as constants7 } from "node:fs";
 import { link, lstat as lstat8, open as open4, statfs as statfs2, unlink } from "node:fs/promises";
 import timers from "node:timers/promises";
 
@@ -8330,7 +8366,7 @@ function publicDocumentUrl(input) {
 
 // src/execution/file-inspection.ts
 import { createHash as createHash5 } from "node:crypto";
-import { constants as constants5 } from "node:fs";
+import { constants as constants6 } from "node:fs";
 import { lstat as lstat7, open as open3, realpath as realpath10 } from "node:fs/promises";
 import path11 from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -8343,7 +8379,7 @@ var MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 var MAX_DELIVERY_BYTES = 16 * 1024 * 1024;
 
 // src/execution/workspace.ts
-import { constants as constants4 } from "node:fs";
+import { constants as constants5 } from "node:fs";
 import { createHash as createHash4 } from "node:crypto";
 import { lstat as lstat4, mkdir as mkdir2, open as open2, readdir as readdir2, readlink, realpath as realpath7 } from "node:fs/promises";
 var MAX_FILE_BYTES = 5e5;
@@ -8411,7 +8447,7 @@ var WorkspaceReader = class {
   async scan(relative, maximum, limit, accept) {
     if (this.previewAllowed && !this.previewAllowed(relative)) throw new Error("Invalid preview path.");
     const target = await this.resolve(relative);
-    const handle = await open2(target, constants4.O_RDONLY | constants4.O_NONBLOCK | (constants4.O_NOFOLLOW ?? 0));
+    const handle = await open2(target, constants5.O_RDONLY | constants5.O_NONBLOCK | (constants5.O_NOFOLLOW ?? 0));
     try {
       const stat2 = await handle.stat();
       if (!stat2.isFile() || stat2.nlink !== 1) throw new Error("Expected a regular file. External or hard-linked files (hard links) are not allowed.");
@@ -8532,7 +8568,7 @@ var Workspace = class extends WorkspaceReader {
     if (before !== expectedBefore) throw new Error("File changed during approval. Read it again before writing.");
     await mkdir2(path8.dirname(target), { recursive: true });
     await this.resolve(relative, true);
-    const flags = constants4.O_RDWR | (constants4.O_NOFOLLOW ?? 0) | (before === void 0 ? constants4.O_CREAT | constants4.O_EXCL : 0);
+    const flags = constants5.O_RDWR | (constants5.O_NOFOLLOW ?? 0) | (before === void 0 ? constants5.O_CREAT | constants5.O_EXCL : 0);
     const handle = await open2(target, flags, 384);
     try {
       const stat2 = await handle.stat();
@@ -8583,7 +8619,7 @@ async function workspaceDigest(workspace, files, options = {}) {
       if (!info.isFile()) throw new Error("Workspace contains an unsupported entry for a verification snapshot.");
       bytes += info.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Workspace exceeds the verification snapshot byte limit.");
-      const file = await open2(absolute, constants4.O_RDONLY | (constants4.O_NOFOLLOW ?? 0));
+      const file = await open2(absolute, constants5.O_RDONLY | (constants5.O_NOFOLLOW ?? 0));
       try {
         const opened = await file.stat();
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev) throw new Error("Workspace entry changed during verification.");
@@ -9253,7 +9289,7 @@ async function inspectFile(request2, workspace, op) {
   if (!original.isFile() || original.nlink !== 1n || original.size < 0n || original.size > BigInt(MAX_BYTES))
     throw new Error("Expected a regular file up to 256 GiB. Hard links are not allowed.");
   const bytes = Number(original.size);
-  const handle = await open3(file, constants5.O_RDONLY | constants5.O_NONBLOCK | (constants5.O_NOFOLLOW ?? 0));
+  const handle = await open3(file, constants6.O_RDONLY | constants6.O_NONBLOCK | (constants6.O_NOFOLLOW ?? 0));
   try {
     unchanged(original, await handle.stat({ bigint: true }));
     const hash2 = createHash5("sha256"), buffer = Buffer.allocUnsafe(Math.min(bytes, 1024 ** 2));
@@ -9570,7 +9606,7 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
     check(process.platform === "linux" && request2.target.kind === "local" && request2.operationId && request2.assertWritable && (relative === "." ? coordinatorDownloads(request2.target) && !!request2.downloadScope && op.path.includes("/") : path12.posix.normalize(relative) !== "." && !workbenchProtectedPath(relative)), "Scegli una sottocartella autorizzata sul server Linux.");
     const parent = path12.dirname(op.path);
     const folder = await workspace.resolve(parent);
-    const directory = await open4(folder, constants6.O_DIRECTORY | constants6.O_NOFOLLOW | constants6.O_RDONLY);
+    const directory = await open4(folder, constants7.O_DIRECTORY | constants7.O_NOFOLLOW | constants7.O_RDONLY);
     try {
       const identity2 = directoryIdentity(await directory.stat());
       const pinned = "/proc/self/fd/" + directory.fd;
@@ -9627,7 +9663,7 @@ async function executeDownload(request2, workspace, op, send = pinnedFetch) {
       const stage = op.sha256 ? await request2.stageDownload?.(identity2, pinned) : void 0;
       releaseStage = stage?.release;
       const temp = stage?.file ?? path12.join(pinned, ".yed1z-download-" + randomUUID5());
-      const handle = stage ? await open4(temp, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK) : await open4(temp, "wx", 384);
+      const handle = stage ? await open4(temp, constants7.O_RDONLY | constants7.O_NOFOLLOW | constants7.O_NONBLOCK) : await open4(temp, "wx", 384);
       try {
         const initial = await handle.stat();
         if (stage) {
@@ -9846,6 +9882,10 @@ async function residencyFence(provider, config2, telemetry, signal) {
 
 // src/routing/load-observation.ts
 var isCount = (value2) => Number.isSafeInteger(value2) && Number(value2) >= 0 && Number(value2) <= 1e6;
+var domains = {
+  "rtx-3090-v1": { nodes: ["aireward-llm"], groups: ["cuda3090-memory"] },
+  "dual-strix-v1": { nodes: ["01-EVO-X3", "02-EVO-X3"], groups: ["strix01-memory", "strix02-memory"] }
+};
 function invalid() {
   throw new Error("LOAD_SCHEMA");
 }
@@ -9853,13 +9893,34 @@ function config(probe) {
   const url2 = new URL(probe.url);
   if (!["llama-slots", "json"].includes(probe.kind) || !["http:", "https:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash) throw new Error("LOAD_CONFIG");
   if (probe.capacity !== void 0 && (!isCount(probe.capacity) || probe.capacity < 1 || probe.capacity > 1024)) throw new Error("LOAD_CONFIG");
+  if (probe.pressureProfile !== void 0 && (probe.kind !== "json" || typeof probe.pressureProfile !== "string" || !Object.hasOwn(domains, probe.pressureProfile) || probe.capacity !== void 0 && probe.capacity !== 1)) throw new Error("LOAD_CONFIG");
   if (probe.secretEnv !== void 0 && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(probe.secretEnv)) throw new Error("LOAD_CONFIG");
   const timeoutMs = probe.timeoutMs ?? 1500, maxAgeMs = probe.maxAgeMs ?? 6e3;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 50 || timeoutMs > 1e4 || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 100 || maxAgeMs > 6e4) throw new Error("LOAD_CONFIG");
   return { url: url2, timeoutMs, maxAgeMs };
 }
-function validateLoadProbe(probe) {
+function validateLoadProbe(probe, groups) {
   config(probe);
+  if (probe.pressureProfile && groups && !domains[probe.pressureProfile].groups.every((id2) => groups.includes(id2)))
+    throw new Error("LOAD_CONFIG");
+}
+function verifyDomain(raw, profile2) {
+  const { groups, nodes } = domains[profile2];
+  const pressure = raw.pressure;
+  if (raw.protocol !== "yed1z-node/1" || raw.scope !== "registered-ingress" || raw.durable !== true || raw.ok !== true || !Number.isSafeInteger(raw.generation) || Number(raw.generation) < 1 || raw.capacity !== 0 && raw.capacity !== 1 || !isCount(raw.queuedRequests) || !isCount(raw.activeRequests) || !isCount(raw.uncertainRequests) || raw.activeRequests + raw.uncertainRequests > 1 || raw.uncertainRequests > 0 && raw.capacity !== 0 || !Array.isArray(raw.resources) || raw.resources.length !== groups.length || pressure?.profile !== profile2 || !Array.isArray(pressure.nodes)) invalid();
+  const resources = raw.resources;
+  for (const id2 of groups) {
+    const resource = resources.find((r) => r?.id === id2);
+    if (resource?.capacity !== 1 || resource.active !== raw.activeRequests + raw.uncertainRequests || resource.quarantined !== raw.uncertainRequests > 0) invalid();
+  }
+  const samples = pressure.nodes;
+  if (samples.length > nodes.length || pressure.ok && (pressure.reason !== "OK" || samples.length !== nodes.length)) invalid();
+  let previous = -1;
+  for (const sample of samples) {
+    const index = nodes.indexOf(sample?.node);
+    if (index <= previous) invalid();
+    previous = index;
+  }
 }
 function counters(payload, probe) {
   if (probe.kind === "llama-slots") {
@@ -9882,6 +9943,7 @@ function counters(payload, probe) {
   if (raw.queuedRequests !== void 0 && !isCount(raw.queuedRequests)) invalid();
   if (raw.uncertainRequests !== void 0 && !isCount(raw.uncertainRequests)) invalid();
   if (raw.capacity !== void 0 && (!isCount(raw.capacity) || raw.capacity > 1024)) invalid();
+  if (probe.pressureProfile) verifyDomain(raw, probe.pressureProfile);
   let protection;
   if (raw.protocol === "yed1z-node/1" && raw.pressure !== void 0) {
     const pressure = raw.pressure;
@@ -9898,7 +9960,8 @@ function counters(payload, probe) {
 }
 function currentLoad(observation2, probe, now2 = Date.now()) {
   if (!observation2) return void 0;
-  if (observation2.kind !== probe.kind) return { ...observation2, status: "unknown", reason: "Il probe configurato \xE8 cambiato; serve una nuova osservazione." };
+  if (observation2.kind !== probe.kind || observation2.pressureProfile !== probe.pressureProfile)
+    return { ...observation2, status: "unknown", reason: "Il controllo del carico \xE8 cambiato. Attendo una nuova misura." };
   if (observation2.status === "unknown" && !observation2.observedAt) return observation2;
   const observedAt = observation2.observedAt ? Date.parse(observation2.observedAt) : NaN;
   const age = now2 - observedAt;
@@ -9908,6 +9971,15 @@ function currentLoad(observation2, probe, now2 = Date.now()) {
   return observation2;
 }
 function protectionReason(code) {
+  if (code === "PRESSURE_CUDA_FOREIGN") return "Un processo esterno sta usando la RTX 3090. Attendo che liberi la GPU.";
+  if (code === "PRESSURE_CUDA_ENGINE") return "Lo stato del motore sulla RTX 3090 non \xE8 confermato. Attendo una nuova verifica.";
+  if (code === "PRESSURE_CUDA_QUEUE") return "Il motore sulla RTX 3090 ha richieste attive o in coda. Attendo che si liberi.";
+  if (code === "PRESSURE_CUDA_VRAM") return "Memoria video insufficiente sulla RTX 3090. Attendo che si liberi spazio in VRAM.";
+  if (code === "PRESSURE_CUDA_SAMPLE") return "Misure di aireward-llm incomplete. Attendo dati aggiornati sulla RTX 3090.";
+  if (code === "PRESSURE_CUDA_THERMAL") return "Temperatura elevata sulla RTX 3090. Attendo che la GPU si raffreddi.";
+  if (code === "PRESSURE_RAM") return "Memoria RAM disponibile insufficiente. Attendo che si liberi spazio.";
+  if (code === "PRESSURE_SWAP") return "Memoria di swap insufficiente. Attendo che il nodo recuperi spazio.";
+  if (code === "PRESSURE_PSI") return "Memoria sotto pressione. Il nodo \xE8 rallentato e attende che il carico scenda.";
   if (code === "PRESSURE_ARCHIVE") return "Archiviazione in corso. Il nodo attende che la copia termini.";
   if (["PRESSURE_RECOVERY", "PRESSURE_COOLDOWN"].includes(code)) return "Pausa di sicurezza dopo un allarme di memoria. Il carico verr\xE0 ricontrollato automaticamente.";
   if (code.startsWith("PRESSURE_SAMPLE_") || code === "PRESSURE_GUARD") return "Verifica della memoria incompleta. Attendo misure valide da entrambi i nodi.";
@@ -9918,7 +9990,13 @@ function protectionReason(code) {
 async function sampleProviderLoad(target, signal) {
   if (!target.loadProbe) throw new Error("LOAD_CONFIG");
   const probe = target.loadProbe, lastAttemptAt = (/* @__PURE__ */ new Date()).toISOString();
-  const base = { providerId: target.id, kind: probe.kind, lastAttemptAt, source: "engine" };
+  const base = {
+    providerId: target.id,
+    kind: probe.kind,
+    lastAttemptAt,
+    source: "engine",
+    ...probe.pressureProfile ? { pressureProfile: probe.pressureProfile } : {}
+  };
   let attempt;
   try {
     const validated = config(probe);
@@ -9930,17 +10008,30 @@ async function sampleProviderLoad(target, signal) {
       await response.body?.cancel();
       throw new Error("LOAD_HTTP_" + response.status);
     }
-    const values = counters(await readJSON(response, attempt, 512 * 1024), probe);
+    const payload = await readJSON(response, attempt, 512 * 1024);
+    const values = counters(payload, probe);
+    let switchProtection;
+    if (probe.pressureProfile === "rtx-3090-v1" && !values.protection) {
+      const blocked = payload.pressure.blockedSwitches;
+      if (blocked !== void 0) {
+        if (!Array.isArray(blocked) || blocked.length > 3) invalid();
+        for (const entry of blocked) {
+          if (typeof entry?.model !== "string" || entry.model.length > 200 || entry.model === values.residentModel || !["PRESSURE_CUDA_VRAM", "PRESSURE_PSI", "PRESSURE_RAM", "PRESSURE_SWAP"].includes(entry.reason)) invalid();
+          if (entry.model === target.activation?.expectedModel) switchProtection = entry.reason;
+        }
+      }
+    }
     const observedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const saturated = (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
+    const saturated = !!switchProtection || (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
     const uncertain = values.capacity === void 0 && values.activeRequests > 0 && !saturated;
     return {
       ...base,
       ...values,
+      ...switchProtection ? { switchProtection } : {},
       status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
       observedAt,
       expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
     };
   } catch (error) {
     signal.throwIfAborted();
@@ -10529,7 +10620,6 @@ function loadConfig(file) {
   }
   const claudeIdentities = /* @__PURE__ */ new Set();
   for (const p of cfg.providers) {
-    if (p.loadProbe) validateLoadProbe(p.loadProbe);
     if (p.residency) validateResidency(p, cfg);
     if (p.maxConcurrent !== void 0) p.maxConcurrent = integer2(p.maxConcurrent, 4, 1, 16);
     if (p.maxEmbeddingChars !== void 0)
@@ -10600,6 +10690,7 @@ function loadConfig(file) {
     p.nodeIds = textList(p.nodeIds);
     p.resourceGroupIds = textList(p.resourceGroupIds);
     assert(p.nodeIds.every((n) => nodes.has(n)) && p.resourceGroupIds.every((g) => groups.has(g)), 400, "CONFIG", "Risorse provider non valide.");
+    if (p.loadProbe) validateLoadProbe(p.loadProbe, p.resourceGroupIds);
   }
   for (const p of cfg.providers)
     if (p.activation) {
@@ -10803,7 +10894,7 @@ async function acquireGitLifecycleFence(target, workspace, caller) {
 // src/execution/server-command.ts
 import path16 from "node:path";
 import { homedir as homedir4 } from "node:os";
-import { constants as constants9 } from "node:fs";
+import { constants as constants10 } from "node:fs";
 import { access as access3, lstat as lstat11, realpath as realpath12 } from "node:fs/promises";
 import { randomUUID as randomUUID8 } from "node:crypto";
 
@@ -10853,7 +10944,7 @@ function processTimeout(op) {
 import path15 from "node:path";
 import { homedir as homedir3, tmpdir as tmpdir5 } from "node:os";
 import { randomUUID as randomUUID7 } from "node:crypto";
-import { constants as constants8 } from "node:fs";
+import { constants as constants9 } from "node:fs";
 import { access as access2, lstat as lstat10, mkdtemp as mkdtemp6, open as open6, opendir as opendir3, realpath as realpath11, rm as rm6, writeFile as writeFile3 } from "node:fs/promises";
 
 // src/execution/process.ts
@@ -10986,7 +11077,7 @@ async function runProcess(argv, options) {
 }
 
 // src/execution/dependency-links.ts
-import { constants as constants7 } from "node:fs";
+import { constants as constants8 } from "node:fs";
 import { lstat as lstat9, mkdtemp as mkdtemp5, open as open5, readlink as readlink2, rm as rm5, writeFile as writeFile2 } from "node:fs/promises";
 import path14 from "node:path";
 var maxFile = 16 * 1024 * 1024;
@@ -11016,7 +11107,7 @@ var DependencyLinks = class {
     for (const relative of paths) {
       signal.throwIfAborted();
       const directory = path14.dirname(path14.join(root, relative)), name = path14.basename(relative);
-      const parent = await open5(directory, constants7.O_RDONLY | constants7.O_DIRECTORY | constants7.O_NOFOLLOW);
+      const parent = await open5(directory, constants8.O_RDONLY | constants8.O_DIRECTORY | constants8.O_NOFOLLOW);
       try {
         const stats = await parent.stat(), pinned = "/proc/self/fd/" + parent.fd;
         if (!Number.isSafeInteger(stats.ino) || await readlink2(pinned) !== directory || !same(file, await lstat9(path14.join(pinned, name)))) return;
@@ -11027,7 +11118,7 @@ var DependencyLinks = class {
     }
     if (names.size !== file.nlink) return;
     const source2 = path14.join(root, paths[0]);
-    const handle = await open5(source2, constants7.O_RDONLY | constants7.O_NOFOLLOW | constants7.O_NONBLOCK);
+    const handle = await open5(source2, constants8.O_RDONLY | constants8.O_NOFOLLOW | constants8.O_NONBLOCK);
     try {
       if (!same(file, await handle.stat()) || await readlink2("/proc/self/fd/" + handle.fd) !== source2) return;
       const bytes = Buffer.alloc(file.size);
@@ -11329,7 +11420,7 @@ async function sandboxArguments(args) {
   let handle;
   try {
     await writeFile3(file, args.join("\0") + "\0", { flag: "wx", mode: 384 });
-    handle = await open6(file, constants8.O_RDONLY | constants8.O_NOFOLLOW);
+    handle = await open6(file, constants9.O_RDONLY | constants9.O_NOFOLLOW);
     await rm6(directory, { recursive: true });
     return handle;
   } catch (error) {
@@ -11346,7 +11437,7 @@ async function commandSandboxAvailable(signal) {
     if (!bwrap.isFile() || bwrap.uid !== 0 || (bwrap.mode & 3090) !== 0) return false;
     const runtime = await nodeRuntime();
     if (!runtime) return false;
-    system = await open6("/usr", constants8.O_RDONLY | constants8.O_DIRECTORY);
+    system = await open6("/usr", constants9.O_RDONLY | constants9.O_DIRECTORY);
     const marker = "yed1z-sandbox-" + randomUUID7();
     mountArgs = await sandboxArguments(["--ro-bind-fd", "4", "/usr", "--bind-fd", "5", "/probe"]);
     const scoped = processResourceScope(["/usr/bin/bwrap", ...baseSandbox, "--args", "6", "--", "/usr/bin/printf", "%s", marker], runtime.node, 4e3, 3);
@@ -11379,7 +11470,7 @@ async function nodeRuntime() {
     const entry = await lstat10(node);
     if (!entry.isFile() || entry.nlink !== 1) continue;
     try {
-      await access2(node, constants8.X_OK);
+      await access2(node, constants9.X_OK);
     } catch {
       continue;
     }
@@ -11406,7 +11497,7 @@ async function executablePath(executable2, root) {
     const entry = await lstat10(absolute);
     if (!entry.isFile() || entry.nlink !== 1) continue;
     try {
-      await access2(absolute, constants8.X_OK);
+      await access2(absolute, constants9.X_OK);
       return absolute;
     } catch {
     }
@@ -11510,7 +11601,7 @@ async function executeControlledCommand(request2, workspace, op) {
   if (!executable2) return unavailableExecutable();
   const links = new DependencyLinks();
   try {
-    for (const file of [root, cwd, executable2]) handles.push(await open6(file, constants8.O_RDONLY | constants8.O_NOFOLLOW | (file === executable2 ? 0 : constants8.O_DIRECTORY)));
+    for (const file of [root, cwd, executable2]) handles.push(await open6(file, constants9.O_RDONLY | constants9.O_NOFOLLOW | (file === executable2 ? 0 : constants9.O_DIRECTORY)));
     const [rootHandle, cwdHandle, exeHandle] = handles;
     const rootIdentity = directoryIdentity(await rootHandle.stat()), cwdIdentity = directoryIdentity(await cwdHandle.stat());
     const exe = await exeHandle.stat(), exeIdentity = sha256(JSON.stringify([exe.dev, exe.ino, exe.size, exe.ctimeMs, exe.mtimeMs]));
@@ -11729,7 +11820,7 @@ async function resolveCommand(name, cwd, search) {
     try {
       const file = await realpath12(candidate);
       if (!(await lstat11(file)).isFile()) continue;
-      await access3(file, constants9.X_OK);
+      await access3(file, constants10.X_OK);
       return { file, candidate };
     } catch {
     }
@@ -11824,7 +11915,7 @@ async function executeServerCommand(request2, workspace, op) {
     ...gitId && { verifiedGitDirectory: true }
   }))
     return { ok: false, denied: true, output: "Comando sul server non autorizzato.", evidence: [] };
-  const scoped = await lstat11("/run/user/" + process.getuid() + "/bus").then((s) => s.isSocket(), () => false) && await access3("/usr/bin/systemd-run", constants9.X_OK).then(() => true, () => false);
+  const scoped = await lstat11("/run/user/" + process.getuid() + "/bus").then((s) => s.isSocket(), () => false) && await access3("/usr/bin/systemd-run", constants10.X_OK).then(() => true, () => false);
   const unit = "yed1z-command-" + randomUUID8() + ".scope";
   const prefix = scoped ? [
     "/usr/bin/systemd-run",
@@ -12689,7 +12780,7 @@ async function collectInfrastructure(tool, resource, policy, root, signal) {
 }
 
 // src/execution/infrastructure-file.ts
-import { constants as constants10 } from "node:fs";
+import { constants as constants11 } from "node:fs";
 import { open as open7, realpath as realpath15 } from "node:fs/promises";
 import { createHash as createHash10 } from "node:crypto";
 async function readInfrastructureFile(resource, policy, signal) {
@@ -12698,7 +12789,7 @@ async function readInfrastructureFile(resource, policy, signal) {
   signal.throwIfAborted();
   try {
     if (await realpath15(file.path) !== file.path) throw new Error();
-    const handle = await open7(file.path, constants10.O_RDONLY | constants10.O_NOFOLLOW | constants10.O_NONBLOCK);
+    const handle = await open7(file.path, constants11.O_RDONLY | constants11.O_NOFOLLOW | constants11.O_NONBLOCK);
     try {
       const stat2 = await handle.stat();
       const limit = 16 * 1024;
@@ -13146,7 +13237,7 @@ import path23 from "node:path";
 
 // src/execution/artifacts.ts
 import { createHash as createHash11 } from "node:crypto";
-import { constants as constants11 } from "node:fs";
+import { constants as constants12 } from "node:fs";
 import { chmod, lstat as lstat14, mkdir as mkdir5, mkdtemp as mkdtemp8, open as open8, readdir as readdir4, rm as rm8, writeFile as writeFile4 } from "node:fs/promises";
 import path22 from "node:path";
 import os4 from "node:os";
@@ -13177,8 +13268,8 @@ async function collect(root, signal, destination) {
       if (!before.isFile()) throw new Error(`Artifact contains an unsupported entry (${relative}).`);
       bytes += before.size;
       if (bytes > 512 * 1024 * 1024) throw new Error("Artifact exceeds the 512 MiB snapshot limit.");
-      const source2 = await open8(absolute, constants11.O_RDONLY | (constants11.O_NOFOLLOW ?? 0));
-      const output2 = copied ? await open8(copied, constants11.O_CREAT | constants11.O_EXCL | constants11.O_WRONLY, 384) : void 0;
+      const source2 = await open8(absolute, constants12.O_RDONLY | (constants12.O_NOFOLLOW ?? 0));
+      const output2 = copied ? await open8(copied, constants12.O_CREAT | constants12.O_EXCL | constants12.O_WRONLY, 384) : void 0;
       try {
         const opened = await source2.stat();
         if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error("Artifact changed while opening a file.");
@@ -14960,8 +15051,9 @@ var RouteRouter = class {
         continue;
       }
       const exclusive2 = (configured.id === providerId ? hardware : shared).some((group) => this.catalog.scheduler.groups.get(group)?.capacity === 1);
-      if (load && load.status !== "stale" && load.observedAt && (exclusive2 && (load.activeRequests ?? 0) > 0 || load.status === "busy"))
-        return { code: "EXTERNAL_BUSY", status: "busy", load, reason: load.protection ? load.reason : "Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione." };
+      const siblingSwitch = configured.id !== providerId && load?.switchProtection && !load.protection && !load.queuedRequests && load.capacity === 1;
+      if (load && load.status !== "stale" && load.observedAt && (exclusive2 && (load.activeRequests ?? 0) > 0 || load.status === "busy" && !siblingSwitch))
+        return { code: "EXTERNAL_BUSY", status: "busy", load, reason: load.protection || load.switchProtection ? load.reason : "Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione." };
       if (!load || load.status === "unknown" || load.status === "stale") unknown ??= {
         code: "LOAD_UNAVAILABLE",
         status: "unavailable",
@@ -16491,7 +16583,7 @@ function importGateway(options) {
 }
 
 // src/migration.ts
-import { lstatSync as lstatSync3, realpathSync as realpathSync2, statSync as statSync2 } from "node:fs";
+import { lstatSync as lstatSync4, realpathSync as realpathSync3, statSync as statSync2 } from "node:fs";
 import path25 from "node:path";
 import { DatabaseSync } from "node:sqlite";
 var MAX_BODY = 12 * 1024 * 1024;
@@ -16599,9 +16691,9 @@ function importLegacy(options) {
   assert(actualOwner.role !== "viewer", 403, "FORBIDDEN", "Importazione non consentita al profilo lettore.");
   store.projectFor(actualOwner, projectId);
   const requested = path25.resolve(str(options.databasePath, "Database legacy", 8e3));
-  const info = lstatSync3(requested);
+  const info = lstatSync4(requested);
   assert(info.isFile() && !info.isSymbolicLink(), 400, "LEGACY_DATABASE", "Seleziona un database legacy regolare, non un collegamento.");
-  const sourcePath = realpathSync2(requested), destinationPath = realpathSync2(path25.join(store.directory, "control.sqlite"));
+  const sourcePath = realpathSync3(requested), destinationPath = realpathSync3(path25.join(store.directory, "control.sqlite"));
   const destination = statSync2(destinationPath);
   assert(!(info.dev === destination.dev && info.ino === destination.ino), 400, "LEGACY_DATABASE", "Il database sorgente deve essere distinto dal database di destinazione.");
   const source2 = new DatabaseSync(sourcePath, { readOnly: true, allowExtension: false });
@@ -16774,7 +16866,7 @@ function bindProjectWorkspace(user, project, input, previous) {
 
 // src/store.ts
 import { DatabaseSync as DatabaseSync2, backup } from "node:sqlite";
-import { chmodSync, closeSync as closeSync2, existsSync, mkdirSync as mkdirSync2, openSync as openSync2, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync as closeSync3, existsSync, mkdirSync as mkdirSync2, openSync as openSync3, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
 import path27 from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -16957,9 +17049,9 @@ var Store = class {
           throw new AppError(409, "LOCKED", "Un coordinator usa gi\xE0 questa directory di stato.");
         rmSync(this.lock);
       }
-      const fd = openSync2(this.lock, "wx", 384);
+      const fd = openSync3(this.lock, "wx", 384);
       writeFileSync(fd, String(process.pid));
-      closeSync2(fd);
+      closeSync3(fd);
     }
     const keyPath = path27.join(this.directory, "master.key");
     if (!existsSync(keyPath))
@@ -17791,7 +17883,7 @@ Conserva separatamente master.key, accounts/, artifacts/ e config.json con perme
     store.close();
   }
 }
-if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync3(process.argv[1])).href)
+if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync4(process.argv[1])).href)
   main().catch((error) => {
     process.stderr.write(safeError(error) + "\n");
     process.exitCode = 1;

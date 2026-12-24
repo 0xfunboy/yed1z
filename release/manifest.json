@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T00:43:44+00:00",
-  "revision": "7506055135334a4bce3af3c2e13173f0576ba286",
-  "qualificationRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
-  "sourceRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
-  "sourceTree": "9b31f46fcab6db815795ecf26f8864678325e92a",
+  "generatedAt": "2026-12-24T01:14:58+00:00",
+  "revision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
+  "qualificationRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
+  "sourceRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
+  "sourceTree": "7aac08f830a48cab882b795a642ee410c5015ce6",
   "revisionMeaning": "Commit dei sorgenti qualificati. Il pacchetto del servizio è installato localmente senza pubblicazione GitHub.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+  "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2561,
-      "pass": 2561,
+      "tests": 2574,
+      "pass": 2574,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,36 +41,36 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-memory-admission-2026-12-24/validation.json"
+    "detail": "release/evidence/yed1z-rtx-admission-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
-    "previousLiveDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "previousLiveDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "7506055135334a4bce3af3c2e13173f0576ba286",
+    "head": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-memory-admission-2026-12-24/validation.json"
+    "release/evidence/yed1z-rtx-admission-2026-12-24/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-memory-admission-2026-12-24",
-  "operationalIncrement": "Ammissione fisica Dual Strix, code limitate, controllo preventivo di pressione e contabilizzazione delle quote",
+  "evidenceDirectory": "release/evidence/yed1z-rtx-admission-2026-12-24",
+  "operationalIncrement": "Instradamento unificato per Dual Strix e RTX 3090 con controllo fisico dei motori e dei cambi su aireward-llm",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-memory-admission-2026-12-24/validation.json",
+  "verification": "release/evidence/yed1z-rtx-admission-2026-12-24/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "5e32f7649b016a0067aec19607db1b9982c4fa42",
-    "runtimeArtifactDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "sourceRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
+    "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
     "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-step-recovery-2026-12-23/validation.json"
+    "evidence": "release/evidence/yed1z-memory-admission-2026-12-24/validation.json"
   },
   "limits": [
     "Nessuna inferenza di prova con i modelli reali, nessuna saturazione forzata e nessun riavvio delle macchine.",
@@ -122,15 +122,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "7506055135334a4bce3af3c2e13173f0576ba286",
+    "sourceCommit": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
     "status": "local",
-    "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
-    "commit": "142cf0b069efe342de8d9bf477487543e9addd35"
+    "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "memory-admission",
+  "qualificationScope": "rtx-admission",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

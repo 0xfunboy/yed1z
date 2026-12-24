@@ -1,7 +1,7 @@
 // src/node-bridge.ts
 import { createServer as createServer2 } from "node:http";
-import { timingSafeEqual as timingSafeEqual2, createHash as createHash4 } from "node:crypto";
-import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
+import { timingSafeEqual as timingSafeEqual2, createHash as createHash5 } from "node:crypto";
+import { existsSync as existsSync2, readFileSync as readFileSync3, realpathSync as realpathSync3 } from "node:fs";
 import { homedir } from "node:os";
 import path3 from "node:path";
 import { Readable as Readable2, Transform, Writable } from "node:stream";
@@ -16,7 +16,7 @@ import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 var DENIED_HOSTS = /* @__PURE__ */ new Set(["metadata.google.internal", "metadata", "instance-data", "metadata.tencentyun.com"]);
-var resolveAll = (hostname2) => dnsLookup(hostname2, { all: true, verbatim: true });
+var resolveAll = (hostname3) => dnsLookup(hostname3, { all: true, verbatim: true });
 function ipv4Forbidden(bytes) {
   const [a, b, c, d] = bytes;
   return a === 0 || a >= 224 || a === 169 && b === 254 || a === 100 && b === 100 && c === 100 && d === 200;
@@ -58,13 +58,13 @@ function assertAllowedAddress(address) {
 }
 function pinnedLookup(resolve = resolveAll) {
   const cache = /* @__PURE__ */ new Map();
-  return (hostname2, options, callback) => {
-    const normalized = hostname2.toLowerCase().replace(/\.$/, "");
+  return (hostname3, options, callback) => {
+    const normalized = hostname3.toLowerCase().replace(/\.$/, "");
     let pending = cache.get(normalized);
     if (!pending) {
       pending = Promise.resolve().then(async () => {
         if (DENIED_HOSTS.has(normalized)) throw new Error("Reserved metadata hostname is not an inference endpoint.");
-        const rows = await resolve(hostname2);
+        const rows = await resolve(hostname3);
         if (!rows.length || rows.length > 128) throw new Error("Endpoint DNS returned no usable address set.");
         for (const row of rows) {
           assertAllowedAddress(row.address);
@@ -86,10 +86,10 @@ function pinnedLookup(resolve = resolveAll) {
 function pinnedFetch(input, init = {}, transport = {}) {
   const url2 = new URL(input);
   if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) return Promise.reject(new Error("Provider URL must use HTTP(S) without embedded credentials."));
-  const hostname2 = url2.hostname.replace(/^\[|\]$/g, "");
+  const hostname3 = url2.hostname.replace(/^\[|\]$/g, "");
   try {
-    if (DENIED_HOSTS.has(hostname2.toLowerCase().replace(/\.$/, ""))) throw new Error("Reserved metadata hostname is not an inference endpoint.");
-    if (isIP(hostname2)) assertAllowedAddress(hostname2);
+    if (DENIED_HOSTS.has(hostname3.toLowerCase().replace(/\.$/, ""))) throw new Error("Reserved metadata hostname is not an inference endpoint.");
+    if (isIP(hostname3)) assertAllowedAddress(hostname3);
     init.signal?.throwIfAborted();
   } catch (error) {
     return Promise.reject(error);
@@ -108,7 +108,7 @@ function pinnedFetch(input, init = {}, transport = {}) {
       lookup: pinnedLookup(transport.resolve),
       signal: init.signal,
       ...url2.protocol === "https:" ? {
-        servername: isIP(hostname2) ? void 0 : hostname2,
+        servername: isIP(hostname3) ? void 0 : hostname3,
         ...transport.ca ? { ca: transport.ca } : {},
         rejectUnauthorized: true
       } : {}
@@ -552,9 +552,168 @@ async function runProcess(argv, options) {
   });
 }
 
-// src/adapters/lifecycle.ts
-import { setTimeout as delay } from "node:timers/promises";
-import { randomUUID } from "node:crypto";
+// src/cuda-pressure.ts
+import { isAbsolute as isAbsolute2 } from "node:path";
+
+// src/cuda-hardware.ts
+import { execFile as execFile2 } from "node:child_process";
+import { readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
+import { hostname as hostname2 } from "node:os";
+import { basename } from "node:path";
+import { promisify as promisify2 } from "node:util";
+
+// src/native-process.ts
+import { readFileSync, readdirSync, readlinkSync } from "node:fs";
+function identity(pid) {
+  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0)
+    return;
+  try {
+    const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    if (fields[0] === "Z")
+      return;
+    return { pid, start: fields[19] };
+  } catch {
+    return;
+  }
+}
+function sameProcess(a, b) {
+  return Boolean(b && a.pid === b.pid && a.start === b.start);
+}
+function sockets(port) {
+  const matches = /* @__PURE__ */ new Set();
+  for (const table of ["tcp", "tcp6"]) {
+    const lines = readFileSync("/proc/net/" + table, "utf8").trim().split("\n").slice(1);
+    for (const line of lines) {
+      const fields = line.trim().split(/\s+/);
+      if (fields[3] === "0A" && parseInt(fields[1].split(":")[1], 16) === port)
+        matches.add("socket:[" + fields[9] + "]");
+    }
+  }
+  return matches;
+}
+function listenerOwned(port, process2) {
+  if (!sameProcess(process2, identity(process2.pid)))
+    return false;
+  try {
+    const sock = sockets(port), dir = "/proc/" + process2.pid + "/fd/";
+    return sock.size > 0 && readdirSync(dir).some((fd) => {
+      try {
+        return sock.has(readlinkSync(dir + fd));
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+function closedListener(port) {
+  try {
+    return sockets(port).size === 0;
+  } catch {
+    return false;
+  }
+}
+function taskIdentity(pid, tid) {
+  try {
+    const stat = readFileSync("/proc/" + pid + "/task/" + tid + "/stat", "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+  } catch {
+    return;
+  }
+}
+
+// src/cuda-hardware.ts
+var run = promisify2(execFile2);
+async function nvidia2(query, signal) {
+  return (await run("/usr/bin/nvidia-smi", [query, "--format=csv,noheader,nounits"], {
+    signal,
+    timeout: 500,
+    killSignal: "SIGKILL",
+    maxBuffer: 8192,
+    encoding: "utf8",
+    env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }
+  })).stdout.trim();
+}
+function natural(s) {
+  if (!s || !/^\d+$/.test(s) || !Number.isSafeInteger(Number(s))) throw new Error("CUDA counter unavailable");
+  return Number(s);
+}
+function gpuMemory(line) {
+  const [name, ...values] = line.split(",").map((s) => s.trim());
+  if (name !== "NVIDIA GeForce RTX 3090" || values.length !== 6) throw new Error("CUDA device mismatch");
+  const [totalMiB, usedMiB, freeMiB, reservedMiB, temperatureC, utilization] = values.map(natural);
+  if (totalMiB !== 24576 || Math.abs(totalMiB - usedMiB - freeMiB - reservedMiB) > 3 || utilization > 100 || temperatureC < 1 || temperatureC > 125) throw new Error("CUDA counters inconsistent");
+  return { totalMiB, usedMiB, freeMiB, reservedMiB, temperatureC, utilization };
+}
+var read = (file) => readFileSync2(file, "utf8").trim();
+function hostMemory() {
+  const mem = read("/proc/meminfo");
+  const availableKiB = natural(/^MemAvailable:\s+(\d+) kB$/m.exec(mem)?.[1]);
+  const swapFreeKiB = natural(/^SwapFree:\s+(\d+) kB$/m.exec(mem)?.[1]);
+  const psiFull10 = Number(/^full avg10=(\d+(?:\.\d+)?) /m.exec(read("/proc/pressure/memory"))?.[1]);
+  if (!Number.isFinite(psiFull10) || psiFull10 > 100) throw new Error("Memory pressure unavailable");
+  const zones = read("/proc/zoneinfo").split(/^Node /m).filter((s) => /^\d+, zone\s+Normal$/m.test(s));
+  if (!zones.length) throw new Error("Missing Normal zone");
+  const normalReserveKiB = Math.max(0, Math.min(...zones.map((z) => natural(/^\s*pages free\s+(\d+)$/m.exec(z)?.[1]) - natural(/^\s*min\s+(\d+)$/m.exec(z)?.[1]) - natural(/^\s*nr_free_cma\s+(\d+)$/m.exec(z)?.[1]))) * 4);
+  return { availableKiB, swapFreeKiB, psiFull10, normalReserveKiB };
+}
+function owner(pid, target) {
+  const uid = process.getuid();
+  const group2 = "0::/user.slice/user-" + uid + ".slice/user@" + uid + ".service/app.slice/aireward-node-agent.service";
+  const processId = identity(pid);
+  if (!processId || read("/proc/" + pid + "/cgroup") !== group2) return;
+  const exe = basename(readlinkSync2("/proc/" + pid + "/exe"));
+  if (target.kind === "llama" ? exe !== "llama-server" : !["maya", "maya-ds4"].includes(exe)) return;
+  const status = read("/proc/" + pid + "/status");
+  let ancestor = pid;
+  for (let depth = 0; depth < 5; depth++) {
+    const candidate = identity(ancestor);
+    if (!candidate || read("/proc/" + ancestor + "/cgroup") !== group2) return;
+    if (listenerOwned(target.port, candidate) && sameProcess(processId, identity(pid)))
+      return natural(/^RssAnon:\s+(\d+) kB$/m.exec(status)?.[1]);
+    if (target.kind === "llama") return;
+    ancestor = natural(/^PPid:\s+(\d+)$/m.exec(read("/proc/" + ancestor + "/status"))?.[1]);
+  }
+}
+function verifyAgent(ports) {
+  const uid = process.getuid();
+  const group2 = "/sys/fs/cgroup/user.slice/user-" + uid + ".slice/user@" + uid + ".service/app.slice/aireward-node-agent.service/";
+  const members = read(group2 + "cgroup.procs").split("\n").map(natural);
+  if (!/^frozen 0$/m.test(read(group2 + "cgroup.events")) || members.length > 64 || !ports.every((port) => members.some((pid) => {
+    const processId = identity(pid);
+    return processId && listenerOwned(port, processId);
+  })))
+    throw new Error("CUDA controller unavailable");
+}
+async function readCudaHardware(targets2, signal, controlPort) {
+  if (hostname2() !== "aireward-llm" || process.arch !== "x64") throw new Error("Unexpected CUDA host");
+  const [device, apps] = await Promise.all([
+    nvidia2("--query-gpu=name,memory.total,memory.used,memory.free,memory.reserved,temperature.gpu,utilization.gpu", signal),
+    nvidia2("--query-compute-apps=pid,used_gpu_memory", signal)
+  ]);
+  const memory = gpuMemory(device), host = hostMemory();
+  const listeners = targets2.filter((t) => !closedListener(t.port));
+  verifyAgent([controlPort, ...listeners.map((t) => t.port)]);
+  const target = listeners.length === 1 ? listeners[0] : void 0;
+  const pids = /* @__PURE__ */ new Set();
+  let managedMiB = 0, recoverableKiB = 0, foreign = listeners.length > 1;
+  for (const line of apps ? apps.split("\n") : []) {
+    const fields = line.split(",").map((s) => natural(s.trim()));
+    const [pid, mib] = fields;
+    if (fields.length !== 2 || !pid || pids.has(pid)) throw new Error("Unexpected CUDA process");
+    pids.add(pid);
+    const rss = target && owner(pid, target);
+    if (rss === void 0) foreign = true;
+    else {
+      managedMiB += mib;
+      recoverableKiB += rss;
+    }
+  }
+  if (Math.abs(memory.usedMiB - managedMiB) > 128) foreign = true;
+  return { node: "aireward-llm", ...memory, ...host, managedMiB, recoverableKiB, foreign, resident: target?.expected ?? null };
+}
 
 // src/adapters/engine-model-status.ts
 function engineModelStatus(row) {
@@ -582,6 +741,42 @@ function engineModelStatus(row) {
 }
 
 // src/adapters/lifecycle.ts
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID } from "node:crypto";
+
+// src/node-secret.ts
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { isAbsolute } from "node:path";
+function nodeSecret(file) {
+  try {
+    if (typeof file !== "string" || !isAbsolute(file) || !process.getuid || realpathSync.native(file) !== file)
+      throw new Error();
+    const before = lstatSync(file);
+    if (!before.isFile()) throw new Error();
+    const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = fstatSync(fd);
+      if (!info.isFile() || info.dev !== before.dev || info.ino !== before.ino || info.nlink !== 1 || info.uid !== process.getuid() || (info.mode & 63) !== 0 || info.size < 1 || info.size > 4096)
+        throw new Error();
+      const bytes = Buffer.alloc(info.size + 1);
+      const count = readSync(fd, bytes, 0, bytes.length, 0);
+      if (count !== info.size || fstatSync(fd).ctimeMs !== info.ctimeMs) throw new Error();
+      const secret = bytes.toString("utf8", 0, count).split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
+      if (!secret || !/^[\x21-\x7e]{24,2048}$/.test(secret)) throw new Error();
+      return secret;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    throw new Error("Credenziale privata del motore non disponibile.");
+  }
+}
+
+// src/adapters/lifecycle.ts
+var localReadiness = /* @__PURE__ */ Symbol("node-engine-readiness");
+function nodeEngineSpec(spec) {
+  return { ...spec, [localReadiness]: true };
+}
 function lifecycleWindow(request, milliseconds, control) {
   const deadline = AbortSignal.timeout(milliseconds);
   const execution = control?.shutdown ? AbortSignal.any([deadline, control.shutdown]) : deadline;
@@ -624,6 +819,12 @@ function configuredSecret(secret, environment) {
   return process.env[environment];
 }
 function engineObservationHeaders(spec) {
+  if (spec.modelsSecretFile !== void 0) {
+    const target = url(spec.modelsUrl);
+    if (!spec[localReadiness] || target.protocol !== "http:" || target.hostname !== "127.0.0.1" || !target.port || spec.modelsSecret !== void 0 || spec.modelsSecretEnv !== void 0)
+      throw new AdapterError("Engine file credentials require a local node readiness endpoint.");
+    return auth(nodeSecret(spec.modelsSecretFile));
+  }
   return auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv));
 }
 function switchCredential(spec) {
@@ -729,6 +930,7 @@ async function ensureHttpEngine(spec, signal, onStatus = () => {
         "x-yed1z-residency-revision": String(spec.residency.revision),
         "x-yed1z-residency-groups": spec.residency.groups.join(",")
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      if (control?.beforeDispatch) await control.beforeDispatch();
       scoped = window.dispatch();
       const response = await pinnedFetch(switchUrl, { method: "POST", body: serialized, headers: { ...auth(secret), ...headers, "content-type": "application/json" }, signal: scoped });
       if (!response.ok) {
@@ -786,77 +988,153 @@ async function stopStrataEngine(spec, signal, legacySecret, control) {
   }
 }
 
-// src/native-admission.ts
-import { createServer } from "node:http";
-import { createHash as createHash2, createHmac, randomUUID as randomUUID3, timingSafeEqual } from "node:crypto";
-import { setTimeout as delay2 } from "node:timers/promises";
-
-// src/native-process.ts
-import { readFileSync, readdirSync, readlinkSync } from "node:fs";
-function identity(pid) {
-  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0)
-    return;
-  try {
-    const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    if (fields[0] === "Z")
-      return;
-    return { pid, start: fields[19] };
-  } catch {
-    return;
+// src/cuda-pressure.ts
+var GiB = 1024 ** 2;
+var profile = "rtx-3090-v1";
+function requireConfig(test) {
+  if (!test) throw new Error("Configurazione della protezione RTX 3090 incompleta o incoerente.");
+}
+var group = "cuda3090-memory";
+function grouped(v) {
+  return v?.length === 1 && v[0] === group;
+}
+function local(raw) {
+  const url2 = new URL(raw);
+  requireConfig(url2.origin === "http://127.0.0.1:" + url2.port && url2.port && !url2.search && !url2.hash && !url2.username && !url2.password);
+  return url2;
+}
+function domain(o) {
+  const a = o.admission, n = o.nativeAdmission, actions = o.lifecycleActions;
+  requireConfig(o.kind === "openai" && o.adminToken && a?.statePath && isAbsolute2(a.statePath) && a.resources?.length === 1 && a.resources[0].capacity === 1 && a.resources[0].id === group && grouped(o.inferenceResources) && n && grouped(n.resources) && actions && o.engineMounts);
+  const control = local(n.control.healthUrl);
+  const stop = actions.stop;
+  requireConfig(stop?.kind === "stop" && grouped(stop.resources) && stop.spec.healthUrl === control.href && stop.spec.url === control.origin + "/stop" && control.pathname === "/health");
+  const targets2 = [];
+  for (const [action, mount] of [["glm", "maya"], ["deepseek1214", "deepseek1214"], ["qwen4", "qwen4"]]) {
+    const route = actions[action], engine = o.engineMounts[mount];
+    requireConfig(route?.kind === "switch" && grouped(route.resources) && engine && grouped(engine.resources));
+    const spec = route.spec;
+    const url2 = local(engine.upstream);
+    const model = n.control.models.find((m) => m.modelsUrl === spec.modelsUrl);
+    requireConfig(model && model.expected === spec.expectedModel && model.aliases.includes(action) && spec.body?.model === action && spec.switchUrl === control.origin + "/switch" && !spec.nodeProtocol && url2.pathname === "/v1" && spec.modelsUrl === url2.origin + "/v1/models" && spec.modelsSecretFile === engine.secretFile && model.modelsSecretFile === engine.secretFile && !engine.secretEnv && !spec.modelsSecretEnv && !spec.modelsSecret);
+    targets2.push({ port: Number(url2.port), expected: model.expected, spec: nodeEngineSpec(spec), mount, kind: action === "qwen4" ? "llama" : "maya" });
+  }
+  requireConfig(Object.keys(actions).length === 4 && Object.keys(o.engineMounts).length === 3 && n.control.models.length === 3 && new Set(targets2.map((t) => t.port)).size === 3 && new Set(targets2.map((t) => t.expected)).size === 3 && o.upstream === o.engineMounts.maya.upstream);
+  for (const [model, entry] of Object.entries(o.modelUpstreams ?? {})) {
+    const t = targets2.find((t2) => t2.expected === model);
+    requireConfig(t && grouped(entry.resources) && entry.upstream === o.engineMounts[t.mount].upstream && entry.secretFile === o.engineMounts[t.mount].secretFile && !entry.secretEnv);
+  }
+  return { targets: targets2, controlPort: Number(control.port) };
+}
+async function observeTarget(t, signal, loaded) {
+  const get = async (path4, limit) => {
+    const response = await pinnedFetch(new URL(path4, t.spec.modelsUrl), { signal, headers: engineObservationHeaders(t.spec) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error();
+    }
+    return readJSON(response, signal, limit);
+  };
+  const [catalog, slots, status] = await Promise.all([
+    get("/v1/models", 512 * 1024),
+    get("/slots", 256 * 1024),
+    t.kind === "maya" ? get("/v1/status", 128 * 1024) : void 0
+  ]);
+  const models = record(catalog).data;
+  if (!Array.isArray(models) || !Array.isArray(slots) || slots.length > 64 || models.filter((row) => record(row).id === t.expected).length !== 1 || !models.some((row) => record(row).id === t.expected && engineModelStatus(row) === (loaded ? "ready" : "standby")) || loaded !== Boolean(slots.length) || !loaded && t.kind !== "maya") return "PRESSURE_CUDA_ENGINE";
+  if (slots.some((slot) => record(slot).is_processing !== false)) return "PRESSURE_CUDA_QUEUE";
+  if (t.kind === "maya") {
+    const data = record(status), activity = record(data.activity);
+    if (data.service !== "maya" || data.model !== t.expected) return "PRESSURE_CUDA_ENGINE";
+    if (activity.in_flight !== 0 || record(activity.queue).waiting !== 0) return "PRESSURE_CUDA_QUEUE";
   }
 }
-function sameProcess(a, b) {
-  return Boolean(b && a.pid === b.pid && a.start === b.start);
+function cudaPressure(h) {
+  if (h.foreign) return "PRESSURE_CUDA_FOREIGN";
+  if (h.temperatureC >= 84) return "PRESSURE_CUDA_THERMAL";
+  if (h.availableKiB < 8 * GiB || h.normalReserveKiB < 256 * 1024) return "PRESSURE_RAM";
+  if (h.psiFull10 >= 5 || h.psiFull10 >= 0.5 && h.availableKiB < 20 * GiB) return "PRESSURE_PSI";
+  if (h.swapFreeKiB < 3 * GiB && h.availableKiB < 20 * GiB) return "PRESSURE_SWAP";
+  if (h.freeMiB < (h.resident ? 96 : 24e3)) return "PRESSURE_CUDA_VRAM";
+  if (h.utilization >= 80) return "PRESSURE_CUDA_QUEUE";
 }
-function sockets(port) {
-  const matches = /* @__PURE__ */ new Set();
-  for (const table of ["tcp", "tcp6"]) {
-    const lines = readFileSync("/proc/net/" + table, "utf8").trim().split("\n").slice(1);
-    for (const line of lines) {
-      const fields = line.trim().split(/\s+/);
-      if (fields[3] === "0A" && parseInt(fields[1].split(":")[1], 16) === port)
-        matches.add("socket:[" + fields[9] + "]");
+function cudaSwitchPressure(h, kind) {
+  if (h.freeMiB + h.managedMiB < 24e3) return "PRESSURE_CUDA_VRAM";
+  if (h.swapFreeKiB < 4 * GiB) return "PRESSURE_SWAP";
+  if (h.psiFull10 >= 1) return "PRESSURE_PSI";
+  if (h.availableKiB + h.recoverableKiB < (kind === "llama" ? 32 : 115) * GiB) return "PRESSURE_RAM";
+}
+var CudaPressureGuard = class {
+  fleet;
+  read;
+  pending;
+  cached;
+  constructor(options, read3 = readCudaHardware) {
+    this.fleet = domain(options);
+    this.read = read3;
+  }
+  model(url2, model) {
+    return this.fleet.targets.find((t) => t.expected === model && t.port === Number(url2.port));
+  }
+  async sample(start) {
+    const signal = AbortSignal.timeout(800);
+    const missing = { profile, ok: false, reason: "PRESSURE_CUDA_SAMPLE", nodes: [] };
+    try {
+      const h = await this.read(this.fleet.targets, signal, this.fleet.controlPort);
+      const target = this.fleet.targets.find((t) => t.expected === h.resident);
+      let reason;
+      if (h.foreign) reason = "PRESSURE_CUDA_FOREIGN";
+      else if (target) {
+        try {
+          reason = await observeTarget(target, signal, h.managedMiB > 0);
+        } catch {
+          reason = "PRESSURE_CUDA_ENGINE";
+        }
+        if (!h.managedMiB && !reason) h.resident = null;
+      } else if (h.managedMiB || h.resident) reason = "PRESSURE_CUDA_ENGINE";
+      if (signal.aborted || performance.now() - start >= 800) return missing;
+      reason ??= cudaPressure(h);
+      const blockedSwitches = reason ? [] : this.fleet.targets.flatMap((t) => {
+        const block = t.expected === h.resident ? void 0 : cudaSwitchPressure(h, t.kind);
+        return block ? [{ model: t.expected, reason: block }] : [];
+      });
+      return { profile, ok: !reason, reason: reason ?? "OK", nodes: [h], blockedSwitches };
+    } catch {
+      return missing;
     }
   }
-  return matches;
-}
-function listenerOwned(port, process2) {
-  if (!sameProcess(process2, identity(process2.pid)))
-    return false;
-  try {
-    const sock = sockets(port), dir = "/proc/" + process2.pid + "/fd/";
-    return sock.size > 0 && readdirSync(dir).some((fd) => {
-      try {
-        return sock.has(readlinkSync(dir + fd));
-      } catch {
-        return false;
-      }
+  async check(fresh = false) {
+    if (!fresh && !this.pending && this.cached && performance.now() < this.cached.until) return this.cached.state;
+    if (fresh && this.pending) {
+      await this.pending;
+    }
+    const now = performance.now();
+    this.pending ??= this.sample(now).then((state) => {
+      this.cached = { state, until: now + 1e3 };
+      return state;
+    }).finally(() => {
+      this.pending = void 0;
     });
-  } catch {
-    return false;
+    return this.pending;
   }
-}
-function closedListener(port) {
-  try {
-    return sockets(port).size === 0;
-  } catch {
-    return false;
+  switchPressure(h, action) {
+    const target = this.fleet.targets.find((t) => t.spec.body?.model === action);
+    try {
+      if (target) engineObservationHeaders(target.spec);
+    } catch {
+      return "PRESSURE_CUDA_ENGINE";
+    }
+    return cudaSwitchPressure(h, target?.kind);
   }
-}
-function taskIdentity(pid, tid) {
-  try {
-    const stat = readFileSync("/proc/" + pid + "/task/" + tid + "/stat", "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
-  } catch {
-    return;
-  }
-}
+};
+
+// src/cuda-supervisor.ts
+import { createHash as createHash2 } from "node:crypto";
 
 // src/node-admission.ts
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync as lstatSync2, mkdirSync, realpathSync as realpathSync2 } from "node:fs";
 import path from "node:path";
 var NodeAdmissionError = class extends Error {
   status;
@@ -885,8 +1163,8 @@ var NodeAdmission = class {
       if (!path.isAbsolute(statePath)) throw new NodeAdmissionError(400, "NODE_CONFIG", "Il journal del nodo richiede un percorso assoluto.");
       const parent = path.dirname(statePath);
       mkdirSync(parent, { recursive: true, mode: 448 });
-      if (realpathSync(parent) !== path.resolve(parent) || existsSync(statePath) && (!lstatSync(statePath).isFile() || lstatSync(statePath).isSymbolicLink())) throw new NodeAdmissionError(400, "NODE_CONFIG", "Il journal deve essere un file regolare, senza alias simbolici.");
-      const parentInfo = lstatSync(parent);
+      if (realpathSync2(parent) !== path.resolve(parent) || existsSync(statePath) && (!lstatSync2(statePath).isFile() || lstatSync2(statePath).isSymbolicLink())) throw new NodeAdmissionError(400, "NODE_CONFIG", "Il journal deve essere un file regolare, senza alias simbolici.");
+      const parentInfo = lstatSync2(parent);
       if (process.platform !== "win32" && ((parentInfo.mode & 18) !== 0 || process.getuid && parentInfo.uid !== process.getuid())) throw new NodeAdmissionError(400, "NODE_CONFIG", "La directory del journal deve appartenere al servizio e non essere scrivibile da altri utenti.");
     }
     this.db = new DatabaseSync(statePath);
@@ -1038,7 +1316,118 @@ var NodeAdmission = class {
   }
 };
 
+// src/cuda-supervisor.ts
+var protectiveStop = /* @__PURE__ */ new Set(["PRESSURE_RAM", "PRESSURE_PSI", "PRESSURE_SWAP", "PRESSURE_CUDA_THERMAL"]);
+function idleForStop(state) {
+  return state.nodes.length === 1 && state.nodes[0].utilization < 80 && (state.ok || protectiveStop.has(state.reason) || state.reason === "PRESSURE_CUDA_VRAM");
+}
+var CudaSupervisor = class {
+  abort = new AbortController();
+  admission;
+  guard;
+  previous = "";
+  timer;
+  warning;
+  constructor(admission, guard) {
+    this.admission = admission;
+    this.guard = guard;
+  }
+  async sample(fresh) {
+    const s = await this.guard.check(fresh);
+    const until = this.admission.pressureCooldownUntil();
+    const state = !Number.isSafeInteger(until) || until > Date.now() ? { ...s, ok: false, reason: "PRESSURE_RECOVERY", cooldownUntil: until } : s;
+    if (state.reason !== this.previous) {
+      this.previous = state.reason;
+      process.stderr.write(JSON.stringify({ event: "node.pressure", profile: s.profile, reason: state.reason }) + "\n");
+    }
+    return state;
+  }
+  observe() {
+    return this.sample(false);
+  }
+  async authorize(job, action, signal, target) {
+    const state = await this.sample(true);
+    signal.throwIfAborted();
+    this.admission.assertRunning(job);
+    const h = state.nodes[0];
+    let reason = state.ok ? void 0 : state.reason;
+    if (action === "stop" && idleForStop(state)) return;
+    if (!reason && action === "inference" && (!target || h.resident !== target)) reason = "PRESSURE_CUDA_ENGINE";
+    if (!reason && action === "switch" && (!target || h.resident !== target))
+      reason = this.guard.switchPressure(h, job.lifecycleAction);
+    if (reason) throw new NodeAdmissionError(503, "NODE_BUSY", "RTX 3090 temporaneamente indisponibile (" + reason + ").");
+  }
+  start(native, stop) {
+    const schedule = (ms) => {
+      if (!this.abort.signal.aborted) this.timer = setTimeout(() => {
+        void this.tick(native, stop).then((resident2) => schedule(resident2 ? 5e3 : 3e4), () => {
+          this.warning = void 0;
+          schedule(1e4);
+        });
+      }, ms).unref();
+    };
+    schedule(5e3);
+  }
+  close() {
+    clearTimeout(this.timer);
+    this.abort.abort();
+  }
+  // Only physical pressure may cause an orderly release. A missing sensor,
+  // a foreign PID, a full VRAM allocation or an engine timeout never may.
+  async tick(native, stop) {
+    const signal = this.abort.signal;
+    const state = await this.sample(true);
+    const resident2 = state.nodes[0]?.resident;
+    const snap = this.admission.snapshot();
+    if (!resident2 || signal.aborted || snap.activeRequests || snap.uncertainRequests || !protectiveStop.has(state.reason) || !idleForStop(state)) {
+      this.warning = void 0;
+      return Boolean(resident2);
+    }
+    const now = performance.now();
+    if (!this.warning || this.warning.resident !== resident2 || now - this.warning.last > 12e3 || this.warning.revision !== snap.admissionRevision)
+      this.warning = { resident: resident2, since: now, last: now, revision: snap.admissionRevision };
+    this.warning.last = now;
+    if (now - this.warning.since < 4500) return true;
+    this.warning = void 0;
+    const requestDigest = createHash2("sha256").update("cuda-pressure-release:" + resident2).digest("hex");
+    const { job } = this.admission.begin({ kind: "lifecycle", lifecycleAction: "pressure-release", requestDigest });
+    let dispatched = false;
+    try {
+      const confirm = await this.sample(true);
+      this.admission.assertRunning(job);
+      if (signal.aborted || !idleForStop(confirm) || !protectiveStop.has(confirm.reason) || confirm.nodes[0].resident !== resident2) {
+        this.admission.settle(job.id, "cancelled");
+        return true;
+      }
+      const token = native.delegate(job, "stop", stop.url);
+      if (!token) throw new Error("Unregistered native stop");
+      await stopStrataEngine({ ...stop, secret: token, secretEnv: void 0 }, signal, void 0, {
+        onDispatch() {
+          dispatched = true;
+        }
+      });
+      await native.confirmDelegate(job, signal, true);
+      const after = await this.guard.check(true);
+      const h = after.nodes[0];
+      if (!h || h.resident !== null || h.foreign || h.managedMiB !== 0 || h.usedMiB > 128)
+        throw new Error("CUDA release not confirmed");
+      this.admission.settle(job.id, "completed", { reason: state.reason });
+      process.stderr.write(JSON.stringify({ event: "node.pressure_release", status: "completed", reason: state.reason }) + "\n");
+    } catch {
+      const status = dispatched ? "uncertain" : "cancelled";
+      this.admission.settle(job.id, status, { reason: state.reason });
+      process.stderr.write(JSON.stringify({ event: "node.pressure_release", status, reason: state.reason }) + "\n");
+    } finally {
+      native.revoke(job);
+    }
+    return true;
+  }
+};
+
 // src/native-admission.ts
+import { createServer } from "node:http";
+import { createHash as createHash3, createHmac, randomUUID as randomUUID3, timingSafeEqual } from "node:crypto";
+import { setTimeout as delay2 } from "node:timers/promises";
 function deferred() {
   let resolve;
   const promise = new Promise((done) => {
@@ -1052,10 +1441,11 @@ function localUrl(raw) {
     throw new Error("Native observations require fixed loopback URLs.");
   return url2;
 }
-async function read(url2, signal) {
+async function read2(url2, signal, modelsSecretFile) {
   const scope = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
   try {
-    const r = await pinnedFetch(url2, { signal: scope });
+    const headers = modelsSecretFile === void 0 ? void 0 : { authorization: "Bearer " + nodeSecret(modelsSecretFile) };
+    const r = await pinnedFetch(url2, { signal: scope, headers });
     if (!r.ok) {
       await r.body?.cancel();
       return;
@@ -1066,12 +1456,12 @@ async function read(url2, signal) {
   }
 }
 var contains = (data, expected2) => Array.isArray(data?.data) && data.data.some((raw) => record(raw).id === expected2 && engineModelStatus(raw) === "ready");
-function nativeAdmissionServer(admission, config) {
+function nativeAdmissionServer(admission, config, authorize) {
   const key = process.env[config.tokenEnv], confirmMs = config.confirmMs ?? 3e5;
   if (!key || key.length < 32 || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !config.resources.length || config.resources.some((id) => !admission.resources.some((r) => r.id === id)) || !config.control?.models?.length || !Number.isSafeInteger(confirmMs) || confirmMs < 250 || confirmMs > 3e5)
     throw new Error("Native control requires a private credential and registered physical resources.");
   const models = config.control.models.map((m) => ({ ...m, url: localUrl(m.modelsUrl) })), health = localUrl(config.control.healthUrl);
-  const digest2 = (v) => createHash2("sha256").update(v).digest();
+  const digest2 = (v) => createHash3("sha256").update(v).digest();
   const bearer = digest2("Bearer " + key), workers = /* @__PURE__ */ new Map(), delegates = /* @__PURE__ */ new Map(), shutdown = new AbortController();
   const signature = (value2) => createHmac("sha256", key).update(value2).digest("hex");
   function delegate(job, action, url2) {
@@ -1111,10 +1501,10 @@ function nativeAdmissionServer(admission, config) {
     const sig = AbortSignal.any([shutdown.signal, AbortSignal.timeout(confirmMs)]);
     while (!sig.aborted) {
       if (worker.action === "stop") {
-        const data = await read(health, sig);
+        const data = await read2(health, sig);
         if (data?.strata_state === "idle" && (data.active_model === null || data.active_model === "none") && worker.before.every((p) => !sameProcess(p, identity(p.pid))) && models.every((m) => closedListener(Number(m.url.port))))
           return true;
-      } else if (model && candidate && (warm || worker.before.every((p) => !sameProcess(p, identity(p.pid)))) && listenerOwned(Number(model.url.port), candidate) && contains(await read(model.url, sig), model.expected))
+      } else if (model && candidate && (warm || worker.before.every((p) => !sameProcess(p, identity(p.pid)))) && listenerOwned(Number(model.url.port), candidate) && contains(await read2(model.url, sig, model.modelsSecretFile), model.expected))
         return true;
       try {
         await delay2(200, void 0, { signal: sig });
@@ -1199,15 +1589,46 @@ function nativeAdmissionServer(admission, config) {
         } else {
           const id3 = "native-" + randomUUID3();
           job2 = admission.begin({ id: id3, kind: "lifecycle", source: "native", requestDigest: digest2(id3 + " " + action).toString("hex"), resources: config.resources }).job;
+          try {
+            if (action === "switch") {
+              for (const m of models)
+                if (m.modelsSecretFile !== void 0) nodeSecret(m.modelsSecretFile);
+            }
+            if (authorize) {
+              const disconnected = new AbortController();
+              const cancel = () => disconnected.abort();
+              const signal = AbortSignal.any([shutdown.signal, disconnected.signal, AbortSignal.timeout(3e3)]);
+              if (res.destroyed) cancel();
+              signal.throwIfAborted();
+              let refuse;
+              const aborted = new Promise((_, reject) => {
+                refuse = () => reject(signal.reason);
+              });
+              res.once("close", cancel);
+              signal.addEventListener("abort", refuse, { once: true });
+              try {
+                await Promise.race([authorize(job2, action, signal), aborted]);
+              } finally {
+                res.removeListener("close", cancel);
+                signal.removeEventListener("abort", refuse);
+              }
+              signal.throwIfAborted();
+              admission.assertRunning(job2);
+            }
+          } catch {
+            admission.settle(id3, "failed", { httpStatus: 503, reason: "Native admission refused before grant." });
+            reply(503, { code: "NODE_BUSY" });
+            return;
+          }
         }
         const id2 = job2.id;
         const w2 = { pid, tid, start: body2.start, action, before };
         workers.set(id2, w2);
         if (action === "switch")
           for (const m of models) {
-            const owner = before.find((p) => listenerOwned(Number(m.url.port), p));
-            if (owner && contains(await read(m.url, shutdown.signal), m.expected))
-              w2.previous = { model: m.expected, owner };
+            const owner2 = before.find((p) => listenerOwned(Number(m.url.port), p));
+            if (owner2 && contains(await read2(m.url, shutdown.signal, m.modelsSecretFile), m.expected))
+              w2.previous = { model: m.expected, owner: owner2 };
           }
         admission.snapshot();
         const authorized = admission.get(id2);
@@ -1256,18 +1677,18 @@ function nativeAdmissionServer(admission, config) {
 }
 
 // src/node-supervisor.ts
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import path2 from "node:path";
 
 // src/node-pressure.ts
-import { execFile as execFile2 } from "node:child_process";
+import { execFile as execFile3 } from "node:child_process";
 var pair = ["01-EVO-X3", "02-EVO-X3"];
-var GiB = 1024 * 1024;
+var GiB2 = 1024 * 1024;
 async function collect() {
-  const { readFileSync: readFileSync3, readdirSync: readdirSync2, statSync } = await import("node:fs");
+  const { readFileSync: readFileSync4, readdirSync: readdirSync2, statSync } = await import("node:fs");
   const { execFileSync } = await import("node:child_process");
-  const read2 = (file) => readFileSync3(file, "utf8").trim();
-  const node = read2("/proc/sys/kernel/hostname");
+  const read3 = (file) => readFileSync4(file, "utf8").trim();
+  const node = read3("/proc/sys/kernel/hostname");
   const uid = process.getuid();
   const runtime = "/run/user/" + uid;
   const app = "/sys/fs/cgroup/user.slice/user-" + uid + ".slice/user@" + uid + ".service/app.slice/";
@@ -1286,16 +1707,16 @@ async function collect() {
   }));
   const populated = (unit) => {
     if (!statSync(app + unit, { throwIfNoEntry: false })) return false;
-    const events = read2(app + unit + "/cgroup.events");
+    const events = read3(app + unit + "/cgroup.events");
     if (!/^frozen 0$/m.test(events) || !/^populated [01]$/m.test(events)) throw new Error();
     return /^populated 1$/m.test(events);
   };
   const guardActive = states.get(guard) === "active" && populated(guard);
   const active2 = [];
-  for (const [profile, unit] of Object.entries(units)) {
+  for (const [profile2, unit] of Object.entries(units)) {
     const state = states.get(unit);
     const used = populated(unit);
-    if (state === "active" && used) active2.push(profile);
+    if (state === "active" && used) active2.push(profile2);
     else if (used || state !== "inactive" && state !== "failed") active2.push("transition");
   }
   const resident2 = active2.length > 1 ? "conflict" : active2[0] ?? "none";
@@ -1303,11 +1724,11 @@ async function collect() {
   const marker = statSync(runtime + "/evo-guard.cooldown", { throwIfNoEntry: false });
   const cooldownSeconds = marker ? Math.max(0, Math.min(600, Math.ceil((marker.mtimeMs + 6e5 - Date.now()) / 1e3))) : 0;
   const sensors = "/sys/class/hwmon/";
-  const cpu = readdirSync2(sensors).find((hw) => read2(sensors + hw + "/name") === "k10temp");
-  if (!cpu || read2(sensors + cpu + "/temp1_label") !== "Tctl") throw new Error();
-  const cpuMilliC = Number(read2(sensors + cpu + "/temp1_input"));
+  const cpu = readdirSync2(sensors).find((hw) => read3(sensors + hw + "/name") === "k10temp");
+  if (!cpu || read3(sensors + cpu + "/temp1_label") !== "Tctl") throw new Error();
+  const cpuMilliC = Number(read3(sensors + cpu + "/temp1_input"));
   const pageKiB = Number(execFileSync("/usr/bin/getconf", ["PAGESIZE"], { timeout: 100, encoding: "utf8" })) / 1024;
-  const zones = read2("/proc/zoneinfo").split(/^Node /m).filter((block) => /^\d+, zone\s+Normal$/m.test(block));
+  const zones = read3("/proc/zoneinfo").split(/^Node /m).filter((block) => /^\d+, zone\s+Normal$/m.test(block));
   const margins = zones.map((block) => {
     const pages = Number(/^\s*pages free\s+(\d+)$/m.exec(block)?.[1]);
     const cma = Number(/^\s*nr_free_cma\s+(\d+)$/m.exec(block)?.[1]);
@@ -1315,8 +1736,8 @@ async function collect() {
     return (pages - cma - min) * pageKiB;
   });
   const normalReserveKiB = Math.max(0, Math.min(...margins));
-  const mem = Object.fromEntries(Array.from(read2("/proc/meminfo").matchAll(/^(\w+):\s+(\d+) kB$/gm), (m) => [m[1], Number(m[2])]));
-  const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read2("/proc/pressure/memory"))?.[1]);
+  const mem = Object.fromEntries(Array.from(read3("/proc/meminfo").matchAll(/^(\w+):\s+(\d+) kB$/gm), (m) => [m[1], Number(m[2])]));
+  const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read3("/proc/pressure/memory"))?.[1]);
   console.log(JSON.stringify({
     node,
     guardActive,
@@ -1335,8 +1756,8 @@ async function collect() {
 }
 var script = "await (" + collect.toString() + ")();\n";
 function probe(node) {
-  const local = node === pair[0];
-  const args = local ? ["--input-type=module", "-"] : [
+  const local2 = node === pair[0];
+  const args = local2 ? ["--input-type=module", "-"] : [
     "-T",
     "-S",
     "none",
@@ -1358,8 +1779,8 @@ function probe(node) {
     "/usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/node --input-type=module -"
   ];
   return new Promise((resolve, reject) => {
-    const child = execFile2(local ? "/usr/bin/node" : "/usr/bin/ssh", args, {
-      timeout: local ? 650 : 850,
+    const child = execFile3(local2 ? "/usr/bin/node" : "/usr/bin/ssh", args, {
+      timeout: local2 ? 650 : 850,
       killSignal: "SIGKILL",
       maxBuffer: 4096,
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
@@ -1406,24 +1827,24 @@ function pressure(n) {
   const net = n.availableKiB - n.cmaFreeKiB;
   const spare = n.freeKiB - n.cmaFreeKiB;
   if (n.cpuMilliC >= 95e3) return "PRESSURE_THERMAL";
-  if (n.gpuActiveKiB >= 110 * GiB || n.gpuActiveKiB >= 107 * GiB && n.cmaFreeKiB > 5 * GiB && net < 3 * GiB) return "PRESSURE_GPU";
-  if (n.normalReserveKiB === 0 || n.normalReserveKiB < 256 * 1024 && (net < 2 * GiB || n.psiFull10 >= 1 || n.swapFreeKiB < 2 * GiB)) return "PRESSURE_NORMAL";
-  if (n.availableKiB < 8 * GiB || net < 1.5 * GiB && spare < 2 * GiB) return "PRESSURE_RAM";
-  if (n.psiFull10 >= 0.5 && n.swapFreeKiB < 3.25 * GiB && n.availableKiB < 18 * GiB || n.psiFull10 >= 5 || n.psiFull10 >= 1 && (n.swapFreeKiB < 4 * GiB || n.availableKiB < 18 * GiB || net < 5 * GiB)) return "PRESSURE_PSI";
-  if (n.swapFreeKiB < 2 * GiB && n.availableKiB < 18 * GiB) return "PRESSURE_SWAP";
+  if (n.gpuActiveKiB >= 110 * GiB2 || n.gpuActiveKiB >= 107 * GiB2 && n.cmaFreeKiB > 5 * GiB2 && net < 3 * GiB2) return "PRESSURE_GPU";
+  if (n.normalReserveKiB === 0 || n.normalReserveKiB < 256 * 1024 && (net < 2 * GiB2 || n.psiFull10 >= 1 || n.swapFreeKiB < 2 * GiB2)) return "PRESSURE_NORMAL";
+  if (n.availableKiB < 8 * GiB2 || net < 1.5 * GiB2 && spare < 2 * GiB2) return "PRESSURE_RAM";
+  if (n.psiFull10 >= 0.5 && n.swapFreeKiB < 3.25 * GiB2 && n.availableKiB < 18 * GiB2 || n.psiFull10 >= 5 || n.psiFull10 >= 1 && (n.swapFreeKiB < 4 * GiB2 || n.availableKiB < 18 * GiB2 || net < 5 * GiB2)) return "PRESSURE_PSI";
+  if (n.swapFreeKiB < 2 * GiB2 && n.availableKiB < 18 * GiB2) return "PRESSURE_SWAP";
 }
 function cold(n, target) {
   if (target === "strix-qwen" && n.node === pair[1]) return;
   if (n.resident !== "none") return;
   const ds = target === "strix-nixlab1214";
-  if (n.availableKiB < (ds ? 115 : 100) * GiB || n.availableKiB - n.cmaFreeKiB < (ds ? 102 : 88) * GiB) return "PRESSURE_COLD_RAM";
-  if (n.swapFreeKiB < 4 * GiB) return "PRESSURE_COLD_SWAP";
-  if (n.gpuActiveKiB > 2 * GiB) return "PRESSURE_COLD_GPU";
+  if (n.availableKiB < (ds ? 115 : 100) * GiB2 || n.availableKiB - n.cmaFreeKiB < (ds ? 102 : 88) * GiB2) return "PRESSURE_COLD_RAM";
+  if (n.swapFreeKiB < 4 * GiB2) return "PRESSURE_COLD_SWAP";
+  if (n.gpuActiveKiB > 2 * GiB2) return "PRESSURE_COLD_GPU";
   if (n.psiFull10 >= 1) return "PRESSURE_COLD_PSI";
 }
 function hasResident({ nodes }) {
-  const profile = resident(nodes);
-  return profile !== "none" && profile !== "conflict";
+  const profile2 = resident(nodes);
+  return profile2 !== "none" && profile2 !== "conflict";
 }
 function shouldDrain({ nodes, ok, reason }) {
   return !ok && !unavailable(nodes) && nodes.some((n) => n.resident !== "none" && pressure(n) === reason);
@@ -1438,8 +1859,8 @@ var NodePressureGuard = class {
   read;
   pending;
   cached;
-  constructor(read2 = probe) {
-    this.read = read2;
+  constructor(read3 = probe) {
+    this.read = read3;
   }
   async check(fresh = false, target, operation) {
     const now = performance.now();
@@ -1470,7 +1891,7 @@ var NodePressureGuard = class {
 var targets = ["strix-qwen", "strix-nixlab1214"];
 function validateDomain(options) {
   const config = options.pressureGuard;
-  if (config === void 0) return;
+  if (config === void 0 || config.profile === "rtx-3090-v1") return;
   const admission = options.admission;
   const ids = ["strix01-memory", "strix02-memory"];
   const pair2 = (groups) => !!groups && groups.length === 2 && ids.every((id) => groups.includes(id));
@@ -1512,7 +1933,7 @@ var NodeSupervisor = class {
     return state;
   }
   async observe() {
-    return this.sample(false);
+    return { ...await this.sample(false), profile: this.config.profile };
   }
   async authorize(job, target, signal) {
     const denied = (code) => new NodeAdmissionError(503, "NODE_BUSY", "Ammissione sospesa per proteggere la memoria dei nodi (" + code + ").");
@@ -1562,7 +1983,7 @@ var NodeSupervisor = class {
   }
   async drain(state) {
     const { argv, cwd } = this.config.release;
-    const requestDigest = createHash3("sha256").update(JSON.stringify({ action: "pressure-release", argv, cwd })).digest("hex");
+    const requestDigest = createHash4("sha256").update(JSON.stringify({ action: "pressure-release", argv, cwd })).digest("hex");
     const { job } = this.admission.begin({ kind: "lifecycle", lifecycleAction: "pressure-release", requestDigest });
     let dispatched = false;
     try {
@@ -1589,8 +2010,8 @@ var NodeSupervisor = class {
 // src/node-bridge.ts
 var openAI = /* @__PURE__ */ new Map([["/v1/models", "GET"], ["/v1/chat/completions", "POST"], ["/v1/embeddings", "POST"], ["/v1/responses", "POST"]]);
 var ollama = /* @__PURE__ */ new Map([["/api/tags", "GET"], ["/api/show", "POST"], ["/api/chat", "POST"], ["/api/embed", "POST"]]);
-var digest = (input) => createHash4("sha256").update(input).digest();
-var hash = (input) => createHash4("sha256").update(input).digest("hex");
+var digest = (input) => createHash5("sha256").update(input).digest();
+var hash = (input) => createHash5("sha256").update(input).digest("hex");
 function endpoint(value2) {
   const result = new URL(value2);
   if (!["http:", "https:"].includes(result.protocol) || result.username || result.password || result.search || result.hash) throw new Error("Usa la base HTTP del motore, senza credenziali o query.");
@@ -1613,7 +2034,7 @@ async function body(req, maximum = 7 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 function completionObserver(route, contentType, httpStatus, completed) {
-  const checksum = createHash4("sha256");
+  const checksum = createHash5("sha256");
   const lines = /event-stream|ndjson/.test(contentType);
   let pending = "", json = "", tooLarge = false, terminal = false, streamEnded = false, recorded = false;
   const record2 = (confirmed) => {
@@ -1755,7 +2176,16 @@ async function assertIdleEngine(mount, selected, secret, parent) {
     throw new NodeAdmissionError(503, "NODE_BUSY", "Coda del motore occupata o non verificabile. Nessuna richiesta inoltrata.");
   }
 }
-function createNodeBridge(options, guard) {
+function upstreamKey(item) {
+  if (item.secretFile !== void 0) {
+    const url2 = endpoint(item.upstream);
+    if (url2.protocol !== "http:" || url2.hostname !== "127.0.0.1" || !url2.port || item.secretEnv !== void 0)
+      throw new Error("La credenziale privata del nodo richiede un motore locale.");
+    return nodeSecret(item.secretFile);
+  }
+  return item.secretEnv ? process.env[item.secretEnv] : void 0;
+}
+function createNodeBridge(options, guard, hardware) {
   validateDomain(options);
   if (!["openai", "ollama"].includes(options.kind)) throw new Error("Protocollo nodo non valido.");
   const upstream = endpoint(options.upstream);
@@ -1765,6 +2195,7 @@ function createNodeBridge(options, guard) {
   if (Object.keys(options.engineMounts ?? {}).some((id) => !/^[-a-zA-Z0-9_]{1,80}$/.test(id))) throw new Error("ID mount del nodo non valido.");
   for (const item of [...Object.values(options.modelUpstreams ?? {}), ...Object.values(options.engineMounts ?? {})]) {
     endpoint(item.upstream);
+    if (item.secretFile !== void 0) upstreamKey(item);
     if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error("Variabile credenziale non valida.");
   }
   for (const action of Object.values(options.lifecycleActions ?? {})) if (action.kind === "recipe" && (!Array.isArray(action.argv) || !action.argv.length || !path3.isAbsolute(action.argv[0]) || !path3.isAbsolute(action.cwd) || !action.readiness?.expectedModel)) throw new Error("Ricetta locale e readiness del nodo non valide.");
@@ -1772,10 +2203,13 @@ function createNodeBridge(options, guard) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 36e5) throw new Error("Timeout nodo non valido.");
   const expected2 = digest("Bearer " + options.token), admin = options.adminToken ? digest("Bearer " + options.adminToken) : void 0;
   const routes = options.kind === "openai" ? openAI : ollama;
+  const cudaGuard = options.pressureGuard?.profile === "rtx-3090-v1" ? new CudaPressureGuard(options, hardware) : void 0;
   const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
-  const supervisor = options.pressureGuard && new NodeSupervisor(admission, options.pressureGuard, guard);
+  const supervisor = options.pressureGuard?.profile === "dual-strix-v1" ? new NodeSupervisor(admission, options.pressureGuard, guard) : void 0;
+  const cuda = cudaGuard && new CudaSupervisor(admission, cudaGuard);
+  const protectedNode = cuda ?? supervisor;
   let incoming = 0;
-  const native = options.nativeAdmission && nativeAdmissionServer(admission, options.nativeAdmission);
+  const native = options.nativeAdmission && nativeAdmissionServer(admission, options.nativeAdmission, cuda && ((j, a, s) => cuda.authorize(j, a, s)));
   const active2 = /* @__PURE__ */ new Map();
   const monitors = /* @__PURE__ */ new Map();
   const server = createServer2(async (req, res) => {
@@ -1806,7 +2240,7 @@ function createNodeBridge(options, guard) {
       if (req.method === "GET" && (req.url === "/health" || req.url === "/load")) {
         const id = req.headers["x-yed1z-observe-job"];
         const monitor = req.url === "/load" && typeof id === "string" && monitors.get(id);
-        const [generated, pressure2] = await Promise.all([monitor ? monitor.sample() : void 0, supervisor?.observe()]);
+        const [generated, pressure2] = await Promise.all([monitor ? monitor.sample() : void 0, protectedNode?.observe()]);
         const current = admission.snapshot();
         const inference = monitor && monitors.get(monitor.job.id) === monitor && admission.get(monitor.job.id)?.status === "running" ? { id: monitor.job.id, generation: monitor.job.generation, running: true, generated } : void 0;
         json({
@@ -1816,7 +2250,8 @@ function createNodeBridge(options, guard) {
           ...current,
           inference,
           pressure: pressure2,
-          ...pressure2 && !pressure2.ok ? { capacity: 0 } : {}
+          ...pressure2 && !pressure2.ok ? { capacity: 0 } : {},
+          ...pressure2?.profile === "rtx-3090-v1" && pressure2.ok && pressure2.nodes[0]?.resident && !current.uncertainRequests ? { residentModel: pressure2.nodes[0].resident } : {}
         });
         return;
       }
@@ -1876,13 +2311,32 @@ function createNodeBridge(options, guard) {
         res.setHeader("X-Yed1z-Job-Id", job.id);
         res.setHeader("X-Yed1z-Node-Generation", admission.generation);
         if (supervisor) await supervisor.authorize(job, actionRoute[1], signal);
+        if (cuda && action.kind !== "recipe") await cuda.authorize(
+          job,
+          action.kind,
+          signal,
+          action.kind === "switch" ? String(action.spec.expectedModel) : void 0
+        );
         let nativeDispatched = false;
         if (action.kind === "switch") {
-          beforeDispatch = false;
-          const token = native?.delegate(job, "switch", action.spec.switchUrl);
-          await ensureHttpEngine(token ? { ...action.spec, switchSecret: token, switchSecretEnv: void 0, lifecycleSecretEnv: void 0 } : action.spec, signal, (phase) => {
-            if (token && phase === "switching") nativeDispatched = true;
-          });
+          const lease = job;
+          const token = native?.delegate(lease, "switch", action.spec.switchUrl);
+          const spec = nodeEngineSpec(token ? { ...action.spec, switchSecret: token, switchSecretEnv: void 0, lifecycleSecretEnv: void 0 } : action.spec);
+          if (cuda) {
+            await ensureHttpEngine(spec, signal, void 0, {
+              shutdown: signal,
+              beforeDispatch: () => cuda.authorize(lease, "switch", signal, String(spec.expectedModel)),
+              onDispatch() {
+                beforeDispatch = false;
+                nativeDispatched = true;
+              }
+            });
+          } else {
+            beforeDispatch = false;
+            await ensureHttpEngine(spec, signal, (phase) => {
+              if (token && phase === "switching") nativeDispatched = true;
+            });
+          }
         } else if (action.kind === "stop") {
           beforeDispatch = false;
           const token = native?.delegate(job, "stop", action.spec.url);
@@ -1915,8 +2369,8 @@ function createNodeBridge(options, guard) {
       const mutating = req.method === "POST" && route !== "/api/show";
       if (mutating) {
         attempt = typeof req.headers["x-yed1z-job-id"] === "string" ? req.headers["x-yed1z-job-id"] : void 0;
-        if (supervisor) {
-          if (!mount) throw new NodeAdmissionError(400, "NODE_TARGET", "Seleziona un motore registrato.");
+        if (protectedNode) {
+          if (supervisor && !mount) throw new NodeAdmissionError(400, "NODE_TARGET", "Seleziona un motore registrato.");
           if (incoming >= 4) {
             res.setHeader("Connection", "close");
             throw new NodeAdmissionError(503, "NODE_BUSY", "Troppe richieste contemporanee al nodo.");
@@ -1927,16 +2381,18 @@ function createNodeBridge(options, guard) {
       }
       const payload = await body(req, req.method === "GET" ? 0 : void 0);
       let selected = mount ? endpoint(mount.upstream) : upstream;
-      let secret = mount ? mount.secretEnv ? process.env[mount.secretEnv] : void 0 : options.upstreamToken;
+      let secret = mount ? upstreamKey(mount) : options.upstreamToken;
       let resources = mount?.resources ?? options.inferenceResources;
       if (mount?.secretEnv && !secret) throw new NodeAdmissionError(503, "NODE_CONFIG", "Credenziale del motore configurato non disponibile.");
       if (mutating) {
         const parsed = JSON.parse(payload.toString("utf8"));
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new NodeAdmissionError(400, "NODE_BODY", "Richiesta modello non valida.");
-        if (supervisor && mounted) {
-          const recipe = options.lifecycleActions?.[mounted[1]];
+        if (protectedNode) {
           if (parsed.n !== void 0 && parsed.n !== 1 || parsed.best_of !== void 0 && parsed.best_of !== 1)
             throw new NodeAdmissionError(400, "NODE_BATCH", "Il nodo consente una generazione per prenotazione.");
+        }
+        if (supervisor && mounted) {
+          const recipe = options.lifecycleActions?.[mounted[1]];
           if (recipe?.kind !== "recipe" || parsed.model !== recipe.readiness.expectedModel)
             throw new NodeAdmissionError(400, "NODE_TARGET", "Il modello richiesto non corrisponde al motore selezionato.");
         }
@@ -1944,9 +2400,11 @@ function createNodeBridge(options, guard) {
         if (configured) {
           selected = endpoint(configured.upstream);
           resources = configured.resources ?? resources;
-          secret = configured.secretEnv ? process.env[configured.secretEnv] : void 0;
+          secret = upstreamKey(configured);
           if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, "NODE_CONFIG", "Credenziale del motore configurato non disponibile.");
         }
+        const cudaTarget = cudaGuard?.model(selected, parsed.model);
+        if (cuda && !cudaTarget) throw new NodeAdmissionError(400, "NODE_TARGET", "Il modello richiesto non corrisponde al motore CUDA selezionato.");
         const result = admission.begin({
           id: attempt,
           requestDigest: hash(selected.href + "\n" + route + "\n" + payload.toString("utf8")),
@@ -1960,6 +2418,7 @@ function createNodeBridge(options, guard) {
         }
         job = result.job;
         active2.set(job.id, controller);
+        if (cuda) await cuda.authorize(job, "inference", signal, cudaTarget?.expected);
         if (supervisor && mounted) {
           await supervisor.authorize(job, mounted[1], signal);
           await assertIdleEngine(mounted[1], selected, secret, signal);
@@ -2066,14 +2525,19 @@ function createNodeBridge(options, guard) {
       }
     }
   });
-  if (supervisor) {
+  if (protectedNode) {
     server.requestTimeout = 15e3;
     server.headersTimeout = 1e4;
     server.maxConnections = 128;
-    server.once("listening", () => supervisor.start());
+    server.once("listening", () => {
+      supervisor?.start();
+      const stop = options.lifecycleActions?.stop;
+      if (cuda && native && stop?.kind === "stop") cuda.start(native, stop.spec);
+    });
   }
   server.on("close", () => {
     supervisor?.close();
+    cuda?.close();
     for (const controller of active2.values()) controller.abort();
     admission.close();
   });
@@ -2090,9 +2554,9 @@ function createNodeBridge(options, guard) {
   }
   return Object.assign(server, { admission });
 }
-if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync2(process.argv[1])).href) {
+if (process.argv[1] && existsSync2(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync3(process.argv[1])).href) {
   const bind = process.env.YED1Z_NODE_BIND || "127.0.0.1", port = Number(process.env.YED1Z_NODE_PORT ?? 8181);
-  const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync2(process.env.YED1Z_NODE_CONFIG, "utf8")) : {};
+  const config = process.env.YED1Z_NODE_CONFIG ? JSON.parse(readFileSync3(process.env.YED1Z_NODE_CONFIG, "utf8")) : {};
   if (process.env.YED1Z_REQUIRE_PRESSURE_GUARD && config.pressureGuard?.profile !== process.env.YED1Z_REQUIRE_PRESSURE_GUARD)
     throw new Error("Profilo di protezione del nodo mancante o incompatibile.");
   const server = createNodeBridge({
