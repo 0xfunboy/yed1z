@@ -243,7 +243,6 @@ export function loadConfig(file: string): Config {
     }
     const claudeIdentities = new Set<string>();
     for (const p of cfg.providers) {
-        if (p.loadProbe) validateLoadProbe(p.loadProbe);
         if (p.residency) validateResidency(p,cfg);
         if (p.maxConcurrent !== undefined) p.maxConcurrent = integer(p.maxConcurrent, 4, 1, 16);
         if (p.maxEmbeddingChars !== undefined)
@@ -304,6 +303,7 @@ export function loadConfig(file: string): Config {
         p.nodeIds = textList(p.nodeIds);
         p.resourceGroupIds = textList(p.resourceGroupIds);
         assert(p.nodeIds.every(n => nodes.has(n)) && p.resourceGroupIds.every(g => groups.has(g)), 400, 'CONFIG', 'Risorse provider non valide.');
+        if (p.loadProbe) validateLoadProbe(p.loadProbe, p.resourceGroupIds);
     }
     for (const p of cfg.providers)
         if (p.activation) {

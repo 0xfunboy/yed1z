@@ -5,6 +5,7 @@ import { identity, listenerOwned, closedListener, sameProcess, taskIdentity, typ
 import { NodeAdmission, NodeAdmissionError, type NodeJob } from './node-admission.ts';
 import { engineModelStatus } from './adapters/engine-model-status.ts';
 import { pinnedFetch, readJSON, record } from './adapters/http-utils.ts';
+import { nodeSecret } from './node-secret.ts';
 /** Adapter for the two fixed privileged actions of the installed aireward HTTPServer. */
 export interface NativeAdmissionConfig {
     port: number;
@@ -16,6 +17,7 @@ export interface NativeAdmissionConfig {
         models: Array<{
             aliases: string[];
             modelsUrl: string;
+            modelsSecretFile?: string;
             expected: string;
         }>;
     };
@@ -39,10 +41,11 @@ function localUrl(raw: string): URL {
         throw new Error('Native observations require fixed loopback URLs.');
     return url;
 }
-async function read(url: URL, signal: AbortSignal): Promise<Record<string, unknown> | undefined> {
+async function read(url: URL, signal: AbortSignal, modelsSecretFile?: string): Promise<Record<string, unknown> | undefined> {
     const scope = AbortSignal.any([signal, AbortSignal.timeout(2500)]);
     try {
-        const r = await pinnedFetch(url, { signal: scope });
+        const headers = modelsSecretFile === undefined ? undefined : { authorization: 'Bearer ' + nodeSecret(modelsSecretFile) };
+        const r = await pinnedFetch(url, { signal: scope, headers });
         if (!r.ok) {
             await r.body?.cancel();
             return;
@@ -54,7 +57,8 @@ async function read(url: URL, signal: AbortSignal): Promise<Record<string, unkno
     }
 }
 const contains = (data: Record<string, unknown> | undefined, expected: string) => Array.isArray(data?.data) && data.data.some(raw => record(raw).id === expected && engineModelStatus(raw) === 'ready');
-export function nativeAdmissionServer(admission: NodeAdmission, config: NativeAdmissionConfig) {
+export function nativeAdmissionServer(admission: NodeAdmission, config: NativeAdmissionConfig,
+    authorize?: (job: NodeJob, action: Action, signal: AbortSignal) => Promise<void>) {
     const key = process.env[config.tokenEnv], confirmMs = config.confirmMs ?? 300000;
     if (!key || key.length < 32 || !Number.isSafeInteger(config.port) || config.port < 1 || config.port > 65535 || !config.resources.length ||
         config.resources.some(id => !admission.resources.some(r => r.id === id)) || !config.control?.models?.length ||
@@ -109,7 +113,7 @@ export function nativeAdmissionServer(admission: NodeAdmission, config: NativeAd
                     worker.before.every(p => !sameProcess(p, identity(p.pid))) && models.every(m => closedListener(Number(m.url.port))))
                     return true;
             }
-            else if (model && candidate && (warm || worker.before.every(p => !sameProcess(p, identity(p.pid)))) && listenerOwned(Number(model.url.port), candidate) && contains(await read(model.url, sig), model.expected))
+            else if (model && candidate && (warm || worker.before.every(p => !sameProcess(p, identity(p.pid)))) && listenerOwned(Number(model.url.port), candidate) && contains(await read(model.url, sig, model.modelsSecretFile), model.expected))
                 return true;
             try {
                 await delay(200, undefined, { signal: sig });
@@ -194,6 +198,37 @@ export function nativeAdmissionServer(admission: NodeAdmission, config: NativeAd
                 else {
                     const id = 'native-' + randomUUID();
                     job = admission.begin({ id, kind: 'lifecycle', source: 'native', requestDigest: digest(id + ' ' + action).toString('hex'), resources: config.resources }).job;
+                    // A delegated /parent already passed the bridge gate. A
+                    // direct control request needs its own fresh physical check
+                    // while it holds the very same exclusive reservation.
+                    try {
+                        // The native handler has not read its target yet. Do
+                        // not start a switch we would be unable to attest.
+                        if (action === 'switch') for (const m of models)
+                            if (m.modelsSecretFile !== undefined) nodeSecret(m.modelsSecretFile);
+                        if (authorize) {
+                            const disconnected = new AbortController();
+                            const cancel = () => disconnected.abort();
+                            const signal = AbortSignal.any([shutdown.signal, disconnected.signal, AbortSignal.timeout(3000)]);
+                            if (res.destroyed) cancel();
+                            signal.throwIfAborted();
+                            let refuse!: () => void;
+                            const aborted = new Promise<never>((_, reject) => { refuse = () => reject(signal.reason); });
+                            res.once('close', cancel);
+                            signal.addEventListener('abort', refuse, { once: true });
+                            try { await Promise.race([authorize(job, action, signal), aborted]); }
+                            finally {
+                                res.removeListener('close', cancel);
+                                signal.removeEventListener('abort', refuse);
+                            }
+                            signal.throwIfAborted();
+                            admission.assertRunning(job);
+                        }
+                    } catch {
+                        admission.settle(id, 'failed', { httpStatus: 503, reason: 'Native admission refused before grant.' });
+                        reply(503, { code: 'NODE_BUSY' });
+                        return;
+                    }
                 }
                 const id = job.id;
                 const w: Worker = { pid, tid, start: body.start, action, before };
@@ -201,7 +236,7 @@ export function nativeAdmissionServer(admission: NodeAdmission, config: NativeAd
                 if (action === 'switch')
                     for (const m of models) {
                         const owner = before.find(p => listenerOwned(Number(m.url.port), p));
-                        if (owner && contains(await read(m.url, shutdown.signal), m.expected))
+                        if (owner && contains(await read(m.url, shutdown.signal, m.modelsSecretFile), m.expected))
                             w.previous = { model: m.expected, owner };
                     }
                 admission.snapshot();

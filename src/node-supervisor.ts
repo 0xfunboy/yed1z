@@ -15,7 +15,7 @@ type Target = typeof targets[number];
 /** No native endpoint or alternate mount can opt out of the physical pair. */
 export function validateDomain(options: NodeBridgeOptions) {
     const config = options.pressureGuard;
-    if (config === undefined) return;
+    if (config === undefined || config.profile==='rtx-3090-v1') return;
     const admission = options.admission;
     const ids = ['strix01-memory','strix02-memory'];
     const pair = (groups?: string[]) => !!groups && groups.length === 2 && ids.every(id => groups.includes(id));
@@ -65,7 +65,7 @@ export class NodeSupervisor {
         }
         return state;
     }
-    async observe() { return this.sample(false); }
+    async observe() { return { ...await this.sample(false), profile:this.config.profile }; }
     async authorize(job: NodeJob, target: string|undefined, signal: AbortSignal) {
         const denied = (code:string) => new NodeAdmissionError(503,'NODE_BUSY','Ammissione sospesa per proteggere la memoria dei nodi ('+code+').');
         if (!targets.includes(target as Target)) throw denied('PRESSURE_TARGET');

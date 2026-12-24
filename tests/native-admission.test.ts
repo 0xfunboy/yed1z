@@ -9,6 +9,8 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createNodeBridge } from '../src/node-bridge.ts';
 import { NodeAdmission, type NodeJob } from '../src/node-admission.ts';
+import { nativeAdmissionServer } from '../src/native-admission.ts';
+import { taskIdentity } from '../src/native-process.ts';
 
 const controlSource = `from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -54,6 +56,8 @@ class Engine(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_GET(self):
         root=Path(__file__).parent
+        if (root/'api.key').exists() and self.headers.get('Authorization')!='Bearer '+(root/'api.key').read_text().strip():
+            return self.send_error(401)
         if (root/'pause-catalog').exists():
             (root/'waiting-catalog').touch()
             while not (root/'resume-catalog').exists(): time.sleep(.015)
@@ -67,17 +71,19 @@ async function waitFor<T>(probe:()=>Promise<T|undefined>):Promise<T>{
     for(let i=0;i<160;i++){const result=await probe();if(result!==undefined)return result;await delay(20);}
     throw new Error('Expected the fixture to reach an observed state');
 }
-async function fixture(t:test.TestContext){
+async function fixture(t:test.TestContext,privateEngine=false){
     const root=await mkdtemp(path.join(tmpdir(),'yed1z-control-'));const source=path.join(root,'control.py');
     await Promise.all([writeFile(source,controlSource),writeFile(path.join(root,'engine.py'),engineSource)]);
+    const modelsSecretFile=privateEngine?path.join(root,'api.key'):undefined;
+    if(modelsSecretFile)await writeFile(modelsSecretFile,'private-fixture-engine-key-for-qwen\n',{mode:0o600});
     const [rawPort,enginePort,brokerPort]=await Promise.all([freePort(),freePort(),freePort()]);
     const base='http://127.0.0.1:'+rawPort,engine='http://127.0.0.1:'+enginePort;
     const register='control-fixture-private-register-bearer',legacy='control-fixture-original-credential',admin='control-fixture-bridge-administrative-token',user='control-fixture-bridge-observer-token';
     const tokenEnv='YED1Z_NATIVE_TEST_'+brokerPort;process.env[tokenEnv]=register;
     const bridge=createNodeBridge({kind:'openai',upstream:engine+'/v1',token:user,adminToken:admin,
         admission:{statePath:path.join(root,'journal.sqlite'),resources:[{id:'gpu',capacity:1}]},
-        nativeAdmission:{port:brokerPort,tokenEnv,resources:['gpu'],confirmMs:800,control:{healthUrl:base+'/health',models:[{aliases:['m'],expected:'m',modelsUrl:engine+'/v1/models'}]}},
-        lifecycleActions:{load:{kind:'switch',spec:{switchUrl:base+'/switch',switchSecret:legacy,modelsUrl:engine+'/v1/models',expectedModel:'m',pollMs:25,timeoutMs:3000,body:{model:'m'}}},stop:{kind:'stop',spec:{url:base+'/stop',secret:legacy,healthUrl:base+'/health'}}}});
+        nativeAdmission:{port:brokerPort,tokenEnv,resources:['gpu'],confirmMs:800,control:{healthUrl:base+'/health',models:[{aliases:['m'],expected:'m',modelsUrl:engine+'/v1/models',modelsSecretFile}]}},
+        lifecycleActions:{load:{kind:'switch',spec:{switchUrl:base+'/switch',switchSecret:legacy,modelsUrl:engine+'/v1/models',expectedModel:'m',modelsSecretFile,pollMs:25,timeoutMs:3000,body:{model:'m'}}},stop:{kind:'stop',spec:{url:base+'/stop',secret:legacy,healthUrl:base+'/health'}}}});
     const api='http://127.0.0.1:'+await address(bridge);
     const control=spawn('python3',[path.resolve('integrations/native-http/legacy_entry.py'),source],{detached:true,stdio:'ignore',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1',FIXTURE_ROOT:root,CONTROL_PORT:String(rawPort),ENGINE_PORT:String(enginePort),YED1Z_NATIVE_CONTROL_PATH:source,YED1Z_NATIVE_ADMISSION_PORT:String(brokerPort),YED1Z_NATIVE_ADMISSION_TOKEN:register,YED1Z_LIFECYCLE_TOKEN:legacy}});
     const exit=once(control,'exit');
@@ -93,6 +99,71 @@ async function fixture(t:test.TestContext){
     function idOf(response:Response){const id=response.headers.get('x-yed1z-job-id');assert.ok(id);assert.equal(response.headers.get('x-yed1z-node-generation'),String(bridge.admission.generation));return id;}
     return {root,raw,managed,receipt,idOf,bridge};
 }
+
+test('engine file credential is used both to identify a warm native worker and attest a cold delegated switch',async t=>{
+    const f=await fixture(t,true);
+    const started=await f.managed('load','load-private');
+    assert.equal(started.status,200);
+    await f.receipt('load-private','completed');
+    const warm=await f.raw('/switch','m');
+    assert.equal(warm.status,200);
+    await f.receipt(f.idOf(warm),'completed');
+    assert.doesNotMatch(JSON.stringify(f.bridge.admission.jobs()),/api\.key|private-fixture/);
+});
+
+test('a missing key refuses a direct switch before the worker can change the engine',async t=>{
+    const f=await fixture(t,true);
+    await rm(path.join(f.root,'api.key'));
+    const denied=await f.raw('/switch','fail-after-effect');
+    assert.equal(denied.status,503);
+    await assert.rejects(readFile(path.join(f.root,'effect')),{code:'ENOENT'});
+    assert.equal(f.bridge.admission.jobs('failed').length,1);
+    assert.equal(f.bridge.admission.snapshot().capacity,1);
+    assert.equal((await f.raw('/stop')).status,200);
+});
+
+test('physical veto checks direct native grants under reservation and never rechecks a parent delegation',async t=>{
+    const admission=new NodeAdmission(':memory:',[{id:'gpu',capacity:1}]);
+    const tokenEnv='YED1Z_TEST_NATIVE_VETO', key='fixture-private-broker-registration-only';
+    process.env[tokenEnv]=key;
+    const url='http://127.0.0.1:'+await freePort();
+    const attempts:string[]=[];
+    let active=0,underLease=false;
+    const native=nativeAdmissionServer(admission,{port:await freePort(),tokenEnv,resources:['gpu'],
+        control:{healthUrl:url+'/health',models:[{aliases:['m'],expected:'m',modelsUrl:url+'/v1/models'}]}},
+        async(job,action,signal)=>{
+            signal.throwIfAborted();
+            attempts.push(action);
+            active=admission.snapshot().activeRequests;
+            underLease=admission.get(job.id)?.status==='running' && job.source==='native';
+            throw new Error('do not expose the diagnostic');
+        });
+    const broker='http://127.0.0.1:'+await address(native.server);
+    t.after(async()=>{await close(native.server);admission.close();delete process.env[tokenEnv];});
+    const pid=process.pid, start=taskIdentity(pid,pid);
+    const post=(route:string,action:string,delegation?:string)=>fetch(broker+route,{
+        method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},
+        body:JSON.stringify({action,delegation,pid,tid:pid,start,enginePids:[]}),signal:AbortSignal.timeout(3000)});
+    for (const action of ['switch','stop']) {
+        const denied=await post('/begin',action);
+        assert.equal(denied.status,503);
+        assert.deepEqual(await denied.json(),{code:'NODE_BUSY'});
+        assert.equal(active,1);
+        assert.equal(underLease,true);
+        assert.equal(admission.snapshot().activeRequests,0);
+        assert.equal(admission.snapshot().uncertainRequests,0);
+    }
+    assert.equal(admission.jobs('failed').length,2);
+    assert.doesNotMatch(JSON.stringify(admission.jobs()),/diagnostic/);
+    const parent=admission.begin({kind:'lifecycle',requestDigest:'a'.repeat(64)}).job;
+    const delegation=native.delegate(parent,'switch',url+'/switch');
+    const allowed=await post('/parent','switch',delegation);
+    assert.equal(allowed.status,200);
+    assert.equal((await allowed.json()).id,parent.id);
+    assert.deepEqual(attempts,['switch','stop']);
+    native.revoke(parent);
+    admission.settle(parent.id,'cancelled');
+});
 
 test('legacy and managed lifecycle share a physical reservation and publish correlated receipts',async t=>{
     const f=await fixture(t);

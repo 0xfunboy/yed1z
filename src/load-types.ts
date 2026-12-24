@@ -1,3 +1,5 @@
+export type PressureProfile = 'rtx-3090-v1' | 'dual-strix-v1';
+
 /** Config-only read endpoint. Never accepted from a chat message or web client. */
 export interface LoadProbe {
     kind: 'llama-slots' | 'json';
@@ -5,6 +7,8 @@ export interface LoadProbe {
     capacity?: number;
     timeoutMs?: number;
     maxAgeMs?: number;
+    /** Require the physical admission domain on every measurement. */
+    pressureProfile?: PressureProfile;
     /** Environment variable resolved only on the coordinator. Never returned as a secret. */
     secretEnv?: string;
 }
@@ -18,7 +22,10 @@ export interface ProviderLoadObservation {
     capacity?: number;
     residentModel?: string;
     uncertainRequests?: number;
+    pressureProfile?: PressureProfile;
     protection?: string;
+    /** A cold start veto on just this route. The shared hardware may be healthy. */
+    switchProtection?: string;
     observedAt?: string;
     lastAttemptAt: string;
     expiresAt?: string;
@@ -28,5 +35,6 @@ export interface ProviderLoadObservation {
 export interface LoadProbeTarget {
     id: string;
     enabled?: boolean;
+    activation?: {expectedModel:string|string[]};
     loadProbe?: LoadProbe;
 }

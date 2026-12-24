@@ -25,6 +25,106 @@ async function http(t: test.TestContext, listener: RequestListener) {
 }
 const target = (url: string, overrides: Partial<LoadProbe> = {}): LoadProbeTarget => ({ id: 'engine', loadProbe: { kind: 'json', url, ...overrides } });
 
+function bridgeLoad(profile: 'rtx-3090-v1' | 'dual-strix-v1', reason = 'OK') {
+    const rtx = profile === 'rtx-3090-v1';
+    const nodes = rtx ? ['aireward-llm'] : ['01-EVO-X3', '02-EVO-X3'];
+    const groups = rtx ? ['cuda3090-memory'] : ['strix01-memory', 'strix02-memory'];
+    return {
+        protocol: 'yed1z-node/1', scope: 'registered-ingress', ok: true, durable: true, generation: 1,
+        activeRequests: 0, queuedRequests: 0, uncertainRequests: 0, capacity: reason === 'OK' ? 1 : 0,
+        resources: groups.map(id => ({ id, capacity: 1, active: 0, quarantined: false })),
+        pressure: { profile, ok: reason === 'OK', reason, nodes: nodes.map(node => ({ node, detail: 'private-sample' })) }
+    };
+}
+
+test('a protected probe rejects a legacy tunnel, mismatched domain and contradictory proof of capacity', async t => {
+    const rtx = bridgeLoad('rtx-3090-v1'), strix = bridgeLoad('dual-strix-v1');
+    let payload: unknown = rtx;
+    const url = await http(t, (_req, res) => res.end(JSON.stringify(payload)));
+    const provider = target(url, { pressureProfile: 'rtx-3090-v1' });
+    const dual = target(url, { pressureProfile: 'dual-strix-v1' });
+    const ok = await sampleProviderLoad(provider, signal());
+    assert.equal(ok.status, 'available');
+    assert.ok(!JSON.stringify(ok).includes('private-sample'));
+    assert.equal(currentLoad(ok, dual.loadProbe!)?.status, 'unknown');
+    const legacy = await sampleProviderLoad(target(url), signal());
+    assert.equal(currentLoad(legacy, provider.loadProbe!)?.status, 'unknown');
+    assert.throws(() => validateLoadProbe({ ...provider.loadProbe!, kind: 'llama-slots' }));
+    assert.throws(() => validateLoadProbe({ ...provider.loadProbe!, pressureProfile: 'other' as never }));
+    assert.throws(() => validateLoadProbe(provider.loadProbe!, ['strix01-memory']));
+    for (const bad of [strix, { activeRequests: 0, capacity: 1 }, { ...rtx, pressure: undefined },
+        { ...rtx, protocol: undefined }, { ...rtx, capacity: undefined }, { ...rtx, durable: false },
+        { ...rtx, resources: [] }, { ...rtx, resources: strix.resources.slice(0, 1) },
+        { ...rtx, resources: [{ ...rtx.resources[0], active: 1 }] },
+        { ...rtx, pressure: { ...rtx.pressure, nodes: [{ node: 'other' }] } },
+        { ...rtx, pressure: { ...rtx.pressure, nodes: [] } },
+        { ...rtx, pressure: { ...rtx.pressure, reason: 'PRESSURE_CUDA_FOREIGN' } },
+        { ...rtx, pressure: { ...rtx.pressure, ok: false, reason: 'PRESSURE_CUDA_VRAM' } }]) {
+        payload = bad;
+        const load = await sampleProviderLoad(provider, signal());
+        assert.equal(load.status, 'unknown');
+        assert.equal(load.capacity, undefined);
+        assert.equal(load.activeRequests, undefined);
+    }
+    payload = strix;
+    assert.equal((await sampleProviderLoad(dual, signal())).status, 'available');
+    payload = { ...strix, pressure: { ...strix.pressure, nodes: strix.pressure.nodes.toReversed() } };
+    assert.equal((await sampleProviderLoad(dual, signal())).status, 'unknown');
+    payload = { ...rtx, capacity: 0, pressure: { ...rtx.pressure, ok: false, reason: 'PRESSURE_CUDA_SAMPLE', nodes: [] } };
+    const veto = await sampleProviderLoad(provider, signal());
+    assert.equal(veto.status, 'busy');
+    assert.match(veto.reason, /aireward-llm/);
+});
+
+test('an RTX pressure veto covers every GPU route while healthy Strix remains available, and vice versa', async t => {
+    let gpu = bridgeLoad('rtx-3090-v1', 'PRESSURE_CUDA_FOREIGN'), dual = bridgeLoad('dual-strix-v1');
+    const url = await http(t, (req, res) => res.end(JSON.stringify(req.url === '/gpu' ? gpu : dual)));
+    const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-protected-routing-'));
+    const store = new Store(directory);
+    t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+    const owner = store.createUser('Operator', 'admin').user;
+    const config = defaultConfig();
+    config.providers = ['gpu-a', 'gpu-b', 'dual'].map(id => ({
+        id, label: id, kind: 'openai-compatible', enabled: true, baseUrl: url,
+        nodeIds: id === 'dual' ? ['strix01', 'strix02'] : ['aireward'],
+        resourceGroupIds: id === 'dual' ? ['strix01-memory', 'strix02-memory'] : ['cuda3090-memory'],
+        loadProbe: id === 'gpu-b' ? undefined : { kind: 'json', url: url + (id === 'dual' ? '/dual' : '/gpu'),
+            pressureProfile: id === 'dual' ? 'dual-strix-v1' : 'rtx-3090-v1' },
+        models: [{ model: id, label: id, capabilities: ['chat'] }]
+    }));
+    const scheduler = new Scheduler(config.resourceGroups), catalog = new Catalog(store, config, scheduler);
+    catalog.seed(owner);
+    for (const account of catalog.accounts(owner)) store.put('account', { ...account, status: 'ready' });
+    const router = new RouteRouter(catalog);
+    const routes = Object.fromEntries(catalog.models(owner).map(route => [route.providerId, route.id]));
+    const options = { user: owner, purpose: 'chat' as const, preferredRouteId: routes['gpu-b'] };
+    await catalog.loadMonitor.refresh(config.providers, signal());
+    for (const id of ['gpu-a', 'gpu-b']) {
+        const row = router.availability(owner).find(row => row.routeId === routes[id]);
+        assert.equal(row?.status, 'busy');
+        assert.match(row!.reason, /esterno.*RTX 3090/);
+    }
+    await assert.rejects(router.reserve({ ...options, signal: signal(), maxWaitMs: 0 }), code('EXTERNAL_BUSY'));
+    const first = await router.reserve({ ...options, alternativeRouteIds: [routes.dual], strategy: 'auto', signal: signal() });
+    assert.equal(first.route.id, routes.dual);
+    first.release();
+    gpu = bridgeLoad('rtx-3090-v1');
+    dual = bridgeLoad('dual-strix-v1', 'PRESSURE_PSI');
+    await catalog.loadMonitor.refresh(config.providers, signal());
+    const second = await router.reserve({ ...options, preferredRouteId: routes.dual, alternativeRouteIds: [routes['gpu-a']], strategy: 'auto', signal: signal() });
+    assert.equal(second.route.id, routes['gpu-a']);
+    second.release();
+    // Only the large model now lacks headroom. It must not strand the
+    // resident on the same GPU behind a physical veto of its own.
+    config.providers[0].activation={expectedModel:'gpu-a',modelsUrl:url+'/models'};
+    Object.assign(gpu.pressure,{blockedSwitches:[{model:'gpu-a',reason:'PRESSURE_RAM'}]});
+    await catalog.loadMonitor.refresh(config.providers, signal());
+    assert.equal(router.availability(owner).find(row=>row.routeId===routes['gpu-a'])?.status,'busy');
+    const warm=await router.reserve({...options,signal:signal(),maxWaitMs:200});
+    assert.equal(warm.route.id,routes['gpu-b']);
+    warm.release();
+});
+
 test('JSON load probes preserve measured zeros, unknown optional counters and explicit saturation', async t => {
     let payload: unknown = { activeRequests: 0, queuedRequests: 0, capacity: 4 };
     const url = await http(t, (req, res) => { assert.equal(req.method, 'GET'); assert.equal(req.url, '/load'); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(payload)); });

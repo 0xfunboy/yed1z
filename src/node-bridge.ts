@@ -11,7 +11,11 @@ import { pinnedFetch, readBoundedText } from './adapters/http-utils.ts';
 import { speculativeCounts } from './adapters/speculative-counts.ts';
 import { collectLocalTelemetry } from './adapters/local-telemetry.ts';
 import { runProcess } from './execution/process.ts';
-import { ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
+import { CudaPressureGuard, type CudaConfig } from './cuda-pressure.ts';
+import type { readCudaHardware } from './cuda-hardware.ts';
+import { CudaSupervisor } from './cuda-supervisor.ts';
+import { nodeSecret } from './node-secret.ts';
+import { nodeEngineSpec, ensureHttpEngine, isEngineReady, waitEngineReady, stopStrataEngine, type EngineReadiness, type HttpEngineSpec, type StopEngineSpec } from './adapters/lifecycle.ts';
 import { nativeAdmissionServer, type NativeAdmissionConfig } from './native-admission.ts';
 import { NodeSupervisor, reservedCommand, validateDomain, type PressureConfig } from './node-supervisor.ts';
 import type { NodePressureGuard } from './node-pressure.ts';
@@ -22,7 +26,7 @@ const ollama = new Map([['/api/tags','GET'],['/api/show','POST'],['/api/chat','P
 const digest = (input: string) => createHash('sha256').update(input).digest();
 const hash = (input: string | Buffer) => createHash('sha256').update(input).digest('hex');
 export type NodeLifecycleAction = ({ kind: 'switch'; spec: HttpEngineSpec } | { kind: 'stop'; spec: StopEngineSpec } | {kind:'recipe'; argv:string[]; cwd:string; readiness:EngineReadiness}) & { resources?: string[] };
-interface EngineUpstream { upstream:string; secretEnv?:string; resources?:string[] }
+interface EngineUpstream { upstream:string; secretFile?:string; secretEnv?:string; resources?:string[] }
 export interface NodeBridgeOptions {
     upstream: string;
     token: string;
@@ -37,7 +41,7 @@ export interface NodeBridgeOptions {
     /** Each mount keeps its own catalog while sharing a single durable admission journal. */
     engineMounts?: Record<string, EngineUpstream>;
     nativeAdmission?: NativeAdmissionConfig;
-    pressureGuard?: PressureConfig;
+    pressureGuard?: PressureConfig | CudaConfig;
     lifecycleActions?: Record<string, NodeLifecycleAction>;
     timeoutMs?: number;
 }
@@ -184,7 +188,16 @@ async function assertIdleEngine(mount:string, selected:URL, secret:string|undefi
     }
 }
 
-export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePressureGuard, 'check'>) {
+function upstreamKey(item:EngineUpstream) {
+    if (item.secretFile!==undefined) {
+        const url=endpoint(item.upstream);
+        if (url.protocol!=='http:' || url.hostname!=='127.0.0.1' || !url.port || item.secretEnv!==undefined)
+            throw new Error('La credenziale privata del nodo richiede un motore locale.');
+        return nodeSecret(item.secretFile);
+    }
+    return item.secretEnv?process.env[item.secretEnv]:undefined;
+}
+export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePressureGuard, 'check'>, hardware?:typeof readCudaHardware) {
     validateDomain(options);
     if (!['openai', 'ollama'].includes(options.kind)) throw new Error('Protocollo nodo non valido.');
     const upstream = endpoint(options.upstream);
@@ -192,16 +205,19 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
     if (options.adminToken !== undefined && (options.adminToken.length < 24 || options.adminToken === options.token)) throw new Error('La chiave di controllo deve essere distinta e avere almeno 24 caratteri.');
     if (Object.keys(options.lifecycleActions ?? {}).some(id => !/^[A-Za-z0-9_-]{1,80}$/.test(id))) throw new Error('ID ricetta nodo non valido.');
     if (Object.keys(options.engineMounts ?? {}).some(id=>!/^[-a-zA-Z0-9_]{1,80}$/.test(id))) throw new Error('ID mount del nodo non valido.');
-    for (const item of [...Object.values(options.modelUpstreams ?? {}),...Object.values(options.engineMounts ?? {})]) { endpoint(item.upstream); if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error('Variabile credenziale non valida.'); }
+    for (const item of [...Object.values(options.modelUpstreams ?? {}),...Object.values(options.engineMounts ?? {})]) { endpoint(item.upstream); if (item.secretFile!==undefined) upstreamKey(item); if (item.secretEnv && !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(item.secretEnv)) throw new Error('Variabile credenziale non valida.'); }
     for (const action of Object.values(options.lifecycleActions ?? {})) if (action.kind==='recipe' && (!Array.isArray(action.argv) || !action.argv.length || !path.isAbsolute(action.argv[0]) || !path.isAbsolute(action.cwd) || !action.readiness?.expectedModel)) throw new Error('Ricetta locale e readiness del nodo non valide.');
     const timeoutMs = options.timeoutMs ?? 600000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 3600000) throw new Error('Timeout nodo non valido.');
     const expected = digest('Bearer ' + options.token), admin = options.adminToken ? digest('Bearer ' + options.adminToken) : undefined;
     const routes = options.kind === 'openai' ? openAI : ollama;
+    const cudaGuard=options.pressureGuard?.profile==='rtx-3090-v1' ? new CudaPressureGuard(options,hardware) : undefined;
     const admission = new NodeAdmission(options.admission?.statePath, options.admission?.resources);
-    const supervisor = options.pressureGuard && new NodeSupervisor(admission, options.pressureGuard, guard);
+    const supervisor = options.pressureGuard?.profile==='dual-strix-v1' ? new NodeSupervisor(admission, options.pressureGuard, guard) : undefined;
+    const cuda=cudaGuard && new CudaSupervisor(admission,cudaGuard);
+    const protectedNode=cuda ?? supervisor;
     let incoming = 0;
-    const native=options.nativeAdmission && nativeAdmissionServer(admission,options.nativeAdmission);
+    const native=options.nativeAdmission && nativeAdmissionServer(admission,options.nativeAdmission,cuda && ((j,a,s)=>cuda.authorize(j,a,s)));
     const active = new Map<string, AbortController>();
     const monitors = new Map<string, {job:NodeJob; sample:()=>Promise<number|undefined>}>();
     const server = createServer(async (req, res) => {
@@ -223,12 +239,14 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
             if (req.method === 'GET' && (req.url === '/health' || req.url === '/load')) {
                 const id = req.headers['x-yed1z-observe-job'];
                 const monitor = req.url==='/load' && typeof id==='string' && monitors.get(id);
-                const [generated,pressure] = await Promise.all([monitor ? monitor.sample() : undefined, supervisor?.observe()]);
+                const [generated,pressure] = await Promise.all([monitor ? monitor.sample() : undefined, protectedNode?.observe()]);
                 const current = admission.snapshot();
                 const inference = monitor && monitors.get(monitor.job.id)===monitor && admission.get(monitor.job.id)?.status==='running'
                     ? {id:monitor.job.id,generation:monitor.job.generation,running:true,generated} : undefined;
                 json({ ok:true,kind:options.kind,scope:'registered-ingress',...current,inference,pressure,
-                    ...(pressure && !pressure.ok ? {capacity:0} : {}) });
+                    ...(pressure && !pressure.ok ? {capacity:0} : {}),
+                    ...(pressure?.profile==='rtx-3090-v1' && pressure.ok && pressure.nodes[0]?.resident && !current.uncertainRequests
+                        ? {residentModel:pressure.nodes[0].resident} : {}) });
                 return;
             }
             if (req.method === 'GET' && req.url === '/telemetry') { json(await collectLocalTelemetry(signal)); return; }
@@ -271,11 +289,25 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
                 job = result.job; active.set(job.id, controller);
                 res.setHeader('X-Yed1z-Job-Id', job.id); res.setHeader('X-Yed1z-Node-Generation', admission.generation);
                 if (supervisor) await supervisor.authorize(job,actionRoute[1],signal);
+                if (cuda && action.kind!=='recipe') await cuda.authorize(job,action.kind,signal,
+                    action.kind==='switch' ? String(action.spec.expectedModel):undefined);
                 let nativeDispatched = false;
                 if (action.kind === 'switch') {
-                    beforeDispatch = false;
-                    const token=native?.delegate(job,'switch',action.spec.switchUrl);
-                    await ensureHttpEngine(token?{...action.spec,switchSecret:token,switchSecretEnv:undefined,lifecycleSecretEnv:undefined}:action.spec,signal, phase => { if (token && phase === 'switching') nativeDispatched = true; });
+                    const lease=job;
+                    const token=native?.delegate(lease,'switch',action.spec.switchUrl);
+                    const spec=nodeEngineSpec(token?{...action.spec,switchSecret:token,switchSecretEnv:undefined,lifecycleSecretEnv:undefined}:action.spec);
+                    if (cuda) {
+                        // Readiness can block for seconds. Sample again at the actual
+                        // handoff and only then cross the ambiguous-dispatch boundary.
+                        await ensureHttpEngine(spec,signal,undefined,{
+                            shutdown:signal,
+                            beforeDispatch:()=>cuda.authorize(lease,'switch',signal,String(spec.expectedModel)),
+                            onDispatch() { beforeDispatch=false; nativeDispatched=true; }
+                        });
+                    } else {
+                        beforeDispatch=false;
+                        await ensureHttpEngine(spec,signal,phase=>{ if (token && phase==='switching') nativeDispatched=true; });
+                    }
                 } else if (action.kind==='stop') {
                     beforeDispatch = false;
                     const token=native?.delegate(job,'stop',action.spec.url);
@@ -307,8 +339,8 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
             const mutating = req.method === 'POST' && route !== '/api/show';
             if (mutating) {
                 attempt = typeof req.headers['x-yed1z-job-id'] === 'string' ? req.headers['x-yed1z-job-id'] : undefined;
-                if (supervisor) {
-                    if (!mount) throw new NodeAdmissionError(400,'NODE_TARGET','Seleziona un motore registrato.');
+                if (protectedNode) {
+                    if (supervisor && !mount) throw new NodeAdmissionError(400,'NODE_TARGET','Seleziona un motore registrato.');
                     if (incoming >= 4) {
                         res.setHeader('Connection','close');
                         throw new NodeAdmissionError(503,'NODE_BUSY','Troppe richieste contemporanee al nodo.');
@@ -319,25 +351,30 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
             }
             const payload = await body(req, req.method === 'GET' ? 0 : undefined);
             let selected=mount?endpoint(mount.upstream):upstream;
-            let secret=mount?(mount.secretEnv?process.env[mount.secretEnv]:undefined):options.upstreamToken;
+            let secret=mount?upstreamKey(mount):options.upstreamToken;
             let resources=mount?.resources ?? options.inferenceResources;
             if (mount?.secretEnv && !secret) throw new NodeAdmissionError(503,'NODE_CONFIG','Credenziale del motore configurato non disponibile.');
             if (mutating) {
                 const parsed = JSON.parse(payload.toString('utf8'));
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new NodeAdmissionError(400, 'NODE_BODY', 'Richiesta modello non valida.');
-                if (supervisor && mounted) {
-                    const recipe = options.lifecycleActions?.[mounted[1]];
+                if (protectedNode) {
                     if ((parsed.n !== undefined && parsed.n !== 1) || (parsed.best_of !== undefined && parsed.best_of !== 1))
                         throw new NodeAdmissionError(400,'NODE_BATCH','Il nodo consente una generazione per prenotazione.');
+                }
+                if (supervisor && mounted) {
+                    const recipe = options.lifecycleActions?.[mounted[1]];
                     if (recipe?.kind !== 'recipe' || parsed.model !== recipe.readiness.expectedModel)
                         throw new NodeAdmissionError(400,'NODE_TARGET','Il modello richiesto non corrisponde al motore selezionato.');
                 }
                 const configured = !mount && typeof parsed.model === 'string' && options.modelUpstreams && Object.hasOwn(options.modelUpstreams, parsed.model) ? options.modelUpstreams[parsed.model] : undefined;
-                if (configured) { selected = endpoint(configured.upstream); resources = configured.resources ?? resources; secret = configured.secretEnv ? process.env[configured.secretEnv] : undefined; if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, 'NODE_CONFIG', 'Credenziale del motore configurato non disponibile.'); }
+                if (configured) { selected = endpoint(configured.upstream); resources = configured.resources ?? resources; secret = upstreamKey(configured); if (configured.secretEnv && !secret) throw new NodeAdmissionError(503, 'NODE_CONFIG', 'Credenziale del motore configurato non disponibile.'); }
+                const cudaTarget=cudaGuard?.model(selected,parsed.model);
+                if (cuda && !cudaTarget) throw new NodeAdmissionError(400,'NODE_TARGET','Il modello richiesto non corrisponde al motore CUDA selezionato.');
                 const result = admission.begin({ id: attempt,
                     requestDigest: hash(selected.href + '\n' + route + '\n' + payload.toString('utf8')), kind: /\/embed(?:dings)?$/.test(route) ? 'embedding' : 'inference', resources, expectedGeneration: generation(req, options.admission?.requireGeneration === true) });
                 if (result.duplicate) { fail(409, 'NODE_JOB_EXISTS', 'Operazione già registrata: consulta la ricevuta; nessun reinvio.', { job: result.job }); return; }
                 job = result.job; active.set(job.id, controller);
+                if (cuda) await cuda.authorize(job,'inference',signal,cudaTarget?.expected);
                 if (supervisor && mounted) {
                     await supervisor.authorize(job,mounted[1],signal);
                     await assertIdleEngine(mounted[1],selected,secret,signal);
@@ -421,13 +458,17 @@ export function createNodeBridge(options: NodeBridgeOptions, guard?: Pick<NodePr
             if (job) {monitors.delete(job.id);active.delete(job.id);native?.revoke(job);}
         }
     });
-    if (supervisor) {
+    if (protectedNode) {
         server.requestTimeout = 15000;
         server.headersTimeout = 10000;
         server.maxConnections = 128;
-        server.once('listening',() => supervisor.start());
+        server.once('listening',() => {
+            supervisor?.start();
+            const stop=options.lifecycleActions?.stop;
+            if (cuda && native && stop?.kind==='stop') cuda.start(native,stop.spec);
+        });
     }
-    server.on('close', () => { supervisor?.close(); for (const controller of active.values()) controller.abort(); admission.close(); });
+    server.on('close', () => { supervisor?.close(); cuda?.close(); for (const controller of active.values()) controller.abort(); admission.close(); });
     if (native) {
         server.once('listening',()=>native.server.listen(options.nativeAdmission!.port,'127.0.0.1'));
         native.server.once('error',()=>{server.close();server.closeAllConnections();});

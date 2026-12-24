@@ -249,8 +249,13 @@ export class RouteRouter {
                 continue;
             }
             const exclusive = (configured.id === providerId ? hardware : shared).some(group => this.catalog.scheduler.groups.get(group)?.capacity === 1);
-            if (load && load.status !== 'stale' && load.observedAt && ((exclusive && (load.activeRequests ?? 0) > 0) || load.status === 'busy'))
-                return { code: 'EXTERNAL_BUSY', status: 'busy', load, reason: load.protection ? load.reason : 'Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione.' };
+            // A veto on a different cold recipe is not a veto on the device.
+            // Active leases and queue or physical pressure always take priority.
+            const siblingSwitch = configured.id !== providerId && load?.switchProtection &&
+                !load.protection && !load.queuedRequests && load.capacity === 1;
+            if (load && load.status !== 'stale' && load.observedAt &&
+                ((exclusive && (load.activeRequests ?? 0) > 0) || (load.status === 'busy' && !siblingSwitch)))
+                return { code: 'EXTERNAL_BUSY', status: 'busy', load, reason: load.protection || load.switchProtection ? load.reason : 'Le risorse condivise segnalano richieste attive o in coda: attendo prima di una nuova ammissione.' };
             if (!load || load.status === 'unknown' || load.status === 'stale') unknown ??= {
                 code: 'LOAD_UNAVAILABLE', status: 'unavailable', load,
                 reason: load?.status === 'stale' ? 'Il dato di carico del motore è scaduto; attendo una nuova verifica.' : 'Il carico del motore configurato non è verificabile; attendo il probe prima di usare o commutare le risorse.'

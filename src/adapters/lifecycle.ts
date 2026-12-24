@@ -2,6 +2,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { AdapterError, pinnedFetch, readJSON, record } from './http-utils.ts';
 import { engineModelStatus, type EngineModelStatus } from './engine-model-status.ts';
+import { nodeSecret } from '../node-secret.ts';
+
+// Only the node bridge can mark a recipe as local. A JSON field in a
+// coordinator configuration or an API request cannot grant file access.
+const localReadiness = Symbol('node-engine-readiness');
 
 export interface EngineReadiness {
   /** Direct engine /v1/models URL, never a node-agent static catalog. */
@@ -9,8 +14,13 @@ export interface EngineReadiness {
   expectedModel: string | string[];
   modelsSecret?: string;
   modelsSecretEnv?: string;
+  modelsSecretFile?: string;
+  [localReadiness]?: boolean;
   timeoutMs?: number;
   pollMs?: number;
+}
+export function nodeEngineSpec<T extends EngineReadiness>(spec: T): T {
+  return { ...spec, [localReadiness]: true };
 }
 export interface HttpEngineSpec extends EngineReadiness {
   /** Operator-configured lifecycle endpoint, called at most once under an exclusive resource lease. */
@@ -28,6 +38,7 @@ export interface HttpEngineSpec extends EngineReadiness {
 export interface StopEngineSpec { url: string; healthUrl: string; secret?: string; secretEnv?: string; healthSecret?: string; healthSecretEnv?: string; nodeProtocol?: boolean; operationId?: string; }
 interface LifecycleControl {
   shutdown?: AbortSignal;
+  beforeDispatch?(): Promise<void>;
   onDispatch(): void;
 }
 
@@ -70,6 +81,13 @@ function configuredSecret(secret?: string, environment?: string): string | undef
 }
 /** Only use on the configured direct engine or its same-origin metrics endpoint. */
 export function engineObservationHeaders(spec: EngineReadiness): Record<string, string> {
+  if (spec.modelsSecretFile !== undefined) {
+    const target = url(spec.modelsUrl);
+    if (!spec[localReadiness] || target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port ||
+        spec.modelsSecret !== undefined || spec.modelsSecretEnv !== undefined)
+      throw new AdapterError('Engine file credentials require a local node readiness endpoint.');
+    return auth(nodeSecret(spec.modelsSecretFile));
+  }
   return auth(configuredSecret(spec.modelsSecret, spec.modelsSecretEnv));
 }
 function switchCredential(spec: HttpEngineSpec): string | undefined {
@@ -199,6 +217,7 @@ export async function ensureHttpEngine(spec: HttpEngineSpec, signal: AbortSignal
         'x-yed1z-node-generation':String(spec.residency.generation), 'x-yed1z-job-id':spec.operationId ?? randomUUID(),
         'x-yed1z-residency-revision':String(spec.residency.revision), 'x-yed1z-residency-groups':spec.residency.groups.join(',')
       } : spec.nodeProtocol ? await nodeHeaders(switchUrl, secret, scoped, spec.operationId) : {};
+      if (control?.beforeDispatch) await control.beforeDispatch();
       scoped = window.dispatch();
       const response = await pinnedFetch(switchUrl, { method: 'POST', body: serialized, headers: { ...auth(secret), ...headers, 'content-type': 'application/json' }, signal: scoped });
       if (!response.ok) {
