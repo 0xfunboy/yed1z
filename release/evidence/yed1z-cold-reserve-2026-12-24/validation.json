@@ -6,7 +6,7 @@
   "vsixBytes": 2086749,
   "node": "v24.18.0",
   "scope": "cold-reserve",
-  "qualifiedAt": "2026-12-24T03:55:45+00:00",
+  "qualifiedAt": "2026-12-24T04:00:01+00:00",
   "declaredLimits": [
     "Il controller di avvio e i servizi di recupero memoria sono configurazioni operative separate dal bundle. La RTX mantiene il bridge della qualifica precedente.",
     "Nessuna prova di saturazione, di riavvio delle macchine o di inferenza a contesto massimo.",
@@ -37,7 +37,7 @@
     "sha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10"
   },
   "vsixChanged": false,
-  "liveInference": false,
+  "liveInference": true,
   "fixtures": [
     "receipt identity and generation fencing",
     "response lost before durable rollback",
@@ -56,5 +56,196 @@
       "1a818c5530b9ca58efe5bc0ef8f05abd73fde4f4c5e7175e23cbaf79264bd802  cluster-model"
     ],
     "reclaimInstallerSha256": "7219d81e142ffc0c6114961b871d3390625d4ed2c6afb6622dc71c280dd882af"
-  }
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-24T03:56:26+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "publicHealthDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "apiHealthDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "inferenceHealthDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "userKeysUnchanged": true,
+    "previous": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "preservedStrixJobs": 4013,
+    "strixGenerationBefore": 22,
+    "strixGenerationAfter": 23,
+    "strixPressure": "OK",
+    "legacyReconciled": true,
+    "routes": [
+      {
+        "providerId": "strix-qwen",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      },
+      {
+        "providerId": "cuda-deepseek1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-glm",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-qwen4",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "strix-nixlab1214",
+        "status": "busy",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1",
+        "switchProtection": "PRESSURE_COLD_NORMAL"
+      }
+    ],
+    "lanPlanner": "active"
+  },
+  "initialDeployment": {
+    "serviceActive": true,
+    "observedAt": "2026-12-24T03:49:42+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "publicHealthDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "apiHealthDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "inferenceHealthDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "userKeysUnchanged": true,
+    "previous": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "preservedStrixJobs": 4007,
+    "strixGenerationBefore": 21,
+    "strixGenerationAfter": 22,
+    "strixPressure": "OK",
+    "legacyReconciled": true,
+    "routes": [
+      {
+        "providerId": "strix-qwen",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      },
+      {
+        "providerId": "cuda-deepseek1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-glm",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-qwen4",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "strix-nixlab1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      }
+    ],
+    "lanPlanner": "active"
+  },
+  "initialCanary": {
+    "inferenceStarted": false,
+    "admissionRefusals": 6,
+    "cause": "systemd setup failure 233/RUNTIME_DIRECTORY with TasksMax=1"
+  },
+  "operatorUpgradeRequiredAtCutover": true,
+  "canary": {
+    "ok": true,
+    "credentialProfile": "funboy / modelli-locali",
+    "requestPath": "local /v1/chat/completions, pinned, SSE",
+    "publicChecks": "health and web assets",
+    "observedAt": "2026-12-24T03:59:06+00:00",
+    "generation": 23,
+    "alias": "nixlab-1214",
+    "route": "mdl_2bb41d2fa44a4a1c9efeca7397986bbd",
+    "answer": "OK",
+    "maxTokens": 12,
+    "elapsedSeconds": 53.345,
+    "queueMs": 5,
+    "inputTokens": 15,
+    "outputTokens": 2,
+    "httpStatus": 200,
+    "uncertainJobs": 0,
+    "controllerResult": "completed",
+    "preflightReserveGiB": [
+      84.87,
+      110.01
+    ],
+    "guardsActive": true,
+    "availableAfterGiB": [
+      10.66,
+      14.62
+    ],
+    "rtxWarmCheck": {
+      "alias": "qwen4-35b-a3b-uncensored",
+      "answer": "OK",
+      "elapsedSeconds": 0.284
+    },
+    "routesAfter": [
+      {
+        "providerId": "strix-qwen",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      },
+      {
+        "providerId": "cuda-deepseek1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-glm",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-qwen4",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "strix-nixlab1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      }
+    ],
+    "originalUserTaskReplayed": false
+  },
+  "operatorUpgradeVerifiedAfterCutover": true
 }

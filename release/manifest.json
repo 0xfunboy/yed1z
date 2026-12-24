@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T03:55:45+00:00",
+  "generatedAt": "2026-12-24T04:00:01+00:00",
   "revision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
   "qualificationRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
   "sourceRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
     "previousLiveDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
     "status": "local",
-    "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48"
+    "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "commit": "3adff7f8eaed9732879c0650da7f77630c8e08a6"
   },
   "ci": {
     "status": "not-run"

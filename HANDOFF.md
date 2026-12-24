@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**24 dicembre 2026 · Avvio protetto di DeepSeek e recupero della quarantena**
+
+Il gateway e il bridge Strix eseguono il runtime `985eaf57e6e2` dai sorgenti `97a4540f`, artefatti `3adff7f8`. Il bridge RTX conserva il runtime `fc86d1a54ac0`. L’estensione, il runner SSH, le associazioni delle chiavi e la configurazione dei modelli sono invariati. Vedi [controlli di ammissione](docs/DUAL-STRIX-ADMISSION.md) e [verbale finale](release/evidence/yed1z-cold-reserve-2026-12-24/validation.json). La prima qualifica `43d7d6a4` ha chiuso la singola operazione del 24 dicembre alle 03:01 UTC dopo la verifica di entrambi gli arresti. Nessun replay. La prima prova si è fermata al controllo memoria per un errore nella preparazione del servizio systemd. Il bridge finale distingue i rifiuti prima dell’avvio dagli arresti confermati e dagli esiti incerti.
+
+Il servizio di recupero è stato corretto sui due EVO dopo il secondo cambio di runtime. Per questo il primo campione nel verbale riporta il veto `PRESSURE_COLD_NORMAL`. Dopo l’aggiornamento il profilo operativo funboy ha verificato il caricamento da freddo tramite il gateway locale sulla rotta `nixlab-1214`, senza alternative. Risposta OK in 53,35 secondi, HTTP 200, nessuna richiesta incerta, generazione Strix 23. Anche Qwen4 già residente su aireward-llm ha risposto OK. L’ingresso pubblico è stato verificato per identità, salute e risorse web. Nessun test al contesto massimo o di saturazione, nessuna esecuzione del progetto Atelier. Le 2.585 prove applicative sono distinte dai 40 test isolati del controller e dagli 8 del servizio di recupero.
+
+**Passaggi precedenti**
+
 **24 dicembre 2026 · Ammissione congiunta di Dual Strix e aireward-llm**
 
 Il gateway e i due bridge eseguono il runtime `fc86d1a54ac0` dai sorgenti `9aea3ae19b64` con artefatti qualificati `4688d4b7`. Il gateway richiede il profilo della risorsa e controlla la pressione fisica prima di inoltrare le richieste. Ogni nodo verifica localmente l’ammissione. Le [regole RTX](docs/RTX-ADMISSION.md) descrivono i margini per il cambio di motore, i limiti dell’accesso diretto e il recupero. Il commit `914e0c38` raccoglie le verifiche di produzione. VSIX, runner e modelli abilitati invariati.

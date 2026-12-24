@@ -263,6 +263,10 @@ npm run verify:release
 npm run verify:rollback
 ```
 
+## Avvio Dual Strix del 24 dicembre
+
+Il [verbale di ammissione](evidence/yed1z-safe-start-2026-12-24/validation.json) documenta la prima qualifica. Il [verbale finale](evidence/yed1z-cold-reserve-2026-12-24/validation.json) distingue il veto rilevato al cambio di runtime dalla successiva prova reale con il servizio systemd aggiornato su entrambi i nodi. La configurazione dei servizi resta esterna al pacchetto. Per diagnosi e ripristino seguire il [contratto operativo](../docs/DUAL-STRIX-ADMISSION.md).
+
 ## Archivi storici
 
 Se hai anche lo ZIP storico, esegui `git bundle verify release/source.bundle`
