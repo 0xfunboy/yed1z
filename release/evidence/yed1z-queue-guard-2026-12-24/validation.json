@@ -6,7 +6,7 @@
   "vsixBytes": 2086749,
   "node": "v24.18.0",
   "scope": "queue-guard",
-  "qualifiedAt": "2026-12-24T14:54:32+00:00",
+  "qualifiedAt": "2026-12-24T14:58:20+00:00",
   "declaredLimits": [
     "Controller, controllo prima dell’avvio e pianificatore LAN sono installati separatamente. I due bridge mantengono le proprie generazioni.",
     "Nessun test di saturazione, riavvio host o contesto massimo. Gufo verificato in ambiente di test, senza commutazione reale.",
@@ -37,7 +37,7 @@
     "sha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10"
   },
   "vsixChanged": false,
-  "liveInference": false,
+  "liveInference": true,
   "fixtures": [
     "pinned JSON local and cluster admission",
     "shared chat/API protected queue and verified retry intervals",
@@ -58,5 +58,100 @@
       "ac49412fcc8fc7d6d860e6a1dbddf1383ce3fc1568d1bb054fc5373b0c6a49a3  guard-preflight.py",
       "ea2f0f780cd0f1a398fb5b339cc9bb5f93abf31ce665fed6876311b7f1efde60  test_start_veto.py"
     ]
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-24T14:55:08+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "publicHealthDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "apiHealthDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "inferenceHealthDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "userKeysUnchanged": true,
+    "previous": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "bridgeGenerationBefore": {
+      "strix": 25,
+      "cuda": 34
+    },
+    "bridgeGenerationAfter": {
+      "strix": 25,
+      "cuda": 34
+    },
+    "routes": [
+      {
+        "providerId": "strix-qwen",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      },
+      {
+        "providerId": "cuda-deepseek1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-glm",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-qwen4",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "strix-nixlab1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      }
+    ]
+  },
+  "canary": {
+    "ok": true,
+    "provider": "strix-nixlab1214",
+    "client": "CLI locale modelli-locali con chiave operativa di funboy",
+    "protocol": "chat/completions SSE",
+    "syntheticRequests": 1,
+    "finish": "stop",
+    "measured": {
+      "coda_ms": 1816,
+      "primo_evento_s": 62.985191654,
+      "primo_testo_s": 62.985193433999996,
+      "totale_s": 63.090637683,
+      "ingresso": 15,
+      "riuso": 0,
+      "uscita": 2,
+      "ragionamento": 0,
+      "uscita_per_secondo_totale": 0.03
+    },
+    "firstObservation": "2026-12-24T14:55:57+00:00",
+    "observedAt": "2026-12-24T14:57:23+00:00",
+    "initialProtection": "PRESSURE_ARCHIVE",
+    "nodes": [
+      {
+        "peakSampledPsiFull10": 0.74,
+        "minSampledAvailableMiB": 11242
+      },
+      {
+        "peakSampledPsiFull10": 0.54,
+        "minSampledAvailableMiB": 15138
+      }
+    ],
+    "idleAfter": true,
+    "generation": 25,
+    "revision": 4221,
+    "quarantined": false
   }
 }

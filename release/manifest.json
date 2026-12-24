@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T14:54:32+00:00",
+  "generatedAt": "2026-12-24T14:58:20+00:00",
   "revision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
   "qualificationRevision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
   "sourceRevision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-queue-guard-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
     "previousLiveDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
     "status": "local",
-    "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c"
+    "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "commit": "5c4c80de7638b35f73c1ead4235b782e8c729afa"
   },
   "ci": {
     "status": "not-run"

@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**24 dicembre 2026 · Coda condivisa e passaggio dalla replica a DeepSeek**
+
+Il coordinatore usa il runtime `cc8eab80d4d3`, sorgenti `d59067f4`, artefatti `5c4c80de`. I bridge Strix e RTX sono rimasti in servizio. Identiche le associazioni delle chiavi, la build del bridge Strix, il runner e il pacchetto VSIX. [Prove del rilascio locale](release/evidence/yed1z-queue-guard-2026-12-24/validation.json) e [procedura di ammissione](docs/DUAL-STRIX-ADMISSION.md). Il controller sui nodi, il controllo systemd e la copia LAN sono separati dal bundle.
+
+Una richiesta sintetica SSE di funboy con replica attiva ha ricevuto testo, motivo di fine e consumi in 63,09 secondi, di cui 1,816 in coda. Dopo la risposta, capacità 1, zero richieste attive, accodate o incerte e nessuna quarantena. Il modello resta disponibile in memoria. L’archivio può attendere anche quando lo slot è libero. Nessun reinvio della richiesta delle 14.32 UTC. Gufo coperto da catalogo e test di integrazione senza ulteriore cambio di residente.
+
+**Storico**
+
 **24 dicembre 2026 · Avvio protetto di DeepSeek e recupero della quarantena**
 
 Il gateway e il bridge Strix eseguono il runtime `985eaf57e6e2` dai sorgenti `97a4540f`, artefatti `3adff7f8`. Il bridge RTX conserva il runtime `fc86d1a54ac0`. L’estensione, il runner SSH, le associazioni delle chiavi e la configurazione dei modelli sono invariati. Vedi [controlli di ammissione](docs/DUAL-STRIX-ADMISSION.md) e [verbale finale](release/evidence/yed1z-cold-reserve-2026-12-24/validation.json). La prima qualifica `43d7d6a4` ha chiuso la singola operazione del 24 dicembre alle 03:01 UTC dopo la verifica di entrambi gli arresti. Nessun replay. La prima prova si è fermata al controllo memoria per un errore nella preparazione del servizio systemd. Il bridge finale distingue i rifiuti prima dell’avvio dagli arresti confermati e dagli esiti incerti.
