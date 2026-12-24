@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**24 dicembre 2026 · Ammissione congiunta di Dual Strix e aireward-llm**
+
+Il gateway e i due bridge eseguono il runtime `fc86d1a54ac0` dai sorgenti `9aea3ae19b64` con artefatti locali `4688d4b7`. Il gateway richiede il profilo della risorsa e controlla la pressione fisica prima di inoltrare le richieste. Ogni nodo verifica localmente l’ammissione. Le [regole RTX](docs/RTX-ADMISSION.md) descrivono i margini per il cambio di motore, i limiti dell’accesso diretto e il recupero. Nessuna pubblicazione GitHub. VSIX, runner e modelli abilitati invariati.
+
+Il [verbale](release/evidence/yed1z-rtx-admission-2026-12-24/validation.json) registra 2.574 test superati e quattro controlli della dashboard sui tre nodi. Cinque profili di carico osservati e quattro modelli abilitati. DeepSeek Maya XS resta archiviato sulla RTX. Un errore di lettura della ricevuta nel verificatore ha attivato il ripristino automatico al primo tentativo. Dopo la correzione, la generazione del bridge RTX è arrivata a 34 e quella Strix a 21. Conservate 717 e 4.006 operazioni, incluse tutte quelle precedenti al ripristino. Qwen4 ha mantenuto lo stesso processo. I controlli sui nodi reali hanno usato solo sonde di stato, senza generazione o saturazione forzata.
+
 **24 dicembre 2026 · Protezione della coppia Dual Strix**
 
 Il gateway e il bridge usano il runtime `140e50f195c2` dai sorgenti `750605513533`. Il commit locale degli artefatti è `142cf0b069ef`. Sul primo nodo anche Gufo richiede la prenotazione del bridge, con i due file del commit locale `d8d9f5c` nel repository del motore. I controlli dei servizi sui due nodi sono distribuiti separatamente. Nessun aggiornamento GitHub in questa consegna. Estensione e runner invariati.

@@ -6,7 +6,7 @@
   "vsixBytes": 2086749,
   "node": "v24.18.0",
   "scope": "rtx-admission",
-  "qualifiedAt": "2026-12-24T01:14:58+00:00",
+  "qualifiedAt": "2026-12-24T01:17:29+00:00",
   "declaredLimits": [
     "Nessuna inferenza di prova con i modelli reali, nessuna saturazione forzata e nessun riavvio delle macchine.",
     "I servizi dei motori e i loro controlli di avvio sono configurazioni operative separate dal bundle.",
@@ -57,5 +57,129 @@
     "concurrentReadOnlyProbesPerDomain": 16,
     "rtxObservationMs": 62.7,
     "realModelStartedByVerification": false
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-24T01:15:50+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "publicHealthDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "apiHealthDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "inferenceHealthDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "userKeysUnchanged": true,
+    "previous": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "preservedStrixJobs": 4006,
+    "strixGenerationBefore": 20,
+    "strixGenerationAfter": 21,
+    "strixPressure": "OK",
+    "rtx": {
+      "generationBefore": 33,
+      "generationAfter": 34,
+      "historyPreserved": 717,
+      "keysPreserved": true,
+      "nativeProcessesPreserved": true,
+      "resident": "qwen4"
+    },
+    "gpuHealth": {
+      "generation": 34,
+      "admissionRevision": 717,
+      "activeRequests": 0,
+      "queuedRequests": 0,
+      "uncertainRequests": 0,
+      "capacity": 1,
+      "mode": "live",
+      "bridgeSha256": "93030aa97fa84d606ec19f217065cd885cdd480236d17bed7b4ba5ddfb9c326d",
+      "guarded": true,
+      "pressure": "OK"
+    },
+    "routes": [
+      {
+        "providerId": "strix-qwen",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      },
+      {
+        "providerId": "cuda-deepseek1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-glm",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "cuda-qwen4",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "rtx-3090-v1",
+        "residentModel": "qwen4-35b-a3b-uncensored-gpu"
+      },
+      {
+        "providerId": "strix-nixlab1214",
+        "status": "available",
+        "capacity": 1,
+        "pressureProfile": "dual-strix-v1"
+      }
+    ],
+    "dashboardSamples": 4,
+    "lastDashboard": {
+      "observedAt": "2026-12-24T01:17:04+00:00",
+      "providerLoad": {
+        "strix-qwen": "available",
+        "cuda-deepseek1214": "available",
+        "cuda-glm": "available",
+        "cuda-qwen4": "available",
+        "strix-nixlab1214": "available"
+      },
+      "enabledModels": [
+        "cuda-glm",
+        "cuda-qwen4",
+        "strix-nixlab1214",
+        "strix-qwen"
+      ],
+      "nodes": [
+        {
+          "nodeId": "strix01",
+          "status": "online"
+        },
+        {
+          "nodeId": "strix02",
+          "status": "online"
+        },
+        {
+          "nodeId": "aireward",
+          "status": "online"
+        }
+      ]
+    },
+    "retainedArchivedProviderModel": "cuda-deepseek1214",
+    "initialApply": {
+      "generationBefore": 31,
+      "generationAfter": 32,
+      "historyPreserved": 717,
+      "keysPreserved": true,
+      "nativeProcessesPreserved": true,
+      "resident": "qwen4"
+    },
+    "initialRollback": {
+      "generationBefore": 32,
+      "generationAfter": 33,
+      "historyPreserved": 717,
+      "keysPreserved": true,
+      "nativeProcessesPreserved": true,
+      "resident": "qwen4"
+    },
+    "initialRollbackReason": "Il verificatore leggeva la riga di stato invece della ricevuta. Ripristino automatico, selezione per campo e verifica ripetuta prima della riapertura."
   }
 }

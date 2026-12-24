@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T01:14:58+00:00",
+  "generatedAt": "2026-12-24T01:17:29+00:00",
   "revision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
   "qualificationRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
   "sourceRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-rtx-admission-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
     "previousLiveDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -124,7 +124,8 @@
   "artifactPublication": {
     "sourceCommit": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
     "status": "local",
-    "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f"
+    "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "commit": "4688d4b77b747c9669fad3f4074b07e50cd1c19a"
   },
   "ci": {
     "status": "not-run"
