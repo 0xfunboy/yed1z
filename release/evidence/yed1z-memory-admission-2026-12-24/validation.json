@@ -6,11 +6,11 @@
   "vsixBytes": 2086749,
   "node": "v24.18.0",
   "scope": "memory-admission",
-  "qualifiedAt": "2026-12-24T00:37:41+00:00",
+  "qualifiedAt": "2026-12-24T00:43:44+00:00",
   "declaredLimits": [
     "Nessuna inferenza di prova con i modelli reali, nessuna saturazione forzata e nessun riavvio delle macchine.",
     "I servizi dei motori e i loro controlli di avvio sono configurazioni operative separate dal bundle.",
-    "I binari e i listener locali raggiungibili direttamente da processi privilegiati restano al di fuori della garanzia del gateway.",
+    "L’esecuzione di binari o l’accesso diretto alle porte dei motori fuori dal gateway restano fuori dal controllo applicativo, anche per programmi dello stesso utente.",
     "Nessuna verifica di reset elettrico o di funzionamento sotto carico reale prolungato."
   ],
   "sourceTests": {
@@ -53,6 +53,41 @@
     "isolatedInstallTests": 2,
     "guardProfile": "dual-strix-v1",
     "pressureSensorsOnRealNodes": 2,
-    "guardedManifestSha256": "d20ddeda68913a6ee41b1f95b54e4b55627e80ba29783c556f5940627719ccf7"
+    "guardedManifestSha256": "d20ddeda68913a6ee41b1f95b54e4b55627e80ba29783c556f5940627719ccf7",
+    "installedControllerOfflineTests": 15,
+    "gufoOfflineTests": 11,
+    "gufoGuardRevision": "d8d9f5cc06a235c1ffdc8a519c9d1e137109efec",
+    "gufoInstalledManifestSha256": "491a604049413c9541ee1f8466e4d43f00a6f53151eecad5452d90e426ede24f",
+    "gufoMaintenanceManifestSha256": "a6993454c0da779accf50926dc25355b88e716e50c26212f7ab222cd5f72a74a",
+    "gufoUserProfilePreserved": true,
+    "concurrentReadOnlyProbes": 16,
+    "bridgeFixtureWithActualSystemdAndReverseSSH": true,
+    "isolatedTestJournal": true,
+    "realModelStartedByVerification": false
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-24T00:40:36+00:00",
+    "runtimeFiles": 42,
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "localHealthDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "publicHealthDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "apiHealthDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "inferenceHealthDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "userKeysUnchanged": true,
+    "configUnchanged": true,
+    "previous": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
+    "preservedNodeJobs": 4006,
+    "generationBefore": 19,
+    "bridgeGeneration": 20,
+    "bridgeCapacity": 1,
+    "bridgeUncertain": 0,
+    "bridgeActive": 0,
+    "guardState": "OK",
+    "nodesObserved": 2
   }
 }

@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T00:37:41+00:00",
+  "generatedAt": "2026-12-24T00:43:44+00:00",
   "revision": "7506055135334a4bce3af3c2e13173f0576ba286",
   "qualificationRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
   "sourceRevision": "7506055135334a4bce3af3c2e13173f0576ba286",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-memory-admission-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
     "previousLiveDigest": "078b10178b19be4a628c485fbb7a9851c5431d43d138264e47cbdb947f5d266f",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -75,7 +75,7 @@
   "limits": [
     "Nessuna inferenza di prova con i modelli reali, nessuna saturazione forzata e nessun riavvio delle macchine.",
     "I servizi dei motori e i loro controlli di avvio sono configurazioni operative separate dal bundle.",
-    "I binari e i listener locali raggiungibili direttamente da processi privilegiati restano al di fuori della garanzia del gateway.",
+    "L’esecuzione di binari o l’accesso diretto alle porte dei motori fuori dal gateway restano fuori dal controllo applicativo, anche per programmi dello stesso utente.",
     "Nessuna verifica di reset elettrico o di funzionamento sotto carico reale prolungato."
   ],
   "priorArchive": {
@@ -124,7 +124,8 @@
   "artifactPublication": {
     "sourceCommit": "7506055135334a4bce3af3c2e13173f0576ba286",
     "status": "local",
-    "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611"
+    "runtimeArtifactDigest": "140e50f195c2b769c6610f476c7ad071a5ac5e5a6f95960d0a135af26d638611",
+    "commit": "142cf0b069efe342de8d9bf477487543e9addd35"
   },
   "ci": {
     "status": "not-run"

@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**24 dicembre 2026 · Protezione della coppia Dual Strix**
+
+Il gateway e il bridge usano il runtime `140e50f195c2` dai sorgenti `750605513533`. Il commit locale degli artefatti è `142cf0b069ef`. Sul primo nodo anche Gufo richiede la prenotazione del bridge, con i due file del commit locale `d8d9f5c` nel repository del motore. I controlli dei servizi sui due nodi sono distribuiti separatamente. Nessun aggiornamento GitHub in questa consegna. Estensione e runner invariati.
+
+Il 23 dicembre il bridge ha ammesso una richiesta dopo i segnali di pressione delle 13:40. I 60 intervalli osservati nel registro tra le 13:12 e le 13:44 non si sovrappongono. La causa del blocco successivo rimane incerta. La [procedura operativa](docs/DUAL-STRIX-ADMISSION.md) descrive i controlli fisici, la coda, il consumo delle quote e il recupero. Utilizzare il gateway anche per le prove locali. Avviare arbitrariamente un binario o invocare direttamente una porta del motore può aggirare l’ammissione.
+
+Il [verbale di verifica](release/evidence/yed1z-memory-admission-2026-12-24/validation.json) registra 2.561 test superati, build riproducibile e controllo dei quattro ingressi. Al riavvio ordinato dei soli servizi applicativi la generazione del bridge è passata da 19 a 20, con 4.006 operazioni conservate e nessuna incertezza pendente. Chiavi, profili e configurazione del coordinatore sono rimasti invariati. Servizi temporanei sui due nodi hanno verificato il permesso monouso con SSH inverso e registro isolato. Nessun avvio dei modelli, collaudo di saturazione, reset elettrico o prova di recupero da rete interrotta.
+
 **23 dicembre 2026 · Ripresa del lavoro e stato dei passaggi**
 
 Sorgenti `5e32f7649b01`, runtime `078b10178b19`, VSIX `bbb8763111d8`. Il [verbale di verifica](release/evidence/yed1z-step-recovery-2026-12-23/validation.json) distingue i test automatici dalle prove interattive.
