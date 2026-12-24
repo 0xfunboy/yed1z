@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T04:00:01+00:00",
-  "revision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
-  "qualificationRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
-  "sourceRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
-  "sourceTree": "accbbe1d00898bca73e9ab960d29e1fa4229fc77",
+  "generatedAt": "2026-12-24T14:54:32+00:00",
+  "revision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
+  "qualificationRevision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
+  "sourceRevision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
+  "sourceTree": "b632eebb8792976f4485ebac82c055769dbad086",
   "revisionMeaning": "Commit dei sorgenti qualificati. Il pacchetto del servizio è installato localmente senza pubblicazione GitHub.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+  "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2585,
-      "pass": 2585,
+      "tests": 2589,
+      "pass": 2589,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json"
+    "detail": "release/evidence/yed1z-queue-guard-2026-12-24/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
-    "previousLiveDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "previousLiveDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
+    "head": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json"
+    "release/evidence/yed1z-queue-guard-2026-12-24/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-cold-reserve-2026-12-24",
-  "operationalIncrement": "Ammissione DeepSeek con pausa persistente per il singolo modello dopo il rifiuto del controllo memoria",
+  "evidenceDirectory": "release/evidence/yed1z-queue-guard-2026-12-24",
+  "operationalIncrement": "Attesa esplicita per pressione o archivio, protezione del passaggio a DeepSeek e diagnosi SSE",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json",
+  "verification": "release/evidence/yed1z-queue-guard-2026-12-24/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "a538d373988c3c5db425b79af5c52c9bb923c244",
-    "runtimeArtifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "sourceRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
+    "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
     "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-safe-start-2026-12-24/validation.json"
+    "evidence": "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json"
   },
   "limits": [
-    "Il controller di avvio e i servizi di recupero memoria sono configurazioni operative separate dal bundle. La RTX mantiene il bridge della qualifica precedente.",
-    "Nessuna prova di saturazione, di riavvio delle macchine o di inferenza a contesto massimo.",
-    "I processi avviati direttamente fuori dal gateway non condividono la prenotazione del coordinatore."
+    "Controller, controllo prima dell’avvio e pianificatore LAN sono installati separatamente. I due bridge mantengono le proprie generazioni.",
+    "Nessun test di saturazione, riavvio host o contesto massimo. Gufo verificato in ambiente di test, senza commutazione reale.",
+    "Le prenotazioni del coordinatore coprono gli ingressi gestiti. Carichi esterni possono ancora causare pressione."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,15 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
+    "sourceCommit": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
     "status": "local",
-    "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
-    "commit": "3adff7f8eaed9732879c0650da7f77630c8e08a6"
+    "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "cold-reserve",
+  "qualificationScope": "queue-guard",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

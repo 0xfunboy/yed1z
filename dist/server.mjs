@@ -4191,7 +4191,7 @@ function protectionReason(code) {
   if (code === "PRESSURE_SWAP") return "Memoria di swap insufficiente. Attendo che il nodo recuperi spazio.";
   if (code === "PRESSURE_PSI") return "Memoria sotto pressione. Il nodo \xE8 rallentato e attende che il carico scenda.";
   if (code === "PRESSURE_ARCHIVE") return "Archiviazione in corso. Il nodo attende che la copia termini.";
-  if (["PRESSURE_RECOVERY", "PRESSURE_COOLDOWN"].includes(code)) return "Pausa di sicurezza dopo un allarme di memoria. Il carico verr\xE0 ricontrollato automaticamente.";
+  if (["PRESSURE_RECOVERY", "PRESSURE_COOLDOWN"].includes(code)) return "Pausa di sicurezza del nodo. Il carico verr\xE0 ricontrollato automaticamente.";
   if (code.startsWith("PRESSURE_SAMPLE_") || code === "PRESSURE_GUARD") return "Verifica della memoria incompleta. Attendo misure valide da entrambi i nodi.";
   if (code === "PRESSURE_RESIDENT_CONFLICT") return "Lo stato dei motori sui due nodi non coincide. Attendo una nuova verifica.";
   if (code === "PRESSURE_THERMAL") return "Temperatura elevata. Attendo il raffreddamento dei nodi.";
@@ -4240,17 +4240,20 @@ async function sampleProviderLoad(target2, signal) {
         }
       }
     }
-    const observedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const observedMs = Date.now(), observedAt = new Date(observedMs).toISOString();
+    const until = probe.pressureProfile === "dual-strix-v1" && values.protection === "PRESSURE_RECOVERY" ? payload.pressure.cooldownUntil : void 0;
+    const protectionUntil = typeof until === "number" && Number.isSafeInteger(until) && until > observedMs && until <= observedMs + 6e5 ? until : void 0;
     const saturated = !!switchProtection || (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
     const uncertain = values.capacity === void 0 && values.activeRequests > 0 && !saturated;
     return {
       ...base,
       ...values,
       ...switchProtection ? { switchProtection } : {},
+      ...protectionUntil ? { protectionUntil } : {},
       status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
       observedAt,
-      expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_DEFERRED" ? "Pausa di due minuti dopo il rifiuto del controllo memoria di DeepSeek." : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+      expiresAt: new Date(observedMs + validated.maxAgeMs).toISOString(),
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_DEFERRED" ? "Avvio di DeepSeek in pausa dopo il controllo della memoria." : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
     };
   } catch (error) {
     signal.throwIfAborted();
@@ -14298,6 +14301,11 @@ function sendHttpError(res, error, inference = false) {
   const status = error instanceof AppError ? error.status : 500;
   const code = error instanceof AppError ? error.code : "INTERNAL";
   const message = error instanceof AppError ? error.message : "Errore interno. Controlla la configurazione e i log locali.";
+  if (error instanceof AppError && code === "EXTERNAL_BUSY" && !res.hasHeader("Retry-After")) {
+    const seconds = error.retryAfterSeconds;
+    if (seconds !== void 0 && Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 600)
+      res.setHeader("Retry-After", String(seconds));
+  }
   if (code === "NODE_COLD_RESERVE" && !res.hasHeader("Retry-After")) res.setHeader("Retry-After", "120");
   if (code === "NODE_START_FAILED_STOPPED" && !res.hasHeader("Retry-After")) res.setHeader("Retry-After", "600");
   if ([
@@ -17557,6 +17565,8 @@ async function chatStream(events, request2) {
       request2.onToolDelta?.(outgoing);
     }
   }
+  if (done && !finishReason && !text3 && !calls.size && !reasoningContent)
+    throw new IncompleteStreamError("The provider closed the stream without a completion.");
   if (!done && !finishReason) throw new IncompleteStreamError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
@@ -21578,6 +21588,19 @@ function compatibleModelProfile(original, candidate) {
   if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
   return candidate.mayaAbliteration?.baseModel !== original.model;
 }
+function unavailableError(candidate, status) {
+  const issue = candidate.unavailable;
+  const error = new AppError(status, issue.code, issue.reason);
+  const until = candidate.load?.protectionUntil;
+  if (issue.code === "EXTERNAL_BUSY" && until !== void 0) {
+    const seconds = Math.ceil((until - Date.now()) / 1e3);
+    if (seconds >= 1 && seconds <= 600) {
+      error.retryAfterSeconds = seconds;
+      error.message += " Riprova tra " + seconds + (seconds === 1 ? " secondo." : " secondi.");
+    }
+  }
+  return error;
+}
 var RouteRouter = class {
   catalog;
   constructor(catalog) {
@@ -21897,7 +21920,8 @@ var RouteRouter = class {
       }
       eligible2 = immediateOnly ? [preferred] : order2(candidates2.filter((candidate) => !candidate.unavailable));
       if (!eligible2.length) {
-        const issue = candidates2.find((c) => c.route.id === request2.preferredRouteId)?.unavailable ?? candidates2[0]?.unavailable;
+        const blocked = candidates2.find((c) => c.route.id === request2.preferredRouteId) ?? candidates2[0];
+        const issue = blocked?.unavailable;
         const missing2 = candidates2.filter((c) => c.unavailable?.code === "LOAD_UNAVAILABLE");
         const left = maxWaitMs - (Date.now() - started);
         if (refreshLoad && missing2.length && refreshes < maxRefreshes && left > 0) {
@@ -21930,8 +21954,18 @@ var RouteRouter = class {
         if (request2.waitForExternal && candidates2.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
           const waiting = candidates2.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? ""));
           const remaining = maxWaitMs - (Date.now() - started);
+          const load = issue?.code === "EXTERNAL_BUSY" ? blocked.load : void 0;
           try {
-            request2.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
+            request2.onQueued?.({
+              queuedAt: new Date(started).toISOString(),
+              waitedMs: Date.now() - started,
+              position: 0,
+              positionKnown: false,
+              source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator",
+              ...load?.protection || load?.switchProtection ? { protectionReason: load.reason } : {},
+              candidateIds: waiting.map((candidate) => candidate.route.id),
+              busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))]
+            });
           } catch {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
@@ -21946,7 +21980,7 @@ var RouteRouter = class {
         }
         if (refreshLoad && issue?.code === "LOAD_UNAVAILABLE" && refreshes)
           throw new AppError(503, "LOAD_UNAVAILABLE", "Il motore non ha fornito un dato di carico valido entro il tempo di attesa. I risultati gi\xE0 ricevuti sono salvati.");
-        if (issue) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(issue.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+        if (issue) throw unavailableError(blocked, ["QUOTA", "QUOTA_RESERVE"].includes(issue.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
       let lease;
@@ -21977,7 +22011,7 @@ var RouteRouter = class {
           user = this.currentActor(request2.user.id);
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
-        if (candidate.unavailable) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(candidate.unavailable.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+        if (candidate.unavailable) throw unavailableError(candidate, ["QUOTA", "QUOTA_RESERVE"].includes(candidate.unavailable.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409);
         if (family && !accountsForModel(this.catalog, original, [candidate.route], request2.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible2.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
@@ -23068,8 +23102,13 @@ var Catalog = class {
         if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, "not_applied");
         else {
           journal.uncertain(operation.id);
-          if (httpDispatched && providerId === "strix-nixlab1214" && await recoverStoppedStartup(this, operation.id, lifecycleSignal ?? this.shutdown ?? signal).catch(() => false))
-            throw new AppError(503, "NODE_START_FAILED_STOPPED", "Avvio DeepSeek interrotto prima dell\u2019inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.");
+          if (httpDispatched && providerId === "strix-nixlab1214") {
+            const job = operation.id;
+            if (await recoverStoppedStartup(this, job, lifecycleSignal ?? this.shutdown ?? signal).catch(() => false))
+              throw new AppError(503, "NODE_START_FAILED_STOPPED", "Avvio DeepSeek interrotto prima dell\u2019inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.");
+            if (journal.list().some((item) => item.id === job && item.state === "uncertain"))
+              throw new AppError(503, "LIFECYCLE_UNCERTAIN", "Avvio DeepSeek senza conferma. Richieste sospese sui due nodi in attesa di verifica. Il prompt non \xE8 stato inviato.");
+          }
         }
       }
       throw error;
@@ -29756,7 +29795,7 @@ async function smartAdmission(catalog, router, run2, task, request2, canTransfer
         alternativeRouteIds: restricted ? request2.alternativeRouteIds?.filter(isLocal) : request2.alternativeRouteIds,
         onQueued: (wait4) => {
           waited = true;
-          const reason = wait4.refreshingLoad ? "Aggiorno la disponibilit\xE0 del motore prima di proseguire." : (restricted ? "Priorit\xE0 locale. " : reconsidered ? "Alternative rivalutate. " : "") + (wait4.positionKnown === false ? "Motore occupato." : "Posizione in coda " + wait4.position + ".");
+          const reason = wait4.refreshingLoad ? "Aggiorno la disponibilit\xE0 del motore prima di proseguire." : (restricted ? "Priorit\xE0 locale. " : reconsidered ? "Alternative rivalutate. " : "") + (wait4.protectionReason ?? (wait4.positionKnown === false ? "Motore occupato." : "Posizione in coda " + wait4.position + "."));
           const signature = JSON.stringify([reason, wait4.source, wait4.candidateIds, wait4.busyResourceIds]);
           const now2 = Date.now();
           if (signature === lastWait && now2 - lastUpdate < 3e3) return;
@@ -45250,9 +45289,9 @@ async function executeAgent(user, project, run2, task, readOnly, signal, onText,
         signal: admissionSignal,
         onQueued: (wait4) => {
           task.status = "queued";
-          const waitingForPrevious = !wait4.refreshingLoad && wait4.source === "engine" && previousActive();
+          const waitingForPrevious = !wait4.refreshingLoad && !wait4.protectionReason && wait4.source === "engine" && previousActive();
           if (waitingForPrevious && task.timeline?.at(-1)?.kind === "queue") task.timeline.at(-1).reason = "La richiesta precedente \xE8 ancora in esecuzione.";
-          run2.phase = wait4.refreshingLoad ? "Verifico di nuovo la disponibilit\xE0 del motore." : waitingForPrevious ? "Attendo la fine della richiesta precedente sul motore." : wait4.positionKnown === false ? `Attesa modello \xB7 ${wait4.source === "engine" ? "motore occupato da altre richieste" : "commutazione in corso"}. Posizione non disponibile; puoi interrompere o scegliere un\u2019alternativa.` : `Attesa modello \xB7 posizione ${wait4.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
+          run2.phase = wait4.refreshingLoad ? "Verifico di nuovo la disponibilit\xE0 del motore." : wait4.protectionReason ? `Attesa modello \xB7 ${wait4.protectionReason} Puoi interrompere l\u2019attesa o scegliere un\u2019alternativa.` : waitingForPrevious ? "Attendo la fine della richiesta precedente sul motore." : wait4.positionKnown === false ? `Attesa modello \xB7 ${wait4.source === "engine" ? "motore occupato da altre richieste" : "commutazione in corso"}. Posizione non disponibile; puoi interrompere o scegliere un\u2019alternativa.` : `Attesa modello \xB7 posizione ${wait4.position}. Puoi interrompere o scegliere un\u2019alternativa.`;
           this.store.put("run", run2);
           this.emit(run2, "route.queued", run2.phase, { ...wait4, ...waitingForPrevious && { waitingForPrevious } }, task.id);
         }
@@ -52327,7 +52366,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
   const coldJsonDeadline = !responses && b.stream !== true && preferences.strategy === "pinned" && req.headers["cf-ray"] ? Date.now() + 9e4 : void 0;
   const exhaustedAccounts = /* @__PURE__ */ new Set();
   const pinnedChatStream = !responses && b.stream === true && preferences.strategy === "pinned";
-  const queuedLocalModel = preferences.strategy === "pinned" && configured?.tag === "local" && configured.activation?.nodeProtocol;
+  const queuedLocalModel = preferences.strategy === "pinned" && local && configured?.activation?.nodeProtocol;
   const queueBudgetMs = pinnedChatStream && local ? 12e4 : queuedLocalModel ? coldJsonDeadline === void 0 ? 12e4 : 9e4 : 8e3;
   const requestId = id("chatcmpl"), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
   const created = Math.floor(Date.now() / 1e3);
@@ -52611,7 +52650,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         responseOutput2.fail(safeError(error));
         res.end();
       } else if (streamed) {
-        streamFailure(error, error instanceof AppError && (error.code.startsWith("PROVIDER_") || ["EXTERNAL_BUSY", "NODE_START_FAILED_STOPPED", "NODE_COLD_RESERVE", "LIFECYCLE_UNCERTAIN"].includes(error.code)) ? error.code : status);
+        streamFailure(error, error instanceof AppError && (error.code.startsWith("PROVIDER_") || ["NODE_BUSY", "EXTERNAL_BUSY", "NODE_START_FAILED_STOPPED", "NODE_COLD_RESERVE", "LIFECYCLE_UNCERTAIN"].includes(error.code)) ? error.code : status);
       } else {
         if (details.quota?.retryAfterMs !== void 0)
           res.setHeader("Retry-After", String(Math.ceil(details.quota.retryAfterMs / 1e3)));

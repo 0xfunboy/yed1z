@@ -6342,6 +6342,8 @@ async function chatStream(events, request2) {
       request2.onToolDelta?.(outgoing);
     }
   }
+  if (done && !finishReason && !text3 && !calls.size && !reasoningContent)
+    throw new IncompleteStreamError("The provider closed the stream without a completion.");
   if (!done && !finishReason) throw new IncompleteStreamError("The provider stream ended before a completion marker. Retry the request.");
   if (finishReason === "content_filter") throw new HttpProviderError("The provider stopped the response because of its content filter.");
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
@@ -10003,7 +10005,7 @@ function protectionReason(code) {
   if (code === "PRESSURE_SWAP") return "Memoria di swap insufficiente. Attendo che il nodo recuperi spazio.";
   if (code === "PRESSURE_PSI") return "Memoria sotto pressione. Il nodo \xE8 rallentato e attende che il carico scenda.";
   if (code === "PRESSURE_ARCHIVE") return "Archiviazione in corso. Il nodo attende che la copia termini.";
-  if (["PRESSURE_RECOVERY", "PRESSURE_COOLDOWN"].includes(code)) return "Pausa di sicurezza dopo un allarme di memoria. Il carico verr\xE0 ricontrollato automaticamente.";
+  if (["PRESSURE_RECOVERY", "PRESSURE_COOLDOWN"].includes(code)) return "Pausa di sicurezza del nodo. Il carico verr\xE0 ricontrollato automaticamente.";
   if (code.startsWith("PRESSURE_SAMPLE_") || code === "PRESSURE_GUARD") return "Verifica della memoria incompleta. Attendo misure valide da entrambi i nodi.";
   if (code === "PRESSURE_RESIDENT_CONFLICT") return "Lo stato dei motori sui due nodi non coincide. Attendo una nuova verifica.";
   if (code === "PRESSURE_THERMAL") return "Temperatura elevata. Attendo il raffreddamento dei nodi.";
@@ -10052,17 +10054,20 @@ async function sampleProviderLoad(target, signal) {
         }
       }
     }
-    const observedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const observedMs = Date.now(), observedAt = new Date(observedMs).toISOString();
+    const until = probe.pressureProfile === "dual-strix-v1" && values.protection === "PRESSURE_RECOVERY" ? payload.pressure.cooldownUntil : void 0;
+    const protectionUntil = typeof until === "number" && Number.isSafeInteger(until) && until > observedMs && until <= observedMs + 6e5 ? until : void 0;
     const saturated = !!switchProtection || (values.queuedRequests ?? 0) > 0 || values.capacity !== void 0 && values.activeRequests >= values.capacity;
     const uncertain = values.capacity === void 0 && values.activeRequests > 0 && !saturated;
     return {
       ...base,
       ...values,
       ...switchProtection ? { switchProtection } : {},
+      ...protectionUntil ? { protectionUntil } : {},
       status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
       observedAt,
-      expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_DEFERRED" ? "Pausa di due minuti dopo il rifiuto del controllo memoria di DeepSeek." : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+      expiresAt: new Date(observedMs + validated.maxAgeMs).toISOString(),
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_DEFERRED" ? "Avvio di DeepSeek in pausa dopo il controllo della memoria." : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
     };
   } catch (error) {
     signal.throwIfAborted();
@@ -14970,6 +14975,19 @@ function compatibleModelProfile(original, candidate) {
   if (original.mayaAbliteration) return candidate.mayaAbliteration?.baseModel === original.mayaAbliteration.baseModel;
   return candidate.mayaAbliteration?.baseModel !== original.model;
 }
+function unavailableError(candidate, status2) {
+  const issue = candidate.unavailable;
+  const error = new AppError(status2, issue.code, issue.reason);
+  const until = candidate.load?.protectionUntil;
+  if (issue.code === "EXTERNAL_BUSY" && until !== void 0) {
+    const seconds = Math.ceil((until - Date.now()) / 1e3);
+    if (seconds >= 1 && seconds <= 600) {
+      error.retryAfterSeconds = seconds;
+      error.message += " Riprova tra " + seconds + (seconds === 1 ? " secondo." : " secondi.");
+    }
+  }
+  return error;
+}
 var RouteRouter = class {
   catalog;
   constructor(catalog) {
@@ -15289,7 +15307,8 @@ var RouteRouter = class {
       }
       eligible = immediateOnly ? [preferred] : order(candidates.filter((candidate) => !candidate.unavailable));
       if (!eligible.length) {
-        const issue = candidates.find((c) => c.route.id === request2.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
+        const blocked = candidates.find((c) => c.route.id === request2.preferredRouteId) ?? candidates[0];
+        const issue = blocked?.unavailable;
         const missing2 = candidates.filter((c) => c.unavailable?.code === "LOAD_UNAVAILABLE");
         const left = maxWaitMs - (Date.now() - started);
         if (refreshLoad && missing2.length && refreshes < maxRefreshes && left > 0) {
@@ -15322,8 +15341,18 @@ var RouteRouter = class {
         if (request2.waitForExternal && candidates.some((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? "")) && Date.now() - started < maxWaitMs) {
           const waiting = candidates.filter((candidate) => ["EXTERNAL_BUSY", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(candidate.unavailable?.code ?? ""));
           const remaining = maxWaitMs - (Date.now() - started);
+          const load = issue?.code === "EXTERNAL_BUSY" ? blocked.load : void 0;
           try {
-            request2.onQueued?.({ queuedAt: new Date(started).toISOString(), waitedMs: Date.now() - started, position: 0, positionKnown: false, source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator", candidateIds: waiting.map((candidate) => candidate.route.id), busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))] });
+            request2.onQueued?.({
+              queuedAt: new Date(started).toISOString(),
+              waitedMs: Date.now() - started,
+              position: 0,
+              positionKnown: false,
+              source: waiting.some((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY") ? "engine" : "coordinator",
+              ...load?.protection || load?.switchProtection ? { protectionReason: load.reason } : {},
+              candidateIds: waiting.map((candidate) => candidate.route.id),
+              busyResourceIds: [...new Set(waiting.flatMap((candidate) => candidate.groups.filter((id2) => !id2.startsWith("account:"))))]
+            });
           } catch {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
@@ -15338,7 +15367,7 @@ var RouteRouter = class {
         }
         if (refreshLoad && issue?.code === "LOAD_UNAVAILABLE" && refreshes)
           throw new AppError(503, "LOAD_UNAVAILABLE", "Il motore non ha fornito un dato di carico valido entro il tempo di attesa. I risultati gi\xE0 ricevuti sono salvati.");
-        if (issue) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(issue.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+        if (issue) throw unavailableError(blocked, ["QUOTA", "QUOTA_RESERVE"].includes(issue.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE", "LIFECYCLE_BUSY", "RESIDENCY_WAIT"].includes(issue.code) ? 503 : 409);
         throw lastFailure ?? new AppError(409, "NO_ROUTE", "Nessun modello autorizzato compatibile con questa richiesta.");
       }
       let lease;
@@ -15369,7 +15398,7 @@ var RouteRouter = class {
           user = this.currentActor(request2.user.id);
           candidate = this.candidate(user, this.catalog.store.require("model", lease.choiceId), options);
         }
-        if (candidate.unavailable) throw new AppError(["QUOTA", "QUOTA_RESERVE"].includes(candidate.unavailable.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+        if (candidate.unavailable) throw unavailableError(candidate, ["QUOTA", "QUOTA_RESERVE"].includes(candidate.unavailable.code) ? 429 : ["MODEL_CAPACITY", "EXTERNAL_BUSY", "LOAD_UNAVAILABLE"].includes(candidate.unavailable.code) ? 503 : 409);
         if (family && !accountsForModel(this.catalog, original, [candidate.route], request2.familyScope).length) throw new AppError(409, "DISABLED", "Il modello \xE8 cambiato durante l\u2019attesa.");
         const grantedGroups = eligible.find((item) => item.route.id === lease.choiceId).groups;
         if (candidate.groups.length !== grantedGroups.length || candidate.groups.some((group) => !grantedGroups.includes(group))) {
@@ -16460,8 +16489,13 @@ var Catalog = class {
         if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, "not_applied");
         else {
           journal.uncertain(operation.id);
-          if (httpDispatched && providerId === "strix-nixlab1214" && await recoverStoppedStartup(this, operation.id, lifecycleSignal ?? this.shutdown ?? signal).catch(() => false))
-            throw new AppError(503, "NODE_START_FAILED_STOPPED", "Avvio DeepSeek interrotto prima dell\u2019inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.");
+          if (httpDispatched && providerId === "strix-nixlab1214") {
+            const job = operation.id;
+            if (await recoverStoppedStartup(this, job, lifecycleSignal ?? this.shutdown ?? signal).catch(() => false))
+              throw new AppError(503, "NODE_START_FAILED_STOPPED", "Avvio DeepSeek interrotto prima dell\u2019inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.");
+            if (journal.list().some((item) => item.id === job && item.state === "uncertain"))
+              throw new AppError(503, "LIFECYCLE_UNCERTAIN", "Avvio DeepSeek senza conferma. Richieste sospese sui due nodi in attesa di verifica. Il prompt non \xE8 stato inviato.");
+          }
         }
       }
       throw error;

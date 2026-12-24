@@ -1,0 +1,62 @@
+{
+  "sourceRevision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
+  "sourceTree": "b632eebb8792976f4485ebac82c055769dbad086",
+  "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+  "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+  "vsixBytes": 2086749,
+  "node": "v24.18.0",
+  "scope": "queue-guard",
+  "qualifiedAt": "2026-12-24T14:54:32+00:00",
+  "declaredLimits": [
+    "Controller, controllo prima dell’avvio e pianificatore LAN sono installati separatamente. I due bridge mantengono le proprie generazioni.",
+    "Nessun test di saturazione, riavvio host o contesto massimo. Gufo verificato in ambiente di test, senza commutazione reale.",
+    "Le prenotazioni del coordinatore coprono gli ingressi gestiti. Carichi esterni possono ancora causare pressione."
+  ],
+  "sourceTests": {
+    "tests": 2589,
+    "pass": 2589,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "reproducibleBuild": true,
+  "previousArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+  "rollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "runner": {
+    "changed": false,
+    "sha256": "fc1e7056a734c582de426ba56760b1aa04b9d39816b3897e2feb61d65a010b10"
+  },
+  "vsixChanged": false,
+  "liveInference": false,
+  "fixtures": [
+    "pinned JSON local and cluster admission",
+    "shared chat/API protected queue and verified retry intervals",
+    "lost activation receipt retains uncertainty",
+    "bare DONE without payload versus missing usage"
+  ],
+  "infrastructureChecks": {
+    "isolatedControllerTests": 57,
+    "isolatedVetoTests": 23,
+    "controllerManifest": [
+      "7591538f468ac40c0e8b4f7419ce0352f71aa2e9c63d65db2ddbf4b39713eb06  backend.py",
+      "573dced585840ab6a6dcf48f9254e8b43f8cdc5ffc76c61482cd7057765f17a6  controller.py",
+      "543857a0a42a5228cd0c65638504311cf633977892e0df4a7dde44c718d3b730  cold_start.py",
+      "1a818c5530b9ca58efe5bc0ef8f05abd73fde4f4c5e7175e23cbaf79264bd802  cluster-model"
+    ],
+    "vetoManifest": [
+      "98989b2c6da76fbb4d4a185df8d61398f72328bb60de67c66d73310eb9837233  start_veto.py",
+      "ac49412fcc8fc7d6d860e6a1dbddf1383ce3fc1568d1bb054fc5373b0c6a49a3  guard-preflight.py",
+      "ea2f0f780cd0f1a398fb5b339cc9bb5f93abf31ce665fed6876311b7f1efde60  test_start_veto.py"
+    ]
+  }
+}
