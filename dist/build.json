@@ -37,8 +37,8 @@
     },
     {
       "name": "cli.mjs",
-      "bytes": 943526,
-      "sha256": "096c54d60faa65055e11a92c95541c2f14922aefe0adb603d336dfe20d6c6221"
+      "bytes": 943912,
+      "sha256": "ae8e6fbf7e4ccddcde43a6ea9baf3690766c7716c5e0406e4df4d998a153ecc3"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -52,8 +52,8 @@
     },
     {
       "name": "node-bridge.mjs",
-      "bytes": 134883,
-      "sha256": "05e2d97af9a1d018134acf9c3bc02bc4d0abb6e6e3fb00398fd0f7b242b6d472"
+      "bytes": 136719,
+      "sha256": "17c028de84e099d9ecaca89ee199a9a1c5beeedf28d868c564805113e5496e88"
     },
     {
       "name": "runner.mjs",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 3195090,
-      "sha256": "cb7e93ff8efe66490aa85d48e0b77c614bddea32526d5d07cf6e4ff906d2a7d4"
+      "bytes": 3195624,
+      "sha256": "fc28ff281fa650caa67cc652e08347a5106f71c09d9cc21ae05befa65a7db729"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -211,7 +211,7 @@
       "sha256": "be6623b68cd74e394c47e1994ac20692fbc6a2756a5b6996d637becad9a31b09"
     }
   ],
-  "artifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+  "artifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
   "version": "1.0.0-rc.6",
   "node": "v24.18.0",
   "language": "TypeScript",

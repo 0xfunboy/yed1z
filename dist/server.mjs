@@ -3883,7 +3883,7 @@ async function checkRefusal(response, signal, operationId) {
   }
   const result2 = record(await readJSON(response, signal, 65536));
   const error = record(result2.error), code = String(error.code);
-  if (result2.admitted === false && result2.operationId === operationId && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+  if (result2.admitted === false && result2.operationId === operationId && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_COLD_RESERVE", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
     throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
 }
 async function observeResidencyFence(spec, groups, signal) {
@@ -4222,11 +4222,13 @@ async function sampleProviderLoad(target2, signal) {
     const values = counters(payload, probe);
     let switchProtection;
     if (probe.pressureProfile === "dual-strix-v1" && target2.id === "strix-nixlab1214" && !values.protection && !values.uncertainRequests) {
-      const { nodes } = payload.pressure;
+      const { nodes, coldStartDeferred } = payload.pressure;
+      if (coldStartDeferred !== void 0 && typeof coldStartDeferred !== "boolean") invalid();
       for (const { resident, normalReserveKiB, gpuActiveKiB, reclaimReady } of nodes) {
         if (typeof resident !== "string" || !["none", "strix-qwen", "strix-nixlab1214"].includes(resident) || typeof reclaimReady !== "boolean" || typeof normalReserveKiB !== "number" || typeof gpuActiveKiB !== "number" || !Number.isSafeInteger(normalReserveKiB) || normalReserveKiB < 0 || !Number.isSafeInteger(gpuActiveKiB) || gpuActiveKiB < 0) invalid();
         if (!reclaimReady && needsStrixReclaim(resident, normalReserveKiB, gpuActiveKiB)) switchProtection = "PRESSURE_COLD_NORMAL";
       }
+      if (coldStartDeferred && nodes.some((n) => n.resident !== "strix-nixlab1214")) switchProtection = "PRESSURE_COLD_DEFERRED";
     }
     if (probe.pressureProfile === "rtx-3090-v1" && !values.protection) {
       const blocked = payload.pressure.blockedSwitches;
@@ -4248,7 +4250,7 @@ async function sampleProviderLoad(target2, signal) {
       status: values.uncertainRequests ? "unknown" : saturated ? "busy" : uncertain ? "unknown" : "available",
       observedAt,
       expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
-      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
+      reason: values.uncertainRequests ? "Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione." : values.protection ? protectionReason(values.protection) : switchProtection === "PRESSURE_COLD_DEFERRED" ? "Pausa di due minuti dopo il rifiuto del controllo memoria di DeepSeek." : switchProtection === "PRESSURE_COLD_NORMAL" ? "Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO." : switchProtection ? "Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero." : saturated ? "Il motore segnala slot occupati o richieste in coda." : uncertain ? "Richieste attive osservate; capacit\xE0 del motore non dichiarata." : "Contatori del motore osservati: capacit\xE0 disponibile."
     };
   } catch (error) {
     signal.throwIfAborted();
@@ -14296,6 +14298,7 @@ function sendHttpError(res, error, inference = false) {
   const status = error instanceof AppError ? error.status : 500;
   const code = error instanceof AppError ? error.code : "INTERNAL";
   const message = error instanceof AppError ? error.message : "Errore interno. Controlla la configurazione e i log locali.";
+  if (code === "NODE_COLD_RESERVE" && !res.hasHeader("Retry-After")) res.setHeader("Retry-After", "120");
   if (code === "NODE_START_FAILED_STOPPED" && !res.hasHeader("Retry-After")) res.setHeader("Retry-After", "600");
   if ([
     "INGRESS_BUSY",
@@ -52591,7 +52594,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         admissionDelay = Math.min(5e3, admissionDelay ? admissionDelay * 2 : 250);
         continue;
       }
-      if (!streamed && error instanceof AppError && ["NODE_BUSY", "EXTERNAL_BUSY", "NODE_START_FAILED_STOPPED", "LIFECYCLE_UNCERTAIN"].includes(error.code)) throw error;
+      if (!streamed && error instanceof AppError && ["NODE_BUSY", "EXTERNAL_BUSY", "NODE_START_FAILED_STOPPED", "NODE_COLD_RESERVE", "LIFECYCLE_UNCERTAIN"].includes(error.code)) throw error;
       if (!streamed && error instanceof AppError && ["TEMPLATE", "STOP", "REASONING", "CHAT_PROTOCOL", "MODEL_VARIANT"].includes(error.code)) throw error;
       const details = error;
       if (error instanceof AppError && ["CREDIT_STATE", "FORBIDDEN", "UNAUTHORIZED", "VISION_CONTEXT_REJECTED", "PROVIDER_ACCESS_POLICY", "PROVIDER_SUSPENDED", "PROVIDER_AUTH_REQUIRED"].includes(error.code) && !streamed) throw error;
@@ -52608,7 +52611,7 @@ async function apiFacade(context, req, res, user, pathname, defaultChatModel) {
         responseOutput2.fail(safeError(error));
         res.end();
       } else if (streamed) {
-        streamFailure(error, error instanceof AppError && (error.code.startsWith("PROVIDER_") || ["EXTERNAL_BUSY", "NODE_START_FAILED_STOPPED", "LIFECYCLE_UNCERTAIN"].includes(error.code)) ? error.code : status);
+        streamFailure(error, error instanceof AppError && (error.code.startsWith("PROVIDER_") || ["EXTERNAL_BUSY", "NODE_START_FAILED_STOPPED", "NODE_COLD_RESERVE", "LIFECYCLE_UNCERTAIN"].includes(error.code)) ? error.code : status);
       } else {
         if (details.quota?.retryAfterMs !== void 0)
           res.setHeader("Retry-After", String(Math.ceil(details.quota.retryAfterMs / 1e3)));

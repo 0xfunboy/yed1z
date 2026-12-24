@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-24T03:49:05+00:00",
-  "revision": "a538d373988c3c5db425b79af5c52c9bb923c244",
-  "qualificationRevision": "a538d373988c3c5db425b79af5c52c9bb923c244",
-  "sourceRevision": "a538d373988c3c5db425b79af5c52c9bb923c244",
-  "sourceTree": "c441fae91128f4eefa9fceb1b1595a1083ee0dce",
+  "generatedAt": "2026-12-24T03:55:45+00:00",
+  "revision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
+  "qualificationRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
+  "sourceRevision": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
+  "sourceTree": "accbbe1d00898bca73e9ab960d29e1fa4229fc77",
   "revisionMeaning": "Commit dei sorgenti qualificati. Il pacchetto del servizio è installato localmente senza pubblicazione GitHub.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+  "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2584,
-      "pass": 2584,
+      "tests": 2585,
+      "pass": 2585,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,36 +41,36 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-safe-start-2026-12-24/validation.json"
+    "detail": "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json"
   },
   "deployment": {
     "status": "qualified",
-    "previousDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
-    "previousLiveDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "previousDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
+    "previousLiveDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
     "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "a538d373988c3c5db425b79af5c52c9bb923c244",
+    "head": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-safe-start-2026-12-24/validation.json"
+    "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-safe-start-2026-12-24",
-  "operationalIncrement": "Ammissione DeepSeek con riserva effettiva su entrambi gli EVO e ricevuta di arresto verificata",
+  "evidenceDirectory": "release/evidence/yed1z-cold-reserve-2026-12-24",
+  "operationalIncrement": "Ammissione DeepSeek con pausa persistente per il singolo modello dopo il rifiuto del controllo memoria",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-safe-start-2026-12-24/validation.json",
+  "verification": "release/evidence/yed1z-cold-reserve-2026-12-24/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "9aea3ae19b64124ebe568805f3c1c522108a4e00",
-    "runtimeArtifactDigest": "fc86d1a54ac04dcfaf447bfcf6a412a0ff5656e9faa92b4751b239e005d7151f",
+    "sourceRevision": "a538d373988c3c5db425b79af5c52c9bb923c244",
+    "runtimeArtifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b",
     "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-rtx-admission-2026-12-24/validation.json"
+    "evidence": "release/evidence/yed1z-safe-start-2026-12-24/validation.json"
   },
   "limits": [
     "Il controller di avvio e i servizi di recupero memoria sono configurazioni operative separate dal bundle. La RTX mantiene il bridge della qualifica precedente.",
@@ -121,14 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "a538d373988c3c5db425b79af5c52c9bb923c244",
+    "sourceCommit": "97a4540f4a9c58f9cc902133cdf1f1d1fed015b7",
     "status": "local",
-    "runtimeArtifactDigest": "ee2de2def1e31c406113c85ad632b86d9b2ac5a6e50c4d10e622ab4c0f21cf8b"
+    "runtimeArtifactDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "safe-start",
+  "qualificationScope": "cold-reserve",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

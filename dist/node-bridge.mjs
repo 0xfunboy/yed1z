@@ -844,7 +844,7 @@ async function checkRefusal(response, signal, operationId) {
   }
   const result = record(await readJSON(response, signal, 65536));
   const error = record(result.error), code = String(error.code);
-  if (result.admitted === false && result.operationId === operationId && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
+  if (result.admitted === false && result.operationId === operationId && ["RESIDENCY_CHANGED", "NODE_BUSY", "NODE_COLD_RESERVE", "NODE_FENCED", "NODE_QUARANTINED"].includes(code))
     throw new LifecycleNotAdmitted(typeof error.message === "string" ? error.message : "Il nodo ha rifiutato la commutazione prima dell\u2019avvio.", response.status, code);
 }
 async function nodeHeaders(target, secret, signal, operationId = randomUUID()) {
@@ -1261,12 +1261,23 @@ var NodeAdmission = class {
     this.current();
     return Number(this.db.prepare("SELECT value FROM node_meta WHERE key='pressure_cooldown_until'").get()?.value ?? 0);
   }
+  coldStartDeferred() {
+    this.current();
+    const until = Number(this.db.prepare("SELECT value FROM node_meta WHERE key='strix_cold_until'").get()?.value ?? 0);
+    return !Number.isSafeInteger(until) || until > Date.now();
+  }
   startPressureCooldown() {
     this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('pressure_cooldown_until',?)").run(String(Date.now() + 6e5));
   }
   /** Commit only the live, exclusive startup lease. No previously uncertain
    * receipt can be rewritten or released through this path. */
   failStoppedStartup(expected2, revision) {
+    return this.failColdStart(expected2, revision, "NODE_START_FAILED_STOPPED");
+  }
+  deferColdStart(expected2, revision) {
+    return this.failColdStart(expected2, revision, "NODE_COLD_RESERVE");
+  }
+  failColdStart(expected2, revision, reason) {
     return this.transaction(() => {
       const job = this.assertRunning(expected2);
       const state = this.snapshot();
@@ -1275,11 +1286,12 @@ var NodeAdmission = class {
       const receipt = {
         ...job,
         status: "failed",
-        reason: "NODE_START_FAILED_STOPPED",
+        reason,
         httpStatus: 503,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      this.startPressureCooldown();
+      if (reason === "NODE_START_FAILED_STOPPED") this.startPressureCooldown();
+      else this.db.prepare("INSERT OR REPLACE INTO node_meta(key,value) VALUES('strix_cold_until',?)").run(String(Date.now() + 12e4));
       this.put(receipt);
       return receipt;
     });
@@ -1785,7 +1797,14 @@ async function collect(verifyStop) {
   });
   const normalReserveKiB = Math.max(0, Math.min(...margins));
   const socket = statSync("/run/yed1z-evo-reclaim.sock", { throwIfNoEntry: false });
-  const reclaimReady = socket?.isSocket() === true && socket.uid === uid && (socket.mode & 511) === 384;
+  let reclaimReady = false;
+  if (socket?.isSocket() === true && socket.uid === uid && (socket.mode & 511) === 384) {
+    try {
+      const unit = read3("/etc/systemd/system/yed1z-evo-reclaim@.service");
+      reclaimReady = Number(/^TasksMax=(\d+)$/m.exec(unit)?.[1]) >= 8;
+    } catch {
+    }
+  }
   const mem = Object.fromEntries(Array.from(read3("/proc/meminfo").matchAll(/^(\w+):\s+(\d+) kB$/gm), (m) => [m[1], Number(m[2])]));
   const psiFull10 = Number(/^full avg10=([\d.]+) /m.exec(read3("/proc/pressure/memory"))?.[1]);
   console.log(JSON.stringify({
@@ -2004,7 +2023,11 @@ var NodeSupervisor = class {
     return state;
   }
   async observe() {
-    return { ...await this.sample(false), profile: this.config.profile };
+    return {
+      ...await this.sample(false),
+      profile: this.config.profile,
+      ...this.admission.coldStartDeferred() ? { coldStartDeferred: true } : {}
+    };
   }
   async authorize(job, target, signal) {
     const denied = (code) => new NodeAdmissionError(503, "NODE_BUSY", "Ammissione sospesa per proteggere la memoria dei nodi (" + code + ").");
@@ -2015,6 +2038,8 @@ var NodeSupervisor = class {
     });
     signal.throwIfAborted();
     this.admission.assertRunning(job);
+    if (job.kind === "lifecycle" && target === "strix-nixlab1214" && this.admission.coldStartDeferred())
+      throw new NodeAdmissionError(503, "NODE_COLD_RESERVE", "Avvio DeepSeek in pausa dopo il rifiuto del controllo memoria. Riprova tra due minuti.");
     if (!result.ok) throw denied(result.reason);
   }
   /** Exit 76 means the guarded controller failed to start DeepSeek and
@@ -2437,6 +2462,17 @@ function createNodeBridge(options, guard, hardware) {
           if (supervisor && result2.exitCode === 75 && !result2.timedOut && !result2.cancelled) {
             beforeDispatch = true;
             throw new NodeAdmissionError(503, "NODE_BUSY", "Il controller ha rifiutato il cambio prima di avviare o fermare un modello.");
+          }
+          if (supervisor && revision2 !== void 0 && job.lifecycleAction === "strix-nixlab1214" && result2.exitCode === 77 && !result2.timedOut && !result2.cancelled && !result2.signal && !signal.aborted) {
+            const receipt = admission.deferColdStart(job, revision2);
+            res.setHeader("Retry-After", "120");
+            fail(
+              503,
+              "NODE_COLD_RESERVE",
+              "Avvio DeepSeek rinviato. Il controllo della memoria non ha confermato il margine necessario. Riprova tra due minuti.",
+              { operationId: receipt.id, admitted: false }
+            );
+            return;
           }
           if (!result2.ok) {
             const stopped = supervisor && revision2 !== void 0 && await supervisor.confirmFailedStartup(job, revision2, result2, signal);
