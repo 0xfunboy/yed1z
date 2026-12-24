@@ -97,6 +97,22 @@ export function compatibleModelProfile(original: ModelRoute, candidate: ModelRou
     return candidate.mayaAbliteration?.baseModel !== original.model;
 }
 
+/** Preserve the measured pause even if it appeared only after a local lease
+ * was granted. A cooldown is a retry hint, never permission to start work. */
+function unavailableError(candidate: Candidate, status: number): AppError {
+    const issue = candidate.unavailable!;
+    const error = new AppError(status, issue.code, issue.reason);
+    const until = candidate.load?.protectionUntil;
+    if (issue.code === 'EXTERNAL_BUSY' && until !== undefined) {
+        const seconds = Math.ceil((until - Date.now()) / 1000);
+        if (seconds >= 1 && seconds <= 600) {
+            error.retryAfterSeconds = seconds;
+            error.message += ' Riprova tra ' + seconds + (seconds === 1 ? ' secondo.' : ' secondi.');
+        }
+    }
+    return error;
+}
+
 /** Selects and reserves an allowed route. It never sends a prompt or retries inference. */
 export class RouteRouter {
     readonly catalog: Catalog;
@@ -440,7 +456,8 @@ export class RouteRouter {
             }
             eligible = immediateOnly ? [preferred] : order(candidates.filter(candidate => !candidate.unavailable));
             if (!eligible.length) {
-                const issue = candidates.find(c => c.route.id === request.preferredRouteId)?.unavailable ?? candidates[0]?.unavailable;
+                const blocked = candidates.find(c => c.route.id === request.preferredRouteId) ?? candidates[0];
+                const issue = blocked?.unavailable;
                 // A stale reading is neither a busy engine nor a free slot.
                 // Probe only permitted candidates, outside any GPU reservation.
                 // Re-enter candidate selection after each sample to recheck ACL,
@@ -464,7 +481,16 @@ export class RouteRouter {
                 if (request.waitForExternal && candidates.some(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? '')) && Date.now() - started < maxWaitMs) {
                     const waiting = candidates.filter(candidate => ['EXTERNAL_BUSY','LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(candidate.unavailable?.code ?? ''));
                     const remaining = maxWaitMs - (Date.now() - started);
-                    try { request.onQueued?.({queuedAt:new Date(started).toISOString(),waitedMs:Date.now()-started,position:0,positionKnown:false,source:waiting.some(candidate=>candidate.unavailable?.code==='EXTERNAL_BUSY')?'engine':'coordinator',candidateIds:waiting.map(candidate=>candidate.route.id),busyResourceIds:[...new Set(waiting.flatMap(candidate=>candidate.groups.filter(id=>!id.startsWith('account:'))))]}); } catch {}
+                    // Describe only the requested route's verified veto. Never
+                    // attribute a sibling model's cold-start pause to this one.
+                    const load = issue?.code === 'EXTERNAL_BUSY' ? blocked.load : undefined;
+                    try { request.onQueued?.({
+                        queuedAt:new Date(started).toISOString(),waitedMs:Date.now()-started,position:0,positionKnown:false,
+                        source:waiting.some(candidate=>candidate.unavailable?.code==='EXTERNAL_BUSY')?'engine':'coordinator',
+                        ...(load?.protection || load?.switchProtection ? {protectionReason:load.reason} : {}),
+                        candidateIds:waiting.map(candidate=>candidate.route.id),
+                        busyResourceIds:[...new Set(waiting.flatMap(candidate=>candidate.groups.filter(id=>!id.startsWith('account:'))))]
+                    }); } catch {}
                     const bounded = AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,remaining))]);
                     try {
                         await delay(Math.min(250,remaining),undefined,{signal:bounded});
@@ -474,7 +500,7 @@ export class RouteRouter {
                 }
                 if (refreshLoad && issue?.code==='LOAD_UNAVAILABLE' && refreshes)
                     throw new AppError(503,'LOAD_UNAVAILABLE','Il motore non ha fornito un dato di carico valido entro il tempo di attesa. I risultati già ricevuti sono salvati.');
-                if (issue) throw new AppError(['QUOTA', 'QUOTA_RESERVE'].includes(issue.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409, issue.code, issue.reason);
+                if (issue) throw unavailableError(blocked, ['QUOTA', 'QUOTA_RESERVE'].includes(issue.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE', 'LIFECYCLE_BUSY','RESIDENCY_WAIT'].includes(issue.code) ? 503 : 409);
                 throw lastFailure ?? new AppError(409, 'NO_ROUTE', 'Nessun modello autorizzato compatibile con questa richiesta.');
             }
             let lease: Reservation;
@@ -507,7 +533,7 @@ export class RouteRouter {
                     user = this.currentActor(request.user.id);
                     candidate = this.candidate(user, this.catalog.store.require<ModelRoute>('model', lease.choiceId), options);
                 }
-                if (candidate.unavailable) throw new AppError(['QUOTA', 'QUOTA_RESERVE'].includes(candidate.unavailable.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409, candidate.unavailable.code, candidate.unavailable.reason);
+                if (candidate.unavailable) throw unavailableError(candidate, ['QUOTA', 'QUOTA_RESERVE'].includes(candidate.unavailable.code) ? 429 : ['MODEL_CAPACITY', 'EXTERNAL_BUSY', 'LOAD_UNAVAILABLE'].includes(candidate.unavailable.code) ? 503 : 409);
                 if (family && !accountsForModel(this.catalog, original, [candidate.route], request.familyScope).length) throw new AppError(409, 'DISABLED', 'Il modello è cambiato durante l’attesa.');
                 const grantedGroups = eligible.find(item => item.route.id === lease.choiceId)!.groups;
                 if (candidate.groups.length !== grantedGroups.length || candidate.groups.some(group => !grantedGroups.includes(group))) {

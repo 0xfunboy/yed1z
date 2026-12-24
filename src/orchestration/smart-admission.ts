@@ -51,7 +51,7 @@ export async function smartAdmission(catalog:Catalog,router:RouteRouter,run:Run,
                     waited=true;
                     const reason=wait.refreshingLoad ? 'Aggiorno la disponibilità del motore prima di proseguire.' :
                         (restricted ? 'Priorità locale. ' : reconsidered ? 'Alternative rivalutate. ' : '') +
-                        (wait.positionKnown===false?'Motore occupato.':'Posizione in coda '+wait.position+'.');
+                        (wait.protectionReason ?? (wait.positionKnown===false?'Motore occupato.':'Posizione in coda '+wait.position+'.'));
                     // Keep the live position, but don't persist the complete
                     // transcript on every 250 ms sample of a busy engine.
                     const signature=JSON.stringify([reason,wait.source,wait.candidateIds,wait.busyResourceIds]);

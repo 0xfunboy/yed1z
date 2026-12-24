@@ -302,9 +302,9 @@ test('pinned stream activation errors use HTTP before output and SSE errors afte
   assert.equal(failure.error?.code, 503); assert.match(failure.error!.message, /Lifecycle fixture unavailable/);
 });
 
-test('local node activation lets a pinned JSON request wait behind a cold load and respects zero wait', {timeout: 10000}, async t => {
+for (const tag of ['local','cluster'] as const) test(`${tag} node activation lets a pinned JSON request wait behind a cold load and respects zero wait`, {timeout: 10000}, async t => {
   const calls: string[] = [];
-  const f = await fixture(t, { tag:'local', completion: async r => {
+  const f = await fixture(t, { tag, completion: async r => {
     calls.push(r.messages[0].content);
     return result('Ready');
   } });
@@ -972,6 +972,52 @@ test('only an exact refusal receipt from the configured local bridge cancels a d
   assert.equal(jobs.at(-1),undefined);
   assert.equal(new Set(jobs).size,jobs.length);
   assert.equal(f.app.inFlightCount,0);
+});
+
+test('preflight reports only measured recovery time and keeps a deferred DeepSeek start distinct from traffic', async t => {
+  let calls=0;
+  const f=await fixture(t,{providerId:'strix-nixlab1214',tag:'cluster',completion:async()=>{calls++;return result('ok');}});
+  const pressure={
+    profile:'dual-strix-v1', ok:false, reason:'PRESSURE_RECOVERY', cooldownUntil:(Date.now()+93_000) as unknown,
+    coldStartDeferred:false,
+    nodes:['01-EVO-X3','02-EVO-X3'].map(node=>({node,resident:'none',normalReserveKiB:120*1024**2,gpuActiveKiB:0,reclaimReady:true}))
+  };
+  const url=await httpFixture(t,(_req,res)=>res.end(JSON.stringify({
+    protocol:'yed1z-node/1',scope:'registered-ingress',ok:true,durable:true,generation:1,
+    activeRequests:0,queuedRequests:0,uncertainRequests:0,capacity:pressure.ok?1:0,pressure,
+    resources:['strix01-memory','strix02-memory'].map(id=>({id,capacity:1,active:0,quarantined:false}))
+  })));
+  f.config.providers[0].loadProbe={kind:'json',url:url+'/load',pressureProfile:'dual-strix-v1'};
+  const send=async()=>{
+    await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(2000));
+    return f.request('/v1/chat/completions',{model:f.route.id,routing:{maxWaitMs:0},messages:[{role:'user',content:'hello'}]});
+  };
+  const paused=await send();
+  assert.equal(paused.status,503);
+  const delay=Number(paused.headers.get('retry-after'));
+  assert.ok(delay>=85 && delay<=93);
+  const body=await paused.json();
+  assert.equal(body.code,'EXTERNAL_BUSY');
+  assert.match(body.error.message,/Pausa di sicurezza/);
+  assert.ok(body.error.message.includes('Riprova tra '+delay+' secondi.'));
+  for (pressure.cooldownUntil of [undefined,Date.now()-1,Date.now()+900_000,'private-data']) {
+    const refused=await send();
+    assert.equal(refused.status,503);
+    assert.equal(refused.headers.get('retry-after'),'5');
+    assert.doesNotMatch((await refused.json()).error.message,/Riprova tra|private-data/);
+  }
+  Object.assign(pressure,{ok:true,reason:'OK',coldStartDeferred:true,cooldownUntil:Date.now()+90_000});
+  const cold=await send();
+  assert.equal(cold.status,503);
+  const coldNotice=(await cold.json()).error.message;
+  assert.match(coldNotice,/DeepSeek in pausa dopo il controllo della memoria/);
+  assert.doesNotMatch(coldNotice,/minuti|secondi|Riprova tra/);
+  assert.equal(cold.headers.get('retry-after'),'5');
+  assert.equal(calls,0);
+  pressure.coldStartDeferred=false;
+  assert.equal((await send()).status,200);
+  assert.equal(calls,1);
+  assert.equal(f.app.scheduler.snapshot()['fixture-resource'] ?? 0,0);
 });
 
 test('node launch contention honours a zero wait and retries a proven pre-launch refusal without reissuing inference', async t => {

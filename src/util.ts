@@ -5,6 +5,7 @@ export const hash = (text: string | Buffer) => createHash('sha256').update(text)
 export class AppError extends Error {
     status: number;
     code: string;
+    declare retryAfterSeconds?: number;
     constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }
 }
 export function assert(condition: unknown, status: number, code: string, message: string): asserts condition { if (!condition)

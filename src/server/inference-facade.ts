@@ -192,7 +192,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
     // A cold model on a shared local GPU can take a minute. A second pinned
     // JSON request must be able to wait for that launch. Keep the existing edge
     // deadline for JSON and honor shorter explicit waits, including zero.
-    const queuedLocalModel = preferences.strategy === 'pinned' && configured?.tag === 'local' && configured.activation?.nodeProtocol;
+    const queuedLocalModel = preferences.strategy === 'pinned' && local && configured?.activation?.nodeProtocol;
     const queueBudgetMs = pinnedChatStream && local ? 120_000 :
         queuedLocalModel ? (coldJsonDeadline === undefined ? 120_000 : 90_000) : 8_000;
     const requestId = id('chatcmpl'), waitUntil = Date.now() + (preferences.maxWaitMs ?? queueBudgetMs);
@@ -430,7 +430,7 @@ export async function apiFacade(context: InferenceFacadeContext, req: IncomingMe
                 responseOutput.fail(safeError(error)); res.end();
             } else if (streamed) {
                 streamFailure(error, error instanceof AppError && (error.code.startsWith('PROVIDER_') ||
-                    ['EXTERNAL_BUSY','NODE_START_FAILED_STOPPED','NODE_COLD_RESERVE','LIFECYCLE_UNCERTAIN'].includes(error.code)) ? error.code : status);
+                    ['NODE_BUSY','EXTERNAL_BUSY','NODE_START_FAILED_STOPPED','NODE_COLD_RESERVE','LIFECYCLE_UNCERTAIN'].includes(error.code)) ? error.code : status);
             }
             else {
                 if (details.quota?.retryAfterMs !== undefined)

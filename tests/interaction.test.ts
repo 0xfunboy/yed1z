@@ -2732,6 +2732,34 @@ test('intelligent queue keeps waiting beyond an external busy reevaluation witho
     assert.deepEqual(task.timeline?.filter(s=>s.kind==='queue').map(s=>s.state),['completed']);
 });
 
+test('chat reports the safety pause in the queue and timeline, then dispatches once on a fresh clear probe',async t=>{
+    let paused=true;
+    const url=await http(t,(_,res)=>res.end(JSON.stringify({protocol:'yed1z-node/1',activeRequests:0,capacity:paused?0:1,
+        pressure:{ok:!paused,reason:paused?'PRESSURE_RECOVERY':'OK',diagnostic:'private-data'}})));
+    const f=await fixture(t);
+    const local=f.routes['primary-provider'];
+    f.config.providers[0].loadProbe={kind:'json',url:url+'/load',maxAgeMs:10000};
+    await f.app.catalog.loadMonitor.refresh(f.config.providers,AbortSignal.timeout(3000));
+    const notices:string[]=[];
+    f.app.store.events.on('event',event=>{
+        if (event.type!=='route.queued') return;
+        notices.push(event.text);
+        paused=false;
+    });
+    const accepted=await f.send(await f.conversation(),{mode:'chat',routeId:local.id,text:'Spiegami il progetto.',
+        routing:{strategy:'auto',fallbackRouteIds:[],maxWaitMs:3000,intelligent:{...defaultIntelligence(),switchModel:false}}});
+    assert.equal(accepted.status,202,accepted.data.error);
+    const run=await f.done(accepted.data);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.match(notices[0],/Pausa di sicurezza/);
+    assert.doesNotMatch(notices.join(' '),/altre richieste|private-data|posizione|Riprova tra/i);
+    const queue=run.tasks[0].timeline?.find(step=>step.kind==='queue');
+    assert.equal(queue?.state,'completed');
+    assert.match(queue?.reason ?? '',/Pausa di sicurezza/);
+    assert.deepEqual(f.calls.map(c=>c.model.id),[local.model]);
+    assert.equal(f.app.scheduler.snapshot().primary,0);
+});
+
 test('external busy respects an explicit wait limit and the saved chat can resume when free',async t=>{
     let activeRequests=1;
     const url=await http(t,(_,res)=>res.end(JSON.stringify({activeRequests,capacity:1})));

@@ -1019,9 +1019,13 @@ export class Catalog {
                 if (spec.switchUrl && !httpDispatched) journal.complete(operation.id, 'not_applied');
                 else {
                     journal.uncertain(operation.id);
-                    if (httpDispatched && providerId === 'strix-nixlab1214' &&
-                        await recoverStoppedStartup(this,operation.id,lifecycleSignal ?? this.shutdown ?? signal).catch(()=>false))
-                        throw new AppError(503,'NODE_START_FAILED_STOPPED','Avvio DeepSeek interrotto prima dell’inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.');
+                    if (httpDispatched && providerId === 'strix-nixlab1214') {
+                        const job = operation.id;
+                        if (await recoverStoppedStartup(this,job,lifecycleSignal ?? this.shutdown ?? signal).catch(()=>false))
+                            throw new AppError(503,'NODE_START_FAILED_STOPPED','Avvio DeepSeek interrotto prima dell’inferenza. I due nodi sono fermi e in pausa di sicurezza per 10 minuti.');
+                        if (journal.list().some(item => item.id === job && item.state === 'uncertain'))
+                            throw new AppError(503,'LIFECYCLE_UNCERTAIN','Avvio DeepSeek senza conferma. Richieste sospese sui due nodi in attesa di verifica. Il prompt non è stato inviato.');
+                    }
                 }
             }
             throw error;

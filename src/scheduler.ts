@@ -22,6 +22,8 @@ export interface QueueWait {
     source?: 'coordinator' | 'engine';
     /** A probe is being refreshed. Occupancy and queue position are unknown. */
     refreshingLoad?: true;
+    /** A physical veto on the requested route, distinct from another user's work. */
+    protectionReason?: string;
     candidateIds: string[];
     busyResourceIds: string[];
 }

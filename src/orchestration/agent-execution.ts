@@ -318,9 +318,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 maxWaitMs: run.routing?.maxWaitMs ?? (smart || localQueue || continuingChat ? LOCAL_QUEUE_MS : isChat ? 8000 : 30000), signal: admissionSignal,
                 onQueued: wait => {
                     task.status = 'queued';
-                    const waitingForPrevious = !wait.refreshingLoad && wait.source==='engine' && previousActive();
+                    const waitingForPrevious = !wait.refreshingLoad && !wait.protectionReason && wait.source==='engine' && previousActive();
                     if (waitingForPrevious && task.timeline?.at(-1)?.kind==='queue') task.timeline.at(-1)!.reason='La richiesta precedente è ancora in esecuzione.';
                     run.phase = wait.refreshingLoad ? 'Verifico di nuovo la disponibilità del motore.' :
+                        wait.protectionReason ? `Attesa modello · ${wait.protectionReason} Puoi interrompere l’attesa o scegliere un’alternativa.` :
                         waitingForPrevious ? 'Attendo la fine della richiesta precedente sul motore.' : wait.positionKnown === false
                         ? `Attesa modello · ${wait.source === 'engine' ? 'motore occupato da altre richieste' : 'commutazione in corso'}. Posizione non disponibile; puoi interrompere o scegliere un’alternativa.`
                         : `Attesa modello · posizione ${wait.position}. Puoi interrompere o scegliere un’alternativa.`;

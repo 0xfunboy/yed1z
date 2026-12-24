@@ -26,6 +26,8 @@ export interface ProviderLoadObservation {
     protection?: string;
     /** A cold start veto on just this route. The shared hardware may be healthy. */
     switchProtection?: string;
+    /** Wall-clock deadline supplied by a verified bridge. Never grants admission. */
+    protectionUntil?: number;
     observedAt?: string;
     lastAttemptAt: string;
     expiresAt?: string;

@@ -21,6 +21,11 @@ export function sendHttpError(res: ServerResponse, error: unknown, inference = f
     const status = error instanceof AppError ? error.status : 500;
     const code = error instanceof AppError ? error.code : 'INTERNAL';
     const message = error instanceof AppError ? error.message : 'Errore interno. Controlla la configurazione e i log locali.';
+    if (error instanceof AppError && code === 'EXTERNAL_BUSY' && !res.hasHeader('Retry-After')) {
+        const seconds = error.retryAfterSeconds;
+        if (seconds !== undefined && Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 600)
+            res.setHeader('Retry-After', String(seconds));
+    }
     if (code === 'NODE_COLD_RESERVE' && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '120');
     if (code === 'NODE_START_FAILED_STOPPED' && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '600');
     if (['INGRESS_BUSY', 'QUEUE_LIMIT', 'CONCURRENCY', 'QUEUE_TIMEOUT', 'EXTERNAL_BUSY', 'NODE_BUSY',

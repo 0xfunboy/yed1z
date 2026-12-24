@@ -120,7 +120,7 @@ function protectionReason(code: string): string {
     if (code === 'PRESSURE_SWAP') return 'Memoria di swap insufficiente. Attendo che il nodo recuperi spazio.';
     if (code === 'PRESSURE_PSI') return 'Memoria sotto pressione. Il nodo è rallentato e attende che il carico scenda.';
     if (code === 'PRESSURE_ARCHIVE') return 'Archiviazione in corso. Il nodo attende che la copia termini.';
-    if (['PRESSURE_RECOVERY','PRESSURE_COOLDOWN'].includes(code)) return 'Pausa di sicurezza dopo un allarme di memoria. Il carico verrà ricontrollato automaticamente.';
+    if (['PRESSURE_RECOVERY','PRESSURE_COOLDOWN'].includes(code)) return 'Pausa di sicurezza del nodo. Il carico verrà ricontrollato automaticamente.';
     if (code.startsWith('PRESSURE_SAMPLE_') || code === 'PRESSURE_GUARD') return 'Verifica della memoria incompleta. Attendo misure valide da entrambi i nodi.';
     if (code === 'PRESSURE_RESIDENT_CONFLICT') return 'Lo stato dei motori sui due nodi non coincide. Attendo una nuova verifica.';
     if (code === 'PRESSURE_THERMAL') return 'Temperatura elevata. Attendo il raffreddamento dei nodi.';
@@ -167,14 +167,21 @@ export async function sampleProviderLoad(target: LoadProbeTarget, signal: AbortS
                 }
             }
         }
-        const observedAt = new Date().toISOString();
+        const observedMs = Date.now(), observedAt = new Date(observedMs).toISOString();
+        // A cooldown advises the caller only. Missing or invalid timing never
+        // clears the veto and must not manufacture a fresh ten-minute window.
+        const until = probe.pressureProfile === 'dual-strix-v1' && values.protection === 'PRESSURE_RECOVERY'
+            ? (payload as {pressure:{cooldownUntil?:unknown}}).pressure.cooldownUntil : undefined;
+        const protectionUntil = typeof until === 'number' && Number.isSafeInteger(until) &&
+            until > observedMs && until <= observedMs + 600_000 ? until : undefined;
         const saturated = !!switchProtection || (values.queuedRequests ?? 0) > 0 || (values.capacity !== undefined && values.activeRequests! >= values.capacity);
         const uncertain = values.capacity === undefined && values.activeRequests! > 0 && !saturated;
         return {
-            ...base, ...values, ...(switchProtection ? {switchProtection} : {}), status: values.uncertainRequests ? 'unknown' : saturated ? 'busy' : uncertain ? 'unknown' : 'available', observedAt,
-            expiresAt: new Date(Date.parse(observedAt) + validated.maxAgeMs).toISOString(),
+            ...base, ...values, ...(switchProtection ? {switchProtection} : {}), ...(protectionUntil ? {protectionUntil} : {}),
+            status: values.uncertainRequests ? 'unknown' : saturated ? 'busy' : uncertain ? 'unknown' : 'available', observedAt,
+            expiresAt: new Date(observedMs + validated.maxAgeMs).toISOString(),
             reason: values.uncertainRequests ? 'Il nodo conserva richieste incerte: risorse in quarantena fino alla riconciliazione.' : values.protection ? protectionReason(values.protection) :
-                switchProtection === 'PRESSURE_COLD_DEFERRED' ? 'Pausa di due minuti dopo il rifiuto del controllo memoria di DeepSeek.' :
+                switchProtection === 'PRESSURE_COLD_DEFERRED' ? 'Avvio di DeepSeek in pausa dopo il controllo della memoria.' :
                 switchProtection === 'PRESSURE_COLD_NORMAL' ? 'Avvio DeepSeek sospeso. Memoria libera insufficiente e recupero della cache non disponibile su almeno un nodo EVO.' :
                 switchProtection ? 'Margine di memoria insufficiente per caricare questo modello sulla RTX 3090. Il modello residente rimane disponibile se libero.' : saturated ? 'Il motore segnala slot occupati o richieste in coda.' : uncertain ? 'Richieste attive osservate; capacità del motore non dichiarata.' : 'Contatori del motore osservati: capacità disponibile.'
         };

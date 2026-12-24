@@ -771,3 +771,21 @@ for (const [kind,frame] of unfinishedText) test(kind+' reports a dropped socket 
   assert.deepEqual(text,['half']);
   assert.equal(calls,1);
 });
+
+test('Chat Completions rejects a bare DONE after a keepalive without requiring usage for real output', async () => {
+  let requests = 0;
+  const app = await server((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write(': keepalive\n\n');
+    if (++requests === 2) res.write('data: {"choices":[{"delta":{"content":"OK"}}]}\n\n');
+    res.end('data: [DONE]\n\n');
+  });
+  try {
+    const run = () => complete({ connection: conn(app.url + '/v1'), model: { id: 'local' },
+      messages: [{ role: 'user', content: 'Go' }], signal: signal(), onText: () => {} });
+    await assert.rejects(run(), /without a completion/);
+    assert.equal(requests, 1);
+    assert.equal((await run()).text, 'OK');
+    assert.equal(requests, 2);
+  } finally { await app.close(); }
+});

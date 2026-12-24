@@ -135,7 +135,7 @@ test('a stopped claim in the POST body alone cannot clear quarantine and concurr
 test('a lost activation reply keeps both ranks quarantined across restart until a matching delayed receipt arrives', async t=>{
   const {id,catalog,activation,bridge,restart} = await strixStartupFixture(t,true);
   bridge.overrides={status:'running'};
-  await assert.rejects(catalog.activate(id,AbortSignal.timeout(4000)));
+  await assert.rejects(catalog.activate(id,AbortSignal.timeout(4000)),{code:'LIFECYCLE_UNCERTAIN', status:503});
   assert.equal(bridge.reads,1);
   assert.equal(bridge.savedGeneration,21);
   const resumed = restart();

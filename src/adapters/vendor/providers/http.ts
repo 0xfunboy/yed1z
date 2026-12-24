@@ -558,6 +558,8 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
       request.onToolDelta?.(outgoing);
     }
   }
+  if (done && !finishReason && !text && !calls.size && !reasoningContent)
+    throw new IncompleteStreamError('The provider closed the stream without a completion.');
   if (!done && !finishReason) throw new IncompleteStreamError('The provider stream ended before a completion marker. Retry the request.');
   if (finishReason === 'content_filter') throw new HttpProviderError('The provider stopped the response because of its content filter.');
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
