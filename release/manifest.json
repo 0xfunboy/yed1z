@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T17:05:15.932+00:00",
-  "revision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
-  "qualificationRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
-  "sourceRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
-  "sourceTree": "ea155bb8d1251591b58010cf13f34bd3c5249a1e",
+  "generatedAt": "2026-12-26T19:11:20.807+00:00",
+  "revision": "0f2eeabeb7271c8ecd064240261c726862441d92",
+  "qualificationRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
+  "sourceRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
+  "sourceTree": "945324290e4103ab27bf0fa2d3faab6266240c48",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+  "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2597,
-      "pass": 2597,
+      "tests": 2602,
+      "pass": 2602,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json"
+    "detail": "release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
-    "previousLiveDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "previousLiveDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
+    "head": "0f2eeabeb7271c8ecd064240261c726862441d92",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json"
+    "release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-full-access-queries-2026-12-26",
-  "operationalIncrement": "Honor Full Access across verified terminals and distinguish search text from system installations",
+  "evidenceDirectory": "release/evidence/yed1z-ssh-command-recovery-2026-12-26",
+  "operationalIncrement": "Recover unstarted SSH commands from authenticated receipts after an interrupted approval",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json",
+  "verification": "release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
-    "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
+    "sourceRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
+    "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
     "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
+    "evidence": "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json"
   },
   "limits": [
-    "A live grant still requires a matching destination and execution proof. Automatic and Manual keep their existing Git review requirements.",
-    "Linux isolation still hides Git metadata. Permission to start a command does not make the repository visible inside the sandbox.",
-    "The editor package and execution bridges are byte-identical to the previous release. Tests used local and SSH fixtures and an editor session fixture. No customer command or model request was replayed."
+    "A revoked native terminal grant cannot authorize a launch, even when the pending manual approval is accepted.",
+    "Automatic recovery requires a matching authenticated receipt and proof of no execution. A live runner, conflicting process records or a mismatched scope keeps the workspace protected.",
+    "The web app and VS Code use the same coordinator. The VSIX and runner binaries are byte-identical to the previous release. Recovery does not replay a model request or command."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,15 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
+    "sourceCommit": "0f2eeabeb7271c8ecd064240261c726862441d92",
     "status": "local",
-    "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
-    "commit": "01461bf63c316cd63c83ca7dc5d5388265f79ada"
+    "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "full-access-queries",
+  "qualificationScope": "ssh-command-recovery",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

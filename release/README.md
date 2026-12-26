@@ -13,6 +13,7 @@ For the current release, follow the `verification` field in the [manifest](manif
 
 | Verification record | Scope |
 |---|---|
+| [SSH command recovery](evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json) | Grant revocation during approval, delayed receipts, process checks and workspace admission. |
 | [Full Access extension delivery](evidence/yed1z-full-access-queries-2026-12-26/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |
 | [Full Access on verified terminals](evidence/yed1z-full-access-queries-2026-12-26/validation.json) | Editor consent, server isolation, scoped queries and installer detection. |
 | [VS Code Server installations](evidence/yed1z-native-git-search-2026-12-26/extension-rollout.json) | Five verified installations and gateway responses for the native Git search release. |

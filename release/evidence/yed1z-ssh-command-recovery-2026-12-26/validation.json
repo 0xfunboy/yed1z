@@ -1,0 +1,43 @@
+{
+  "sourceRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
+  "sourceTree": "945324290e4103ab27bf0fa2d3faab6266240c48",
+  "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+  "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+  "vsixBytes": 2086749,
+  "scope": "ssh-command-recovery",
+  "qualifiedAt": "2026-12-26T19:11:20.807+00:00",
+  "declaredLimits": [
+    "A revoked native terminal grant cannot authorize a launch, even when the pending manual approval is accepted.",
+    "Automatic recovery requires a matching authenticated receipt and proof of no execution. A live runner, conflicting process records or a mismatched scope keeps the workspace protected.",
+    "The web app and VS Code use the same coordinator. The VSIX and runner binaries are byte-identical to the previous release. Recovery does not replay a model request or command."
+  ],
+  "sourceTests": {
+    "tests": 2602,
+    "pass": 2602,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+  "changedRuntimeFiles": [
+    "server.mjs"
+  ],
+  "reproducibleBuild": true,
+  "syntheticRollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "regressionCoverage": [
+    "Revoke the native grant while a manual SSH decision is pending. Both journals record the denial and no process starts.",
+    "Check the runner journal for an unstarted process, a terminal denial and a preparation failure. Verify that a delayed receipt is checked again on the next write request.",
+    "Reject live executors, contradictory child records, wrong operation IDs, stale generations, different resources and unexpected exit codes. Preserve the cancelled turn and its prior notes.",
+    "Distinguish a workspace admission error from arbitrary terminal output. Offer only the independent read tools available to the current turn."
+  ]
+}

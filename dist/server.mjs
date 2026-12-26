@@ -33045,6 +33045,19 @@ function missingProgramMessage(executable2, native) {
   const subject2 = name && /^[\w.+-]{1,80}$/u.test(name) ? "\xAB" + name + "\xBB" : "Il programma richiesto";
   return subject2 + " non \xE8 disponibile " + (native ? "nella sessione di VS Code. Puoi indicarmi il percorso o confermare che vuoi installarlo su questo PC?" : "nell\u2019ambiente di esecuzione della chat. Puoi indicarmi un percorso autorizzato o un ambiente che lo includa?");
 }
+function quarantineFeedback(error, tools) {
+  if (!(error instanceof Error) || !("code" in error) || error.code !== "RESOURCE_QUARANTINED") return;
+  if (!(error instanceof AppError && error.status === 409) && !("effectDispatched" in error && error.effectDispatched === false)) return;
+  const reads = ["list_files", "find_files", "search_files", "read_file", "inspect_file", "query_typescript"].filter((name) => tools.some((tool) => tool.name === name));
+  return { code: error.code, instruction: [
+    "An earlier operation is unresolved in an overlapping workspace. Full Access cannot clear it.",
+    "Do not retry commands (even for reads), writes or alternate shells there until reconciliation.",
+    "Continue independent authorized work and use existing evidence.",
+    reads.length && "Available read tools include " + reads.join(", ") + ".",
+    reads.includes("inspect_file") && "inspect_file verifies size and hash only. It cannot show archive contents.",
+    "Report verified findings and identify the specific checks still blocked."
+  ].filter(Boolean).join(" ") };
+}
 function recoveryFeedback(name, result2, native, directServer = false) {
   if (result2.denied) return { instruction: "Respect the denial. Do not retry or use another tool to bypass it. Continue independent work only." };
   if (name === "run_command" && executableUnavailable(result2)) return {
@@ -47507,6 +47520,7 @@ ${m.content}`).join("\n\n");
         };
         const dispatch = async () => {
           let resultTool;
+          let quarantine;
           let releaseStorage;
           try {
             if (storageError) throw storageError;
@@ -47632,6 +47646,7 @@ ${m.content}`).join("\n\n");
               if (isChat) Object.assign(action, toolExcerpt(safeError(error)));
               throw uncertainCodes.has(code) ? error : new AppError(409, "EXECUTION_UNCERTAIN", safeError(error));
             }
+            if (operation) quarantine = quarantineFeedback(error, tools);
             resultTool = { ok: false, denied: notStarted, output: beforeConsent ? "Collegamento SSH interrotto prima della conferma al server. Download non avviato." : safeError(error), evidence: [] };
           } finally {
             releaseStorage?.();
@@ -47775,7 +47790,7 @@ ${m.content}`).join("\n\n");
             ok: resultTool.ok,
             status: action.status,
             action: preparedAction.provenance,
-            ...approvalExpired ? { instruction: "The approval window expired without a user decision. No action ran. Do not retry it or bypass approval. Continue independent work only and report that a new request is needed." } : recoveryFeedback(call3.name, resultTool, !!nativeShell, directServer),
+            ...approvalExpired ? { instruction: "The approval window expired without a user decision. No action ran. Do not retry it or bypass approval. Continue independent work only and report that a new request is needed." } : quarantine ?? recoveryFeedback(call3.name, resultTool, !!nativeShell, directServer),
             ...observedFile && !resultTool.ok && { instruction: "Hash mismatch. Report the observed digest and preserve this file. Never overwrite it without authorization." },
             ...inspectingFiles && !observedFile && { instruction: 'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.' },
             ...stopped && {
@@ -48620,6 +48635,7 @@ Directory: ${recipe3.cwd ?? "."}`;
 }
 
 // src/orchestration/operation-recovery.ts
+import { isDeepStrictEqual as isDeepStrictEqual10 } from "node:util";
 import { lstat as lstat17 } from "node:fs/promises";
 import { posix as posix2 } from "node:path";
 var inspector = "system:download-inspector";
@@ -48644,6 +48660,33 @@ function needsDownloadCheck(op) {
 function needsOperationCheck(op) {
   return needsDownloadCheck(op) || op.kind === "command" && op.state === "uncertain" && op.remoteOperationId === op.id && !!op.resource;
 }
+var commandInspector = "system:command-inspector";
+var noLaunchNote = "Il server ha registrato il rifiuto o un errore di preparazione prima di avviare il comando.";
+function unstartedCommandReceipt(r, target2, workspace2, op, native) {
+  const gate = { targetId: target2.id, workspace: workspace2, ...native && { nativeServer: true } };
+  if (!r || r.protocol !== 2 || r.operationId !== op.id || op.remoteOperationId !== op.id || r.generation !== (target2.runnerGeneration ?? 1) || !/^[a-f0-9]{64}$/u.test(r.requestDigest) || !op.resource || op.resource.machineId !== target2.resourceMachineId || !isDeepStrictEqual10(r.resource, op.resource) || !isDeepStrictEqual10(r.processGate, gate) || !r.processIdentity || !Number.isSafeInteger(r.runnerPid) || r.runnerPid <= 0 || !r.finishedAt || !(Date.parse(r.startedAt) <= Date.parse(r.finishedAt)) || r.error || r.stopVerifiedAt || r.serviceDigest || r.downloadScope || !isDeepStrictEqual10(r.steps, []) || !isDeepStrictEqual10(r.processes, [])) return false;
+  const result2 = r.result;
+  if (!result2 || result2.ok !== false || typeof result2.output !== "string" || !isDeepStrictEqual10(result2.evidence, []) || result2.exitCode !== void 0 || result2.changedFiles !== void 0) return false;
+  if (r.state === "denied") return result2.denied === true && result2.data === void 0;
+  return r.state === "failed" && !result2.denied && ["preparation_failed", "executable_unavailable", "workspace_limit"].some((reason) => isDeepStrictEqual10(result2.data, { notStarted: true, reason }));
+}
+async function confirmUnstartedCommand(target2, workspace2, op, native, signal, current) {
+  if (!current() || op.evidenceId) return false;
+  const request2 = { target: target2, workspace: workspace2, signal, approve: async () => false };
+  const read = await execute({ ...request2, operation: { kind: "receipt", operationId: op.id } });
+  const original = read.data;
+  if (!read.ok || !unstartedCommandReceipt(original, target2, workspace2, op, native) || !current()) return false;
+  const decision = { actorId: commandInspector, outcome: "not_applied", executorStopped: true, note: noLaunchNote };
+  const confirmed = (receipt4) => {
+    const { decidedAt, ...fields3 } = receipt4.reconciliation ?? {};
+    return !!decidedAt && Date.parse(decidedAt) >= Date.parse(receipt4.finishedAt) && isDeepStrictEqual10(fields3, decision);
+  };
+  if (original.reconciliation) return confirmed(original);
+  const response = await execute({ ...request2, operation: { kind: "reconcile_receipt", operationId: op.id, ...decision } });
+  const final = response.data;
+  if (!response.ok || !unstartedCommandReceipt(final, target2, workspace2, op, native) || !confirmed(final)) return false;
+  return isDeepStrictEqual10(final, { ...original, updatedAt: final.updatedAt, reconciliation: final.reconciliation });
+}
 async function inspectStoppedCommand(host2, run2, op, signal) {
   if (run2.mode !== "chat" || op.kind !== "command" || !needsOperationCheck(op) || host2.active.has(run2.id) || !op.resource) return;
   const authorized = () => {
@@ -48664,7 +48707,18 @@ async function inspectStoppedCommand(host2, run2, op, signal) {
   const { target: target2, workspace: workspace2 } = scope3;
   if ((await canonicalWorkspaceResource(target2, workspace2)).path !== op.resource.path) return;
   const check3 = await inspectRemoteProcess(target2, workspace2, op.id, signal);
-  if (!check3 || !authorized() || signal.aborted || host2.active.has(run2.id)) return;
+  const current = () => {
+    if (signal.aborted || host2.active.has(run2.id)) return false;
+    const latest = host2.store.require("run", run2.id);
+    const same2 = latest.operations?.find((item) => item.id === op.id);
+    return latest.ownerId === run2.ownerId && latest.projectId === run2.projectId && latest.conversationId === run2.conversationId && latest.spec?.targetId === target2.id && same2?.kind === "command" && needsOperationCheck(same2) && same2.taskId === op.taskId && same2.executionWorkspace === op.executionWorkspace && same2.digest === op.digest && same2.evidenceId === op.evidenceId && isDeepStrictEqual10(same2.resource, op.resource) && authorized()?.target === target2;
+  };
+  if (!authorized() || signal.aborted || host2.active.has(run2.id)) return;
+  if (!check3) {
+    if (await confirmUnstartedCommand(target2, workspace2, op, run2.fullAccess?.serverExecution === "native-v1", signal, current) && current())
+      record5(host2, run2, op, signal, { outcome: "not_applied", actorId: commandInspector, note: noLaunchNote }, false);
+    return;
+  }
   if (!check3.notStarted) {
     const latest = host2.store.require("run", run2.id);
     const operation = latest.operations?.find((o) => o.id === op.id);
@@ -49519,12 +49573,12 @@ var Orchestrator = class {
   }
   checkingOperations = /* @__PURE__ */ new Set();
   inspectionShutdown = new AbortController();
-  async checkInterruptedOperations(runs) {
+  async checkInterruptedOperations(runs, onlyOperationId) {
     for (const run2 of runs) {
       if (run2.mode !== "chat" || this.active.has(run2.id)) continue;
       for (const op of run2.operations?.filter(needsOperationCheck) ?? []) {
         if (this.inspectionShutdown.signal.aborted) return;
-        if (this.checkingOperations.has(op.id)) continue;
+        if (onlyOperationId && onlyOperationId !== op.id || this.checkingOperations.has(op.id)) continue;
         this.checkingOperations.add(op.id);
         try {
           const command = op.kind === "command";
@@ -49557,12 +49611,30 @@ var Orchestrator = class {
     }));
   }
   async assertWorkspaceWritable(project) {
+    const verify = (runs2) => assertWorkspaceNotQuarantined(
+      this.target(project),
+      project.workspace,
+      runs2,
+      (id2) => this.config.targets.find((target2) => target2.id === id2),
+      workspaceEffects(this.store)
+    );
     const runs = this.store.all("run");
     try {
-      await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, (id2) => this.config.targets.find((target2) => target2.id === id2), workspaceEffects(this.store));
+      await verify(runs);
     } catch (error) {
-      if (error.code === "RESOURCE_QUARANTINED") throw new AppError(409, "RESOURCE_QUARANTINED", error.message);
-      throw error;
+      if (!(error instanceof WorkspaceQuarantinedError)) throw error;
+      const [blocker2] = error.blockers;
+      const prior = error.blockers.length === 1 && blocker2.targetId === project.targetId && blocker2.operationIds.length === 1 ? runs.find((r) => r.id === blocker2.runId && r.mode === "chat" && r.projectId === project.id && r.ownerId === project.ownerId) : void 0;
+      const op = prior?.operations?.find((o) => o.id === blocker2.operationIds[0] && o.kind === "command" && needsOperationCheck(o));
+      if (prior && op && !this.active.has(prior.id)) {
+        await this.checkInterruptedOperations([prior], op.id);
+        try {
+          return await verify(this.store.all("run"));
+        } catch (remaining) {
+          if (!(remaining instanceof WorkspaceQuarantinedError)) throw remaining;
+        }
+      }
+      throw new AppError(409, "RESOURCE_QUARANTINED", error.message);
     }
   }
   async captureResource(project, run2) {
@@ -50883,7 +50955,8 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
       return true;
     }
     if (run2.background && operation && call3) return this.parkedApproval(run2, task, a, signal, operation, call3);
-    return this.approval(run2, task, a.kind, installation ? "Conferma installazione \xB7 " + a.title : a.title, a.detail, signal, operation, a.digest, wait4);
+    const accepted2 = await this.approval(run2, task, a.kind, installation ? "Conferma installazione \xB7 " + a.title : a.title, a.detail, signal, operation, a.digest, wait4);
+    return accepted2 && (!directServer || nativeServerTurn(this.store, run2, task, a.targetId));
   }
   approvedToolCall(run2, task) {
     if (!run2.background) return;
@@ -52258,7 +52331,7 @@ var ResponsesOutput = class {
 };
 
 // src/server/harness-format.ts
-import { isDeepStrictEqual as isDeepStrictEqual10 } from "node:util";
+import { isDeepStrictEqual as isDeepStrictEqual11 } from "node:util";
 var invalid4 = () => {
   throw new AppError(400, "HARNESS_FORMAT", "Formato della proposta YED1Z non valido.");
 };
@@ -52287,7 +52360,7 @@ function fileContracts(recipes2 = [], proposals = true, editor = false) {
 var known = [downloadTool, consultAgentsTool, modelListTool, ...fileContracts(), ...fileContracts([], false, true), searchWebTool, historicalEvidenceTool, ...webSourceTool(void 0, [], true)];
 var infra = /* @__PURE__ */ new Set([...infrastructureReads, "service_restart"]);
 function parameters(name, input) {
-  const fixed = known.find((tool) => tool.name === name && isDeepStrictEqual10(input, tool.parameters));
+  const fixed = known.find((tool) => tool.name === name && isDeepStrictEqual11(input, tool.parameters));
   if (fixed) return fixed.parameters;
   const args2 = record6(input), props = record6(args2.properties);
   if (name === "run_command") {
@@ -52340,7 +52413,7 @@ function harnessFormat(input) {
       return { name, description: "", parameters: parameters(name, properties.arguments) };
     });
     const schema3 = workspaceProposalSchema(tools, false, hasBatch);
-    if (!isDeepStrictEqual10(input, { type: "json_schema", json_schema: { name: "yed1z_harness_action", strict: true, schema: schema3 } })) return invalid4();
+    if (!isDeepStrictEqual11(input, { type: "json_schema", json_schema: { name: "yed1z_harness_action", strict: true, schema: schema3 } })) return invalid4();
     return schema3;
   } catch {
     return invalid4();
