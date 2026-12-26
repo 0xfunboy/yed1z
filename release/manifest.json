@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T19:11:20.807+00:00",
+  "generatedAt": "2026-12-26T19:12:48.473+00:00",
   "revision": "0f2eeabeb7271c8ecd064240261c726862441d92",
   "qualificationRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
   "sourceRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
     "previousLiveDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "0f2eeabeb7271c8ecd064240261c726862441d92",
     "status": "local",
-    "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3"
+    "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "commit": "1c218864740aa29544102c035de5d6f398ec4fb1"
   },
   "ci": {
     "status": "not-run"

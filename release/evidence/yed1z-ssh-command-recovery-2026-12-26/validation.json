@@ -39,5 +39,25 @@
     "Check the runner journal for an unstarted process, a terminal denial and a preparation failure. Verify that a delayed receipt is checked again on the next write request.",
     "Reject live executors, contradictory child records, wrong operation IDs, stale generations, different resources and unexpected exit codes. Preserve the cancelled turn and its prior notes.",
     "Distinguish a workspace admission error from arbitrary terminal output. Offer only the independent read tools available to the current turn."
-  ]
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-26T19:12:28.498+00:00",
+    "localHealthDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "localInferenceHealthDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "apiHealthDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "inferenceHealthDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true
+  }
 }

@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 team handoff
 
+**December 26, 2026 · SSH command recovery**
+
+The coordinator checks the native server grant again after a manual decision. If the grant has expired or been revoked, the runner receives a denial before launch. The web app and VS Code share this behavior.
+
+After an interrupted SSH reply, the coordinator can match a terminal denial or a documented preparation failure to the original operation, server, workspace, execution mode and runner generation. The runner must confirm that no executor is alive and its journal must contain no launch records. Recovery records the command as not applied and preserves the cancelled turn. It never resubmits the command.
+
+If a receipt arrives late, the next request for write access can recheck one unresolved command from the same project and owner. All workspace checks run again before admission. When proof is incomplete, use the authorized read tools for independent work and keep the affected workspace protected. An archive hash alone cannot verify its contents.
+
+The [verification record](release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json) covers coordinator `94b6510901e5` from source `0f2eeabe`. The VSIX and bridge binaries are unchanged. Keep the current operation journals and grants when restoring the previous coordinator `7eff251a259c`.
+
 **December 26, 2026 · Full Access on verified terminals**
 
 The coordinator applies the same checks to common read-only Git queries from the web app and VS Code. A valid grant covers supported searches, file listings and history or diff options once the target and working directory are verified. Searching for an installation command no longer requests permission to install software. Direct server sessions can also query user-service properties and recent log lines.
