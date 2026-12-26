@@ -4,7 +4,7 @@
 
 With an active Full Access grant for a direct server terminal, the primary chat can search tracked files with `git grep`, filter `git ls-files` with common path globs after `--`, and run `git status --untracked-files=normal` without another prompt. The command still needs a matching target, workspace and execution digest. Git helpers, unsafe paths and unsupported search options continue to require review. The change leaves grant lifetimes and other approval modes intact.
 
-The [verification record](release/evidence/yed1z-native-git-search-2026-12-26/validation.json) covers disposable local and SSH projects and the production coordinator `49aa9483ebef` from source `3bbfed6a`. Only `server.mjs` changed in the runtime. No extension update or bridge restart is required. Roll back to the previous verified coordinator `69d7ca5c391e` with the current journals and grants intact. Never replay an interrupted operation automatically.
+The [verification record](release/evidence/yed1z-native-git-search-2026-12-26/validation.json) covers disposable local and SSH projects and the production coordinator `49aa9483ebef` from source `3bbfed6a`. Only `server.mjs` changed in the runtime. The [extension rollout](release/evidence/yed1z-native-git-search-2026-12-26/extension-rollout.json) reinstalled the same verified VSIX on all five target servers and confirmed that each reached the current coordinator. The bridges continued running. Roll back to the previous verified coordinator `69d7ca5c391e` with the current journals and grants intact. Never replay an interrupted operation automatically.
 
 **December 26, 2026 · Personal projects under YED1Z**
 

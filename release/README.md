@@ -4,8 +4,16 @@ This release preserves the `0xfunboy/yed1z` monorepo and its `main` history. It 
 
 For the current release, follow the `verification` field in the [manifest](manifest.json). Compare the runtime digest in that record with `dist/build.json` and the `artifactDigest` returned by `GET /health`. The manifest also identifies the qualified VSIX and its checksum. Each record in the index applies to the revision it names.
 
+## Web and VS Code delivery
+
+1. Test the affected flow in the web app and the workspace extension. Qualify the runtime and VSIX independently, even when the version label stays the same.
+2. Check the live coordinator digest and web assets against the qualified build. Confirm that the release commit and VSIX are available on the remote branch.
+3. For an authorized fleet rollout, back up each existing extension and its registration. Install the verified VSIX using the target account's VS Code Server CLI. Check the registration, installed files and gateway digest on each target.
+4. Record the results separately from interactive editor tests. Supply a direct download link pinned to the release commit and the package checksum.
+
 | Verification record | Scope |
 |---|---|
+| [VS Code Server installations](evidence/yed1z-native-git-search-2026-12-26/extension-rollout.json) | Five verified installations and gateway responses for the native Git search release. |
 | [Native server Git searches](evidence/yed1z-native-git-search-2026-12-26/validation.json) | Local and SSH approval behavior, path checks and coordinator verification. |
 | [Personal project directories](evidence/yed1z-project-paths-2026-12-26/validation.json) | New workspace paths, existing project bindings and coordinator endpoints. |
 | [RTX 3090 e Dual Strix](evidence/yed1z-rtx-admission-2026-12-24/validation.json) | Stato del nodo, controllo dei cambi, richieste native e ripristino del bridge. |
