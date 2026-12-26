@@ -11,14 +11,23 @@ import type { WorkbenchServer } from './workbench-types.ts';
 import { assert, hash } from './util.ts';
 import { canSeeProject } from './project-access.ts';
 
-const personalRoot = 'yed1z-lab/workspaces';
+const personalRoot = 'YED1Z/workspaces';
+// Preserve existing bindings on every target, including independent SSH roots.
+const personalRoots = [personalRoot, 'yed1z-lab/workspaces'];
 
-function personalArea(ownerId: string): string { return personalRoot + '/' + ownerId; }
+function personalArea(ownerId: string, root = personalRoot): string { return root + '/' + ownerId; }
+
+function assertPersonalArea(relative: string, ownerId: string): void {
+    const reserved = personalRoots.some(root => relative === root || relative.startsWith(root + '/'));
+    assert(!reserved || relative.startsWith(personalArea(ownerId) + '/'),403,'WORKSPACE_OWNER',
+        'Area personale riservata. Per un nuovo progetto lascia vuoto il percorso.');
+}
 
 export function describeWorkspace(project: Project): Pick<ProjectWorkspace,'id'|'ownerId'|'kind'|'targetId'|'path'> {
     const targetId = project.targetId, relative = path.posix.normalize(project.workspace || '.');
-    const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + '/');
-    const folder = targetId ? (personal ? personalArea(project.ownerId) : relative) : undefined;
+    const area = personalRoots.map(root => personalArea(project.ownerId,root)).find(dir => relative.startsWith(dir + '/'));
+    const personal = !targetId || !!area;
+    const folder = targetId ? (area ?? relative) : undefined;
     return {id: 'ws_' + hash(JSON.stringify([project.ownerId,targetId ?? null,folder ?? null])).slice(0,32),
         ownerId: project.ownerId, kind: personal ? 'personal' : 'existing', targetId, path:folder};
 }
@@ -59,10 +68,8 @@ export function bindProjectWorkspace(user: User, project: Project, input: Record
     const unchanged = sameTarget && relative === normalized(previous?.workspace);
     if (!unchanged) {
         try { relativePath(relative,'workspace'); } catch { assert(false,400,'WORKSPACE','Percorso del workspace non valido.'); }
-        const ownArea = personalArea(project.ownerId);
-        const within = relative.startsWith(ownArea + '/');
-        const reserved = relative === personalRoot || relative.startsWith(personalRoot+'/');
-        assert(!reserved || within,403,'WORKSPACE_OWNER','Questa area personale appartiene a un altro utente o contiene più progetti.');
+        assertPersonalArea(relative,project.ownerId);
+        const within = relative.startsWith(personalArea(project.ownerId) + '/');
         assert(within || user.role === 'admin',403,'WORKSPACE_IMPORT','Per un workspace personale lascia vuoto il percorso. Un amministratore può associare un checkout esistente.');
         project.workspace = relative;
     }
@@ -205,6 +212,12 @@ export async function assertWorkspaceCompatibility(store: Store, config: Config,
     if (!project.targetId) return;
     const target = config.targets.find(target=>target.id === project.targetId);
     assert(target,400,'TARGET','Target di esecuzione sconosciuto.');
+    // A verified server selection can also bind a project without bindProjectWorkspace.
+    if (!fileServerId) {
+        const previous = store.get<Project>('project',project.id);
+        if (!previous || previous.targetId !== project.targetId || previous.workspace !== project.workspace)
+            assertPersonalArea(path.posix.normalize(project.workspace || '.').replace(/\/$/u,''),project.ownerId);
+    }
     const records = store.all<StoredRegistration>('workbench-server');
     const family = physicalTargets(target,config,records);
     const shared = rootFileAccess(config,records,store);

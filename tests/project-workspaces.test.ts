@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { request } from 'node:http';
 import path from 'node:path';
 import { Application } from '../src/server.ts';
+import { hash } from '../src/util.ts';
 import { defaultConfig } from '../src/config.ts';
 import { assertWorkspaceCompatibility } from '../src/project-workspaces.ts';
 import { archivedProjectServer } from '../src/shared/conversation-archive.ts';
@@ -66,6 +67,38 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     const revoked=(await f.api<Bootstrap>(f.collaborator.token,'/api/bootstrap')).data;
     assert.ok(!revoked.workspaces!.some(a=>a.id===shared.id));
     assert.ok(!revoked.approvals.some(a=>a.id==='old-check'));
+});
+
+test('new personal areas stay separate from saved legacy bindings and reserve both roots',async t=>{
+    const f=await fixture(t), {owner,collaborator,admin}=f;
+    const legacyRoot='yed1z-lab/workspaces', currentRoot='YED1Z/workspaces';
+    const oldArea=legacyRoot+'/'+owner.user.id;
+    const saved=(await f.create(owner.token,{targetId:''})).data;
+    const workspace=oldArea+'/saved', workspaceId='ws_'+hash(JSON.stringify([owner.user.id,'local',oldArea])).slice(0,32);
+    await mkdir(path.join(f.workspaceRoot,workspace),{recursive:true});
+    f.app.store.put('project',{...saved,targetId:'local',workspace,workspaceId});
+    await f.restart();
+    const renamed=await f.api<Project>(owner.token,'/api/projects/'+saved.id,'PATCH',{name:'Saved',workspace:''});
+    assert.equal(renamed.status,200);
+    assert.equal(renamed.data.workspace,workspace);
+    assert.equal(renamed.data.workspaceId,workspaceId);
+    const fresh=await f.create(owner.token,{});
+    assert.equal(fresh.status,201);
+    assert.ok(fresh.data.workspace?.startsWith(currentRoot+'/'+owner.user.id+'/'));
+    assert.notEqual(fresh.data.workspaceId,workspaceId);
+    const state=(await f.api<Bootstrap>(owner.token,'/api/bootstrap')).data;
+    const legacy=state.workspaces!.find(item=>item.id===workspaceId)!;
+    assert.equal(legacy.kind,'personal');
+    assert.equal(legacy.path,oldArea);
+    assert.deepEqual(legacy.projectIds,[saved.id]);
+    assert.equal((await f.create(owner.token,{workspace:oldArea+'/new'})).status,403);
+    for (const root of [legacyRoot,currentRoot]) {
+        assert.equal((await f.create(admin.token,{workspace:root})).status,403);
+        const foreign=root+'/'+owner.user.id+'/other';
+        for (const actor of [collaborator,admin]) assert.equal((await f.create(actor.token,{workspace:foreign})).status,403);
+        await assert.rejects(assertWorkspaceCompatibility(f.app.store,f.app.config,
+            {...fresh.data,ownerId:admin.user.id,workspace:foreign}),{code:'WORKSPACE_OWNER'});
+    }
 });
 
 test('team visibility shares the project and files while private chats and private project folders remain scoped',async t=>{
@@ -271,7 +304,7 @@ test('same, parent and child paths collide across local aliases and simultaneous
     assert.equal((await f.api(f.admin.token,p,'PATCH',{targetId:''})).status,409);
     f.app.store.remove('git-operation','pending');
     const blank=await f.api<Project>(f.admin.token,p,'PATCH',{workspace:''});
-    assert.equal(blank.status,200);assert.ok(blank.data.workspace?.startsWith('yed1z-lab/workspaces/'));
+    assert.equal(blank.status,200);assert.ok(blank.data.workspace?.startsWith('YED1Z/workspaces/'));
     assert.ok((await stat(path.join(f.workspaceRoot,'existing/repo'))).isDirectory());
     const chat=await f.api<Project>(f.admin.token,p,'PATCH',{targetId:''});
     assert.equal(chat.status,200);assert.equal(chat.data.workspace,undefined);

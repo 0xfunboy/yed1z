@@ -145,7 +145,7 @@ try {
   const initial = await bootstrap.json();
   assert.equal(initial.user.name, 'Release smoke');
   const folder = initial.projects[0].workspace;
-  assert.ok(folder.startsWith('yed1z-lab/workspaces/'+initial.user.id+'/'));
+  assert.ok(folder.startsWith('YED1Z/workspaces/'+initial.user.id+'/'));
   assert.equal((await stat(path.join(workspace,folder))).isDirectory(),true);
   assert.equal(initial.workspaces[0].ownerId,initial.user.id);
   const project = await fetch(url + '/api/projects', {
