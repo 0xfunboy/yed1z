@@ -1,0 +1,35 @@
+{
+  "checkedAt": "2026-12-26T19:13:23.047585+00:00",
+  "releaseCommit": "f9ba0241f1c84e029ff45d87075ccb3e62a61ba4",
+  "sourceRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
+  "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
+  "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
+  "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+  "vsixBytes": 2086749,
+  "extensionId": "funboy.haloforge",
+  "version": "1.0.0-rc.6",
+  "delivery": {
+    "targets": 5,
+    "alreadyMatched": 5,
+    "reinstalledByVSCodeServer": 5,
+    "verifiedAfterInstall": 5,
+    "matchingGatewayResponses": 5
+  },
+  "checks": [
+    "The download from the pinned release commit matched the qualified VSIX byte for byte.",
+    "All five servers registered exactly one copy. Each installation matched the 29 packaged files and the VSIX manifest. Only the editor-generated __metadata field was removed before comparing canonical package.json content.",
+    "The CLI listed the expected extension version. Existing pin settings and unrelated extension registrations were preserved.",
+    "Each host reached a healthy gateway with the expected runtime digest."
+  ],
+  "limits": [
+    "The checks cover the remote installations and gateway reachability. They do not prove activation inside an individual desktop window."
+  ],
+  "focusedTestRerun": {
+    "tests": 268,
+    "pass": 268,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  }
+}

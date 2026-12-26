@@ -8,7 +8,7 @@ After an interrupted SSH reply, the coordinator can match a terminal denial or a
 
 If a receipt arrives late, the next request for write access can recheck one unresolved command from the same project and owner. All workspace checks run again before admission. When proof is incomplete, use the authorized read tools for independent work and keep the affected workspace protected. An archive hash alone cannot verify its contents.
 
-The [verification record](release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json) covers coordinator `94b6510901e5` from source `0f2eeabe`. The VSIX and bridge binaries are unchanged. Keep the current operation journals and grants when restoring the previous coordinator `7eff251a259c`.
+The [verification record](release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json) covers coordinator `94b6510901e5` from source `0f2eeabe`. The VSIX and bridge binaries are unchanged. The [deployment checks](release/evidence/yed1z-ssh-command-recovery-2026-12-26/extension-rollout.json) confirmed the VSIX reinstall, registration and gateway digest on all five target servers. Keep the current operation journals and grants when restoring the previous coordinator `7eff251a259c`.
 
 **December 26, 2026 · Full Access on verified terminals**
 
