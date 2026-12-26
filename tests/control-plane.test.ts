@@ -3617,6 +3617,40 @@ test('Full Access verifies nested Git status and history without additional PC p
   assert.match(actions?.[1]?.terminal?.output??'',/Initial sample/);
 });
 
+for (const mode of ['Manual','Automatic','Full Access'] as const) test(
+  mode+' editor Git search requires '+(mode==='Full Access'?'only the current turn proof':'explicit approval'), {timeout:20000}, async t=>{
+  const full=mode==='Full Access',automatic=mode!=='Manual';
+  let requested=false;
+  const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async ()=>{
+    if(requested)return result('Ricerca completata.');
+    requested=true;
+    return {...result(''),toolCalls:[{id:'git-search',name:'run_command',arguments:JSON.stringify({
+      executable:process.platform==='win32'?'git.exe':'git',
+      args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt'],cwd:'.'
+    })}],finishReason:'tool_calls'};
+  },true);
+  await gitFixture(pc,'init');
+  await writeFile(path.join(pc,'tracked.txt'),'header\nSearchTarget\n');
+  await gitFixture(pc,'add','--','tracked.txt');
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const grant=full ? await f.api('/api/conversations/'+chat.id+'/full-access',{body:{
+    confirm:true,durationMinutes:60,expectedWorkspace:conversationDestination(project,chat)
+  }}) : undefined;
+  if(full)assert.equal(grant?.status,200);
+  const turn=automatic?'c'.repeat(32):undefined;
+  const start=await send('Cerca nei file di testo con git grep.',automatic,turn,undefined,grant?.data.grant.id);
+  assert.equal(start.status,202,JSON.stringify(start.data));
+  // Automatic supplies the same editor proof, but this operation still requires explicit review there.
+  await commandTurn(start.data.id,full?turn:undefined);
+  await f.app.orchestrator.idle(start.data.id);
+  const run=f.app.store.require<Run>('run',start.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(run.permissions.commands,automatic);
+  assert.deepEqual(run.operations?.map(op=>!!op.fullAccessApproved),[full]);
+  assert.deepEqual(f.app.store.all<Approval>('approval').filter(a=>a.runId===run.id).map(a=>a.status),full?[]:['approved']);
+  assert.match(run.tasks[0].actions?.find(a=>a.terminal)?.terminal?.output??'',/tracked\.txt:2:SearchTarget/);
+});
+
 async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy',consent:'manual'|'permissions'|'automatic'='manual'){
   const calls:InferenceRequest[]=[];
   const timeout=scenario!=='success';

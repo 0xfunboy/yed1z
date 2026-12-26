@@ -1862,7 +1862,8 @@ export class Orchestrator {
                 const args=JSON.parse(call.arguments);
                 explicitCommand=typeof args.executable==='string';
                 // Both levels require the same proof of scope for native Git -C.
-                scopedCommand=explicitCommand && projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true,directServer);
+                scopedCommand=explicitCommand && projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true,
+                    directServer,level===approvalLevel.full);
             } catch { return false; }
         }
         // Full Access inherits every automatic path. Verified server isolation

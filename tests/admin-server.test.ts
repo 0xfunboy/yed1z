@@ -165,16 +165,41 @@ for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt 
     assert.equal(await readFile(path.join(child,'proof.txt'),'utf8'),'fixture');
 });
 
+test('isolated Full Access submits git grep without a prompt and keeps the repository metadata masked',
+    {timeout:30_000},async t=>{
+    if(!await commandSandboxAvailable(AbortSignal.timeout(8000)))return t.skip('Requires the Linux runner sandbox');
+    const args=['grep','-n','-I','-i','-E','fixture|alternate','--','*.txt'];
+    const {app,grant,send,child}=await fixture(t,'ssh',[{executable:'git',args}]);
+    const env={PATH:process.env.PATH,HOME:process.env.HOME,GIT_CONFIG_NOSYSTEM:'1'};
+    execFileSync('git',['add','--','proof.txt'],{cwd:child,env});
+    assert.match(execFileSync('git',args,{cwd:child,env,encoding:'utf8'}),/proof\.txt:1:fixture/);
+    const prompted=new Promise<void>(resolve=>{
+        app.store.events.on('event',event=>{if(event.type==='approval.created')resolve();});
+    });
+    const accepted=await send((await grant('isolated-v1')).id);
+    await Promise.race([app.orchestrator.idle(accepted.id),prompted]);
+    assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===accepted.id),[]);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(run.fullAccess?.serverExecution,'isolated-v1');
+    assert.equal(run.operations?.[0]?.fullAccessApproved,true,run.error);
+    assert.equal(run.operations?.[0]?.executionWorkspace,cwd);
+    // Permission to start the process must never unmask the sandbox's .git directory.
+    const receipt=app.store.require<Evidence>('evidence',run.operations![0].evidenceId!);
+    assert.equal(receipt.ok,false);
+    assert.match(receipt.output,/not a git repository/i);
+});
+
 for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs git status and git grep without prompts and sees the project sibling on '+kind,
     {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
     const commands=[
         {executable:'git',args:['status','--short','--branch','--untracked-files=normal']},
         {executable:'git',args:['ls-files','--','*[Tt]racked*.txt']},
         {executable:'git',args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt']},
+        {executable:'git',args:['grep','-nF','npm install -g','--','tracked.txt']},
         {executable:'bash',args:['-c','test -f .env && test -f .npmrc && cat ../marker.txt && pwd']}
     ];
     const {app,api,grant,send,child,access}=await fixture(t,kind,commands);
-    await writeFile(path.join(child,'tracked.txt'),'header\nSearchTarget\n');
+    await writeFile(path.join(child,'tracked.txt'),'header\nSearchTarget\nnpm install -g example\n');
     execFileSync('git',['add','--','tracked.txt'],{cwd:child,env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_CONFIG_NOSYSTEM:'1'}});
     const issued=await grant('native-v1');
     const accepted=await send(issued.id);
@@ -190,6 +215,7 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
     assert.match(output,/\?\? proof\.txt/);
     assert.ok(receipts.some(item=>item.output.trim()==='tracked.txt'),output);
     assert.match(output,/tracked\.txt:2:SearchTarget/);
+    assert.match(output,/tracked\.txt:3:npm install -g example/);
     assert.ok(output.includes('fixture-only'+child),output);
     assert.doesNotMatch(JSON.stringify({receipts,run}),/sensitive-test-value/);
     assert.ok(run.operations?.every(op=>op.fullAccessApproved));
@@ -435,4 +461,48 @@ test('native Full Access distinguishes Git search data from options and project 
     for(const args of [['grep'],['grep','-e'],['grep','--','x'],['grep','x','HEAD'],['grep','x','--textconv'],
         ['grep','-C','-O','x'],['-c','core.pager=tool','grep','x'],['ls-files','*.ts'],['add','--','*.ts']])
         assert.equal(git(args,true),false,args.join(' '));
+});
+
+test('Full Access permits routine project queries on verified terminals and keeps sensitive effects separate',()=>{
+    for(const direct of [false,true]) {
+        const git=(args:string[],verified=false)=>projectCommand({executable:'git',args},verified,direct,true);
+        for(const args of [
+            ['grep','-niE','-C3','one|two','--','src/*.ts'],
+            ['grep','--max-count=20','npm install -g','--','README.md'],
+            ['log','-1','--decorate','--format=%h %s','--','src/*.ts'],
+            ['show','--no-patch','--format=%H','HEAD'],['show','HEAD~2:src/index.ts'],
+            ['diff','--cached','--stat','--','*.ts'],['diff','--no-ext-diff','--no-textconv','-U3','HEAD~1'],
+            ['status','--short','--branch','--untracked-files=normal','--','test/*.ts'],
+            ['ls-files','--stage','--','src/*[Aa]pi*'],['ls-files','--others','--exclude-standard'],
+            ['branch','--list','feature/*'],['tag','--list','v*'],
+            ['rev-parse','--short=12','HEAD'],['rev-parse','--is-inside-work-tree']
+        ]) {
+            assert.ok(git(args),args.join(' '));
+            assert.ok(git(['-C','repo',...args],true));
+            assert.equal(git(['-C','repo',...args]),false);
+            assert.equal(projectCommand({executable:'git',args}),false);
+        }
+        for(const args of [
+            ['diff','--output=target'],['diff','--textconv'],['diff','--','../*.ts'],['log','--','*.pem'],
+            ['log','--format=%x00'],['show','HEAD:.env'],['show','HEAD:../../secret'],['show','HEAD:/root'],
+            ['grep','-O','script'],['ls-files','--','/etc/passwd'],['branch','new'],['tag','new'],['tag','--list','-a'],
+            ['push'],['pull'],['reset','--hard'],['-c','alias.x=push','x'],['add','--','*.ts']
+        ])assert.equal(git(args,true),false,args.join(' '));
+        for(const args of [['ls','-g','--depth=0'],['root','--global']])
+            assert.ok(projectCommand({executable:'npm',args},false,direct,true));
+        for(const args of [['install','-g','tool'],['publish'],['run','deploy']])
+            assert.equal(projectCommand({executable:'npm',args},false,direct,true),false);
+    }
+});
+
+test('native Full Access parses user-service properties and line counts without changing the verb',()=>{
+    const check=(...args:string[])=>projectCommand({executable:'systemctl',args},false,true);
+    assert.ok(check('--user','show','app.service','-p','MainPID','--value'));
+    assert.ok(check('--user','status','-n','10','app.service'));
+    assert.ok(check('--user','--type','service','list-units'));
+    assert.equal(check('--user','-p','status','stop','app.service'),false);
+    assert.equal(check('--user','-p','--host=foreign','status'),false);
+    assert.equal(check('--user','-n','--system','status'),false);
+    assert.equal(check('--user','show','--machine=remote'),false);
+    assert.equal(check('show','--property','--user'),false);
 });

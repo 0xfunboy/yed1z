@@ -1,5 +1,6 @@
 import type { ToolDefinition } from '../adapters/types.ts';
 import type { ExecutionResult } from '../execution/types.ts';
+import { projectGit } from '../execution/project-git.ts';
 import { dependencyLinkCounts } from '../shared/turn-trace.ts';
 
 /** Common to every route, including text-only turns. No model or error message
@@ -33,6 +34,12 @@ export function hostLimitation(reason:string) {
 export function needsInstallationApproval(args: Record<string,unknown>): boolean {
     if (typeof args.executable !== 'string' || !Array.isArray(args.args)) return false;
     const binary = args.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu,'') ?? '';
+    // A literal search for an installation instruction is data. The command
+    // policy independently checks Git's options, directory and pathspecs.
+    if(args.args.every(arg=>typeof arg==='string')) {
+        if(/^git$/iu.test(binary) && projectGit(args.args)?.verb==='grep')return false;
+        if(/^(?:grep|rg)$/iu.test(binary) && !args.args.some(arg=>arg.startsWith('--pre')))return false;
+    }
     const shell = /^(?:sh|bash|dash|zsh|fish|pwsh|powershell|cmd|env|sudo)$/iu.test(binary);
     const command = (shell ? args.args.join(' ') : [binary,...args.args].join(' ')).replace(/["']/gu,' ');
     const prefix = shell ? /(?:^|[\s\\/;|&])/u : /^/u;

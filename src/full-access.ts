@@ -133,7 +133,7 @@ export function approvalWorkspace(run:Run,task:AgentTask):string {
     return run.spec?.workspace || '.';
 }
 
-// Only interpret globs after the pathspec separator. Reduce case pairs and
+// Validate explicit pathspecs and ref filters. Reduce case pairs and
 // wildcards to validate the path, never to rewrite the arguments sent to Git.
 function searchPathspec(value:string):boolean {
     if (value.includes('\\') || value.length>4096) return false;
@@ -142,7 +142,7 @@ function searchPathspec(value:string):boolean {
     return relativeProjectFolder(folded.replace(/[*?]/gu,'x'));
 }
 
-function serverGitGrep(args:readonly string[]):boolean {
+function projectGitGrep(args:readonly string[]):boolean {
     let pattern=false;
     for(let i=0;i<args.length;i++) {
         const arg=args[i]!;
@@ -153,7 +153,9 @@ function serverGitGrep(args:readonly string[]):boolean {
         } else if(/^-[niIwvFGEahlLcoHqz]+$/u.test(arg) ||
             /^--(?:line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|no-color|files-with-matches|count|cached|column|heading|break|full-name)$/u.test(arg)) {
             continue;
-        } else if(/^-[ABC]$/u.test(arg)) {
+        } else if(/^(?:-[ABCm]|--(?:after-context|before-context|context|max-count)=)\d{1,4}$/u.test(arg)) {
+            continue;
+        } else if(/^-[ABCm]$/u.test(arg)) {
             if(!/^\d{1,4}$/u.test(args[++i]??''))return false;
             continue;
         } else if(!arg || arg.startsWith('-'))return false;
@@ -162,10 +164,51 @@ function serverGitGrep(args:readonly string[]):boolean {
     return pattern;
 }
 
+// These additional forms are only for a live Full Access turn. They never
+// select a new working directory, output file, external diff driver or pager.
+function gitReadArgument(verb:string,arg:string):boolean {
+    if(verb==='status')return ['--untracked-files=normal','-unormal','--show-stash','--ahead-behind','--no-ahead-behind'].includes(arg);
+    if(verb==='ls-files')return ['--stage','-s','--full-name','--deduplicate','--others','-o','--exclude-standard',
+        '--modified','-m','--deleted','-d','--unmerged','-u','--error-unmatch','--eol'].includes(arg);
+    if(verb==='rev-parse')return /^--short=\d{1,2}$/u.test(arg) ||
+        ['--is-inside-work-tree','--is-bare-repository','--show-toplevel','--show-prefix','--abbrev-ref','--short','--verify',
+            '--quiet','--symbolic-full-name'].includes(arg);
+    if(!['log','show','diff'].includes(verb))return false;
+    if(/^(?:HEAD|[a-fA-F0-9]{4,64})(?:[~^]\d{0,6})+$/u.test(arg))return true;
+    if(['--no-textconv','--no-renames','--no-patch','--patch','-p','--compact-summary','--summary','--minimal',
+        '--ignore-space-change','--ignore-all-space','--ignore-space-at-eol','--ignore-blank-lines','-w','-b'].includes(arg) ||
+        /^(?:-U|--unified=)\d{1,4}$|^--diff-filter=[ACDMRTUXBacdmrtuxb]+$/u.test(arg))return true;
+    if(verb==='diff')return false;
+    if(['--decorate','--no-decorate','--graph','--all','--first-parent','--no-merges','--reverse','--date=short',
+        '--date=iso','--date=iso-strict','--pretty=oneline','--pretty=short','--pretty=full','--pretty=fuller'].includes(arg))return true;
+    if(/^--(?:format=|pretty=(?:format:|tformat:)?)(?:%[hHstTpdD]|[ ,|()-])*$/u.test(arg))return true;
+    if(verb!=='show')return false;
+    const colon=arg.indexOf(':');
+    return colon>0 && /^[\w][\w./-]*(?:[~^]\d*)*$/u.test(arg.slice(0,colon)) &&
+        !arg.includes('..') && !arg.includes('\\') && relativeProjectFolder(arg.slice(colon+1));
+}
+
+function userServiceQuery(args:readonly string[]):boolean {
+    if(args.length===1 && args[0]==='--version')return true;
+    let verb:string|undefined, user=false;
+    for(let i=0;i<args.length;i++) {
+        const arg=args[i]!;
+        if(arg==='--user')user=true;
+        else if(['--property','-p','--type','--state'].includes(arg)) {
+            if(!/^[\w][\w,.-]*$/u.test(args[++i]??''))return false;
+        } else if(arg==='--lines'||arg==='-n') {
+            if(!/^\d{1,4}$/u.test(args[++i]??''))return false;
+        } else if(arg.startsWith('-')) {
+            if(!/^(?:--(?:no-pager|plain|full|no-legend|failed|all|value|quiet|no-block)|--(?:property|type|state|lines)=[\w,.-]+|-[alq]|-n\d{1,4})$/u.test(arg))return false;
+        } else verb??=arg;
+    }
+    return user && !!verb && ['show','status','list-units','list-unit-files','is-active','is-enabled','is-failed','cat'].includes(verb);
+}
+
 /** Automatic execution requires an editor turn, verified isolation or an explicit server grant.
  * The executor validates the proposal, cwd, protected paths and exact digest.
  * Do not infer consent from the interpreter or try to sandbox script text here. */
-export function projectCommand(input:Record<string,unknown>, gitDirectoryVerified = false, directServer=false):boolean {
+export function projectCommand(input:Record<string,unknown>, gitDirectoryVerified = false, directServer=false, fullAccess=directServer):boolean {
     if(typeof input.executable!=='string' || /[\x00-\x1f\x7f]/u.test(input.executable))return false;
     const exe=input.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu,'').toLowerCase();
     const args=input.args??[];
@@ -173,14 +216,10 @@ export function projectCommand(input:Record<string,unknown>, gitDirectoryVerifie
     if(input.cwd!==undefined && (typeof input.cwd!=='string'|| !relativeProjectFolder(input.cwd)))return false;
 
     // Keep distinct confirmations for host administration and external effects.
-    if(directServer && exe==='systemctl') {
-        if(args.length===1 && args[0]==='--version')return true;
-        const verb=args.find(arg=>!arg.startsWith('-'));
-        const safeOption=/^(?:--(?:user|no-pager|plain|full|no-legend|failed|all|value|quiet|no-block)|--(?:property|type|state|lines)=[\w,.-]+|-[alq])$/u;
-        return args.includes('--user') && !!verb && args.every(arg=>!arg.startsWith('-') || safeOption.test(arg)) &&
-            ['show','status','list-units','list-unit-files','is-active','is-enabled','is-failed','cat'].includes(verb);
-    }
+    if(directServer && exe==='systemctl')return userServiceQuery(args);
     if(['sudo','su','runas','doas','systemctl','shutdown','reboot','rm','rmdir','del','erase'].includes(exe))return false;
+    if(fullAccess && exe==='npm' && ['list','ls','root','prefix'].includes(args[0]) &&
+        args.slice(1).every(arg=>/^(?:-g|--global|--json|--parseable|--depth=\d{1,2})$/u.test(arg)))return true;
     if(['npm','pnpm','yarn','bun'].includes(exe) &&
         args.some(arg=>['-g','--global','deploy','publish'].includes(arg)))return false;
     if(directServer && exe!=='git')return !['pkexec','poweroff','halt','init','loginctl'].includes(exe);
@@ -192,18 +231,20 @@ export function projectCommand(input:Record<string,unknown>, gitDirectoryVerifie
     const git=projectGit(args);
     if(!git || git.directory && !gitDirectoryVerified)return false;
     const {verb,tail}=git;
-    if(directServer && verb==='grep')return serverGitGrep(tail);
-    if(directServer && verb==='rev-parse')return tail.every(arg=>
-        /^(?:--(?:is-inside-work-tree|is-bare-repository|show-toplevel|show-prefix|git-dir|absolute-git-dir|abbrev-ref|short|verify|quiet|symbolic-full-name)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
+    if(fullAccess && verb==='grep')return projectGitGrep(tail);
+    if(directServer && verb==='rev-parse')return tail.every(arg=>gitReadArgument(verb,arg) ||
+        /^(?:--(?:git-dir|absolute-git-dir)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
+    if(fullAccess && (verb==='branch'||verb==='tag') && tail[0]==='--list')
+        return tail.slice(1).every(arg=>searchPathspec(arg) || verb==='branch' && ['-a','--all','-r','--remotes','-v','-vv'].includes(arg));
     if(verb==='branch')return tail.every(arg=>['--show-current','--list','-a','--all','-r','--remotes','-v','-vv'].includes(arg));
     if(verb==='commit')return tail.length===2 && tail[0]==='-m' && !!tail[1].trim();
     if(!['status','log','diff','show','ls-files','rev-parse','add'].includes(verb))return false;
     if(verb==='add' && !tail.length)return false;
-    const separator=directServer && verb==='ls-files' ? tail.indexOf('--') : -1;
+    const separator=fullAccess && ['ls-files','status','log','show','diff'].includes(verb) ? tail.indexOf('--') : -1;
     return tail.every((arg,index)=>separator>=0 && index>separator ? searchPathspec(arg) : relativeProjectFolder(arg) ||
         (verb==='add' ? ['--','-A','--all','-u','--update'].includes(arg) :
             ['--','--short','-s','--stat','--staged','--cached','--name-only','--name-status','--numstat','--shortstat','--oneline','--show-toplevel','--abbrev-ref','--porcelain','--branch','--no-color','--no-pager','--check','--color=never','--quiet','--exit-code','--no-ext-diff','-z'].includes(arg) ||
-            verb==='status' && directServer && arg==='--untracked-files=normal' ||
+            fullAccess && gitReadArgument(verb,arg) ||
             verb==='status' && ['-b','-sb','-bs','--porcelain=v1','--porcelain=v2','-u','-uno','-uall','--untracked-files=all','--untracked-files=no','--ignored'].includes(arg) ||
             verb==='log' && (arg==='-n' || /^--max-count=\d{1,3}$/u.test(arg)) ||
             /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
