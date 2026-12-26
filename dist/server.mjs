@@ -3315,8 +3315,28 @@ function projectGitGrep(args2) {
   }
   return pattern;
 }
+function projectGitCheckIgnore(args2) {
+  let index = 0;
+  while (index < args2.length && args2[index].startsWith("-")) {
+    const option = args2[index++];
+    if (option === "--") break;
+    if (!["-q", "--quiet", "-v", "--verbose", "-n", "--non-matching", "-vn", "-nv", "--no-index"].includes(option)) return false;
+  }
+  return index < args2.length && args2.slice(index).every(relativeProjectFolder);
+}
 function gitReadArgument(verb, arg) {
-  if (verb === "status") return ["--untracked-files=normal", "-unormal", "--show-stash", "--ahead-behind", "--no-ahead-behind"].includes(arg);
+  if (verb === "status") return /^--ignored=(?:no|traditional|matching)$/u.test(arg) || /^--ignore-submodules(?:=(?:all|none|dirty|untracked))?$/u.test(arg) || [
+    "--untracked-files",
+    "--untracked-files=normal",
+    "-unormal",
+    "--show-stash",
+    "--ahead-behind",
+    "--no-ahead-behind",
+    "--no-renames",
+    "--no-column",
+    "--long",
+    "--null"
+  ].includes(arg);
   if (verb === "ls-files") return [
     "--stage",
     "-s",
@@ -3325,6 +3345,8 @@ function gitReadArgument(verb, arg) {
     "--others",
     "-o",
     "--exclude-standard",
+    "--ignored",
+    "-i",
     "--modified",
     "-m",
     "--deleted",
@@ -3419,6 +3441,7 @@ function projectCommand(input, gitDirectoryVerified = false, directServer = fals
   if (!git4 || git4.directory && !gitDirectoryVerified) return false;
   const { verb, tail } = git4;
   if (fullAccess && verb === "grep") return projectGitGrep(tail);
+  if (fullAccess && verb === "check-ignore") return projectGitCheckIgnore(tail);
   if (directServer && verb === "rev-parse") return tail.every((arg) => gitReadArgument(verb, arg) || /^(?:--(?:git-dir|absolute-git-dir)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
   if (fullAccess && (verb === "branch" || verb === "tag") && tail[0] === "--list")
     return tail.slice(1).every((arg) => searchPathspec(arg) || verb === "branch" && ["-a", "--all", "-r", "--remotes", "-v", "-vv"].includes(arg));
@@ -29938,6 +29961,47 @@ async function smartAdmission(catalog, router, run2, task, request2, canTransfer
   }
 }
 
+// src/orchestration/context-effects.ts
+function contextEffects(run2, task, scope3, read) {
+  const retired = /* @__PURE__ */ new Set();
+  const matchesScope = (proof) => {
+    const origin = proof.details?.action;
+    return proof.kind === "tool" && proof.projectId === run2.projectId && proof.runId === run2.id && proof.taskId === task.id && (proof.ownerId === void 0 || proof.ownerId === scope3.ownerId) && origin?.ownerId === scope3.ownerId && origin.runId === run2.id && origin.taskId === task.id && origin.attemptId === scope3.attemptId && origin.targetId === scope3.targetId && origin.serverId === scope3.serverId && (origin.workspace ?? ".") === (scope3.workspace ?? ".");
+  };
+  const confirmed = (proof, candidate) => {
+    const details = proof.details;
+    const origin = details?.action;
+    if (!matchesScope(proof) || !scope3.attemptId || scope3.attemptId !== task.attempts?.at(-1)?.id || run2.mode !== "chat" || run2.ownerId !== scope3.ownerId || task.runId !== run2.id || !details || details.attemptId !== scope3.attemptId || !origin || origin.tool !== proof.title || !task.evidenceIds.includes(proof.id) || !details.operationId || details.denied || details.approvalExpired || details.confirmedOperationId || details.actionRejected) return false;
+    const command = origin.tool === "run_command";
+    if (!command && !["write_file", "apply_patch", "create_directory"].includes(origin.tool)) return false;
+    const op = run2.operations?.find((item) => item.id === details.operationId);
+    if (!op || op.taskId !== task.id || op.attemptId !== scope3.attemptId || !op.finishedAt || op.kind !== (command ? "command" : "write") || op.evidenceId !== proof.id || op.approvalExpired || op.reconciliation || op.state !== (proof.ok ? "succeeded" : "failed") || !command && !proof.ok) return false;
+    if (candidate && (candidate.evidenceId !== proof.id || candidate.tool !== origin.tool || candidate.callId !== origin.callId || candidate.status !== op.state || candidate.argumentDigest !== origin.argumentDigest)) return false;
+    const action = task.actions?.find((item) => item.id === op.id);
+    if (!action || action.evidenceId !== proof.id || action.status !== op.state) return false;
+    if (!command) return action.kind === "tool";
+    const terminal3 = action.terminal;
+    return action.kind === "command" && !!terminal3 && !terminal3.interruption && !terminal3.nativeStopConfirmed && !terminal3.sandboxStopConfirmed && Number.isInteger(terminal3.exitCode) && terminal3.exitCode === 0 === proof.ok;
+  };
+  const verify = (candidate) => {
+    const proof = read(candidate.evidenceId);
+    return !!proof && confirmed(proof, candidate);
+  };
+  return {
+    verify,
+    matchesScope,
+    // Called only for the final pack, never for a speculative budget probe.
+    retire(ids) {
+      for (const id2 of ids ?? []) retired.add(id2);
+    },
+    visible: (proof) => retired.has(proof.id) && confirmed(proof),
+    prior(proposal, commandKey) {
+      if (!proposal.effect || !retired.size) return;
+      return run2.operations?.findLast((op) => op.taskId === task.id && op.attemptId === scope3.attemptId && !!op.evidenceId && retired.has(op.evidenceId) && (op.digest === proposal.digest || op.digest === proposal.legacyDigest || !!commandKey && op.kind === "command" && op.commandFingerprint === commandKey));
+    }
+  };
+}
+
 // src/orchestration/tool-concurrency.ts
 var hostReads = new Set(infrastructureReads);
 var workspace = "fs/workspace";
@@ -43946,6 +44010,15 @@ var receiptMetadata = /* @__PURE__ */ new Set([
   "retrieval"
 ]);
 var sourceMetadata = /* @__PURE__ */ new Set(["source", "url", "title"]);
+var coordinatorFeedback = /* @__PURE__ */ new Set([
+  "instruction",
+  "notRepeated",
+  "approvalExpired",
+  "batchRejected",
+  "sandboxStopConfirmed",
+  "nativeStopConfirmed",
+  "outputPartial"
+]);
 function record4(value2) {
   return value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
 }
@@ -43962,7 +44035,7 @@ function observationParts(value2, depth = 0, source4 = false) {
   const metadata3 = [], payload = [];
   for (const [key3, item] of Object.entries(value2)) {
     const shortError = key3 === "error" && (item === null || typeof item === "boolean" || typeof item === "number" || typeof item === "string" && item.length <= 512);
-    if (receiptMetadata.has(key3) || shortError || source4 && sourceMetadata.has(key3)) metadata3.push([key3, item]);
+    if (receiptMetadata.has(key3) || shortError || source4 && sourceMetadata.has(key3) || depth === 0 && coordinatorFeedback.has(key3)) metadata3.push([key3, item]);
     else {
       const parts = key3 === "links" ? { payload: item } : observationParts(item, depth + 1, key3 === "sources");
       if (parts.metadata !== void 0) metadata3.push([key3, parts.metadata]);
@@ -44000,8 +44073,20 @@ function packToolContext(messages, tools, contextWindow, reservedOutputTokens, o
   const reductions = /* @__PURE__ */ new Map();
   const measure = options.measureTokens ?? ((value2) => requestTokens(value2, tools));
   let tokens2 = measure(packed);
-  for (const maximum of [12e3, 4e3, 1200, 400]) {
-    for (let index = 0; index < packed.length && tokens2 > budget; index++) {
+  const latest = messages.findLastIndex((row) => row.role === "assistant" && !!row.toolCalls?.length);
+  const boundary = latest > 0 ? latest : packed.length;
+  for (const [from, to, maximum] of [
+    [0, packed.length, 12e3],
+    [0, boundary, 4e3],
+    [0, boundary, 1200],
+    [0, boundary, 400],
+    [boundary, packed.length, 4e3],
+    [boundary, packed.length, 1200],
+    [boundary, packed.length, 400]
+  ]) {
+    if (tokens2 <= budget) break;
+    const changes = [];
+    for (let index = from; index < to; index++) {
       const original = messages[index];
       if (original.role !== "tool" || !original.toolCallId || original.content.length <= maximum) continue;
       let body2, payload;
@@ -44042,75 +44127,118 @@ function packToolContext(messages, tools, contextWindow, reservedOutputTokens, o
         continue;
       }
       if (content2.length >= packed[index].content.length) continue;
-      packed[index] = { ...original, content: content2 };
-      reductions.set(original.toolCallId, reduction);
-      tokens2 = measure(packed);
+      changes.push({ index, before: packed[index], after: { ...original, content: content2 }, reduction });
     }
-    if (tokens2 <= budget) break;
+    if (!changes.length) continue;
+    const apply = (count6) => {
+      for (const [i, change] of changes.entries()) packed[change.index] = i < count6 ? change.after : change.before;
+      return measure(packed);
+    };
+    let count5 = changes.length;
+    tokens2 = apply(count5);
+    if (tokens2 <= budget && count5 > 1) {
+      let low = 1;
+      while (low < count5) {
+        const mid = Math.floor((low + count5) / 2);
+        if (apply(mid) <= budget) count5 = mid;
+        else low = mid + 1;
+      }
+      tokens2 = apply(count5);
+    }
+    for (const { reduction } of changes.slice(0, count5)) reductions.set(reduction.toolCallId, reduction);
   }
   if (tokens2 > budget && !options.allowOverflow) throw new AppError(413, "CONTEXT", "Il contesto, gli argomenti degli strumenti e la risposta riservata superano la finestra. Le evidenze sono conservate; riprendi con un incarico pi\xF9 mirato o una finestra maggiore.");
   return { messages: packed, inputTokens: tokens2, inputBudgetTokens: budget, reductions: [...reductions.values()] };
 }
 var observations2 = /* @__PURE__ */ new Set(["inspect_file", "list_models", "studio_assets", "studio_manifest", "consult_agents", "read_file", "list_files", "find_files", "search_files", "query_typescript", "read_turn_evidence", "search_web", "open_web_source"]);
 var archivedObservation = (name) => observations2.has(name);
-function priorReadBatches(messages, budget) {
+var workspaceEffects2 = /* @__PURE__ */ new Set(["run_command", "write_file", "apply_patch", "create_directory"]);
+function priorBatches(messages, budget, verifyEffect) {
   const batches2 = [];
+  const latest = messages.findLastIndex((row) => row.role === "assistant" && !!row.toolCalls?.length);
   for (const [start3, message] of messages.entries()) {
     const calls = message.toolCalls;
     if (message.role !== "assistant" || !calls?.length) continue;
     const end = start3 + calls.length + 1;
-    if (end >= messages.length || messages[end].role === "tool" || estimateTokens(JSON.stringify(calls)) > budget) continue;
+    if (end > latest || messages[end].role === "tool" || estimateTokens(JSON.stringify(calls)) > budget) continue;
     const receipts = [];
     for (const [index, call3] of calls.entries()) {
       const result2 = messages[start3 + index + 1];
-      if (!observations2.has(call3.name) || result2.role !== "tool" || result2.toolCallId !== call3.id) break;
+      if (result2.role !== "tool" || result2.toolCallId !== call3.id) break;
       let body2;
       try {
         body2 = JSON.parse(result2.content);
       } catch {
         break;
       }
-      if (!record4(body2) || body2.ok !== true || body2.status !== void 0 && body2.status !== "succeeded" || body2.denied || body2.uncertain || body2.cancelled || body2.timedOut || Array.isArray(body2.changedFiles) && body2.changedFiles.length || record4(body2.action) && (body2.action.tool !== call3.name || body2.action.callId !== call3.id) || typeof body2.evidenceId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(body2.evidenceId)) break;
-      receipts.push({ tool: call3.name, evidenceId: body2.evidenceId });
+      if (!record4(body2) || body2.denied || body2.uncertain || body2.cancelled || body2.timedOut || body2.approvalExpired || body2.notRepeated || body2.executed === false || body2.batchRejected || body2.nativeStopConfirmed || body2.sandboxStopConfirmed || body2.action !== void 0 && (!record4(body2.action) || body2.action.tool !== call3.name || body2.action.callId !== call3.id) || typeof body2.evidenceId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(body2.evidenceId)) break;
+      const reference = { tool: call3.name, evidenceId: body2.evidenceId };
+      if (observations2.has(call3.name)) {
+        if (body2.ok !== true || body2.status !== void 0 && body2.status !== "succeeded" || Array.isArray(body2.changedFiles) && body2.changedFiles.length) break;
+        receipts.push(reference);
+        continue;
+      }
+      if (!verifyEffect || !workspaceEffects2.has(call3.name) || !record4(body2.action) || typeof call3.arguments !== "string" || body2.action.argumentDigest !== hash(call3.arguments)) break;
+      const status = body2.status;
+      if (!(status === "succeeded" && body2.ok === true) && !(status === "failed" && body2.ok === false && call3.name === "run_command")) break;
+      if (!verifyEffect({ ...reference, status, callId: call3.id, argumentDigest: body2.action.argumentDigest })) break;
+      receipts.push({ ...reference, status });
     }
     if (receipts.length === calls.length) batches2.push({ start: start3, end, receipts });
   }
   return batches2;
 }
-function packRollingContext(input, continuation2, tools, contextWindow, reservedOutputTokens, measureTokens, previous) {
+function packRollingContext(input, continuation2, tools, contextWindow, reservedOutputTokens, measureTokens, previous, verifyEffect) {
   let inputTokenLimit = input.inputTokenLimit;
-  const pack = (context, archive) => {
+  const arrange = (context, history2, archive) => {
     const messages = [...context.messages];
     let archived;
     let archiveSummary = previous;
-    let retained = continuation2;
+    let retained = history2;
     if (archive?.length) {
       const receipts = archive.flatMap((batch) => batch.receipts);
-      archived = {
+      const effects = receipts.filter((receipt4) => "status" in receipt4);
+      const effectCount = (previous?.effectCount ?? 0) + effects.length;
+      if (history2 === continuation2) archived = {
         digest: hash(JSON.stringify(archive.map((batch) => continuation2.slice(batch.start, batch.end)))),
+        ...effects.length && { effectCount: effects.length, effectEvidenceIds: effects.map((receipt4) => receipt4.evidenceId) },
         evidenceIds: receipts.map((receipt4) => receipt4.evidenceId)
       };
       archiveSummary = {
         count: (previous?.count ?? 0) + receipts.length,
-        recent: [...previous?.recent ?? [], ...receipts].slice(-4)
+        recent: [...previous?.recent ?? [], ...receipts.filter((item) => !("status" in item))].slice(-4),
+        ...effectCount && {
+          effectCount,
+          failedCount: (previous?.failedCount ?? 0) + effects.filter((e) => e.status === "failed").length,
+          recentEffects: [...previous?.recentEffects ?? [], ...effects].slice(-4)
+        }
       };
       retained = [];
       let cursor = 0;
       for (const batch of archive) {
-        retained.push(...continuation2.slice(cursor, batch.start));
+        retained.push(...history2.slice(cursor, batch.start));
         cursor = batch.end;
       }
-      retained.push(...continuation2.slice(cursor));
+      retained.push(...history2.slice(cursor));
     }
-    if (archiveSummary) messages.splice(1, 0, { role: "system", content: `PARTIAL TOOL HISTORY. ${archiveSummary.count} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. ${tools.some((t) => t.name === "read_turn_evidence") ? "Use read_turn_evidence to retrieve omissions by evidenceId." : "Inspect the relevant source again before relying on omitted content."} Do not replay actions.` });
+    if (archiveSummary) {
+      const effects = archiveSummary.effectCount ?? 0;
+      const notice = effects ? ` ${effects} completed workspace operations also omitted, including ${archiveSummary.failedCount} failed commands. Changes may persist even on failure. Latest omitted operations: ${JSON.stringify(archiveSummary.recentEffects)}.` : "";
+      messages.splice(1, 0, { role: "system", content: `PARTIAL TOOL HISTORY. ${archiveSummary.count - effects} earlier read-only calls and their results are omitted.${notice} Latest omitted read references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. ${tools.some((t) => t.name === "read_turn_evidence") ? "Use read_turn_evidence to retrieve omissions by evidenceId." : "Inspect the relevant source again before relying on omitted content."} Do not replay actions.` });
+    }
     messages.push(...retained);
-    return { ...packToolContext(
+    return { messages, archived, archiveSummary, retained };
+  };
+  const pack = (context, archive, headroom = 0) => {
+    const { messages, archived, archiveSummary, retained } = arrange(context, continuation2, archive);
+    const wire = packToolContext(
       messages,
       tools,
       contextWindow,
-      reservedOutputTokens,
+      reservedOutputTokens + headroom,
       { measureTokens, allowOverflow: true }
-    ), context, archived, archiveSummary, retained };
+    );
+    return { ...wire, inputBudgetTokens: wire.inputBudgetTokens + headroom, context, archived, archiveSummary, retained };
   };
   let minimum;
   for (; ; ) {
@@ -44125,17 +44253,24 @@ function packRollingContext(input, continuation2, tools, contextWindow, reserved
     if (packed.inputTokens <= packed.inputBudgetTokens) return packed;
     minimum ??= pack(compileContext(input, { omitOptionalSources: true }));
     if (minimum.inputTokens > minimum.inputBudgetTokens) {
-      const batches2 = priorReadBatches(continuation2, minimum.inputBudgetTokens);
+      const batches2 = priorBatches(continuation2, minimum.inputBudgetTokens, verifyEffect);
+      const excerpts = minimum.messages.slice(-continuation2.length);
+      const measure = measureTokens ?? ((value2) => requestTokens(value2, tools));
+      const margin = verifyEffect ? Math.floor(minimum.inputBudgetTokens * 0.15) : 0;
       let low = 1, high = batches2.length, fit2;
       while (low <= high) {
         const count5 = Math.floor((low + high) / 2);
-        const attempt = pack(minimum.context, batches2.slice(0, count5));
-        if (attempt.inputTokens <= attempt.inputBudgetTokens) {
-          fit2 = attempt;
+        const attempt = arrange(minimum.context, excerpts, batches2.slice(0, count5));
+        const headroom = count5 < batches2.length - 4 ? margin : 0;
+        if (measure(attempt.messages) <= minimum.inputBudgetTokens - headroom) {
+          fit2 = { count: count5, headroom };
           high = count5 - 1;
         } else low = count5 + 1;
       }
-      if (fit2) return fit2;
+      if (fit2) {
+        const result2 = pack(minimum.context, batches2.slice(0, fit2.count), fit2.headroom);
+        if (result2.inputTokens <= result2.inputBudgetTokens) return result2;
+      }
       throw new AppError(413, "CONTEXT", "Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza \xE8 stata inviata.");
     }
     const excess = packed.inputTokens - packed.inputBudgetTokens;
@@ -45877,10 +46012,8 @@ ${terminalEvidence.output.slice(0, 2e3)}`
         "Revisione incompleta. Leggi i file modificati o i relativi diff completi: " + missing2.slice(0, 8).map((item) => item.path).join(", ")
       );
     };
-    const allowedRead = (proof) => {
-      const origin = proof.details?.action;
-      return proof.runId === run2.id && proof.taskId === task.id && proof.projectId === run2.projectId && proof.ok && origin?.ownerId === user.id && origin.runId === run2.id && origin.taskId === task.id && origin.attemptId === task.attempts?.at(-1)?.id && origin.targetId === target2?.id && origin.serverId === run2.spec?.serverId && (origin.workspace ?? ".") === (project.workspace ?? ".") && proof.kind === "tool" && archivedObservation(proof.title);
-    };
+    const effects = contextEffects(run2, task, actionScope("coordinator"), (id2) => this.store.get("evidence", id2));
+    const allowedRead = (proof) => proof.ok && archivedObservation(proof.title) && effects.matchesScope(proof) || effects.visible(proof);
     const currentReads = () => ({
       query: (args2) => {
         const visible2 = task.evidenceIds.flatMap((id2) => {
@@ -46587,7 +46720,7 @@ ${m.content}`).join("\n\n");
           const purpose2 = responsePurpose();
           const measureTokens = (value2) => workspaceTextTools ? workspaceTextRequestTokens({ connection, messages: value2, tools }, purpose2, isChat, route.harnessToolTransport === "json-proposals") : requestTokens(value2, tools);
           const minimum = Math.min(base, reserved);
-          const pack = (limit) => packRollingContext(frozenContextInput, history2, tools, limit, minimum + imageTokens, measureTokens, readArchive);
+          const pack = (limit) => packRollingContext(frozenContextInput, history2, tools, limit, minimum + imageTokens, measureTokens, readArchive, isChat ? effects.verify : void 0);
           const early = smart?.compact && isChat && history2.length > 0 && window2 >= 16384 && (task.context?.requestTokens ?? 0) > window2 * 0.78;
           let packed;
           try {
@@ -46629,15 +46762,18 @@ ${m.content}`).join("\n\n");
             if (isChat) this.active.get(run2.id)?.extendChatDeadline?.(false, idleMs);
           }
           task.context = { ...packed.context.report, requestTokens: packed.inputTokens + imageTokens, requestBudgetTokens: packed.inputBudgetTokens + imageTokens };
-          if (isChat) readArchive = packed.archiveSummary;
+          if (isChat) {
+            readArchive = packed.archiveSummary;
+            effects.retire(packed.archived?.effectEvidenceIds);
+          }
           messages = [...packed.context.messages, ...isChat ? packed.retained : history2];
           contextPrefixLength = packed.context.messages.length;
           if ((packed.reductions.length || packed.archived) && (packed.archived || !task.timeline?.some((entry) => entry.kind === "compact")))
-            taskStep(task, "compact", { reason: packed.archived ? "Letture archiviate con riferimento alle ricevute originali." : "Estratti pi\xF9 brevi per lasciare spazio alle prossime operazioni. Originali conservati." });
+            taskStep(task, "compact", { reason: packed.archived ? "Passaggi conclusi archiviati con riferimento alle ricevute originali." : "Estratti pi\xF9 brevi per lasciare spazio alle prossime operazioni. Originali conservati." });
           if (packed.reductions.length || packed.archived) this.emit(
             run2,
             "context.tools_compacted",
-            packed.archived ? "Letture precedenti archiviate per proseguire nel contesto disponibile" : "Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto",
+            packed.archived ? "Passaggi conclusi archiviati per proseguire nel contesto disponibile" : "Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto",
             { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions, archived: packed.archived },
             task.id
           );
@@ -46756,6 +46892,16 @@ ${m.content}`).join("\n\n");
           totals.cachedInputTokens += protocolUsage.cachedInputTokens ?? 0;
         }
         const status = error?.status;
+        if (!startedHttp && isChat && pipeline.size && !signal.aborted && error instanceof AppError && error.code === "CONTEXT") {
+          releaseReservation();
+          assertRoundAuthorized(round);
+          this.emit(run2, "tool.status", "Attendo le ricevute in corso prima di ricalcolare il contesto.", {}, task.id);
+          await pipeline.collect(messages, "all");
+          signal.throwIfAborted();
+          assertRoundAuthorized(round);
+          round--;
+          continue;
+        }
         if (startedHttp && isChat && pipeline.size && !signal.aborted && (status === 429 || status !== void 0 && status >= 500 || providerAtCapacity(error) || error instanceof DOMException && error.name === "TimeoutError" || error instanceof AdapterError && ["timeout", "incomplete_stream", "repeated_generation", "tool_output_limit"].includes(error.providerCode ?? ""))) {
           releaseReservation();
           assertRoundAuthorized(round);
@@ -47429,7 +47575,7 @@ ${m.content}`).join("\n\n");
         const digest6 = effect ? approved?.approval.parkedOperationDigest ?? preparedAction.digest : void 0;
         const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
         const applied = digest6 && run2.operations?.find((op) => (op.digest === digest6 || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === "applied" || op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === "succeeded"));
-        const prior = resume?.priorEffect(preparedAction) ?? refusedDownload ?? (blocked ? unchangedFailure : void 0) ?? (effect && isChat && (replanBoundary || recoveringEffects || round === repairRound) ? run2.operations?.find((op, index) => (index < replanBoundary || recoveringEffects || round === repairRound) && op.taskId === task.id && (op.digest === preparedAction.digest || op.digest === preparedAction.legacyDigest)) : void 0);
+        const prior = resume?.priorEffect(preparedAction) ?? refusedDownload ?? (blocked ? unchangedFailure : void 0) ?? effects.prior(preparedAction, commandKey) ?? (effect && isChat && (replanBoundary || recoveringEffects || round === repairRound) ? run2.operations?.find((op, index) => (index < replanBoundary || recoveringEffects || round === repairRound) && op.taskId === task.id && (op.digest === preparedAction.digest || op.digest === preparedAction.legacyDigest)) : void 0);
         const previous = prior || applied;
         const check3 = commandKey && previous ? checkReplay(args2, previous, commandKey, run2.operations ?? [], task) : void 0;
         const completed = check3?.fresh ? void 0 : applied;
@@ -47843,7 +47989,7 @@ ${m.content}`).join("\n\n");
       code = "MISSION_MODEL_WAIT";
     }
     const failedBeforeDispatch = run2.mode === "chat" && !run2.operations?.length && !mutatingToolCompleted && ["MODEL_IDLE_TIMEOUT", "MODEL_STREAM_INCOMPLETE", "OUTPUT_LIMIT"].includes(code);
-    const settledLimit = run2.mode === "chat" && (code === "BUDGET" || code === "TOOL_LIMIT" || code === "OUTPUT_LIMIT" || code === "LOAD_UNAVAILABLE" && !partialOutput && !pipeline.size) && (run2.operations ?? []).every((op) => op.finishedAt && op.evidenceId && ["succeeded", "failed", "denied", "reconciled"].includes(op.state));
+    const settledLimit = run2.mode === "chat" && (code === "CONTEXT" && !pipeline.size || code === "BUDGET" || code === "TOOL_LIMIT" || code === "OUTPUT_LIMIT" || code === "LOAD_UNAVAILABLE" && !partialOutput && !pipeline.size) && (run2.operations ?? []).every((op) => op.finishedAt && op.evidenceId && ["succeeded", "failed", "denied", "reconciled"].includes(op.state));
     const reportedToolError = ["WORKSPACE_ACTION_NOT_PERFORMED", "WORKSPACE_ACTION_PARTIAL", "WORKSPACE_RECEIPT_INVALID", "WEB_SEARCH_NOT_OBSERVED", "WEB_SOURCE_NOT_OBSERVED", "REVIEW_SOURCE_REQUIRED"].includes(code) || !mutatingToolCompleted && (code.startsWith("WEB_SEARCH_") || code.startsWith("ACTION_") || ["TOOL_FORMAT", "EMPTY_ANSWER", "WORKSPACE_NOT_INSPECTED", "WORKSPACE_TOOL_UNAVAILABLE", "WORKSPACE_READ_REVOKED", "REVIEW_DECISION_CONFLICT"].includes(code));
     const canHandOver = smart?.switchModel && smart.resume && run2.mode === "chat" && !partialOutput && !pipeline.size && (quotaWait.has(code) || capacityWait.has(code) || ["MODEL_STREAM_INCOMPLETE", "MODEL_IDLE_TIMEOUT", "OUTPUT_LIMIT"].includes(code)) && (run2.operations ?? []).every((op) => op.finishedAt && op.evidenceId && ["succeeded", "failed", "denied"].includes(op.state));
     const parked = ["APPROVAL_PARKED", "MISSION_MODEL_WAIT"].includes(code);
