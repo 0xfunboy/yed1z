@@ -1,17 +1,12 @@
-# Confezione RC6 qualificata sul team
+# YED1Z RC6 release verification
 
-La consegna mantiene il monorepo e la storia `main` di `0xfunboy/yed1z`, integra
-la RC6 ricevuta e aggiunge le correzioni dell'[audit live](../docs/AUDIT-RC6-TEAM.md).
-L’[handoff corrente](../HANDOFF.md) identifica il runtime pubblico e il VSIX installato.
-Il [registro di continuità](../docs/CONTINUITA-QWEN-2026-12-04.md) conserva le verifiche di dicembre del bridge Strix.
+This release preserves the `0xfunboy/yed1z` monorepo and its `main` history. It integrates the supplied RC6 package and the fixes identified in the [live audit](../docs/AUDIT-RC6-TEAM.md). The [team handoff](../HANDOFF.md) records the deployment history. The [continuity log](../docs/CONTINUITA-QWEN-2026-12-04.md) covers the December checks of the Strix bridge.
 
-Per la versione attiva consulta il [manifest](manifest.json) e segui il campo `verification`.
-Controlla che il digest del runtime nel verbale coincida con quello di `dist/build.json`
-e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel suo verbale.
+For the current release, follow the `verification` field in the [manifest](manifest.json). Compare the runtime digest in that record with `dist/build.json` and the `artifactDigest` returned by `GET /health`. The manifest also identifies the qualified VSIX and its checksum. Each record in the index applies to the revision it names.
 
-| Percorso | Contenuto |
+| Verification record | Scope |
 |---|---|
-| [Cartelle personali](evidence/yed1z-project-paths-2026-12-26/validation.json) | Verifica dei nuovi percorsi, delle associazioni precedenti e degli ingressi del coordinatore. |
+| [Personal project directories](evidence/yed1z-project-paths-2026-12-26/validation.json) | New workspace paths, existing project bindings and coordinator endpoints. |
 | [RTX 3090 e Dual Strix](evidence/yed1z-rtx-admission-2026-12-24/validation.json) | Stato del nodo, controllo dei cambi, richieste native e ripristino del bridge. |
 | [Protezione Dual Strix](evidence/yed1z-memory-admission-2026-12-24/validation.json) | Pressione fisica, prenotazioni, code e quote. |
 | [Ripresa del lavoro e stato dei passaggi](evidence/yed1z-step-recovery-2026-12-23/validation.json) | Aggiornamento del carico, ricevute parallele, verifiche nella shell e passaggio 156 su web ed editor. |

@@ -1,10 +1,12 @@
-# YED1Z Control Room 1.0.0-rc.6 — handoff del team
+# YED1Z Control Room 1.0.0-rc.6 team handoff
 
-**26 dicembre 2026 · Progetti personali sotto YED1Z**
+**December 26, 2026 · Personal projects under YED1Z**
 
-Il coordinatore usa la versione `69d7ca5c391e` dai sorgenti `d660be22`. I nuovi progetti personali usano `YED1Z/workspaces` nella radice autorizzata del proprio esecutore. Le associazioni salvate su percorsi precedenti conservano cartella, proprietario e identificatore. Le due aree sono riservate. Il bridge Strix mantiene il bundle `985eaf57e6e2` e la configurazione privata. [Verifiche di rilascio](release/evidence/yed1z-project-paths-2026-12-26/validation.json).
+The coordinator now creates personal projects under `YED1Z/workspaces` within the execution target’s authorized root. Existing projects keep their directory, owner and identifier. Both the current and previous workspace roots remain reserved for personal projects.
 
-**Storico**
+The [release verification record](release/evidence/yed1z-project-paths-2026-12-26/validation.json) identifies coordinator build `69d7ca5c391e` from source revision `d660be22`. The Strix bridge retained bundle `985eaf57e6e2` and its private configuration.
+
+**Previous handoffs**
 
 **24 dicembre 2026 · Coda condivisa e passaggio dalla replica a DeepSeek**
 

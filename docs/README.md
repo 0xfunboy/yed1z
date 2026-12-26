@@ -1,55 +1,55 @@
-# Documentazione di YED1Z
+# YED1Z documentation
 
-## Documenti di riferimento
+## Start here
 
-| Per sapere… | Apri |
+| Goal | Reference |
 |---|---|
-| Come si lavora in un server, da soli o con il team, e cosa deve ritrovare chi riprende la chat | [Guida e mappa del prodotto](GUIDA-PRODOTTO.md) |
-| Come il coordinatore costruisce il contesto, sceglie un adapter e affida le operazioni al runner del workspace | [Architettura dell’harness](ARCHITETTURA.md) |
-| Quali comportamenti devono essere preservati nel tempo | [Invarianti di prodotto](PRODUCT-INVARIANTS.md) |
-| In quale ordine colmare le lacune e con quale prova accettare ogni modifica | [Piano verso la produzione](PIANO-PRODOTTO-1.0.md) |
-| Quale build è stata qualificata, con quale VSIX e per quali operazioni | [Manifest di rilascio](../release/manifest.json) · [Handoff del team](../HANDOFF.md) |
+| Work on a server alone or with a team and resume a conversation | [Product guide](GUIDA-PRODOTTO.md) |
+| Trace how the coordinator assembles context, selects an adapter and delegates work to a workspace runner | [Architecture](ARCHITETTURA.md) |
+| Identify the behaviors every release must preserve | [Product invariants](PRODUCT-INVARIANTS.md) |
+| Prioritize remaining work and check the acceptance criteria | [Production roadmap](PIANO-PRODOTTO-1.0.md) |
+| Identify the qualified build, VSIX and operations tested | [Release manifest](../release/manifest.json) · [Team handoff](../HANDOFF.md) |
 
-Il piano descrive il risultato atteso. Per una verifica sulla versione distribuita, parti dal campo `verification` del manifest e leggi l’esito dell’operazione che ti interessa. Per identificare il runtime servito, confronta `artifactDigest` di `GET /health` con `runtimeArtifactDigest` nel manifest. Per esempio, aprire la radice dalla pagina **Gestisci server** e ottenere dal modello l’elenco dei file della stessa radice richiedono due prove distinte. [Registro di qualifica e ricevute](../release/README.md)
+The roadmap describes intended behavior. To check a deployed feature, follow the manifest’s `verification` field to the record for that operation. Compare `artifactDigest` from `GET /health` with `runtimeArtifactDigest` in the manifest to identify the running build. Opening a root directory in **Gestisci server** and asking a model to list its files require separate checks. See the [verification records and receipts](../release/README.md).
 
-## Per chi lavora nella Control Room
+## Use the Control Room
 
-| Operazione | Dove andare |
+| Task | Reference |
 |---|---|
-| Scegliere la macchina, aprire una chat privata o restringerla a una cartella | [Server e cartelle](https://yed1z.ai/control#view=manual&topic=server-folders) · [Conversazioni](https://yed1z.ai/control#view=manual&topic=conversations) |
-| Verificare un collegamento o registrare un alias SSH | [Gestisci server](https://yed1z.ai/control#view=servers) · [Procedura nel manuale](https://yed1z.ai/control#view=manual&topic=ssh-alias-import) |
-| Collegare VS Code allo stesso coordinatore e usare il PC locale o un extension host remoto | [Guida dell’estensione](../vscode/README.md) |
-| Capire chi può usare un account, quali modelli può scegliere e cosa accade alla quota | [Account e deleghe](GUIDA-PRODOTTO.md#account) · [Selezione e alternative](GUIDA-PRODOTTO.md#routing) |
-| Affidare un’attività alla squadra, seguire i task o concedere una delega | [Flusso dell’orchestratore](FLUSSO-ORCHESTRATORE.md) · [Ruoli e deleghe delle missioni](RC6-ORCHESTRATION.md) |
-| Esaminare lo stato Git e le ricevute delle operazioni sul server | [Git remoto](GIT-REMOTE.md) |
-| Controllare quali informazioni del team entrano nel contesto | [Memoria e pubblicazione delle fonti](KNOWLEDGE-MEMORILLA.md) |
-| Vedere i motori e le risorse hardware impegnate | [Monitor hardware](https://yed1z.ai/) · [Stato della flotta](https://yed1z.ai/cockpit) |
+| Choose a machine, start a private chat or limit it to a folder | [Servers and folders](https://yed1z.ai/control#view=manual&topic=server-folders) · [Conversations](https://yed1z.ai/control#view=manual&topic=conversations) |
+| Check a connection or register an SSH alias | [Gestisci server](https://yed1z.ai/control#view=servers) · [SSH alias instructions](https://yed1z.ai/control#view=manual&topic=ssh-alias-import) |
+| Connect VS Code to the same coordinator from a local PC or remote extension host | [Extension guide](../vscode/README.md) |
+| Check account access, model availability and quota handling | [Accounts and delegation](GUIDA-PRODOTTO.md#account) · [Model selection and alternatives](GUIDA-PRODOTTO.md#routing) |
+| Assign work to a team, track tasks or delegate permissions | [Orchestration workflow](FLUSSO-ORCHESTRATORE.md) · [Mission roles and delegation](RC6-ORCHESTRATION.md) |
+| Inspect Git status and operation receipts on a server | [Remote Git](GIT-REMOTE.md) |
+| Review the team information included in a model’s context | [Shared memory and source publication](KNOWLEDGE-MEMORILLA.md) |
+| See which inference engines and hardware resources are in use | [Hardware monitor](https://yed1z.ai/) · [Fleet status](https://yed1z.ai/cockpit) |
 
-## Per chi gestisce o sviluppa l’installazione
+## Operate and develop YED1Z
 
-| Attività | Riferimenti |
+| Task | Reference |
 |---|---|
-| Installare, creare utenti, esportare lo stato o preparare un ripristino | [Avvio locale](../README.md#avviare-unistanza-locale) · [CLI](RIFERIMENTO-CLI.md) · [Preparazione e rollback della RC6](HANDOFF-RC6.md) |
-| Collegare un engine o verificare come un adapter segnala capacità e disponibilità | [Nodo di inferenza](NODO-INFERENZA.md) · [Adapter](ADAPTERS.md) · [Routing](ROUTING.md) · [Procedura CUDA 8090](OPERAZIONI-CUDA-8090.md) |
-| Configurare il target su cui operano gli strumenti | [Runner ed esecuzione](EXECUTION.md) |
-| Integrare un client via HTTP e verificare parametri, autenticazione e risultati | [API del coordinatore](API.md) · [Riferimento funzioni e client compatibili](RIFERIMENTO-FUNZIONI.md) |
-| Modificare il codice e verificare l’interfaccia nel browser | [Convenzioni del repository](../AGENTS.md) · [Qualifica in Chromium](BROWSER-QA.md) |
-| Ricostruire un difetto nella scelta degli strumenti o nel passaggio tra modelli | [Riprodurre il caso Server-Dev-RPC](evidence/SERVER-CHAT-2026-12-11.md) · [Audit della chat del 10 dicembre](AUDIT-CHAT-HARNESS-2026-12-10.md) |
+| Install the application, create users, export state or prepare a restore | [Local setup](../README.md#avviare-unistanza-locale) · [CLI](RIFERIMENTO-CLI.md) · [RC6 preparation and rollback](HANDOFF-RC6.md) |
+| Connect an engine or check how an adapter reports capabilities and availability | [Inference node](NODO-INFERENZA.md) · [Adapters](ADAPTERS.md) · [Routing](ROUTING.md) · [CUDA 8090 procedure](OPERAZIONI-CUDA-8090.md) |
+| Configure the target where tools run | [Runners and execution](EXECUTION.md) |
+| Integrate an HTTP client and verify parameters, authentication and results | [Coordinator API](API.md) · [Function reference and compatible clients](RIFERIMENTO-FUNZIONI.md) |
+| Change the code and verify the browser interface | [Repository conventions](../AGENTS.md) · [Chromium checks](BROWSER-QA.md) |
+| Reproduce an issue with tool selection or model switching | [Server-Dev-RPC reproduction steps](evidence/SERVER-CHAT-2026-12-11.md) · [December 10 chat audit](AUDIT-CHAT-HARNESS-2026-12-10.md) |
 
-Nei contratti API e nelle procedure di migrazione compare ancora `projectId`. È un identificatore interno che serve anche a recuperare dati esistenti. Nel flusso di lavoro una persona sceglie il server e apre una conversazione. [Architettura](ARCHITETTURA.md)
+API contracts and migrations use `projectId` internally to retrieve existing data. In the Control Room, users select a server and open a conversation. See [Architecture](ARCHITETTURA.md) for the relationship between these concepts.
 
-## Storico e prove
+## Historical records
 
-Questi documenti conservano le decisioni, i collaudi e i limiti delle rispettive versioni. Per ripetere una prova, usa la revisione e le condizioni indicate nel relativo resoconto.
+Each report documents the decisions, checks and limitations of a specific release. To reproduce a result, use the revision and conditions recorded in that report.
 
-| Periodo | Materiale |
+| Period | Records |
 |---|---|
-| Aggiornamenti successivi a RC6 | [Handoff cronologico](../HANDOFF.md) · [Indice delle verifiche](../release/README.md) · [Ricevute originali](../release/evidence/) |
-| RC6 | [Rollout](ROLLOUT-RC6.md) · [Audit del team](AUDIT-RC6-TEAM.md) · [Verifiche della consegna](VERIFICA-RC6.md) |
-| RC5 | [Rollout](ROLLOUT-RC5.md) · [Prove e limiti del ripristino](RC5-MIGRATION.md) |
-| RC3 e RC4 | [Verifica RC3](VERIFICA-RC3.md) · [Consegna RC4](CONSEGNA-RC4.md) |
-| RC1, RC2 e gateway precedente | [Consegna RC1 e benchmark](CONSEGNA-1.0-RC1.md) · [Handoff RC2](HANDOFF-RC2.md) · [Integrazione del gateway](INTEGRAZIONE-GATEWAY-RC2.md) |
-| Gateway 0.4 e precedenti | [Verifica 0.4](VERIFICA.md) · [Migrazione storica](MIGRATION.md) · [Servizio Python originario](../gateway.py) |
-| Evoluzione del workbench | [Primo disegno server/cartella](WORKSPACE-SERVER-DESIGN.md) · [Audit delle conversazioni](AUDIT-UX-CONVERSAZIONI.md) |
+| Updates after RC6 | [Handoff history](../HANDOFF.md) · [Verification index](../release/README.md) · [Original receipts](../release/evidence/) |
+| RC6 | [Rollout](ROLLOUT-RC6.md) · [Team audit](AUDIT-RC6-TEAM.md) · [Delivery checks](VERIFICA-RC6.md) |
+| RC5 | [Rollout](ROLLOUT-RC5.md) · [Restore tests and limitations](RC5-MIGRATION.md) |
+| RC3 and RC4 | [RC3 verification](VERIFICA-RC3.md) · [RC4 delivery](CONSEGNA-RC4.md) |
+| RC1, RC2 and the previous gateway | [RC1 delivery and benchmarks](CONSEGNA-1.0-RC1.md) · [RC2 handoff](HANDOFF-RC2.md) · [Gateway integration](INTEGRAZIONE-GATEWAY-RC2.md) |
+| Gateway 0.4 and earlier | [0.4 verification](VERIFICA.md) · [Migration history](MIGRATION.md) · [Original Python service](../gateway.py) |
+| Workbench development | [Initial server and folder design](WORKSPACE-SERVER-DESIGN.md) · [Conversation audit](AUDIT-UX-CONVERSAZIONI.md) |
 
-Per risalire a una modifica specifica consulta il changelog e le copie delle consegne precedenti. [Changelog](../CHANGELOG.md) · [Archivio di rilascio](../release/history/)
+To trace a specific change, consult the [changelog](../CHANGELOG.md) and [release archive](../release/history/).
