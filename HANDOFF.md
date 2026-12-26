@@ -6,7 +6,7 @@ The coordinator applies the same checks to common read-only Git queries from the
 
 A trusted editor still needs proof for the current turn. In isolated Linux sessions, repository metadata remains hidden. When a search needs the Git index, use an explicitly authorized direct terminal or a trusted editor session. System installations, elevated privileges, destructive operations, external transfers and releases retain their separate checks.
 
-The [verification record](release/evidence/yed1z-full-access-queries-2026-12-26/validation.json) covers coordinator `7eff251a259c` from source `14420ce6`. The VSIX and bridge binaries are unchanged. Keep the current operation journals and grants when restoring the previous coordinator `49aa9483ebef`.
+The [verification record](release/evidence/yed1z-full-access-queries-2026-12-26/validation.json) covers coordinator `7eff251a259c` from source `14420ce6`. The VSIX and bridge binaries are unchanged. The [deployment checks](release/evidence/yed1z-full-access-queries-2026-12-26/extension-rollout.json) confirmed the VSIX reinstall, registration and gateway digest on all five target servers. Keep the current operation journals and grants when restoring the previous coordinator `49aa9483ebef`.
 
 **December 26, 2026 · Native server Git searches**
 
