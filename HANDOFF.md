@@ -8,7 +8,7 @@ When a long chat approaches the input limit, the coordinator can replace complet
 
 Both clients label a local context limit separately from an interrupted stream. They also recognize the exact diagnostic stored by the previous coordinator. Resume a saved turn explicitly from the original destination. No rollout resumes a user task.
 
-The [verification record](release/evidence/yed1z-harness-continuity-2026-12-26/validation.json) covers coordinator `2920f2d94247` from source `87f32332`. The VSIX includes the updated chat view. Keep the current operation journals and grants when restoring the previous coordinator `94b6510901e5`. Restore its matching VSIX from the previous release commit if needed.
+The [verification record](release/evidence/yed1z-harness-continuity-2026-12-26/validation.json) covers coordinator `2920f2d94247` from source `87f32332`. The VSIX includes the updated chat view. The [deployment checks](release/evidence/yed1z-harness-continuity-2026-12-26/extension-rollout.json) confirmed the VSIX installation, registration and gateway digest on all five target servers. Keep the current operation journals and grants when restoring the previous coordinator `94b6510901e5`. Restore its matching VSIX from the previous release commit if needed.
 
 **December 26, 2026 · SSH command recovery**
 
