@@ -16907,14 +16907,25 @@ function canSeeProject(user, project) {
 var administratorProjectAccess = "(?='admin' AND COALESCE(json_extract(p.data,'$.visibility'),'')<>'private')";
 
 // src/project-workspaces.ts
-var personalRoot = "yed1z-lab/workspaces";
-function personalArea(ownerId) {
-  return personalRoot + "/" + ownerId;
+var personalRoot = "YED1Z/workspaces";
+var personalRoots = [personalRoot, "yed1z-lab/workspaces"];
+function personalArea(ownerId, root = personalRoot) {
+  return root + "/" + ownerId;
+}
+function assertPersonalArea(relative, ownerId) {
+  const reserved = personalRoots.some((root) => relative === root || relative.startsWith(root + "/"));
+  assert(
+    !reserved || relative.startsWith(personalArea(ownerId) + "/"),
+    403,
+    "WORKSPACE_OWNER",
+    "Area personale riservata. Per un nuovo progetto lascia vuoto il percorso."
+  );
 }
 function describeWorkspace(project) {
   const targetId = project.targetId, relative = path26.posix.normalize(project.workspace || ".");
-  const personal = !targetId || relative.startsWith(personalArea(project.ownerId) + "/");
-  const folder = targetId ? personal ? personalArea(project.ownerId) : relative : void 0;
+  const area = personalRoots.map((root) => personalArea(project.ownerId, root)).find((dir) => relative.startsWith(dir + "/"));
+  const personal = !targetId || !!area;
+  const folder = targetId ? area ?? relative : void 0;
   return {
     id: "ws_" + hash(JSON.stringify([project.ownerId, targetId ?? null, folder ?? null])).slice(0, 32),
     ownerId: project.ownerId,
@@ -16949,10 +16960,8 @@ function bindProjectWorkspace(user, project, input, previous) {
     } catch {
       assert(false, 400, "WORKSPACE", "Percorso del workspace non valido.");
     }
-    const ownArea = personalArea(project.ownerId);
-    const within2 = relative.startsWith(ownArea + "/");
-    const reserved = relative === personalRoot || relative.startsWith(personalRoot + "/");
-    assert(!reserved || within2, 403, "WORKSPACE_OWNER", "Questa area personale appartiene a un altro utente o contiene pi\xF9 progetti.");
+    assertPersonalArea(relative, project.ownerId);
+    const within2 = relative.startsWith(personalArea(project.ownerId) + "/");
     assert(within2 || user.role === "admin", 403, "WORKSPACE_IMPORT", "Per un workspace personale lascia vuoto il percorso. Un amministratore pu\xF2 associare un checkout esistente.");
     project.workspace = relative;
   }

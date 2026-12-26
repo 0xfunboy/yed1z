@@ -1,0 +1,29 @@
+{
+  "sourceRevision": "d660be2223f013edab8476bd21f7965b6cc45b91",
+  "sourceTree": "92a97229b8ecb3eee837f9ac65ea221b05a43c7f",
+  "runtimeArtifactDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+  "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
+  "vsixBytes": 2086749,
+  "scope": "project-paths",
+  "qualifiedAt": "2026-12-26T02:14:32+01:00",
+  "declaredLimits": [
+    "La modifica riguarda la posizione dei nuovi progetti personali. I collegamenti dei progetti esistenti restano invariati.",
+    "Test applicativi e smoke isolati. Nessuna generazione reale, prova di saturazione o rotazione dei modelli richiesta.",
+    "Il VSIX è stato ricostruito e confrontato. Non è stato reinstallato. I bridge conservano i loro bundle precedenti."
+  ],
+  "sourceTests": {
+    "tests": 2590,
+    "pass": 2590,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs"
+  ]
+}
