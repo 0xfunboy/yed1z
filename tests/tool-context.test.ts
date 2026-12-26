@@ -119,6 +119,14 @@ test('historical command and diff receipts preserve their original command, outc
     assert.equal(result.contextExcerpt.coverage, 'partial');
 });
 
+test('a stopped command keeps its coordinator instruction and partial status even when the output needs an excerpt', () => {
+    const feedback = {ok:false,status:'failed',timedOut:true,nativeStopConfirmed:true,outputPartial:true,
+        instruction:'Changes may persist. Never repeat this command.'};
+    const {result} = compact({...feedback,output:'line '.repeat(13000)});
+    for (const [key,value] of Object.entries(feedback)) assert.equal(result[key],value);
+    assert.equal(result.contextExcerpt.coverage,'partial');
+});
+
 test('team mailbox identities, order and cancellation destination stay attached to their original observations', () => {
     const messages = [3, 5].map(sequence => ({ id: `mail-${sequence}`, ownerId: 'owner', senderUserId: 'user-sender', senderTaskId: 'task-sender',
         recipientTaskId: 'task-recipient', sequence, acknowledgedAt: '2026-12-11T12:00:00Z', text: 'Task report '.repeat(3500) }));
@@ -150,6 +158,23 @@ test('mixed multi-tool history preserves all calls, original arguments, provider
     assert.deepEqual(packed.messages.at(-1), original.at(-1));
     assert(packed.reductions.length >= 2);
     assert(requestTokens(packed.messages) <= packed.inputBudgetTokens);
+});
+
+test('long histories use bounded wire measurements and preserve recent output before shortening it', () => {
+    const messages = Array.from({length:96}, (_,i) => exchange({ok:true,status:'succeeded',evidenceId:'ev-'+i,
+        output:'result '.repeat(860)},'read_file','call-'+i)).flat();
+    let measures = 0;
+    const packed = packToolContext(messages,[],128000,4096,{measureTokens:rows=>{
+        measures++;
+        return requestTokens(rows);
+    }});
+    assert(measures < 20, 'Each measurement must cover a tier or a binary search probe');
+    assert(packed.reductions.length > 50);
+    assert.equal(packed.inputTokens,requestTokens(packed.messages));
+    assert(packed.inputTokens <= packed.inputBudgetTokens);
+    assert.deepEqual(packed.messages.slice(-2),messages.slice(-2));
+    const shortened = packed.messages.filter(row=>row.role==='tool' && JSON.parse(row.content).contextExcerpt);
+    assert.deepEqual(shortened.map(row=>row.toolCallId),packed.reductions.map(row=>row.toolCallId));
 });
 
 test('small observations are byte-exact and huge authority, provenance or arguments still fail closed', () => {

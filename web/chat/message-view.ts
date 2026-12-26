@@ -73,6 +73,25 @@ function incompleteGeneration(code?:string): boolean {
   return code === 'MODEL_IDLE_TIMEOUT' || code === 'MODEL_STREAM_INCOMPLETE' || code === 'OUTPUT_LIMIT';
 }
 
+// Older coordinators wrapped a local packing error as an interrupted turn.
+// Match the entire saved diagnostic, never model text or a partial error.
+const legacyContextError = 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. ' +
+  'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.';
+
+function contextLimitNotice(run: Run, english: boolean) {
+  if (run.errorCode !== 'CONTEXT' && !(run.errorCode === 'INFERENCE_INTERRUPTED' && run.error === legacyContextError)) return;
+  if (run.operations?.some(op=>!['succeeded','failed','denied','reconciled'].includes(op.state))) return;
+  const saved = !!run.tasks.at(-1)?.evidenceIds?.length;
+  return {
+    title: english ? 'Context limit reached' : 'Limite di contesto raggiunto',
+    description: saved
+      ? english ? 'The next step exceeds the model’s context window. You can still review the recorded results in Steps.'
+        : 'Il prossimo passaggio supera la finestra di contesto del modello. Puoi consultare i risultati salvati in Passaggi.'
+      : english ? 'Shorten the request or choose a model with a larger context window.'
+        : 'Accorcia la richiesta o scegli un modello con una finestra di contesto più ampia.'
+  };
+}
+
 export function reachedChatLimit(run?: Run): boolean {
   return run?.mode === 'chat' && (run.errorCode === 'TOOL_LIMIT' || run.errorCode === 'BUDGET' ||
     (run.errorCode === 'INFERENCE_INTERRUPTED' && /Limite di \d+ iterazioni tool raggiunto/i.test(run.error ?? '')));
@@ -323,11 +342,13 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const formatFailed = ui.run?.errorCode === 'TOOL_FORMAT' || ui.run?.errorCode === 'ACTION_ARGUMENTS_INVALID';
     const partial = ui.run?.errorCode === 'WORKSPACE_ACTION_PARTIAL';
     const limit = reachedChatLimit(ui.run);
+    const context = ui.run && contextLimitNotice(ui.run, english);
     const notice = ui.el('div', 'chat-failure');
     const stopped = ui.run?.errorCode === 'COMMAND_STOPPED';
     const unconfirmed = ui.run?.errorCode === 'EXECUTION_UNCERTAIN' &&
       ui.run.operations?.some(item => item.kind === 'command' && item.state === 'uncertain');
-    const title = stopped ? (english ? 'Command stopped' : 'Comando interrotto')
+    const title = context ? context.title
+      : stopped ? (english ? 'Command stopped' : 'Comando interrotto')
       : partial ? (english ? 'Partial delivery' : 'Consegna parziale')
       : ui.run?.errorCode === 'QUOTA' || ui.run?.errorCode === 'QUOTA_RESERVE' ? (english ? 'Model quota limit reached' : 'Limite di quota del modello raggiunto')
       : limit ? (english ? 'Turn limit reached' : 'Limite del turno raggiunto')
@@ -341,7 +362,8 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       : formatFailed ? (english ? 'Invalid response format' : 'Formato della risposta non valido')
       : modelWaitEnded ? (english ? 'Model wait ended' : 'Attesa del modello interrotta')
       : capacity ? ui.t('Il modello è temporaneamente saturo') : ui.t('La risposta si è interrotta');
-    const description = unconfirmed
+    const description = context ? context.description
+      : unconfirmed
       ? (english ? 'The machine did not confirm the command outcome. YED1Z will keep the affected workspace protected from repeat execution.'
         : 'La macchina non ha confermato l’esito del comando. YED1Z protegge la cartella da nuove esecuzioni.')
       : stopped && english ? 'The server confirmed that the process stopped. Only partial results are available.'

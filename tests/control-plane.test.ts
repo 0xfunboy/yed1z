@@ -3586,6 +3586,56 @@ test('Full Access runs successive workspace scripts with the current PC proof an
   assert.match(actions?.[1]?.terminal?.output??'',/roads\.glb/);
 });
 
+test('Full Access retrieves a retired command receipt and suppresses a replay after compaction',{timeout:20000},async t=>{
+  let round=0, first='';
+  const commands=['one','two'].map(value=>({executable:process.execPath,args:['-e',
+    'require("node:fs").appendFileSync("observed.log","'+value+' ");console.log("result-'+value+'")']}));
+  const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async request=>{
+    const tool=(name:string,args:unknown):InferenceResult=>({...result(''),finishReason:'tool_calls',
+      toolCalls:[{id:'step-'+round,name,arguments:JSON.stringify(args)}]});
+    const last=()=>JSON.parse(request.messages.findLast(m=>m.role==='tool')!.content);
+    round++;
+    if(round<=2){
+      if(round===2) first=last().evidenceId;
+      return {...tool('run_command',commands[round-1]),providerMetadata:{
+        kind:'openai-responses',profileId:'fixture',accountId:'fixture',endpoint:'fixture',model:'fixture',
+        items:[{type:'reasoning',encrypted_content:'x'.repeat(43000)}]}};
+    }
+    if(round===3){
+      assert.match(first,/^ev_/);
+      assert.ok(request.messages.some(m=>m.role==='system' && m.content.includes('PARTIAL TOOL HISTORY') && m.content.includes(first)));
+      assert.ok(!request.messages.some(m=>m.toolCallId==='step-1'));
+      assert.ok(request.tools?.some(t=>t.name==='read_turn_evidence'));
+      return tool('read_turn_evidence',{evidenceId:first});
+    }
+    if(round===4){
+      assert.equal(last().id,first);
+      assert.match(last().output,/result-one/);
+      return tool('run_command',commands[0]);
+    }
+    assert.equal(last().notRepeated,true);
+    assert.equal(last().evidenceId,first);
+    return result('Entrambi i comandi sono stati verificati.');
+  },true);
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const grant=await f.api('/api/conversations/'+chat.id+'/full-access',{body:{
+    confirm:true,durationMinutes:'always',expectedWorkspace:conversationDestination(project,chat)
+  }});
+  assert.equal(grant.status,200);
+  const turn='b'.repeat(32);
+  const start=await send('Esegui due comandi e verifica le ricevute.',true,turn,undefined,grant.data.grant.id);
+  assert.equal(start.status,202);
+  await commandTurn(start.data.id,turn);
+  await commandTurn(start.data.id,turn);
+  await f.app.orchestrator.idle(start.data.id);
+  const run=f.app.store.require<Run>('run',start.data.id);
+  assert.equal(run.status,'succeeded',run.error);
+  assert.equal(round,5);
+  assert.equal(run.operations?.length,2);
+  assert.equal(await readFile(path.join(pc,'observed.log'),'utf8'),'one two ');
+  assert.ok(f.app.store.replay(f.alice.user.id).some(event=>event.runId===run.id && event.type==='tool.replay_skipped'));
+});
+
 test('Full Access verifies nested Git status and history without additional PC prompts',async t=>{
   const queue=[['-C','repo','status','--short'],['-C','repo','log','-3','--oneline']];
   const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async ()=>{
@@ -3617,8 +3667,12 @@ test('Full Access verifies nested Git status and history without additional PC p
   assert.match(actions?.[1]?.terminal?.output??'',/Initial sample/);
 });
 
-for (const mode of ['Manual','Automatic','Full Access'] as const) test(
-  mode+' editor Git search requires '+(mode==='Full Access'?'only the current turn proof':'explicit approval'), {timeout:20000}, async t=>{
+for(const query of [
+  {label:'search',args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt'],expected:/tracked\.txt:2:SearchTarget/},
+  {label:'status',args:['status','--short','--ignored=matching','--','src/core','src/widgets','sample*'],expected:/!! sample\.tmp/},
+  {label:'check-ignore',args:['check-ignore','-v','--','src/core/foo.ts','sample.tmp'],expected:/\.gitignore:1:\*\.tmp\s+sample\.tmp/}
+]) for (const mode of ['Manual','Automatic','Full Access'] as const) test(
+  mode+' editor Git '+query.label+' requires '+(mode==='Full Access'?'only the current turn proof':'explicit approval'), {timeout:20000}, async t=>{
   const full=mode==='Full Access',automatic=mode!=='Manual';
   let requested=false;
   const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async ()=>{
@@ -3626,10 +3680,12 @@ for (const mode of ['Manual','Automatic','Full Access'] as const) test(
     requested=true;
     return {...result(''),toolCalls:[{id:'git-search',name:'run_command',arguments:JSON.stringify({
       executable:process.platform==='win32'?'git.exe':'git',
-      args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt'],cwd:'.'
+      args:query.args,cwd:'.'
     })}],finishReason:'tool_calls'};
   },true);
   await gitFixture(pc,'init');
+  await writeFile(path.join(pc,'.gitignore'),'*.tmp\n');
+  await writeFile(path.join(pc,'sample.tmp'),'ignored');
   await writeFile(path.join(pc,'tracked.txt'),'header\nSearchTarget\n');
   await gitFixture(pc,'add','--','tracked.txt');
   const project=f.app.store.require<Project>('project',chat.projectId);
@@ -3638,7 +3694,7 @@ for (const mode of ['Manual','Automatic','Full Access'] as const) test(
   }}) : undefined;
   if(full)assert.equal(grant?.status,200);
   const turn=automatic?'c'.repeat(32):undefined;
-  const start=await send('Cerca nei file di testo con git grep.',automatic,turn,undefined,grant?.data.grant.id);
+  const start=await send('Esegui git '+query.args[0]+'.',automatic,turn,undefined,grant?.data.grant.id);
   assert.equal(start.status,202,JSON.stringify(start.data));
   // Automatic supplies the same editor proof, but this operation still requires explicit review there.
   await commandTurn(start.data.id,full?turn:undefined);
@@ -3648,7 +3704,7 @@ for (const mode of ['Manual','Automatic','Full Access'] as const) test(
   assert.equal(run.permissions.commands,automatic);
   assert.deepEqual(run.operations?.map(op=>!!op.fullAccessApproved),[full]);
   assert.deepEqual(f.app.store.all<Approval>('approval').filter(a=>a.runId===run.id).map(a=>a.status),full?[]:['approved']);
-  assert.match(run.tasks[0].actions?.find(a=>a.terminal)?.terminal?.output??'',/tracked\.txt:2:SearchTarget/);
+  assert.match(run.tasks[0].actions?.find(a=>a.terminal)?.terminal?.output??'',query.expected);
 });
 
 async function nativeChatTurn(t:test.TestContext,scenario:'success'|'timeout'|'legacy',consent:'manual'|'permissions'|'automatic'='manual'){

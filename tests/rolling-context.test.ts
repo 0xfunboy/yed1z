@@ -5,7 +5,7 @@ import type {ChatMessage,Project} from '../src/contracts.ts';
 import type {AdapterConnection,Message} from '../src/adapters/types.ts';
 import {toolDefinitions} from '../src/execution/index.ts';
 import {searchWebTool,webSourceTool} from '../src/orchestration/route-web-research.ts';
-import {packRollingContext,packToolContext,requestTokens,toolSchemaTokens} from '../src/tool-context.ts';
+import {packRollingContext,packToolContext,requestTokens,toolSchemaTokens,type ReadArchive,type VerifyContextEffect} from '../src/tool-context.ts';
 import {prepareWorkspaceText,workspaceTextRequestTokens,type WorkspaceResponsePurpose} from '../src/orchestration/text-workspace-tools.ts';
 import {prepareClaudePrompt} from '../src/adapters/claude-prompt.ts';
 import {hash} from '../src/util.ts';
@@ -255,6 +255,103 @@ test('multi-day chat retires each read once while keeping receipts, original arg
     assert(!retired.has('ev-2'));
     assert.equal(history[0].toolCalls?.[0]?.id,'call-2');
     assert(retired.size>exchanges-40);
+});
+
+function workspaceExchange(i:number,name:string,args:unknown,failed=false):Message[] {
+    const call={id:'call-'+i,name,arguments:JSON.stringify(args)};
+    const action={tool:call.name,callId:call.id,argumentDigest:hash(call.arguments),runId:'current',taskId:'task',attemptId:'attempt'};
+    return [{role:'assistant',content:'',toolCalls:[call]}, {role:'tool',toolCallId:call.id,content:JSON.stringify({
+        ok:!failed,status:failed?'failed':'succeeded',evidenceId:'ev-'+i,action,output:'Observation '+i,
+        ...(name==='write_file' && {changedFiles:['module-'+i+'.ts']})})}];
+}
+
+test('a 272k Codex chat survives 260 and 509 mixed actions without increasing the wire budget or replaying journal entries',()=>{
+    const window=272000, reserved=4096, input={...initial(),contextWindow:window};
+    const connection:AdapterConnection={id:'codex',label:'Fixture',kind:'codex'};
+    const measure=(messages:Message[])=>workspaceTextRequestTokens({connection,messages,tools},{kind:'answer'},true,true);
+    const journal=new Map<string,Parameters<VerifyContextEffect>[0]>();
+    const verified:VerifyContextEffect=receipt=>{
+        assert.deepEqual(receipt,journal.get(receipt.evidenceId));
+        return true;
+    };
+    const omitted=new Set<string>(),effects=new Set<string>();
+    let history:Message[]=[],previous:ReadArchive|undefined;
+    for(let i=0;i<509;i++) {
+        // 27 edits with quoted multiline source, 91 successful commands, 9
+        // nonzero exits and 382 reads. No original source or output in the test.
+        const k=Math.floor(i/4),effect=i%4===1,write=effect && k%4===0 && k<108,failed=effect && k%4===1 && k<36;
+        const name=!effect?'read_file':write?'write_file':'run_command';
+        const args=!effect?{path:'module-'+i+'.ts'}:write?{path:'module-'+i+'.ts',content:'export const value = "東京";\n'.repeat(920)}:
+            {executable:'node',args:['-e','console.log("result '+i+'")']};
+        const rows=workspaceExchange(i,name,args,failed);
+        history.push(...rows);
+        if(effect)journal.set('ev-'+i,{tool:name,callId:'call-'+i,evidenceId:'ev-'+i,argumentDigest:hash(JSON.stringify(args)),status:failed?'failed':'succeeded'});
+        if(i!==259 && i!==508)continue;
+        const original=structuredClone(history);
+        // A successful-looking wire result on its own cannot relax the guard.
+        assert.throws(()=>packRollingContext(input,history,tools,window,reserved,measure,previous),{code:'CONTEXT'});
+        const packed=packRollingContext(input,history,tools,window,reserved,measure,previous,verified);
+        assert.deepEqual(history,original);
+        assert.equal(packed.inputBudgetTokens,227104);
+        assert.equal(packed.inputTokens,measure(packed.messages));
+        assert(packed.inputTokens<=packed.inputBudgetTokens);
+        assert.equal(packed.messages[0].content,input.instructions);
+        assert(packed.messages.some(row=>row.role==='user' && row.content===goal));
+        assert.deepEqual(packed.retained.slice(-2),rows);
+        for(const id of packed.archived!.evidenceIds) {
+            assert(!omitted.has(id));
+            omitted.add(id);
+        }
+        for(const id of packed.archived!.effectEvidenceIds!) {
+            assert(journal.has(id) && omitted.has(id) && !effects.has(id));
+            effects.add(id);
+        }
+        previous=packed.archiveSummary!;
+        assert.equal(previous.count,omitted.size);
+        assert.equal(previous.effectCount,effects.size);
+        assert.equal(previous.failedCount,[...effects].filter(id=>journal.get(id)?.status==='failed').length);
+        assert(previous.recentEffects!.length<=4);
+        assert.match(packed.messages[1].content,/including \d+ failed commands.*Do not replay actions/);
+        assert.doesNotMatch(packed.messages[1].content,/module-|export const|console\.log|Observation/);
+        history=packed.retained;
+        assert.equal(history.length/2+omitted.size,i+1);
+        for(let n=0;n<history.length;n+=2){
+            const call=history[n].toolCalls![0],receipt=JSON.parse(history[n+1].content);
+            assert.equal(call.id,history[n+1].toolCallId);
+            assert.equal(hash(call.arguments),receipt.action.argumentDigest);
+            assert(!omitted.has(receipt.evidenceId));
+        }
+    }
+    assert.equal(journal.size,127);
+});
+
+test('verified effects never release pending siblings, changed arguments, refusals or the latest exchange behind a coordinator hint',()=>{
+    const input:ContextInput={project,goal:'Complete the work.',history:[],memories:[],retrieved:[],
+        instructions:'Retain the original objective.',contextWindow:8192,maxOutputTokens:2048};
+    const history:Message[]=[];
+    const pinned=new Set<string>();
+    for(const [i,change] of [{denied:true},{uncertain:true},{timedOut:true},{cancelled:true},{status:'pending'},
+        {approvalExpired:true},{executed:false},{notRepeated:true},{status:'failed',ok:false},{evidenceId:'invalid id'},{}].entries()) {
+        const [request,result]=workspaceExchange(i,'apply_patch',{path:'file-'+i});
+        result.content=JSON.stringify({...JSON.parse(result.content),...change});
+        if(i===10)request.toolCalls![0].arguments='{"path":"other"}';
+        pinned.add(result.toolCallId!);
+        history.push(request,result);
+    }
+    const [request,result]=workspaceExchange(12,'run_command',{executable:'git',args:['status']});
+    request.toolCalls!.push({id:'sibling',name:'read_file',arguments:'{}'});
+    history.push(request,result,{role:'tool',toolCallId:'sibling',content:'{"status":"pending"}'});
+    pinned.add(result.toolCallId!);
+    pinned.add('sibling');
+    for(let i=13;i<=90;i++)history.push(...workspaceExchange(i,'write_file',{path:'module-'+i+'.ts',content:'x'.repeat(800)}));
+    pinned.add('call-13');
+    pinned.add('call-90');
+    history.push({role:'system',content:'Use the last results.'});
+    const packed=packRollingContext(input,history,[],8192,2048,undefined,undefined,row=>row.callId!=='call-13');
+    const remaining=new Set(packed.retained.filter(row=>row.role==='tool').map(row=>row.toolCallId));
+    for(const id of pinned)assert(remaining.has(id),id+' must remain in the protocol');
+    assert(packed.archived!.effectCount!>50);
+    assert.deepEqual(packed.retained.slice(-3),history.slice(-3));
 });
 
 for(const name of ['read_file','inspect_file','list_models','studio_manifest','consult_agents']) test('160 verified '+name+' pairs fit a 16K context with retrievable references',()=>{

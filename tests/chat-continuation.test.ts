@@ -8,6 +8,7 @@ import type { Store } from '../src/store.ts';
 import { hash } from '../src/util.ts';
 import { priorRunnerInstalls } from '../src/workbench-provision.ts';
 import { prepareActionBatch, type ActionScope } from '../src/orchestration/action-kernel.ts';
+import { contextEffects } from '../src/orchestration/context-effects.ts';
 import { chatContinuation, recordedRead, resumeEvidenceTool } from '../src/orchestration/chat-continuation.ts';
 
 const scope:ActionScope={runId:'r',taskId:'t',ownerId:'owner',routeId:'route',providerId:'provider',accountId:'account',
@@ -134,4 +135,41 @@ test('chat resume does not bury the last real operation under pages of its own r
     assert.ok('receipts' in last && last.total===107 && last.receipts.length===11 && !last.nextCursor);
     assert.equal(resume.receipts.length,127);
     for(const cursor of [' ', '0x10', '1e1', -1]) assert.throws(()=>resume.query({cursor}),{code:'TURN_EVIDENCE'});
+});
+
+test('only a retired, scoped and settled workspace receipt can be read back as an effect',()=>{
+    const active={...scope,attemptId:'a'};
+    const candidate={tool:'run_command',callId:'c',argumentDigest:hash('arguments'),evidenceId:'e',status:'failed' as const};
+    const origin={...active,tool:candidate.tool,callId:candidate.callId,argumentDigest:candidate.argumentDigest};
+    const proof:Evidence={id:'e',projectId:'p',runId:'r',taskId:'t',kind:'tool',title:'run_command',ok:false,
+        output:'exit',createdAt:'now',details:{action:origin,attemptId:'a',operationId:'op'}};
+    const op={id:'op',taskId:'t',attemptId:'a',kind:'command',digest:'digest',state:'failed',finishedAt:'now',evidenceId:'e'} as RunOperation;
+    const run={id:'r',mode:'chat',ownerId:'owner',projectId:'p',operations:[op]} as Run;
+    const terminal={command:'test',cwd:'.',exitCode:1};
+    const task={id:'t',runId:'r',attempts:[{id:'a'}],evidenceIds:['e'],
+        actions:[{id:'op',status:'failed',kind:'command',terminal,evidenceId:'e'}]} as AgentTask;
+    const effects=contextEffects(run,task,active,()=>proof);
+    assert.ok(effects.verify(candidate));
+    assert.equal(effects.visible(proof),false);
+    assert.equal(effects.verify({...candidate,argumentDigest:hash('different')}),false);
+    assert.equal(effects.verify({...candidate,callId:'other'}),false);
+    effects.retire(['e']);
+    assert.ok(effects.visible(proof));
+    for (const key of ['targetId','workspace','ownerId','serverId','runId','taskId','attemptId','tool']) {
+        assert.equal(effects.visible({...proof,details:{...proof.details,action:{...origin,[key]:'other'}}}),false,key);
+    }
+    for (const state of ['running','denied','uncertain','awaiting_approval','reconciled','succeeded'] as const) {
+        op.state=state;
+        assert.equal(effects.visible(proof),false);
+        assert.equal(effects.verify(candidate),false);
+    }
+    op.state='failed';
+    for (const change of [{exitCode:undefined},{exitCode:0},{nativeStopConfirmed:true},{interruption:'timeout'}]) {
+        Object.assign(task.actions![0],{terminal:{...terminal,...change}});
+        assert.equal(effects.visible(proof),false);
+    }
+    Object.assign(task.actions![0],{terminal});
+    assert.ok(effects.visible(proof));
+    task.evidenceIds.length=0;
+    assert.equal(effects.visible(proof),false);
 });

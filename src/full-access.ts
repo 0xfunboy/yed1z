@@ -164,12 +164,27 @@ function projectGitGrep(args:readonly string[]):boolean {
     return pattern;
 }
 
+// check-ignore takes literal paths. Keep the whole input in the approved argv,
+// never a stream or a second set of options following a filename.
+function projectGitCheckIgnore(args:readonly string[]):boolean {
+    let index=0;
+    while(index<args.length && args[index]!.startsWith('-')) {
+        const option=args[index++]!;
+        if(option==='--')break;
+        if(!['-q','--quiet','-v','--verbose','-n','--non-matching','-vn','-nv','--no-index'].includes(option))return false;
+    }
+    return index<args.length && args.slice(index).every(relativeProjectFolder);
+}
+
 // These additional forms are only for a live Full Access turn. They never
 // select a new working directory, output file, external diff driver or pager.
 function gitReadArgument(verb:string,arg:string):boolean {
-    if(verb==='status')return ['--untracked-files=normal','-unormal','--show-stash','--ahead-behind','--no-ahead-behind'].includes(arg);
+    if(verb==='status')return /^--ignored=(?:no|traditional|matching)$/u.test(arg) ||
+        /^--ignore-submodules(?:=(?:all|none|dirty|untracked))?$/u.test(arg) ||
+        ['--untracked-files','--untracked-files=normal','-unormal','--show-stash','--ahead-behind','--no-ahead-behind',
+            '--no-renames','--no-column','--long','--null'].includes(arg);
     if(verb==='ls-files')return ['--stage','-s','--full-name','--deduplicate','--others','-o','--exclude-standard',
-        '--modified','-m','--deleted','-d','--unmerged','-u','--error-unmatch','--eol'].includes(arg);
+        '--ignored','-i','--modified','-m','--deleted','-d','--unmerged','-u','--error-unmatch','--eol'].includes(arg);
     if(verb==='rev-parse')return /^--short=\d{1,2}$/u.test(arg) ||
         ['--is-inside-work-tree','--is-bare-repository','--show-toplevel','--show-prefix','--abbrev-ref','--short','--verify',
             '--quiet','--symbolic-full-name'].includes(arg);
@@ -232,6 +247,7 @@ export function projectCommand(input:Record<string,unknown>, gitDirectoryVerifie
     if(!git || git.directory && !gitDirectoryVerified)return false;
     const {verb,tail}=git;
     if(fullAccess && verb==='grep')return projectGitGrep(tail);
+    if(fullAccess && verb==='check-ignore')return projectGitCheckIgnore(tail);
     if(directServer && verb==='rev-parse')return tail.every(arg=>gitReadArgument(verb,arg) ||
         /^(?:--(?:git-dir|absolute-git-dir)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
     if(fullAccess && (verb==='branch'||verb==='tag') && tail[0]==='--list')

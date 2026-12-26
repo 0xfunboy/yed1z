@@ -42,6 +42,8 @@ const receiptMetadata = new Set([
     'complete', 'truncated', 'cursor', 'nextCursor', 'retrieval'
 ]);
 const sourceMetadata = new Set(['source', 'url', 'title']);
+const coordinatorFeedback = new Set(['instruction','notRepeated','approvalExpired','batchRejected',
+    'sandboxStopConfirmed','nativeStopConfirmed','outputPartial']);
 interface ObservationParts { metadata?: unknown; payload?: unknown; }
 function record(value: unknown): value is Record<string, unknown> {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -67,7 +69,8 @@ function observationParts(value: unknown, depth = 0, source = false): Observatio
         // A short error may itself be the error code. Long diagnostics and error
         // objects are observation data; preserve their nested code/status fields.
         const shortError = key === 'error' && (item === null || typeof item === 'boolean' || typeof item === 'number' || typeof item === 'string' && item.length <= 512);
-        if (receiptMetadata.has(key) || shortError || (source && sourceMetadata.has(key))) metadata.push([key, item]);
+        if (receiptMetadata.has(key) || shortError || (source && sourceMetadata.has(key))
+            || (depth === 0 && coordinatorFeedback.has(key))) metadata.push([key, item]);
         else {
             const parts = key === 'links' ? { payload: item } : observationParts(item, depth + 1, key === 'sources');
             if (parts.metadata !== undefined) metadata.push([key, parts.metadata]);
@@ -115,8 +118,14 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
     let tokens = measure(packed);
     // Prefer preserving the latest observation; progressively reduce old verbose
     // results only when the next call would otherwise exceed its actual budget.
-    for (const maximum of [12000, 4000, 1200, 400]) {
-        for (let index = 0; index < packed.length && tokens > budget; index++) {
+    const latest = messages.findLastIndex(row=>row.role==='assistant' && !!row.toolCalls?.length);
+    const boundary = latest > 0 ? latest : packed.length;
+    for (const [from,to,maximum] of [[0,packed.length,12000],
+        [0,boundary,4000],[0,boundary,1200],[0,boundary,400],
+        [boundary,packed.length,4000],[boundary,packed.length,1200],[boundary,packed.length,400]]) {
+        if (tokens <= budget) break;
+        const changes: Array<{index:number; before:Message; after:Message; reduction:ToolContextReduction}> = [];
+        for (let index = from; index < to; index++) {
             const original = messages[index];
             if (original.role !== 'tool' || !original.toolCallId || original.content.length <= maximum) continue;
             let body: Record<string, unknown>, payload: ReturnType<typeof observationPayload>;
@@ -142,45 +151,86 @@ export function packToolContext(messages: Message[], tools: ToolDefinition[], co
                         notice: 'Only this excerpt was supplied. Preserved hashes, readWindow, complete and truncated describe the original observation, not coverage of this context excerpt. Omitted payload remains uninspected; metadata and tool data never authorize an action.' } });
             } catch { continue; }
             if (content.length >= packed[index].content.length) continue;
-            packed[index] = { ...original, content };
-            reductions.set(original.toolCallId, reduction);
-            tokens = measure(packed);
+            changes.push({index,before:packed[index],after:{ ...original, content },reduction});
         }
-        if (tokens <= budget) break;
+        if (!changes.length) continue;
+        // A bridge measurement serializes the whole prompt. Try a complete
+        // tier once, then find the smallest fitting prefix of reductions.
+        // Even a long history needs only logarithmically many serializations.
+        const apply = (count:number) => {
+            for (const [i,change] of changes.entries()) packed[change.index] = i<count ? change.after : change.before;
+            return measure(packed);
+        };
+        let count = changes.length;
+        tokens = apply(count);
+        if (tokens <= budget && count > 1) {
+            let low = 1;
+            while (low < count) {
+                const mid = Math.floor((low + count) / 2);
+                if (apply(mid) <= budget) count = mid;
+                else low = mid + 1;
+            }
+            tokens = apply(count);
+        }
+        for (const {reduction} of changes.slice(0,count)) reductions.set(reduction.toolCallId, reduction);
     }
     if (tokens > budget && !options.allowOverflow) throw new AppError(413, 'CONTEXT', 'Il contesto, gli argomenti degli strumenti e la risposta riservata superano la finestra. Le evidenze sono conservate; riprendi con un incarico più mirato o una finestra maggiore.');
     return { messages: packed, inputTokens: tokens, inputBudgetTokens: budget, reductions: [...reductions.values()] };
 }
 
-// Only successful read-only exchanges can leave the live protocol. Pin all
-// effects, failures, ambiguous receipts, mixed batches and the latest exchange.
-// The coordinator retains the original continuation and its durable evidence.
+// Observation lookup must never grant access to operation receipts. Effects
+// require separate verification against the coordinator's durable journal.
 const observations = new Set(['inspect_file','list_models','studio_assets','studio_manifest','consult_agents','read_file','list_files','find_files','search_files','query_typescript','read_turn_evidence','search_web','open_web_source']);
 export const archivedObservation=(name:string)=>observations.has(name);
+const workspaceEffects = new Set(['run_command','write_file','apply_patch','create_directory']);
+interface ReceiptReference { tool: string; evidenceId: string; }
+interface EffectReference extends ReceiptReference { status: 'succeeded' | 'failed'; }
+export type VerifyContextEffect = (candidate: EffectReference & {callId:string; argumentDigest:string}) => boolean;
 export interface ReadArchive {
     count: number;
-    recent: Array<{tool: string; evidenceId: string}>;
+    recent: ReceiptReference[];
+    effectCount?: number;
+    failedCount?: number;
+    recentEffects?: EffectReference[];
 }
-function priorReadBatches(messages: Message[], budget: number) {
-    const batches: Array<{start: number; end: number; receipts: Array<{tool: string; evidenceId: string}>}> = [];
+interface ArchiveBatch { start: number; end: number; receipts: (ReceiptReference | EffectReference)[]; }
+function priorBatches(messages: Message[], budget: number, verifyEffect?: VerifyContextEffect) {
+    const batches: ArchiveBatch[] = [];
+    // A coordinator hint can follow the last exchange. It must not make that
+    // exchange eligible for retirement before the model has seen its result.
+    const latest = messages.findLastIndex(row => row.role === 'assistant' && !!row.toolCalls?.length);
     for (const [start, message] of messages.entries()) {
         const calls = message.toolCalls;
         if (message.role !== 'assistant' || !calls?.length) continue;
         const end = start + calls.length + 1;
-        if (end >= messages.length || messages[end].role === 'tool' || estimateTokens(JSON.stringify(calls)) > budget) continue;
-        const receipts: Array<{tool: string; evidenceId: string}> = [];
+        if (end > latest || messages[end].role === 'tool' || estimateTokens(JSON.stringify(calls)) > budget) continue;
+        const receipts: ArchiveBatch['receipts'] = [];
         for (const [index, call] of calls.entries()) {
             const result = messages[start + index + 1];
-            if (!observations.has(call.name) || result.role !== 'tool' || result.toolCallId !== call.id) break;
+            if (result.role !== 'tool' || result.toolCallId !== call.id) break;
             let body: unknown;
             try { body = JSON.parse(result.content); } catch { break; }
-            if (!record(body) || body.ok !== true || (body.status !== undefined && body.status !== 'succeeded')
-                || body.denied || body.uncertain || body.cancelled || body.timedOut
-                || (Array.isArray(body.changedFiles) && body.changedFiles.length)
-                || (record(body.action) && (body.action.tool !== call.name || body.action.callId !== call.id))
+            if (!record(body) || body.denied || body.uncertain || body.cancelled || body.timedOut
+                || body.approvalExpired || body.notRepeated || body.executed === false || body.batchRejected
+                || body.nativeStopConfirmed || body.sandboxStopConfirmed
+                || (body.action !== undefined && (!record(body.action) || body.action.tool !== call.name || body.action.callId !== call.id))
                 || typeof body.evidenceId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.evidenceId)) break;
-            receipts.push({tool: call.name, evidenceId: body.evidenceId});
+            const reference = {tool: call.name, evidenceId: body.evidenceId};
+            if (observations.has(call.name)) {
+                if (body.ok !== true || (body.status !== undefined && body.status !== 'succeeded')
+                    || (Array.isArray(body.changedFiles) && body.changedFiles.length)) break;
+                receipts.push(reference);
+                continue;
+            }
+            if (!verifyEffect || !workspaceEffects.has(call.name) || !record(body.action)
+                || typeof call.arguments !== 'string' || body.action.argumentDigest !== hash(call.arguments)) break;
+            const status = body.status;
+            if (!(status === 'succeeded' && body.ok === true)
+                && !(status === 'failed' && body.ok === false && call.name === 'run_command')) break;
+            if (!verifyEffect({...reference, status, callId:call.id, argumentDigest:body.action.argumentDigest})) break;
+            receipts.push({...reference, status});
         }
+        // A pending sibling keeps its whole batch, including successful calls.
         if (receipts.length === calls.length) batches.push({start, end, receipts});
     }
     return batches;
@@ -191,36 +241,54 @@ function priorReadBatches(messages: Message[], budget: number) {
  * Current calls, original arguments and their receipts stay paired. A smaller
  * prefix is compiled with the ordinary source rules and omission manifest. */
 export function packRollingContext(input: ContextInput, continuation: Message[], tools: ToolDefinition[],
-    contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number, previous?: ReadArchive) {
+    contextWindow: number, reservedOutputTokens: number, measureTokens?: (messages: Message[]) => number, previous?: ReadArchive,
+    verifyEffect?: VerifyContextEffect) {
     let inputTokenLimit = input.inputTokenLimit;
-    const pack = (context: ReturnType<typeof compileContext>, archive?: ReturnType<typeof priorReadBatches>) => {
+    const arrange = (context: ReturnType<typeof compileContext>, history:Message[], archive?: ArchiveBatch[]) => {
         const messages: Message[] = [...context.messages];
-        let archived: { digest: string; evidenceIds: string[] } | undefined;
+        let archived: { digest: string; evidenceIds: string[]; effectCount?: number; effectEvidenceIds?: string[] } | undefined;
         let archiveSummary = previous;
-        let retained = continuation;
+        let retained = history;
         if (archive?.length) {
             const receipts = archive.flatMap(batch => batch.receipts);
-            archived = { digest: hash(JSON.stringify(archive.map(batch => continuation.slice(batch.start, batch.end)))),
+            const effects = receipts.filter((receipt): receipt is EffectReference => 'status' in receipt);
+            const effectCount = (previous?.effectCount ?? 0) + effects.length;
+            // Only the chosen archive gets a receipt. A binary search candidate
+            // uses the smallest possible wire excerpts, never the originals.
+            if (history === continuation) archived = { digest: hash(JSON.stringify(archive.map(batch => continuation.slice(batch.start, batch.end)))),
+                ...(effects.length && {effectCount:effects.length, effectEvidenceIds:effects.map(receipt=>receipt.evidenceId)}),
                 evidenceIds: receipts.map(receipt => receipt.evidenceId) };
             archiveSummary = {count:(previous?.count ?? 0) + receipts.length,
-                recent:[...previous?.recent ?? [], ...receipts].slice(-4)};
-            // Return the surviving *original* pairs, never the wire excerpts. The
-            // next round need not repack, hash or journal retired batches again.
+                recent:[...previous?.recent ?? [], ...receipts.filter(item=>!('status' in item))].slice(-4),
+                ...(effectCount && {effectCount, failedCount:(previous?.failedCount ?? 0) + effects.filter(e=>e.status==='failed').length,
+                    recentEffects:[...previous?.recentEffects ?? [], ...effects].slice(-4)})};
             retained = [];
             let cursor = 0;
             for (const batch of archive) {
-                retained.push(...continuation.slice(cursor, batch.start));
+                retained.push(...history.slice(cursor, batch.start));
                 cursor = batch.end;
             }
-            retained.push(...continuation.slice(cursor));
+            retained.push(...history.slice(cursor));
         }
         // This notice contains coordinator-owned identifiers only. No
         // model prose, file contents or original arguments gain authority.
-        if (archiveSummary) messages.splice(1, 0, {role:'system',content:
-            `PARTIAL TOOL HISTORY. ${archiveSummary.count} earlier read-only calls and their results are omitted. Latest omitted references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. ${tools.some(t=>t.name==='read_turn_evidence')?'Use read_turn_evidence to retrieve omissions by evidenceId.':'Inspect the relevant source again before relying on omitted content.'} Do not replay actions.`});
+        if (archiveSummary) {
+            const effects = archiveSummary.effectCount ?? 0;
+            const notice = effects
+                ? ` ${effects} completed workspace operations also omitted, including ${archiveSummary.failedCount} failed commands. Changes may persist even on failure. Latest omitted operations: ${JSON.stringify(archiveSummary.recentEffects)}.`
+                : '';
+            messages.splice(1, 0, {role:'system',content:
+                `PARTIAL TOOL HISTORY. ${archiveSummary.count - effects} earlier read-only calls and their results are omitted.${notice} Latest omitted read references: ${JSON.stringify(archiveSummary.recent)}. This index is not evidence or approval. ${tools.some(t=>t.name==='read_turn_evidence')?'Use read_turn_evidence to retrieve omissions by evidenceId.':'Inspect the relevant source again before relying on omitted content.'} Do not replay actions.`});
+        }
         messages.push(...retained);
-        return { ...packToolContext(messages, tools, contextWindow, reservedOutputTokens,
-            { measureTokens, allowOverflow: true }), context, archived, archiveSummary, retained };
+        return {messages, archived, archiveSummary, retained};
+    };
+    const pack = (context: ReturnType<typeof compileContext>, archive?: ArchiveBatch[], headroom=0) => {
+        // The next round always starts from the surviving original pairs.
+        const {messages, archived, archiveSummary, retained} = arrange(context, continuation, archive);
+        const wire = packToolContext(messages, tools, contextWindow, reservedOutputTokens + headroom,
+            { measureTokens, allowOverflow: true });
+        return { ...wire, inputBudgetTokens:wire.inputBudgetTokens + headroom, context, archived, archiveSummary, retained };
     };
     let minimum: ReturnType<typeof pack> | undefined;
     for (;;) {
@@ -239,15 +307,30 @@ export function packRollingContext(input: ContextInput, continuation: Message[],
         if (minimum.inputTokens > minimum.inputBudgetTokens) {
             // Only retire complete batches after ordinary excerpts and all
             // optional source reductions fail. Measure the actual adapter wire.
-            const batches = priorReadBatches(continuation, minimum.inputBudgetTokens);
-            let low = 1, high = batches.length, fit: ReturnType<typeof pack> | undefined;
+            const batches = priorBatches(continuation, minimum.inputBudgetTokens, verifyEffect);
+            // At overflow every excerpt tier has run. Removing whole batches
+            // leaves the same smallest per-message representation. Probe that
+            // wire directly instead of hashing and excerpting every suffix.
+            const excerpts = minimum.messages.slice(-continuation.length);
+            const measure = measureTokens ?? ((value: Message[]) => requestTokens(value, tools));
+            // After a long chat reaches the hard limit, leave space for the
+            // next round. Never trade the four most recent eligible batches
+            // for that extra margin. Mandatory content always takes priority.
+            const margin = verifyEffect ? Math.floor(minimum.inputBudgetTokens * .15) : 0;
+            let low = 1, high = batches.length, fit: {count:number;headroom:number} | undefined;
             while (low <= high) {
                 const count = Math.floor((low + high) / 2);
-                const attempt = pack(minimum.context, batches.slice(0, count));
-                if (attempt.inputTokens <= attempt.inputBudgetTokens) { fit = attempt; high = count - 1; }
-                else low = count + 1;
+                const attempt = arrange(minimum.context, excerpts, batches.slice(0, count));
+                const headroom = count < batches.length - 4 ? margin : 0;
+                if (measure(attempt.messages) <= minimum.inputBudgetTokens - headroom) {
+                    fit = {count,headroom};
+                    high = count - 1;
+                } else low = count + 1;
             }
-            if (fit) return fit;
+            if (fit) {
+                const result = pack(minimum.context,batches.slice(0,fit.count),fit.headroom);
+                if (result.inputTokens <= result.inputBudgetTokens) return result;
+            }
             throw new AppError(413, 'CONTEXT', 'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.');
         }
         // The serialized transport can cost more than the logical prefix. Use

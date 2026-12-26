@@ -193,14 +193,19 @@ for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt 
     assert.equal(await readFile(path.join(child,'proof.txt'),'utf8'),'fixture');
 });
 
-test('isolated Full Access submits git grep without a prompt and keeps the repository metadata masked',
+for(const args of [
+    ['grep','-n','-I','-i','-E','fixture|alternate','--','*.txt'],
+    ['status','--short','--ignored=matching','--','proof.txt','sample/*'],
+    ['check-ignore','-v','--','sample/output.tmp']
+])test('isolated Full Access submits git '+args[0]+' without a prompt and keeps the repository metadata masked',
     {timeout:30_000},async t=>{
     if(!await commandSandboxAvailable(AbortSignal.timeout(8000)))return t.skip('Requires the Linux runner sandbox');
-    const args=['grep','-n','-I','-i','-E','fixture|alternate','--','*.txt'];
     const {app,grant,send,child}=await fixture(t,'ssh',[{executable:'git',args}]);
     const env={PATH:process.env.PATH,HOME:process.env.HOME,GIT_CONFIG_NOSYSTEM:'1'};
+    await writeFile(path.join(child,'.gitignore'),'*.tmp\n');
     execFileSync('git',['add','--','proof.txt'],{cwd:child,env});
-    assert.match(execFileSync('git',args,{cwd:child,env,encoding:'utf8'}),/proof\.txt:1:fixture/);
+    const result=execFileSync('git',args,{cwd:child,env,encoding:'utf8'});
+    assert.match(result,args[0]==='grep'?/proof\.txt:1:fixture/:args[0]==='status'?/A  proof\.txt/:/sample\/output\.tmp/);
     const prompted=new Promise<void>(resolve=>{
         app.store.events.on('event',event=>{if(event.type==='approval.created')resolve();});
     });
@@ -221,12 +226,17 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
     {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
     const commands=[
         {executable:'git',args:['status','--short','--branch','--untracked-files=normal']},
+        {executable:'git',args:['status','--short','--ignored=matching','--','src/core','src/widgets','sample/output*']},
+        {executable:'git',args:['check-ignore','-v','--','src/core/foo.ts','src/widgets/bar.ts','sample/output.tmp']},
         {executable:'git',args:['ls-files','--','*[Tt]racked*.txt']},
         {executable:'git',args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt']},
         {executable:'git',args:['grep','-nF','npm install -g','--','tracked.txt']},
         {executable:'bash',args:['-c','test -f .env && test -f .npmrc && cat ../marker.txt && pwd']}
     ];
     const {app,api,grant,send,child,access}=await fixture(t,kind,commands);
+    await mkdir(path.join(child,'sample'));
+    await writeFile(path.join(child,'.gitignore'),'*.tmp\n');
+    await writeFile(path.join(child,'sample','output.tmp'),'ignored');
     await writeFile(path.join(child,'tracked.txt'),'header\nSearchTarget\nnpm install -g example\n');
     execFileSync('git',['add','--','tracked.txt'],{cwd:child,env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_CONFIG_NOSYSTEM:'1'}});
     const issued=await grant('native-v1');
@@ -241,6 +251,8 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
     for (const receipt of receipts) assert.equal(receipt.ok,true,receipt.output);
     const output=receipts.map(r=>r.output).join('\n');
     assert.match(output,/\?\? proof\.txt/);
+    assert.match(output,/!! sample\/output\.tmp/);
+    assert.match(output,/\.gitignore:1:\*\.tmp\s+sample\/output\.tmp/);
     assert.ok(receipts.some(item=>item.output.trim()==='tracked.txt'),output);
     assert.match(output,/tracked\.txt:2:SearchTarget/);
     assert.match(output,/tracked\.txt:3:npm install -g example/);
@@ -501,6 +513,13 @@ test('Full Access permits routine project queries on verified terminals and keep
             ['show','--no-patch','--format=%H','HEAD'],['show','HEAD~2:src/index.ts'],
             ['diff','--cached','--stat','--','*.ts'],['diff','--no-ext-diff','--no-textconv','-U3','HEAD~1'],
             ['status','--short','--branch','--untracked-files=normal','--','test/*.ts'],
+            ['status','--short','--ignored=matching','--','src/core','src/widgets','sample/output*'],
+            ['status','--ignored=traditional','--ignore-submodules=dirty','--no-renames'],
+            ['status','--porcelain=v2','--ignored=no','--untracked-files','--null'],
+            ['check-ignore','-v','--','src/core/foo.ts','src/widgets/bar.ts','sample/output.tmp'],
+            ['check-ignore','--no-index','--verbose','--non-matching','src/file.txt'],
+            ['check-ignore','-vn','--','test/a b.txt'],['check-ignore','-q','tmp/foo.txt'],
+            ['ls-files','--others','--ignored','--exclude-standard','--','sample/*'],
             ['ls-files','--stage','--','src/*[Aa]pi*'],['ls-files','--others','--exclude-standard'],
             ['branch','--list','feature/*'],['tag','--list','v*'],
             ['rev-parse','--short=12','HEAD'],['rev-parse','--is-inside-work-tree']
@@ -514,6 +533,12 @@ test('Full Access permits routine project queries on verified terminals and keep
             ['diff','--output=target'],['diff','--textconv'],['diff','--','../*.ts'],['log','--','*.pem'],
             ['log','--format=%x00'],['show','HEAD:.env'],['show','HEAD:../../secret'],['show','HEAD:/root'],
             ['grep','-O','script'],['ls-files','--','/etc/passwd'],['branch','new'],['tag','new'],['tag','--list','-a'],
+            ['status','--ignored=other'],['status','--ignored=matching','--','../*.ts'],
+            ['status','--ignored=matching','--',':(top)*'],['status','--ignored=matching','--output=target'],
+            ['check-ignore'],['check-ignore','-v','--'],['check-ignore','--stdin'],['check-ignore','--stdin','file'],
+            ['check-ignore','--output=path','file'],['check-ignore','-v','--','../out'],['check-ignore','-v','--','/root'],
+            ['check-ignore','--','.env'],['check-ignore','--','dir/.git/config'],['check-ignore','-v','file','--stdin'],
+            ['-c','core.excludesFile=/outside','check-ignore','file'],['diff','--no-index','file','other'],
             ['push'],['pull'],['reset','--hard'],['-c','alias.x=push','x'],['add','--','*.ts']
         ])assert.equal(git(args,true),false,args.join(' '));
         for(const args of [['ls','-g','--depth=0'],['root','--global']])

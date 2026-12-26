@@ -155,6 +155,57 @@ function interruptedDownload(native:boolean) {
     return fixture;
 }
 
+const packingError = 'Le istruzioni obbligatorie, gli argomenti e le ricevute correnti superano il budget. Nessuna nuova inferenza è stata inviata.';
+const wrappedPackingError = 'Attività interrotta dopo output o operazioni sul workspace. Risultati ed evidenze conservati; nessuna ripetizione automatica. Verifica prima di riprendere. '+packingError;
+
+for (const native of [false,true]) for (const legacy of [false,true]) test(
+    (legacy?'legacy':'current')+' context limit shows saved results without replay in '+(native?'VS Code':'Web'), async t=>{
+    const {api,run,answer} = stoppedFixture(native,legacy?'interrupted':'failed');
+    run.errorCode = legacy ? 'INFERENCE_INTERRUPTED' : 'CONTEXT';
+    run.error = legacy ? wrappedPackingError : packingError;
+    run.tasks[0]!.evidenceIds = ['ev_read'];
+    run.tasks[0]!.actions![0]!.evidenceId = 'ev_read';
+    answer.text = run.error;
+    const {root,setLanguage} = await setup(t,api);
+    const notice = () => root.querySelector('.chat-failure')!;
+    assert.equal(notice().querySelector('strong')!.textContent,'Limite di contesto raggiunto');
+    assert.match(notice().textContent!,/risultati salvati in Passaggi/);
+    assert.doesNotMatch(root.querySelector('.message.assistant')!.textContent!,/superano il budget|nessuna ripetizione automatica/);
+    assert.ok(root.querySelector(legacy?'#composer-next .chat-turn-resume':'.chat-failure .chat-turn-resume'));
+    setLanguage('en');
+    assert.equal(notice().querySelector('strong')!.textContent,'Context limit reached');
+    assert.match(notice().textContent!,/recorded results in Steps/);
+    assert.ok(!api.calls.some(call=>call.method==='POST' && /\/(messages|resume|cancel|reconcile)$/.test(call.path)));
+});
+
+test('an oversized initial request gives context advice without promising a saved step',async t=>{
+    const {api,run,answer} = stoppedFixture(false,'failed');
+    run.errorCode = 'CONTEXT';
+    run.error = 'Richiesta oltre il budget di contesto.';
+    delete run.tasks[0]!.actions;
+    delete answer.actions;
+    answer.text = '';
+    const {root,setLanguage} = await setup(t,api);
+    assert.match(root.querySelector('.chat-failure')!.textContent!,/Accorcia la richiesta/);
+    setLanguage('en');
+    assert.match(root.querySelector('.chat-failure')!.textContent!,/Shorten the request/);
+    assert.equal(root.querySelector('.chat-turn-resume'),null);
+});
+
+test('context advice never masks a different interruption or an uncertain operation',async t=>{
+    const {api,run,answer} = stoppedFixture(false,'interrupted');
+    run.error = wrappedPackingError+' Verifica ancora necessaria.';
+    answer.text = wrappedPackingError;
+    const {root,app} = await setup(t,api);
+    const title = () => root.querySelector('.chat-failure strong')!.textContent;
+    assert.equal(title(),'La risposta si è interrotta');
+    run.error = wrappedPackingError;
+    run.operations = interruptedDownload(false).run.operations;
+    await app.refresh();
+    assert.equal(title(),'La risposta si è interrotta');
+    assert.equal(root.querySelector('.chat-turn-resume'),null);
+});
+
 for (const native of [false,true]) test('a fresh message bypasses a stopped uncertain turn without queuing, resuming or confirming in '+(native?'VS Code':'Web'), async t=>{
     const {api,run} = interruptedDownload(native);
     if (native) delete api.state.followupQueues;

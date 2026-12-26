@@ -10,6 +10,7 @@ import { taskStep } from './task-timeline.ts';
 import { replacementReady } from './chat-handover.ts';
 import { chatGeneration, previousGeneration } from './chat-generation.ts';
 import { smartAdmission } from './smart-admission.ts';
+import { contextEffects } from './context-effects.ts';
 import { ToolPipeline } from './tool-pipeline.ts';
 import { coordinatorDownloads, downloadApproval } from '../execution/download.ts';
 import { localStage } from './coordinator-download.ts';
@@ -762,13 +763,9 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             assert(!missing.length,409,'REVIEW_SOURCE_REQUIRED',
                 'Revisione incompleta. Leggi i file modificati o i relativi diff completi: '+missing.slice(0,8).map(item=>item.path).join(', '));
         };
-        const allowedRead = (proof:Evidence) => {
-            const origin=proof.details?.action as ActionScope|undefined;
-            return proof.runId===run.id && proof.taskId===task.id && proof.projectId===run.projectId && proof.ok &&
-                origin?.ownerId===user.id && origin.runId===run.id && origin.taskId===task.id && origin.attemptId===task.attempts?.at(-1)?.id &&
-                origin.targetId===target?.id && origin.serverId===run.spec?.serverId && (origin.workspace??'.')===(project.workspace??'.') &&
-                proof.kind==='tool' && archivedObservation(proof.title);
-        };
+        const effects=contextEffects(run,task,actionScope('coordinator'),id=>this.store.get<Evidence>('evidence',id));
+        const allowedRead = (proof:Evidence) => (proof.ok && archivedObservation(proof.title) && effects.matchesScope(proof))
+            || effects.visible(proof);
         const currentReads=()=>({
             query:(args:Record<string,unknown>)=>{
                 const visible=task.evidenceIds.flatMap(id=>{
@@ -1480,7 +1477,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         ? workspaceTextRequestTokens({connection,messages:value,tools},purpose,isChat,route.harnessToolTransport==='json-proposals')
                         : requestTokens(value,tools);
                     const minimum = Math.min(base, reserved);
-                    const pack=(limit:number)=>packRollingContext(frozenContextInput!,history,tools,limit,minimum+imageTokens,measureTokens,readArchive);
+                    const pack=(limit:number)=>packRollingContext(frozenContextInput!,history,tools,limit,minimum+imageTokens,measureTokens,readArchive,isChat ? effects.verify : undefined);
                     // Create headroom for another tool result without dropping mandatory evidence.
                     const early=smart?.compact && isChat && history.length>0 && window>=16384 &&
                         (task.context?.requestTokens ?? 0)>window*0.78;
@@ -1520,14 +1517,17 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                         if (isChat) this.active.get(run.id)?.extendChatDeadline?.(false,idleMs);
                     }
                     task.context={...packed.context.report,requestTokens:packed.inputTokens + imageTokens,requestBudgetTokens:packed.inputBudgetTokens + imageTokens};
-                    if (isChat) readArchive=packed.archiveSummary;
+                    if (isChat) {
+                        readArchive=packed.archiveSummary;
+                        effects.retire(packed.archived?.effectEvidenceIds);
+                    }
                     messages=[...packed.context.messages,...(isChat ? packed.retained : history)];
                     contextPrefixLength=packed.context.messages.length;
                     if ((packed.reductions.length || packed.archived) && (packed.archived || !task.timeline?.some(entry=>entry.kind==='compact')))
-                        taskStep(task,'compact',{reason:packed.archived ? 'Letture archiviate con riferimento alle ricevute originali.' :
+                        taskStep(task,'compact',{reason:packed.archived ? 'Passaggi conclusi archiviati con riferimento alle ricevute originali.' :
                             'Estratti più brevi per lasciare spazio alle prossime operazioni. Originali conservati.'});
                     if (packed.reductions.length || packed.archived) this.emit(run, 'context.tools_compacted',
-                        packed.archived ? 'Letture precedenti archiviate per proseguire nel contesto disponibile' : 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto',
+                        packed.archived ? 'Passaggi conclusi archiviati per proseguire nel contesto disponibile' : 'Risultati degli strumenti ridotti a estratti con provenienza per rispettare il contesto',
                         { round, inputTokens: packed.inputTokens, inputBudgetTokens: packed.inputBudgetTokens, reservedOutputTokens: maximum, reservedToolTokens: toolSchemaTokens(tools), reductions: packed.reductions, archived: packed.archived }, task.id);
                     const activationStarted = Date.now();
                     await this.activate(provider.id, signal, run, task, reservation.automaticSwitch);
@@ -1619,6 +1619,19 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 // the server. Drain it under the original signal and grants,
                 // then decide whether a settled checkpoint permits fallback.
                 const status=(error as {status?:number})?.status;
+                // Local packing has spent no call. A pending sibling can pin
+                // a whole batch. Let it finish before measuring again, without
+                // holding a model slot or resubmitting any tool.
+                if (!startedHttp && isChat && pipeline.size && !signal.aborted && error instanceof AppError && error.code==='CONTEXT') {
+                    releaseReservation();
+                    assertRoundAuthorized(round);
+                    this.emit(run,'tool.status','Attendo le ricevute in corso prima di ricalcolare il contesto.',{},task.id);
+                    await pipeline.collect(messages,'all');
+                    signal.throwIfAborted();
+                    assertRoundAuthorized(round);
+                    round--;
+                    continue;
+                }
                 if (startedHttp && isChat && pipeline.size && !signal.aborted &&
                     (status===429 || status!==undefined && status>=500 || providerAtCapacity(error) ||
                         error instanceof DOMException && error.name==='TimeoutError' ||
@@ -2331,7 +2344,8 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 const repairingWorkspaceReply = workspaceTextTools && round === repairRound;
                 const applied = digest && run.operations?.find(op => (op.digest === digest || op.digest === preparedAction.legacyDigest) && (op.reconciliation?.outcome === 'applied' ||
                     op.taskId === task.id && (repairingWorkspaceReply || op.attemptId !== task.attempts?.at(-1)?.id) && op.state === 'succeeded'));
-                const prior = resume?.priorEffect(preparedAction) ?? refusedDownload ?? (blocked ? unchangedFailure : undefined) ?? (effect && isChat && (replanBoundary || recoveringEffects || round===repairRound)
+                const prior = resume?.priorEffect(preparedAction) ?? refusedDownload ?? (blocked ? unchangedFailure : undefined)
+                    ?? effects.prior(preparedAction,commandKey) ?? (effect && isChat && (replanBoundary || recoveringEffects || round===repairRound)
                     ? run.operations?.find((op,index)=>(index<replanBoundary || recoveringEffects || round===repairRound) && op.taskId===task.id && (op.digest===preparedAction.digest || op.digest===preparedAction.legacyDigest))
                     : undefined);
                 const previous=prior || applied;
@@ -2713,7 +2727,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             ['MODEL_IDLE_TIMEOUT','MODEL_STREAM_INCOMPLETE','OUTPUT_LIMIT'].includes(code);
         // A known limit is not a lost execution acknowledgement. A pending
         // or uncertain operation still requires the existing review gate.
-        const settledLimit = run.mode==='chat' && (code==='BUDGET' || code==='TOOL_LIMIT' || code==='OUTPUT_LIMIT' ||
+        const settledLimit = run.mode==='chat' && (code==='CONTEXT' && !pipeline.size || code==='BUDGET' || code==='TOOL_LIMIT' || code==='OUTPUT_LIMIT' ||
             code==='LOAD_UNAVAILABLE' && !partialOutput && !pipeline.size) &&
             (run.operations ?? []).every(op=>op.finishedAt && op.evidenceId && ['succeeded','failed','denied','reconciled'].includes(op.state));
         const reportedToolError = ['WORKSPACE_ACTION_NOT_PERFORMED','WORKSPACE_ACTION_PARTIAL','WORKSPACE_RECEIPT_INVALID','WEB_SEARCH_NOT_OBSERVED','WEB_SOURCE_NOT_OBSERVED','REVIEW_SOURCE_REQUIRED'].includes(code) || !mutatingToolCompleted && (code.startsWith('WEB_SEARCH_') || code.startsWith('ACTION_') || ['TOOL_FORMAT', 'EMPTY_ANSWER', 'WORKSPACE_NOT_INSPECTED','WORKSPACE_TOOL_UNAVAILABLE','WORKSPACE_READ_REVOKED','REVIEW_DECISION_CONFLICT'].includes(code));
