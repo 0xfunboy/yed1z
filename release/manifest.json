@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T01:24:46.740+00:00",
-  "revision": "d660be2223f013edab8476bd21f7965b6cc45b91",
-  "qualificationRevision": "d660be2223f013edab8476bd21f7965b6cc45b91",
-  "sourceRevision": "d660be2223f013edab8476bd21f7965b6cc45b91",
-  "sourceTree": "92a97229b8ecb3eee837f9ac65ea221b05a43c7f",
-  "revisionMeaning": "Commit dei sorgenti qualificati. Il pacchetto del servizio è installato localmente senza pubblicazione GitHub.",
+  "generatedAt": "2026-12-26T16:27:38.342+00:00",
+  "revision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
+  "qualificationRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
+  "sourceRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
+  "sourceTree": "e9630959db346a7f7797b321afb26e2f729e5548",
+  "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+  "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2590,
-      "pass": 2590,
+      "tests": 2591,
+      "pass": 2591,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-project-paths-2026-12-26/validation.json"
+    "detail": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
-    "previousLiveDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "previousLiveDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "d660be2223f013edab8476bd21f7965b6cc45b91",
+    "head": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-project-paths-2026-12-26/validation.json"
+    "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-project-paths-2026-12-26",
-  "operationalIncrement": "Nuovi progetti personali sotto YED1Z e mantenimento delle associazioni esistenti",
+  "evidenceDirectory": "release/evidence/yed1z-native-git-search-2026-12-26",
+  "operationalIncrement": "Read-only Git search, listing and status queries in native server Full Access",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-project-paths-2026-12-26/validation.json",
+  "verification": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "d59067f4fdc16e45e4f26f4f4f7268f6d45bbbb7",
-    "runtimeArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "sourceRevision": "d660be2223f013edab8476bd21f7965b6cc45b91",
+    "runtimeArtifactDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
     "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-queue-guard-2026-12-24/validation.json"
+    "evidence": "release/evidence/yed1z-project-paths-2026-12-26/validation.json"
   },
   "limits": [
-    "La modifica riguarda la posizione dei nuovi progetti personali. I collegamenti dei progetti esistenti restano invariati.",
-    "Test applicativi e smoke isolati. Nessuna generazione reale, prova di saturazione o rotazione dei modelli richiesta.",
-    "Il VSIX è stato ricostruito e confrontato. Non è stato reinstallato. I bridge conservano i loro bundle precedenti."
+    "The policy change applies only to direct server commands in an eligible Full Access turn. Other approval modes and existing grants are unchanged.",
+    "Local and SSH regression tests used disposable repositories. No customer command was replayed.",
+    "The editor package and execution bridges are byte-identical to the previous release. No client reinstall, real inference request or model change was required."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,15 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "d660be2223f013edab8476bd21f7965b6cc45b91",
+    "sourceCommit": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
     "status": "local",
-    "runtimeArtifactDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
-    "commit": "0b979a759d8a78f982a5ddf9d199fa34401f3a30"
+    "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "project-paths",
+  "qualificationScope": "native-git-search",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

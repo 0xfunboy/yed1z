@@ -3289,6 +3289,30 @@ function approvalWorkspace(run2, task) {
     return task.worktree?.workspace ?? run2.worktree.workspace;
   return run2.spec?.workspace || ".";
 }
+function searchPathspec(value2) {
+  if (value2.includes("\\") || value2.length > 4096) return false;
+  const folded = value2.replace(/\[([a-z])\1\]/giu, "$1");
+  if (folded.split("/").some((part) => part.startsWith(".") && /[*?]/u.test(part))) return false;
+  return relativeProjectFolder(folded.replace(/[*?]/gu, "x"));
+}
+function serverGitGrep(args2) {
+  let pattern = false;
+  for (let i = 0; i < args2.length; i++) {
+    const arg = args2[i];
+    if (arg === "--") return pattern && args2.slice(i + 1).every(searchPathspec);
+    if (pattern && arg !== "-e") return false;
+    if (arg === "-e") {
+      if (!args2[++i]) return false;
+    } else if (/^-[niIwvFGEahlLcoHqz]+$/u.test(arg) || /^--(?:line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|no-color|files-with-matches|count|cached|column|heading|break|full-name)$/u.test(arg)) {
+      continue;
+    } else if (/^-[ABC]$/u.test(arg)) {
+      if (!/^\d{1,4}$/u.test(args2[++i] ?? "")) return false;
+      continue;
+    } else if (!arg || arg.startsWith("-")) return false;
+    pattern = true;
+  }
+  return pattern;
+}
 function projectCommand(input, gitDirectoryVerified = false, directServer = false) {
   if (typeof input.executable !== "string" || /[\x00-\x1f\x7f]/u.test(input.executable)) return false;
   const exe = input.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu, "").toLowerCase();
@@ -3310,12 +3334,14 @@ function projectCommand(input, gitDirectoryVerified = false, directServer = fals
   const git4 = projectGit(args2);
   if (!git4 || git4.directory && !gitDirectoryVerified) return false;
   const { verb, tail } = git4;
+  if (directServer && verb === "grep") return serverGitGrep(tail);
   if (directServer && verb === "rev-parse") return tail.every((arg) => /^(?:--(?:is-inside-work-tree|is-bare-repository|show-toplevel|show-prefix|git-dir|absolute-git-dir|abbrev-ref|short|verify|quiet|symbolic-full-name)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
   if (verb === "branch") return tail.every((arg) => ["--show-current", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv"].includes(arg));
   if (verb === "commit") return tail.length === 2 && tail[0] === "-m" && !!tail[1].trim();
   if (!["status", "log", "diff", "show", "ls-files", "rev-parse", "add"].includes(verb)) return false;
   if (verb === "add" && !tail.length) return false;
-  return tail.every((arg) => relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--name-status", "--numstat", "--shortstat", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check", "--color=never", "--quiet", "--exit-code", "--no-ext-diff", "-z"].includes(arg) || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2", "-u", "-uno", "-uall", "--untracked-files=all", "--untracked-files=no", "--ignored"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
+  const separator = directServer && verb === "ls-files" ? tail.indexOf("--") : -1;
+  return tail.every((arg, index) => separator >= 0 && index > separator ? searchPathspec(arg) : relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--name-status", "--numstat", "--shortstat", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check", "--color=never", "--quiet", "--exit-code", "--no-ext-diff", "-z"].includes(arg) || verb === "status" && directServer && arg === "--untracked-files=normal" || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2", "-u", "-uno", "-uall", "--untracked-files=all", "--untracked-files=no", "--ignored"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
 }
 
 // src/studio/capacity.ts
