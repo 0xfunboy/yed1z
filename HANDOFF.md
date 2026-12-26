@@ -1,5 +1,11 @@
 # YED1Z Control Room 1.0.0-rc.6 team handoff
 
+**December 26, 2026 · Native server Git searches**
+
+With an active Full Access grant for a direct server terminal, the primary chat can search tracked files with `git grep`, filter `git ls-files` with common path globs after `--`, and run `git status --untracked-files=normal` without another prompt. The command still needs a matching target, workspace and execution digest. Git helpers, unsafe paths and unsupported search options continue to require review. The change leaves grant lifetimes and other approval modes intact.
+
+The [verification record](release/evidence/yed1z-native-git-search-2026-12-26/validation.json) covers disposable local and SSH projects and the production coordinator `49aa9483ebef` from source `3bbfed6a`. Only `server.mjs` changed in the runtime. No extension update or bridge restart is required. Roll back to the previous verified coordinator `69d7ca5c391e` with the current journals and grants intact. Never replay an interrupted operation automatically.
+
 **December 26, 2026 · Personal projects under YED1Z**
 
 The coordinator now creates personal projects under `YED1Z/workspaces` within the execution target’s authorized root. Existing projects keep their directory, owner and identifier. Both the current and previous workspace roots remain reserved for personal projects.

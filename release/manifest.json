@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T16:27:38.342+00:00",
+  "generatedAt": "2026-12-26T16:29:30.748+00:00",
   "revision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
   "qualificationRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
   "sourceRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
     "previousLiveDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
     "status": "local",
-    "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33"
+    "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
+    "commit": "fa57c85ae1c07a0cca20a2caebd33204f5704751"
   },
   "ci": {
     "status": "not-run"
