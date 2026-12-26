@@ -12,7 +12,7 @@ import {Workspace} from '../src/execution/workspace.ts';
 import {commandSandboxAvailable} from '../src/execution/controlled-command.ts';
 import {quoteRemote} from '../src/execution/index.ts';
 import type {ExecutionTarget} from '../src/execution/types.ts';
-import {fullAccessActive, nativeServerTurn} from '../src/full-access.ts';
+import {fullAccessActive, nativeServerTurn, projectCommand} from '../src/full-access.ts';
 import {Application} from '../src/server.ts';
 import {conversationDestination} from '../src/shared/conversation-destination.ts';
 import {now} from '../src/util.ts';
@@ -165,13 +165,17 @@ for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt 
     assert.equal(await readFile(path.join(child,'proof.txt'),'utf8'),'fixture');
 });
 
-for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs Git and sees the actual project and its sibling on '+kind,
+for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs git status and git grep without prompts and sees the project sibling on '+kind,
     {timeout:45_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
     const commands=[
-        {executable:'git',args:['status','--short']},
+        {executable:'git',args:['status','--short','--branch','--untracked-files=normal']},
+        {executable:'git',args:['ls-files','--','*[Tt]racked*.txt']},
+        {executable:'git',args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt']},
         {executable:'bash',args:['-c','test -f .env && test -f .npmrc && cat ../marker.txt && pwd']}
     ];
     const {app,api,grant,send,child,access}=await fixture(t,kind,commands);
+    await writeFile(path.join(child,'tracked.txt'),'header\nSearchTarget\n');
+    execFileSync('git',['add','--','tracked.txt'],{cwd:child,env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_CONFIG_NOSYSTEM:'1'}});
     const issued=await grant('native-v1');
     const accepted=await send(issued.id);
     await app.orchestrator.idle(accepted.id);
@@ -180,10 +184,12 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs Gi
     assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
     assert.equal(run.status,'succeeded',run.error);
     const receipts=app.store.all<Evidence>('evidence').filter(item=>item.runId===run.id && item.title==='run_command');
-    assert.equal(receipts.length,2,JSON.stringify(run.tasks[0]!.actions));
+    assert.equal(receipts.length,commands.length,JSON.stringify(run.tasks[0]!.actions));
     for (const receipt of receipts) assert.equal(receipt.ok,true,receipt.output);
     const output=receipts.map(r=>r.output).join('\n');
     assert.match(output,/\?\? proof\.txt/);
+    assert.ok(receipts.some(item=>item.output.trim()==='tracked.txt'),output);
+    assert.match(output,/tracked\.txt:2:SearchTarget/);
     assert.ok(output.includes('fixture-only'+child),output);
     assert.doesNotMatch(JSON.stringify({receipts,run}),/sensitive-test-value/);
     assert.ok(run.operations?.every(op=>op.fullAccessApproved));
@@ -240,8 +246,7 @@ test('HTTP server chat can query the real user bus without extra approval',{time
     assert.ok(receipt.output.includes(version.stdout.trim()),receipt.output);
 });
 
-test('server user service queries stay distinct from actions, external hosts and privileged operations',async()=>{
-    const {projectCommand}=await import('../src/full-access.ts');
+test('server user service queries stay distinct from actions, external hosts and privileged operations',()=>{
     const query=(args:string[],direct=true)=>projectCommand({executable:'systemctl',args},false,direct);
     assert.ok(query(['--user','status','example.service','--no-pager']));
     assert.equal(query(['--user','status','example.service'],false),false);
@@ -404,4 +409,30 @@ test('failed model readmission drains a running server command and preserves its
     assert.equal(run.tasks[0].actions?.length,1);
     assert.ok(run.operations?.[0].evidenceId);
     assert.equal(run.errorCode,'LOAD_UNAVAILABLE',run.error);
+});
+
+test('native Full Access distinguishes Git search data from options and project paths',()=>{
+    const git=(args:string[],verified=false,direct=true)=>projectCommand({executable:'git',args,cwd:'project'},verified,direct);
+    for(const args of [
+        ['status','--short','--branch','--untracked-files=normal'],
+        ['ls-files','--','**/README.md','src/*[Aa][Pp][Ii]*'],
+        ['grep','-n','-I','-i','-E','foo\\(|bar','--','src/*.test.ts','lib'],
+        ['grep','-inF','-e','--textconv','-e','../literal'],
+        ['grep','-C','3','--line-number','some value']
+    ]) {
+        assert.equal(git(args),true,args.join(' '));
+        assert.equal(git(args,false,false),false);
+        assert.equal(git(['-C','repo',...args]),false);
+        assert.equal(git(['-C','repo',...args],true),true);
+    }
+    for (const option of ['-O','-Otool','--open-files-in-pager=tool','-f','--file=patterns','--textconv',
+        '--no-index','--untracked','--recurse-submodules','--unknown','-nOtool']) {
+        assert.equal(git(['grep',option,'pattern']),false,option);
+    }
+    for(const spec of ['../outside','/etc','dir/../x','C:\\work',':(top)*','*.key','.env','.[Ee]nv','.git/*','src/*.pem'])
+        for(const command of [['grep','x'],['ls-files']])
+            assert.equal(git([...command,'--',spec]),false,spec);
+    for(const args of [['grep'],['grep','-e'],['grep','--','x'],['grep','x','HEAD'],['grep','x','--textconv'],
+        ['grep','-C','-O','x'],['-c','core.pager=tool','grep','x'],['ls-files','*.ts'],['add','--','*.ts']])
+        assert.equal(git(args,true),false,args.join(' '));
 });
