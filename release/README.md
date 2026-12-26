@@ -13,6 +13,7 @@ For the current release, follow the `verification` field in the [manifest](manif
 
 | Verification record | Scope |
 |---|---|
+| [Full Access on verified terminals](evidence/yed1z-full-access-queries-2026-12-26/validation.json) | Editor consent, server isolation, scoped queries and installer detection. |
 | [VS Code Server installations](evidence/yed1z-native-git-search-2026-12-26/extension-rollout.json) | Five verified installations and gateway responses for the native Git search release. |
 | [Native server Git searches](evidence/yed1z-native-git-search-2026-12-26/validation.json) | Local and SSH approval behavior, path checks and coordinator verification. |
 | [Personal project directories](evidence/yed1z-project-paths-2026-12-26/validation.json) | New workspace paths, existing project bindings and coordinator endpoints. |

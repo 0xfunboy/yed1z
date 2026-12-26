@@ -3295,7 +3295,7 @@ function searchPathspec(value2) {
   if (folded.split("/").some((part) => part.startsWith(".") && /[*?]/u.test(part))) return false;
   return relativeProjectFolder(folded.replace(/[*?]/gu, "x"));
 }
-function serverGitGrep(args2) {
+function projectGitGrep(args2) {
   let pattern = false;
   for (let i = 0; i < args2.length; i++) {
     const arg = args2[i];
@@ -3305,7 +3305,9 @@ function serverGitGrep(args2) {
       if (!args2[++i]) return false;
     } else if (/^-[niIwvFGEahlLcoHqz]+$/u.test(arg) || /^--(?:line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|no-color|files-with-matches|count|cached|column|heading|break|full-name)$/u.test(arg)) {
       continue;
-    } else if (/^-[ABC]$/u.test(arg)) {
+    } else if (/^(?:-[ABCm]|--(?:after-context|before-context|context|max-count)=)\d{1,4}$/u.test(arg)) {
+      continue;
+    } else if (/^-[ABCm]$/u.test(arg)) {
       if (!/^\d{1,4}$/u.test(args2[++i] ?? "")) return false;
       continue;
     } else if (!arg || arg.startsWith("-")) return false;
@@ -3313,19 +3315,101 @@ function serverGitGrep(args2) {
   }
   return pattern;
 }
-function projectCommand(input, gitDirectoryVerified = false, directServer = false) {
+function gitReadArgument(verb, arg) {
+  if (verb === "status") return ["--untracked-files=normal", "-unormal", "--show-stash", "--ahead-behind", "--no-ahead-behind"].includes(arg);
+  if (verb === "ls-files") return [
+    "--stage",
+    "-s",
+    "--full-name",
+    "--deduplicate",
+    "--others",
+    "-o",
+    "--exclude-standard",
+    "--modified",
+    "-m",
+    "--deleted",
+    "-d",
+    "--unmerged",
+    "-u",
+    "--error-unmatch",
+    "--eol"
+  ].includes(arg);
+  if (verb === "rev-parse") return /^--short=\d{1,2}$/u.test(arg) || [
+    "--is-inside-work-tree",
+    "--is-bare-repository",
+    "--show-toplevel",
+    "--show-prefix",
+    "--abbrev-ref",
+    "--short",
+    "--verify",
+    "--quiet",
+    "--symbolic-full-name"
+  ].includes(arg);
+  if (!["log", "show", "diff"].includes(verb)) return false;
+  if (/^(?:HEAD|[a-fA-F0-9]{4,64})(?:[~^]\d{0,6})+$/u.test(arg)) return true;
+  if ([
+    "--no-textconv",
+    "--no-renames",
+    "--no-patch",
+    "--patch",
+    "-p",
+    "--compact-summary",
+    "--summary",
+    "--minimal",
+    "--ignore-space-change",
+    "--ignore-all-space",
+    "--ignore-space-at-eol",
+    "--ignore-blank-lines",
+    "-w",
+    "-b"
+  ].includes(arg) || /^(?:-U|--unified=)\d{1,4}$|^--diff-filter=[ACDMRTUXBacdmrtuxb]+$/u.test(arg)) return true;
+  if (verb === "diff") return false;
+  if ([
+    "--decorate",
+    "--no-decorate",
+    "--graph",
+    "--all",
+    "--first-parent",
+    "--no-merges",
+    "--reverse",
+    "--date=short",
+    "--date=iso",
+    "--date=iso-strict",
+    "--pretty=oneline",
+    "--pretty=short",
+    "--pretty=full",
+    "--pretty=fuller"
+  ].includes(arg)) return true;
+  if (/^--(?:format=|pretty=(?:format:|tformat:)?)(?:%[hHstTpdD]|[ ,|()-])*$/u.test(arg)) return true;
+  if (verb !== "show") return false;
+  const colon = arg.indexOf(":");
+  return colon > 0 && /^[\w][\w./-]*(?:[~^]\d*)*$/u.test(arg.slice(0, colon)) && !arg.includes("..") && !arg.includes("\\") && relativeProjectFolder(arg.slice(colon + 1));
+}
+function userServiceQuery(args2) {
+  if (args2.length === 1 && args2[0] === "--version") return true;
+  let verb, user = false;
+  for (let i = 0; i < args2.length; i++) {
+    const arg = args2[i];
+    if (arg === "--user") user = true;
+    else if (["--property", "-p", "--type", "--state"].includes(arg)) {
+      if (!/^[\w][\w,.-]*$/u.test(args2[++i] ?? "")) return false;
+    } else if (arg === "--lines" || arg === "-n") {
+      if (!/^\d{1,4}$/u.test(args2[++i] ?? "")) return false;
+    } else if (arg.startsWith("-")) {
+      if (!/^(?:--(?:no-pager|plain|full|no-legend|failed|all|value|quiet|no-block)|--(?:property|type|state|lines)=[\w,.-]+|-[alq]|-n\d{1,4})$/u.test(arg)) return false;
+    } else verb ??= arg;
+  }
+  return user && !!verb && ["show", "status", "list-units", "list-unit-files", "is-active", "is-enabled", "is-failed", "cat"].includes(verb);
+}
+function projectCommand(input, gitDirectoryVerified = false, directServer = false, fullAccess = directServer) {
   if (typeof input.executable !== "string" || /[\x00-\x1f\x7f]/u.test(input.executable)) return false;
   const exe = input.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu, "").toLowerCase();
   const args2 = input.args ?? [];
   if (!exe?.trim() || !Array.isArray(args2) || args2.some((arg) => typeof arg !== "string" || arg.includes("\0"))) return false;
   if (input.cwd !== void 0 && (typeof input.cwd !== "string" || !relativeProjectFolder(input.cwd))) return false;
-  if (directServer && exe === "systemctl") {
-    if (args2.length === 1 && args2[0] === "--version") return true;
-    const verb2 = args2.find((arg) => !arg.startsWith("-"));
-    const safeOption = /^(?:--(?:user|no-pager|plain|full|no-legend|failed|all|value|quiet|no-block)|--(?:property|type|state|lines)=[\w,.-]+|-[alq])$/u;
-    return args2.includes("--user") && !!verb2 && args2.every((arg) => !arg.startsWith("-") || safeOption.test(arg)) && ["show", "status", "list-units", "list-unit-files", "is-active", "is-enabled", "is-failed", "cat"].includes(verb2);
-  }
+  if (directServer && exe === "systemctl") return userServiceQuery(args2);
   if (["sudo", "su", "runas", "doas", "systemctl", "shutdown", "reboot", "rm", "rmdir", "del", "erase"].includes(exe)) return false;
+  if (fullAccess && exe === "npm" && ["list", "ls", "root", "prefix"].includes(args2[0]) && args2.slice(1).every((arg) => /^(?:-g|--global|--json|--parseable|--depth=\d{1,2})$/u.test(arg))) return true;
   if (["npm", "pnpm", "yarn", "bun"].includes(exe) && args2.some((arg) => ["-g", "--global", "deploy", "publish"].includes(arg))) return false;
   if (directServer && exe !== "git") return !["pkexec", "poweroff", "halt", "init", "loginctl"].includes(exe);
   if (["cat", "head", "tail", "ls", "wc", "rg"].includes(exe) && args2.some((arg) => /^(?:[\\/]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/iu.test(arg))) return false;
@@ -3334,14 +3418,16 @@ function projectCommand(input, gitDirectoryVerified = false, directServer = fals
   const git4 = projectGit(args2);
   if (!git4 || git4.directory && !gitDirectoryVerified) return false;
   const { verb, tail } = git4;
-  if (directServer && verb === "grep") return serverGitGrep(tail);
-  if (directServer && verb === "rev-parse") return tail.every((arg) => /^(?:--(?:is-inside-work-tree|is-bare-repository|show-toplevel|show-prefix|git-dir|absolute-git-dir|abbrev-ref|short|verify|quiet|symbolic-full-name)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
+  if (fullAccess && verb === "grep") return projectGitGrep(tail);
+  if (directServer && verb === "rev-parse") return tail.every((arg) => gitReadArgument(verb, arg) || /^(?:--(?:git-dir|absolute-git-dir)|[a-zA-Z0-9_][a-zA-Z0-9_./~^-]*)$/u.test(arg));
+  if (fullAccess && (verb === "branch" || verb === "tag") && tail[0] === "--list")
+    return tail.slice(1).every((arg) => searchPathspec(arg) || verb === "branch" && ["-a", "--all", "-r", "--remotes", "-v", "-vv"].includes(arg));
   if (verb === "branch") return tail.every((arg) => ["--show-current", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv"].includes(arg));
   if (verb === "commit") return tail.length === 2 && tail[0] === "-m" && !!tail[1].trim();
   if (!["status", "log", "diff", "show", "ls-files", "rev-parse", "add"].includes(verb)) return false;
   if (verb === "add" && !tail.length) return false;
-  const separator = directServer && verb === "ls-files" ? tail.indexOf("--") : -1;
-  return tail.every((arg, index) => separator >= 0 && index > separator ? searchPathspec(arg) : relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--name-status", "--numstat", "--shortstat", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check", "--color=never", "--quiet", "--exit-code", "--no-ext-diff", "-z"].includes(arg) || verb === "status" && directServer && arg === "--untracked-files=normal" || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2", "-u", "-uno", "-uall", "--untracked-files=all", "--untracked-files=no", "--ignored"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
+  const separator = fullAccess && ["ls-files", "status", "log", "show", "diff"].includes(verb) ? tail.indexOf("--") : -1;
+  return tail.every((arg, index) => separator >= 0 && index > separator ? searchPathspec(arg) : relativeProjectFolder(arg) || (verb === "add" ? ["--", "-A", "--all", "-u", "--update"].includes(arg) : ["--", "--short", "-s", "--stat", "--staged", "--cached", "--name-only", "--name-status", "--numstat", "--shortstat", "--oneline", "--show-toplevel", "--abbrev-ref", "--porcelain", "--branch", "--no-color", "--no-pager", "--check", "--color=never", "--quiet", "--exit-code", "--no-ext-diff", "-z"].includes(arg) || fullAccess && gitReadArgument(verb, arg) || verb === "status" && ["-b", "-sb", "-bs", "--porcelain=v1", "--porcelain=v2", "-u", "-uno", "-uall", "--untracked-files=all", "--untracked-files=no", "--ignored"].includes(arg) || verb === "log" && (arg === "-n" || /^--max-count=\d{1,3}$/u.test(arg)) || /^-(?:\d{1,3}|n\d{1,3})$/u.test(arg)));
 }
 
 // src/studio/capacity.ts
@@ -32939,6 +33025,10 @@ function hostLimitation(reason) {
 function needsInstallationApproval(args2) {
   if (typeof args2.executable !== "string" || !Array.isArray(args2.args)) return false;
   const binary = args2.executable.split(/[\\/]/u).at(-1)?.replace(/\.(exe|cmd)$/iu, "") ?? "";
+  if (args2.args.every((arg) => typeof arg === "string")) {
+    if (/^git$/iu.test(binary) && projectGit(args2.args)?.verb === "grep") return false;
+    if (/^(?:grep|rg)$/iu.test(binary) && !args2.args.some((arg) => arg.startsWith("--pre"))) return false;
+  }
   const shell = /^(?:sh|bash|dash|zsh|fish|pwsh|powershell|cmd|env|sudo)$/iu.test(binary);
   const command = (shell ? args2.args.join(" ") : [binary, ...args2.args].join(" ")).replace(/["']/gu, " ");
   const prefix = shell ? /(?:^|[\s\\/;|&])/u : /^/u;
@@ -50768,7 +50858,12 @@ Il risultato attesta le ricette e il controllo health configurati, dalla macchin
       try {
         const args2 = JSON.parse(call3.arguments);
         explicitCommand = typeof args2.executable === "string";
-        scopedCommand = explicitCommand && projectCommand(args2, sandbox === "linux-bwrap-v1" || a.verifiedGitDirectory === true, directServer);
+        scopedCommand = explicitCommand && projectCommand(
+          args2,
+          sandbox === "linux-bwrap-v1" || a.verifiedGitDirectory === true,
+          directServer,
+          level === approvalLevel.full
+        );
       } catch {
         return false;
       }

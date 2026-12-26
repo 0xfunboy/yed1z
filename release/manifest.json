@@ -17,14 +17,14 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T16:29:30.748+00:00",
-  "revision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
-  "qualificationRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
-  "sourceRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
-  "sourceTree": "e9630959db346a7f7797b321afb26e2f729e5548",
+  "generatedAt": "2026-12-26T17:04:34.183+00:00",
+  "revision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
+  "qualificationRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
+  "sourceRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
+  "sourceTree": "ea155bb8d1251591b58010cf13f34bd3c5249a1e",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
+  "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
@@ -32,8 +32,8 @@
   "vsixBytes": 2086749,
   "validation": {
     "tests": {
-      "tests": 2591,
-      "pass": 2591,
+      "tests": 2597,
+      "pass": 2597,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
+    "detail": "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
-    "previousLiveDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
+    "previousLiveDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
+    "head": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
+    "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-native-git-search-2026-12-26",
-  "operationalIncrement": "Read-only Git search, listing and status queries in native server Full Access",
+  "evidenceDirectory": "release/evidence/yed1z-full-access-queries-2026-12-26",
+  "operationalIncrement": "Honor Full Access across verified terminals and distinguish search text from system installations",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json",
+  "verification": "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "d660be2223f013edab8476bd21f7965b6cc45b91",
-    "runtimeArtifactDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "sourceRevision": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
+    "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
     "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-project-paths-2026-12-26/validation.json"
+    "evidence": "release/evidence/yed1z-native-git-search-2026-12-26/validation.json"
   },
   "limits": [
-    "The policy change applies only to direct server commands in an eligible Full Access turn. Other approval modes and existing grants are unchanged.",
-    "Local and SSH regression tests used disposable repositories. No customer command was replayed.",
-    "The editor package and execution bridges are byte-identical to the previous release. No client reinstall, real inference request or model change was required."
+    "A live grant still requires a matching destination and execution proof. Automatic and Manual keep their existing Git review requirements.",
+    "Linux isolation still hides Git metadata. Permission to start a command does not make the repository visible inside the sandbox.",
+    "The editor package and execution bridges are byte-identical to the previous release. Tests used local and SSH fixtures and an editor session fixture. No customer command or model request was replayed."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,15 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "3bbfed6ac9fc2d45e05f103233d36024c447f8ae",
+    "sourceCommit": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
     "status": "local",
-    "runtimeArtifactDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
-    "commit": "fa57c85ae1c07a0cca20a2caebd33204f5704751"
+    "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "native-git-search",
+  "qualificationScope": "full-access-queries",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",
