@@ -1,12 +1,17 @@
 # YED1Z Control Room 1.0.0-rc.6 — handoff del team
 
+**26 dicembre 2026 · Progetti personali sotto YED1Z**
+
+Il coordinatore usa la versione `69d7ca5c391e` dai sorgenti `d660be22`. I nuovi progetti personali usano `YED1Z/workspaces` nella radice autorizzata del proprio esecutore. Le associazioni salvate su percorsi precedenti conservano cartella, proprietario e identificatore. Le due aree sono riservate. Il bridge Strix mantiene il bundle `985eaf57e6e2` e la configurazione privata. [Verifiche di rilascio](release/evidence/yed1z-project-paths-2026-12-26/validation.json).
+
+**Storico**
+
 **24 dicembre 2026 · Coda condivisa e passaggio dalla replica a DeepSeek**
 
 Il coordinatore usa il runtime `cc8eab80d4d3`, sorgenti `d59067f4`, artefatti `5c4c80de`. I bridge Strix e RTX sono rimasti in servizio. Identiche le associazioni delle chiavi, la build del bridge Strix, il runner e il pacchetto VSIX. [Prove del rilascio locale](release/evidence/yed1z-queue-guard-2026-12-24/validation.json) e [procedura di ammissione](docs/DUAL-STRIX-ADMISSION.md). Il controller sui nodi, il controllo systemd e la copia LAN sono separati dal bundle.
 
 Una richiesta sintetica SSE di funboy con replica attiva ha ricevuto testo, motivo di fine e consumi in 63,09 secondi, di cui 1,816 in coda. Dopo la risposta, capacità 1, zero richieste attive, accodate o incerte e nessuna quarantena. Il modello resta disponibile in memoria. L’archivio può attendere anche quando lo slot è libero. Nessun reinvio della richiesta delle 14.32 UTC. Gufo coperto da catalogo e test di integrazione senza ulteriore cambio di residente.
 
-**Storico**
 
 **24 dicembre 2026 · Avvio protetto di DeepSeek e recupero della quarantena**
 

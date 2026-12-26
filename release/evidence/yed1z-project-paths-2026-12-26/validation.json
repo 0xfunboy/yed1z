@@ -25,5 +25,34 @@
   "changedRuntimeFiles": [
     "cli.mjs",
     "server.mjs"
-  ]
+  ],
+  "reproducibleBuild": true,
+  "syntheticRollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "cc8eab80d4d3f81d790aa003bb145e55357a97f5dace47c5056d9488656fad7c",
+    "runtimeArtifactDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-26T01:24:40.002+00:00",
+    "localHealthDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "localInferenceHealthDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "apiHealthDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "inferenceHealthDigest": "69d7ca5c391e5991a404a800185b147c7272084abf6aa7d3e001a52265130523",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 27,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true
+  }
 }

@@ -11,6 +11,7 @@ e di `/health`. Ogni altra prova nell'indice vale per la revisione indicata nel 
 
 | Percorso | Contenuto |
 |---|---|
+| [Cartelle personali](evidence/yed1z-project-paths-2026-12-26/validation.json) | Verifica dei nuovi percorsi, delle associazioni precedenti e degli ingressi del coordinatore. |
 | [RTX 3090 e Dual Strix](evidence/yed1z-rtx-admission-2026-12-24/validation.json) | Stato del nodo, controllo dei cambi, richieste native e ripristino del bridge. |
 | [Protezione Dual Strix](evidence/yed1z-memory-admission-2026-12-24/validation.json) | Pressione fisica, prenotazioni, code e quote. |
 | [Ripresa del lavoro e stato dei passaggi](evidence/yed1z-step-recovery-2026-12-23/validation.json) | Aggiornamento del carico, ricevute parallele, verifiche nella shell e passaggio 156 su web ed editor. |
