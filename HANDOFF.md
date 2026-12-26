@@ -1,5 +1,15 @@
 # YED1Z Control Room 1.0.0-rc.6 team handoff
 
+**December 26, 2026 · Harness continuity**
+
+With a valid Full Access grant, the coordinator can inspect ignore rules with `git status --ignored=matching` and `git check-ignore -v` inside the authorized project. The runner still checks destination, arguments and consent before execution. Changing the mode for the next message cannot authorize an earlier action.
+
+When a long chat approaches the input limit, the coordinator can replace complete older exchanges with references to the original receipts. A command needs a confirmed exit and a write needs a confirmed success. A pending sibling keeps its entire batch in the prompt. The coordinator checks the operation journal before accepting another identical effect. A context limit waits for pending tools before recalculating the request.
+
+Both clients label a local context limit separately from an interrupted stream. They also recognize the exact diagnostic stored by the previous coordinator. Resume a saved turn explicitly from the original destination. No rollout resumes a user task.
+
+The [verification record](release/evidence/yed1z-harness-continuity-2026-12-26/validation.json) covers coordinator `2920f2d94247` from source `87f32332`. The VSIX includes the updated chat view. Keep the current operation journals and grants when restoring the previous coordinator `94b6510901e5`. Restore its matching VSIX from the previous release commit if needed.
+
 **December 26, 2026 · SSH command recovery**
 
 The coordinator checks the native server grant again after a manual decision. If the grant has expired or been revoked, the runner receives a denial before launch. The web app and VS Code share this behavior.

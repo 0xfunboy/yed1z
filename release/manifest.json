@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T22:27:32.520+00:00",
+  "generatedAt": "2026-12-26T22:29:26.136+00:00",
   "revision": "87f3233219fe7707923b83f454d1413d2ae015d8",
   "qualificationRevision": "87f3233219fe7707923b83f454d1413d2ae015d8",
   "sourceRevision": "87f3233219fe7707923b83f454d1413d2ae015d8",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-harness-continuity-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
     "previousLiveDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "87f3233219fe7707923b83f454d1413d2ae015d8",
     "status": "local",
-    "runtimeArtifactDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac"
+    "runtimeArtifactDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "commit": "864e826a15a4c0106cc6e1e3efc101ab742a761e"
   },
   "ci": {
     "status": "not-run"

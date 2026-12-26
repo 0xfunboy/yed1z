@@ -57,5 +57,25 @@
       "Unrelated interruption"
     ],
     "scope": "Synthetic chat states injected after a local read in isolated loopback fixtures, with no live model or user data."
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-26T22:29:19.497+00:00",
+    "localHealthDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "localInferenceHealthDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "apiHealthDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "inferenceHealthDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true
   }
 }
