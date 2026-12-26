@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T17:04:34.183+00:00",
+  "generatedAt": "2026-12-26T17:05:15.932+00:00",
   "revision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
   "qualificationRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
   "sourceRevision": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-full-access-queries-2026-12-26/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
     "previousLiveDigest": "49aa9483ebefad9a292d5561a2e212d0ee691f580082014ea6136ad0bad50f33",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "14420ce680f5ff4a8250f647cc25f35f0abb45c6",
     "status": "local",
-    "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193"
+    "runtimeArtifactDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "commit": "01461bf63c316cd63c83ca7dc5d5388265f79ada"
   },
   "ci": {
     "status": "not-run"

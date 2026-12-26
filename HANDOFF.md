@@ -1,5 +1,13 @@
 # YED1Z Control Room 1.0.0-rc.6 team handoff
 
+**December 26, 2026 · Full Access on verified terminals**
+
+The coordinator applies the same checks to common read-only Git queries from the web app and VS Code. A valid grant covers supported searches, file listings and history or diff options once the target and working directory are verified. Searching for an installation command no longer requests permission to install software. Direct server sessions can also query user-service properties and recent log lines.
+
+A trusted editor still needs proof for the current turn. In isolated Linux sessions, repository metadata remains hidden. When a search needs the Git index, use an explicitly authorized direct terminal or a trusted editor session. System installations, elevated privileges, destructive operations, external transfers and releases retain their separate checks.
+
+The [verification record](release/evidence/yed1z-full-access-queries-2026-12-26/validation.json) covers coordinator `7eff251a259c` from source `14420ce6`. The VSIX and bridge binaries are unchanged. Keep the current operation journals and grants when restoring the previous coordinator `49aa9483ebef`.
+
 **December 26, 2026 · Native server Git searches**
 
 With an active Full Access grant for a direct server terminal, the primary chat can search tracked files with `git grep`, filter `git ls-files` with common path globs after `--`, and run `git status --untracked-files=normal` without another prompt. The command still needs a matching target, workspace and execution digest. Git helpers, unsafe paths and unsupported search options continue to require review. The change leaves grant lifetimes and other approval modes intact.

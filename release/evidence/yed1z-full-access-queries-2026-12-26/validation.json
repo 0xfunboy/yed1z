@@ -39,5 +39,25 @@
     "A signed isolated SSH command started with zero approval rows while repository metadata remained protected.",
     "Native local and SSH searches for an installation instruction returned the matching line without requesting an installation.",
     "Read-only queries for project history, changes, file lists, installed packages and user services were checked alongside negative controls for privileged actions, unsafe paths and external effects."
-  ]
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-26T17:05:03.106+00:00",
+    "localHealthDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "localInferenceHealthDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "apiHealthDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "inferenceHealthDigest": "7eff251a259c6a54c62bd89c283a8afbf604d9ae924ccd0ca03aad039096a193",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true
+  }
 }
