@@ -2,6 +2,7 @@ import type { ToolDefinition } from '../adapters/types.ts';
 import type { ExecutionResult } from '../execution/types.ts';
 import { projectGit } from '../execution/project-git.ts';
 import { dependencyLinkCounts } from '../shared/turn-trace.ts';
+import { AppError } from '../util.ts';
 
 /** Common to every route, including text-only turns. No model or error message
  * can authorize a different execution target, a dependency or a new effect. */
@@ -64,6 +65,24 @@ export function missingProgramMessage(executable:unknown, native:boolean):string
     const subject=name && /^[\w.+-]{1,80}$/u.test(name) ? '«'+name+'»' : 'Il programma richiesto';
     return subject+' non è disponibile '+(native?'nella sessione di VS Code. Puoi indicarmi il percorso o confermare che vuoi installarlo su questo PC?'
         :'nell’ambiente di esecuzione della chat. Puoi indicarmi un percorso autorizzato o un ambiente che lo includa?');
+}
+
+/** Only an admission error can describe a blocked workspace. A terminal's
+ * output and exit status cannot attest to the state of the operation journal. */
+export function quarantineFeedback(error:unknown,tools:readonly Pick<ToolDefinition,'name'>[]) {
+    if (!(error instanceof Error) || !('code' in error) || error.code!=='RESOURCE_QUARANTINED') return;
+    if (!(error instanceof AppError && error.status===409) &&
+        !('effectDispatched' in error && error.effectDispatched===false)) return;
+    const reads=['list_files','find_files','search_files','read_file','inspect_file','query_typescript']
+        .filter(name=>tools.some(tool=>tool.name===name));
+    return {code:error.code,instruction:[
+        'An earlier operation is unresolved in an overlapping workspace. Full Access cannot clear it.',
+        'Do not retry commands (even for reads), writes or alternate shells there until reconciliation.',
+        'Continue independent authorized work and use existing evidence.',
+        reads.length && 'Available read tools include '+reads.join(', ')+'.',
+        reads.includes('inspect_file') && 'inspect_file verifies size and hash only. It cannot show archive contents.',
+        'Report verified findings and identify the specific checks still blocked.'
+    ].filter(Boolean).join(' ')};
 }
 
 export function recoveryFeedback(name:string,result:ExecutionResult,native:boolean,directServer=false) {

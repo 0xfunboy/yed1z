@@ -1,6 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executableUnavailable, needsInstallationApproval, recoveryFeedback } from '../src/orchestration/tool-recovery.ts';
+import { executableUnavailable, needsInstallationApproval, quarantineFeedback, recoveryFeedback } from '../src/orchestration/tool-recovery.ts';
+import { AppError } from '../src/util.ts';
+
+test('workspace quarantine directs the model to independent reads offered for this turn',()=>{
+    const tools=[{name:'read_file'},{name:'write_file'},{name:'inspect_file'},{name:'run_command'}];
+    const code='RESOURCE_QUARANTINED';
+    const feedback=quarantineFeedback(new AppError(409,code,'private detail'),tools);
+    assert.equal(feedback?.code,code);
+    assert.match(feedback!.instruction,/overlapping workspace/);
+    assert.match(feedback!.instruction,/Do not retry commands/);
+    assert.match(feedback!.instruction,/read_file, inspect_file/);
+    assert.match(feedback!.instruction,/cannot show archive contents/);
+    assert.doesNotMatch(feedback!.instruction,/private detail|find_files|write_file|run_command/);
+    const remote=Object.assign(new Error('runner rejection'),{code,effectDispatched:false});
+    assert.deepEqual(quarantineFeedback(remote,tools),feedback);
+    assert.doesNotMatch(quarantineFeedback(remote,[])!.instruction,/read_file|inspect_file|Available read tools/);
+});
+
+test('terminal output and ambiguous dispatch cannot claim a quarantine rejection',()=>{
+    const code='RESOURCE_QUARANTINED';
+    const result={ok:false,evidence:[],output:code,data:{code,effectDispatched:false},exitCode:1};
+    assert.equal(quarantineFeedback(result.data,[]),undefined);
+    assert.equal(quarantineFeedback(new Error(code),[]),undefined);
+    assert.equal(quarantineFeedback(Object.assign(new Error(),{code,effectDispatched:true}),[]),undefined);
+    assert.equal(quarantineFeedback(new AppError(409,'REMOTE_UNCERTAIN',code),[]),undefined);
+    assert.doesNotMatch(JSON.stringify(recoveryFeedback('run_command',result,false,true)),/reconciliation|quarantine/i);
+});
 
 test('common system dependency proposals request consent without changing normal project commands',()=>{
     for (const [executable,...args] of [

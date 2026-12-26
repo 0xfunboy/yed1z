@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type {Approval, Conversation, Evidence, FullAccessGrant, Project, Run} from '../src/contracts.ts';
 import {defaultConfig} from '../src/config.ts';
+import {RunnerJournal} from '../src/execution/runner-journal.ts';
 import {executeServerCommand,cleanServerOutput} from '../src/execution/server-command.ts';
 import {directoryIdentity,machineFingerprint} from '../src/execution/workbench-fs.ts';
 import {Workspace} from '../src/execution/workspace.ts';
@@ -102,7 +103,7 @@ async function fixture(t:test.TestContext,kind:'local'|'ssh',commands:(Command|s
         expectedWorkspace,permissions:{write:true,commands:true,deploy:false},fullAccessGrantId,webSearch:false,
         routing:{strategy:'pinned',fallbackRouteIds:[],automaticFallback:false}
     },status);
-    return {api,app,owner,base,access,input,grant,send,child,prompts};
+    return {api,app,owner,base,access,input,grant,send,child,prompts,target};
 }
 
 test('HTTP server access requires the owner, current administrator role and private chat revision',async t=>{
@@ -146,6 +147,33 @@ test('revoking Full Access while the model is preparing a command prevents a nat
     assert.ok(revoked);
     assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===accepted.id),[]);
     assert.equal(await readFile(path.join(child,'proof.txt'),'utf8'),'fixture');
+});
+
+test('revoking native Full Access during an SSH approval prevents launch without quarantining the workspace',
+    {timeout:20_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    // A Git pathspec without the explicit separator requires a manual decision.
+    const {app,api,grant,send,owner,access,target}=await fixture(t,'ssh',[{executable:'git',args:['ls-files','*.txt']}]);
+    const issued=await grant('native-v1');
+    const prompted=new Promise<void>(resolve=>{
+        app.store.events.on('event',event=>{if(event.type==='approval.created')resolve();});
+    });
+    const accepted=await send(issued.id);
+    await Promise.race([app.orchestrator.idle(accepted.id),prompted]);
+    const pending=app.store.all<Approval>('approval').find(a=>a.runId===accepted.id && a.status==='pending');
+    assert.ok(pending?.operationId);
+    assert.equal(pending.kind,'command');
+    await api(access,{grantId:issued.id},200,'DELETE');
+    app.orchestrator.decide(owner.user,pending.id,true);
+    await app.orchestrator.idle(accepted.id);
+    const run=app.store.require<Run>('run',accepted.id);
+    assert.equal(run.operations?.find(op=>op.id===pending.operationId)?.state,'denied',run.error);
+    const journal=new RunnerJournal(target.runnerStateDirectory!,[]);
+    try {
+        const remote=journal.get(pending.operationId);
+        assert.equal(remote?.state,'denied');
+        assert.deepEqual(remote?.processes,[]);
+    } finally {journal.close();}
+    await app.orchestrator.assertWorkspaceWritable(app.store.require<Project>('project',run.projectId));
 });
 
 for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt an isolated grant into server execution '+String(mode),

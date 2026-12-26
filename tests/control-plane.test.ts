@@ -4057,7 +4057,9 @@ test('chat assigns distinct workspace snapshots to isolated agents and records a
   assert.doesNotMatch(JSON.stringify(reply.actions?.map(step=>step.invocation)),/Plan interfaces|Suggest tests/);
 });
 
-test('a stopped SSH chat is released only after the gated command is proved unstarted on its target', {skip:process.platform!=='linux'},async t=>{
+for(const state of ['running','denied','failed'] as const) test(
+  'a stopped SSH chat is released only after the gated command is proved unstarted on its target · '+state,
+  {skip:process.platform!=='linux'},async t=>{
   const {sshAssetHost}=await import('./ssh-asset-fixture.ts');
   const {RunnerJournal}=await import('../src/execution/runner-journal.ts');
   const {canonicalWorkspaceResource}=await import('../src/resource-quarantine.ts');
@@ -4079,20 +4081,50 @@ test('a stopped SSH chat is released only after the gated command is proved unst
   run.errorCode='REMOTE_UNCERTAIN';
   run.spec={...host.runSpec(project),workspaceActions:true,definitionDigest:'fixture'};
   const key=id('op'),resource=await canonicalWorkspaceResource(target,workspace);
-  const {receipt}=journal.admit(key,target,workspace,{kind:'process',executable:'bash',args:['-c','exit 1']},resource,1);
+  const native=state==='denied';
+  if(native) run.fullAccess={grantId:id('grant'),expiresAt:null,serverExecution:'native-v1'};
+  const {receipt}=journal.admit(key,target,workspace,{kind:'process',executable:'bash',args:['-c','exit 1'],
+      ...(native && {serverExecution:{mode:'native-v1',path:resource.path,machineIdentity:'machine',directoryIdentity:'directory'}})},resource,1);
+  // The runner can persist an exact prelaunch result even when SSH loses its final reply.
+  const stored=state==='running' ? receipt : journal.finish(key,state==='denied'
+    ? {ok:false,denied:true,output:'Comando sul server non autorizzato.',evidence:[]}
+    : {ok:false,output:'Comando non avviato.',evidence:[],data:{notStarted:true,reason:'preparation_failed'}});
+  assert.equal(stored.state,state);
   run.operations=[{id:key,taskId:'previous-task',kind:'command',state:'uncertain',label:'run_command · bash',
       startedAt:now(),digest:'d'.repeat(64),remoteOperationId:key,resource}];
+  if(state!=='running') {
+    const {unstartedCommandReceipt}=await import('../src/orchestration/operation-recovery.ts');
+    const matches=(change:Partial<typeof stored>)=>unstartedCommandReceipt({...stored,...change},target,workspace,run.operations![0],native);
+    assert.equal(matches({}),true);
+    for(const result of [{generation:2},{operationId:id('op')},{resource:{...resource,path:root}},
+        {processGate:{targetId:target.id,workspace:'.'}},{result:{...stored.result!,exitCode:1}}])
+      assert.equal(matches(result),false);
+  }
   conversation.messages.push({id:id('msg'),role:'assistant',runId:run.id,createdAt:now(),status:'error',text:'Prior notes',
       actions:[{id:key,title:'run_command',kind:'command',status:'uncertain'}]});
   host.store.put('conversation',conversation);
   host.store.put('run',run);
   await host.checkInterruptedOperations([run]);
-  assert.equal(journal.get(key)?.state,'running');
+  assert.equal(journal.get(key)?.state,state);
+  assert.equal(host.store.require<Run>('run',run.id).operations?.[0].state,'uncertain');
   await assert.rejects(host.assertWorkspaceWritable(project),errorCode('RESOURCE_QUARANTINED'));
-  journal.db.prepare('UPDATE receipts SET body=? WHERE operation_id=?').run(JSON.stringify({...receipt,runnerPid:2_147_483_647}),key);
-  await host.checkInterruptedOperations([run]);
+  const save=journal.db.prepare('UPDATE receipts SET body=? WHERE operation_id=?');
+  const dead={...stored,runnerPid:2_147_483_647};
+  if(state!=='running') {
+    // A contradictory launch history overrides a prelaunch result, even if the child has exited.
+    save.run(JSON.stringify({...dead,processes:[{pid:2_147_483_646,startedAt:stored.startedAt,closedAt:stored.finishedAt}]}),key);
+    await host.checkInterruptedOperations([run]);
+    assert.equal(journal.get(key)?.reconciliation,undefined);
+    await assert.rejects(host.assertWorkspaceWritable(project),errorCode('RESOURCE_QUARANTINED'));
+  }
+  save.run(JSON.stringify(dead),key);
+  // A delayed prelaunch receipt can be picked up on the next write, without a restart.
+  if (state==='failed') await host.assertWorkspaceWritable(project);
+  else await host.checkInterruptedOperations([run]);
   const observed=host.store.require<Run>('run',run.id);
   assert.equal(journal.get(key)?.reconciliation?.outcome,'not_applied');
+  assert.deepEqual(journal.get(key)?.result,stored.result);
+  assert.deepEqual(journal.get(key)?.processes,[]);
   assert.equal(observed.operations?.[0].reconciliation?.outcome,'not_applied');
   assert.equal(observed.status,'cancelled');
   assert.equal(observed.errorCode,undefined);

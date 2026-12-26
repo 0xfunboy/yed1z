@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { workspaceActionResult } from './workspace-tool-trace.ts';
 import { lstat } from 'node:fs/promises';
 import { Workspace } from '../execution/workspace.ts';
@@ -44,6 +45,51 @@ export function needsOperationCheck(op:RunOperation) {
         op.remoteOperationId===op.id && !!op.resource;
 }
 
+const commandInspector='system:command-inspector';
+const noLaunchNote='Il server ha registrato il rifiuto o un errore di preparazione prima di avviare il comando.';
+
+// A terminal denial can reach the durable journal just before SSH disconnects.
+// The older inspect_process protocol only covers a missing result or a confirmed
+// stop. Read the original receipt, then let its runner check liveness under the
+// generation fence. A failed exit, an empty transcript or stderr is not proof.
+export function unstartedCommandReceipt(r:RunnerReceipt|undefined, target:ExecutionTarget, workspace:string,
+    op:RunOperation,native:boolean):r is RunnerReceipt {
+    const gate={targetId:target.id,workspace,...(native && {nativeServer:true})};
+    if (!r || r.protocol!==2 || r.operationId!==op.id || op.remoteOperationId!==op.id ||
+        r.generation!==(target.runnerGeneration??1) || !/^[a-f0-9]{64}$/u.test(r.requestDigest) ||
+        !op.resource || op.resource.machineId!==target.resourceMachineId || !isDeepStrictEqual(r.resource,op.resource) ||
+        !isDeepStrictEqual(r.processGate,gate) || !r.processIdentity || !Number.isSafeInteger(r.runnerPid) || r.runnerPid<=0 ||
+        !r.finishedAt || !(Date.parse(r.startedAt)<=Date.parse(r.finishedAt)) || r.error || r.stopVerifiedAt ||
+        r.serviceDigest || r.downloadScope || !isDeepStrictEqual(r.steps,[]) || !isDeepStrictEqual(r.processes,[])) return false;
+    const result=r.result;
+    if (!result || result.ok!==false || typeof result.output!=='string' || !isDeepStrictEqual(result.evidence,[]) ||
+        result.exitCode!==undefined || result.changedFiles!==undefined) return false;
+    if (r.state==='denied') return result.denied===true && result.data===undefined;
+    return r.state==='failed' && !result.denied &&
+        ['preparation_failed','executable_unavailable','workspace_limit'].some(reason=>
+            isDeepStrictEqual(result.data,{notStarted:true,reason}));
+}
+
+async function confirmUnstartedCommand(target:ExecutionTarget,workspace:string,op:RunOperation,native:boolean,
+    signal:AbortSignal,current:()=>boolean) {
+    if (!current() || op.evidenceId) return false;
+    const request={target,workspace,signal,approve:async()=>false};
+    const read=await execute({...request,operation:{kind:'receipt',operationId:op.id}});
+    const original=read.data as RunnerReceipt|undefined;
+    if (!read.ok || !unstartedCommandReceipt(original,target,workspace,op,native) || !current()) return false;
+    const decision={actorId:commandInspector,outcome:'not_applied' as const,executorStopped:true as const,note:noLaunchNote};
+    const confirmed=(receipt:RunnerReceipt)=>{
+        const {decidedAt,...fields}=receipt.reconciliation??{};
+        return !!decidedAt && Date.parse(decidedAt)>=Date.parse(receipt.finishedAt!) && isDeepStrictEqual(fields,decision);
+    };
+    // A restart between the two journal commits must not overwrite an operator's decision.
+    if (original.reconciliation) return confirmed(original);
+    const response=await execute({...request,operation:{kind:'reconcile_receipt',operationId:op.id,...decision}});
+    const final=response.data as RunnerReceipt|undefined;
+    if (!response.ok || !unstartedCommandReceipt(final,target,workspace,op,native) || !confirmed(final)) return false;
+    return isDeepStrictEqual(final,{...original,updatedAt:final.updatedAt,reconciliation:final.reconciliation});
+}
+
 export async function inspectStoppedCommand(host:Orchestrator,run:Run,op:RunOperation,signal:AbortSignal) {
     if (run.mode!=='chat' || op.kind!=='command' || !needsOperationCheck(op) || host.active.has(run.id) || !op.resource) return;
     const authorized=()=>{
@@ -65,7 +111,22 @@ export async function inspectStoppedCommand(host:Orchestrator,run:Run,op:RunOper
     const {target,workspace}=scope;
     if ((await canonicalWorkspaceResource(target,workspace)).path!==op.resource.path) return;
     const check=await inspectRemoteProcess(target,workspace,op.id,signal);
-    if (!check || !authorized() || signal.aborted || host.active.has(run.id)) return;
+    const current=()=>{
+        if(signal.aborted || host.active.has(run.id))return false;
+        const latest=host.store.require<Run>('run',run.id);
+        const same=latest.operations?.find(item=>item.id===op.id);
+        return latest.ownerId===run.ownerId && latest.projectId===run.projectId && latest.conversationId===run.conversationId &&
+            latest.spec?.targetId===target.id && same?.kind==='command' && needsOperationCheck(same) &&
+            same.taskId===op.taskId && same.executionWorkspace===op.executionWorkspace && same.digest===op.digest &&
+            same.evidenceId===op.evidenceId && isDeepStrictEqual(same.resource,op.resource) &&
+            authorized()?.target===target;
+    };
+    if (!authorized() || signal.aborted || host.active.has(run.id)) return;
+    if (!check) {
+        if (await confirmUnstartedCommand(target,workspace,op,run.fullAccess?.serverExecution==='native-v1',signal,current) && current())
+            record(host,run,op,signal,{outcome:'not_applied',actorId:commandInspector,note:noLaunchNote},false);
+        return;
+    }
     if (!check.notStarted) {
         const latest=host.store.require<Run>('run',run.id);
         const operation=latest.operations?.find(o=>o.id===op.id);

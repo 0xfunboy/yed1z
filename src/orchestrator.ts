@@ -31,7 +31,7 @@ import type { Config } from './config.ts';
 import { Catalog } from './catalog.ts';
 import { Store } from './store.ts';
 import { Knowledge } from './knowledge.ts';
-import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource } from './resource-quarantine.ts';
+import { workspaceEffects, assertWorkspaceNotQuarantined, canonicalWorkspaceResource, WorkspaceQuarantinedError } from './resource-quarantine.ts';
 import { editorTargetId, type EditorWorkspaces } from './editor-workspaces.ts';
 import { Scheduler } from './scheduler.ts';
 import { compatibleModelProfile, RouteRouter } from './routing.ts';
@@ -691,12 +691,12 @@ export class Orchestrator {
     }
     private readonly checkingOperations=new Set<string>();
     readonly inspectionShutdown=new AbortController();
-    async checkInterruptedOperations(runs:Run[]):Promise<void> {
+    async checkInterruptedOperations(runs:Run[],onlyOperationId?:string):Promise<void> {
         for (const run of runs) {
             if (run.mode!=='chat' || this.active.has(run.id)) continue;
             for (const op of run.operations?.filter(needsOperationCheck) ?? []) {
                 if (this.inspectionShutdown.signal.aborted) return;
-                if (this.checkingOperations.has(op.id)) continue;
+                if ((onlyOperationId && onlyOperationId!==op.id) || this.checkingOperations.has(op.id)) continue;
                 this.checkingOperations.add(op.id);
                 try {
                     const command=op.kind==='command';
@@ -723,9 +723,28 @@ export class Orchestrator {
         }));
     }
     async assertWorkspaceWritable(project: Project): Promise<void> {
-        const runs = this.store.all<Run>('run');
-        try { await assertWorkspaceNotQuarantined(this.target(project), project.workspace, runs, id => this.config.targets.find(target => target.id === id), workspaceEffects(this.store)); }
-        catch (error) { if ((error as { code?: string }).code === 'RESOURCE_QUARANTINED') throw new AppError(409, 'RESOURCE_QUARANTINED', (error as Error).message); throw error; }
+        const verify=(runs:Run[])=>assertWorkspaceNotQuarantined(this.target(project),project.workspace,runs,
+            id=>this.config.targets.find(target=>target.id===id),workspaceEffects(this.store));
+        const runs=this.store.all<Run>('run');
+        try { await verify(runs); }
+        catch (error) {
+            if (!(error instanceof WorkspaceQuarantinedError)) throw error;
+            // A final SSH receipt may arrive after turn settlement. Inspect just
+            // this command once, then rerun the entire admission check on fresh data.
+            const [blocker]=error.blockers;
+            const prior=error.blockers.length===1 && blocker.targetId===project.targetId && blocker.operationIds.length===1
+                ? runs.find(r=>r.id===blocker.runId && r.mode==='chat' && r.projectId===project.id && r.ownerId===project.ownerId)
+                : undefined;
+            const op=prior?.operations?.find(o=>o.id===blocker.operationIds[0] && o.kind==='command' && needsOperationCheck(o));
+            if (prior && op && !this.active.has(prior.id)) {
+                await this.checkInterruptedOperations([prior],op.id);
+                try { return await verify(this.store.all<Run>('run')); }
+                catch (remaining) {
+                    if (!(remaining instanceof WorkspaceQuarantinedError)) throw remaining;
+                }
+            }
+            throw new AppError(409,'RESOURCE_QUARANTINED',error.message);
+        }
     }
     async captureResource(project: Project, run: Run): Promise<void> {
         if (!run.spec) return;
@@ -1882,7 +1901,10 @@ export class Orchestrator {
             return true;
         }
         if (run.background && operation && call) return this.parkedApproval(run, task, a, signal, operation, call);
-        return this.approval(run, task, a.kind, installation ? 'Conferma installazione · '+a.title : a.title, a.detail, signal, operation, a.digest, wait);
+        const accepted=await this.approval(run, task, a.kind, installation ? 'Conferma installazione · '+a.title : a.title, a.detail, signal, operation, a.digest, wait);
+        // The native grant can expire while the prompt is open. Send an explicit
+        // denial so the SSH runner can close its receipt before the write fence.
+        return accepted && (!directServer || nativeServerTurn(this.store,run,task,a.targetId));
     }
     approvedToolCall(run:Run,task:AgentTask): {approval:Approval;call:ToolCall}|undefined {
         if (!run.background) return;

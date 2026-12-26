@@ -29,7 +29,7 @@ import { chatModelDirectory, chatModelPrompt, modelListTool } from './chat-model
 import { bindChildCommand, canSelectCommandFolder, childCommandInstructions, childCommandTool } from './child-command.ts';
 import { modelDestination, modelStoragePrompt, storageAction, withModelDestination } from './model-storage.ts';
 import { canRelayImages, generateChatAsset, mediaInputs, mediaInstructions, mediaProposal, mediaTools } from './chat-media.ts';
-import { executableUnavailable, hostLimitation, missingProgramMessage, needsInstallationApproval, recoveryFeedback, recoveryPolicy, unavailableToolHint } from './tool-recovery.ts';
+import { executableUnavailable, hostLimitation, missingProgramMessage, needsInstallationApproval, quarantineFeedback, recoveryFeedback, recoveryPolicy, unavailableToolHint } from './tool-recovery.ts';
 import { inventoryInstructions, inventoryTool, modelInventory } from './model-inventory.ts';
 import { hostToolInstructions, infrastructureInventory, infrastructureTools, isInfrastructureTool, requestedDiagnostics } from './infrastructure-tools.ts';
 import { CHAT_OUTPUT_LIMIT, DEFAULT_CONTEXT_WINDOW, promptTokenBudget } from '../shared/context-budget.ts';
@@ -2410,6 +2410,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 };
                 const dispatch=async()=>{
                     let resultTool: ExecutionResult;
+                    let quarantine: ReturnType<typeof quarantineFeedback>;
                     let releaseStorage: (()=>void) | undefined;
                     try {
                         if (storageError) throw storageError;
@@ -2521,6 +2522,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                             if (isChat) Object.assign(action, toolExcerpt(safeError(error)));
                             throw uncertainCodes.has(code) ? error : new AppError(409, 'EXECUTION_UNCERTAIN', safeError(error));
                         }
+                        if (operation) quarantine=quarantineFeedback(error,tools);
                         resultTool = { ok: false, denied:notStarted, output: beforeConsent
                             ? 'Collegamento SSH interrotto prima della conferma al server. Download non avviato.'
                             : safeError(error), evidence: [] };
@@ -2652,7 +2654,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     replyToAction({ ok: resultTool.ok, status:action.status, action:preparedAction.provenance,
                         ...(approvalExpired
                             ? {instruction:'The approval window expired without a user decision. No action ran. Do not retry it or bypass approval. Continue independent work only and report that a new request is needed.'}
-                            : recoveryFeedback(call.name,resultTool,!!nativeShell,directServer)),
+                            : quarantine ?? recoveryFeedback(call.name,resultTool,!!nativeShell,directServer)),
                         ...(observedFile && !resultTool.ok && {instruction:'Hash mismatch. Report the observed digest and preserve this file. Never overwrite it without authorization.'}),
                         ...(inspectingFiles && !observedFile && {instruction:'This read is not evidence. Use verified results for independent parts and report any gaps. If a necessary file is missing, use only authorized paths relative to ".". Never traverse ".." or retry a denied operation.'}),
                         ...(stopped && {...(stopped.sandboxStopConfirmed ? {sandboxStopConfirmed:true} : {nativeStopConfirmed:true}),timedOut:stopped.timedOut,cancelled:stopped.cancelled,
