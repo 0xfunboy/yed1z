@@ -1656,7 +1656,7 @@ function builtInLocalReasoning(provider, model2) {
     return { supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh"], reasoningEffortFormat: "template" };
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/checks.js
+// node_modules/@earendil-works/pi-schema/dist/checks.js
 var ALWAYS = () => true;
 var NEVER = () => false;
 var IS_STRING = (v) => typeof v === "string";
@@ -2162,7 +2162,7 @@ function deepEqual(a, b) {
   return true;
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/resolver.js
+// node_modules/@earendil-works/pi-schema/dist/resolver.js
 var DEFAULT_BASE = "https://json-schema.invalid/root.json";
 var Resolver = class {
   draft;
@@ -2355,7 +2355,7 @@ function documentOf(uri) {
   return hash2 < 0 ? uri : uri.slice(0, hash2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/shared.js
+// node_modules/@earendil-works/pi-schema/dist/shared.js
 function sharedRegex(source2) {
   const hit = regexes.get(source2)?.deref();
   if (hit !== void 0)
@@ -2376,7 +2376,7 @@ var regexCleanup = new FinalizationRegistry((source2) => {
     regexes.delete(source2);
 });
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/coerce.js
+// node_modules/@earendil-works/pi-schema/dist/coerce.js
 var Coercer = class {
   c;
   schema;
@@ -2933,7 +2933,7 @@ function isPlainObject(value2) {
   return typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/annotations.js
+// node_modules/@earendil-works/pi-schema/dist/annotations.js
 function newAnnotations() {
   return { props: null, allProps: false, items: 0, allItems: false, indexes: null };
 }
@@ -3110,7 +3110,7 @@ function unevaluatedItems(check3) {
   };
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/compiler.js
+// node_modules/@earendil-works/pi-schema/dist/compiler.js
 var RESTART = /* @__PURE__ */ Symbol("restart");
 var Compiler = class {
   r;
@@ -3621,7 +3621,7 @@ function entries(value2) {
   return isSchemaObject(value2) ? Object.entries(value2) : [];
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/explain.js
+// node_modules/@earendil-works/pi-schema/dist/explain.js
 var Explainer = class {
   c;
   schema;
@@ -3992,7 +3992,7 @@ function typeName(v) {
   return typeof v;
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/validator.js
+// node_modules/@earendil-works/pi-schema/dist/validator.js
 function compile(schema, options = NO_OPTIONS) {
   const check3 = compileCheck(schema, options);
   return options.coerce === true ? new CoercingValidator(schema, options, check3) : new Validator(schema, options, check3);
@@ -4063,7 +4063,7 @@ function compiler(schema, options) {
   }
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/date.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/date.js
 var DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
 function IsLeapYear(year) {
@@ -4079,7 +4079,7 @@ function IsDate(value2) {
   return month >= 1 && month <= 12 && day >= 1 && day <= (month === 2 && IsLeapYear(year) ? 29 : DAYS[month]);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/time.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/time.js
 var TIME = /^(\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:([Zz])|([+-])(\d\d):(\d\d))?$/;
 function IsTime(value2, strictTimeZone = true) {
   const matches = TIME.exec(value2);
@@ -4107,25 +4107,25 @@ function IsTime(value2, strictTimeZone = true) {
   return (totalUtcMin % 1440 + 1440) % 1440 === 1439;
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/date_time.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/date_time.js
 function IsDateTime(value2) {
   const dateTime = value2.split(/T/i);
   return dateTime.length === 2 && IsDate(dateTime[0]) && IsTime(dateTime[1]);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/duration.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/duration.js
 var Duration = /^P((\d+Y(\d+M(\d+D)?)?|\d+M(\d+D)?|\d+D)(T(\d+H(\d+M(\d+S)?)?|\d+M(\d+S)?|\d+S))?|T(\d+H(\d+M(\d+S)?)?|\d+M(\d+S)?|\d+S)|\d+W)$/;
 function IsDuration(value2) {
   return Duration.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/email.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/email.js
 var Email = /^(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|"(?:[^"\\]|\\[\x20-\x7e])*")@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[(?:IPv6:[a-f0-9:]+|(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3})\])$/i;
 function IsEmail(value2) {
   return Email.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/pattern/pattern.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/pattern/pattern.js
 var RE_RULE_HYPHEN_PLACEMENT = /^(?!-).*(?<!-)$/;
 var RE_RULE_NOT_RESERVED_ACE = /^(?!..--)/;
 var RE_ASCII_LDH = /^[a-zA-Z0-9-]*$/;
@@ -4162,12 +4162,12 @@ var RE_PERMITTED_CATEGORY = new RegExp([
   RE_PVALID_EXCEPTIONS
 ].map((regexp) => regexp.source).join("|"), "u");
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/label/ascii.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/label/ascii.js
 function IsAsciiLabel(value2) {
   return RE_RULE_HYPHEN_PLACEMENT.test(value2) && RE_RULE_NOT_RESERVED_ACE.test(value2) && RE_ASCII_LDH.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/format/puny.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/format/puny.js
 var PUNYCODE_BASE = 36;
 var PUNYCODE_TMIN = 1;
 var PUNYCODE_TMAX = 26;
@@ -4283,7 +4283,7 @@ function Encode(input) {
   return result2.join("");
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/format/bidi.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/format/bidi.js
 var RE_RTL_ALLOWED = /^(?:R|AL|AN|EN|ES|CS|ET|ON|BN|NSM)$/;
 var RE_LTR_ALLOWED = /^(?:L|EN|ES|CS|ET|ON|BN|NSM)$/;
 var RE_RTL_CLASSES = /^(?:R|AL|AN)$/;
@@ -4338,7 +4338,7 @@ function SatisfiesBidiRule(value2) {
   return true;
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/label/unicode.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/label/unicode.js
 function ExceedsMaxALabelLength(value2) {
   return RE_NON_ASCII.test(value2) && Encode(value2).length + 4 > 63;
 }
@@ -4404,7 +4404,7 @@ function IsUnicodeLabel(value2) {
   return true;
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/label/puny.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/label/puny.js
 function IsPunyLabel(value2) {
   if (!IsAcePrefixed(value2))
     return false;
@@ -4421,7 +4421,7 @@ function IsPunyLabel(value2) {
   }
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/hostname.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/hostname.js
 function IsValidLabelLength(value2) {
   return value2.length > 0 && value2.length <= 63;
 }
@@ -4436,7 +4436,7 @@ function IsHostname(value2) {
   return value2.split(".").every((label3) => IsLabel(label3));
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/idn-hostname.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idna/idn-hostname.js
 function IsValidLabelLength2(value2) {
   return value2.length > 0 && value2.length <= 63;
 }
@@ -4457,35 +4457,35 @@ function IsIdnHostname(value2) {
   return labels.every((label3) => IsLabel2(label3) && (!hasBidiChars || SatisfiesBidiRule(label3)));
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/hostname.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/hostname.js
 function IsHostname2(value2) {
   return IsHostname(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idn_email.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idn_email.js
 var IdnEmail = /^(?:[A-Za-z0-9!#$%&'*+/=?^_`{|}~\u{0080}-\u{10FFFF}-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~\u{0080}-\u{10FFFF}-]+)*|"(?:[^"\\]|\\.)*")@[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62})(?<!-)(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62})(?<!-))*$/iu;
 function IsIdnEmail(value2) {
   return IdnEmail.test(value2.normalize("NFC"));
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/idn_hostname.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/idn_hostname.js
 function IsIdnHostname2(value2) {
   return IsIdnHostname(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/ipv4.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/ipv4.js
 var IPv4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 function IsIPv4(value2) {
   return IPv4.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/ipv6.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/ipv6.js
 var IPv6 = /^(?:(?:(?:[0-9a-f]{1,4}:){6}|::(?:[0-9a-f]{1,4}:){5}|(?:[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){4}|(?:(?:[0-9a-f]{1,4}:)?[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){3}|(?:(?:[0-9a-f]{1,4}:){0,2}[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){2}|(?:(?:[0-9a-f]{1,4}:){0,3}[0-9a-f]{1,4})?::[0-9a-f]{1,4}:|(?:(?:[0-9a-f]{1,4}:){0,4}[0-9a-f]{1,4})?::)(?:[0-9a-f]{1,4}:[0-9a-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[0-9a-f]{1,4}:){0,5}[0-9a-f]{1,4})?::[0-9a-f]{1,4}|(?:(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})?::)$/i;
 function IsIPv6(value2) {
   return IPv6.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/iri.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/iri.js
 var IpvFutureMatchMaxLength = 2048;
 var IpvFutureMatch = /\[[vV][0-9a-fA-F]+\.[^\]]+\]/;
 var InvalidIriChars = /[\x00-\x20<>^`{|}\\]/;
@@ -4501,26 +4501,26 @@ function IsIri(value2) {
   return URL.canParse(NarrowIpvFuture(value2));
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/iri_reference.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/iri_reference.js
 var InvalidIriChars2 = /[\x00-\x20\x7F\\]|%(?![0-9a-fA-F]{2})/;
 var MalformedScheme = /^[a-zA-Z][a-zA-Z0-9+\-.]*\/\//;
 function IsIriReference(value2) {
   return !InvalidIriChars2.test(value2) && !MalformedScheme.test(value2) && URL.canParse(value2, "http://example.com");
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/json_pointer.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/json_pointer.js
 var JsonPointer = /^(?:\/(?:[^~/]|~0|~1)*)*$/;
 function IsJsonPointer(value2) {
   return JsonPointer.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/json_pointer_uri_fragment.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/json_pointer_uri_fragment.js
 var JsonPointerUriFragment = /^#(?:\/(?:[a-z0-9_\-.!$&'()*+,;:=@]|%[0-9a-f]{2}|~0|~1)*)*$/i;
 function IsJsonPointerUriFragment(value2) {
   return JsonPointerUriFragment.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/regex.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/regex.js
 function IsRegex(value2) {
   try {
     new RegExp(value2, "u");
@@ -4530,42 +4530,42 @@ function IsRegex(value2) {
   }
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/relative_json_pointer.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/relative_json_pointer.js
 var RelativeJsonPointer = /^(?:0|[1-9][0-9]*)(?:#|(?:\/(?:[^~/]|~0|~1)*)*)$/;
 function IsRelativeJsonPointer(value2) {
   return RelativeJsonPointer.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/uri.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/uri.js
 var Uri = /^[a-z][a-z0-9+\-.]*:(?:\/\/(?:(?:[-a-z0-9._~!$&'()*+,;=:]|%[0-9a-f]{2})*@)?(?:\[(?:(?:(?:[\da-f]{1,4}:){6}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::(?:[\da-f]{1,4}:){5}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:[\da-f]{1,4})?::(?:[\da-f]{1,4}:){4}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,1}[\da-f]{1,4})?::(?:[\da-f]{1,4}:){3}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,2}[\da-f]{1,4})?::(?:[\da-f]{1,4}:){2}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,3}[\da-f]{1,4})?::[\da-f]{1,4}:(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,4}[\da-f]{1,4})?::(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,5}[\da-f]{1,4})?::[\da-f]{1,4}|(?:(?:[\da-f]{1,4}:){0,6}[\da-f]{1,4})?::)|v[0-9a-f]+\.[-a-z0-9._~!$&'()*+,;=:]+)\]|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|(?:[-a-z0-9._~!$&'()*+,;=]|%[0-9a-f]{2})*)(?::\d*)?(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*|\/(?:(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?|(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?(?:\?(?:[-a-z0-9._~!$&'()*+,;=:@/?]|%[0-9a-f]{2})*)?(?:#(?:[-a-z0-9._~!$&'()*+,;=:@/?]|%[0-9a-f]{2})*)?$/i;
 function IsUri(value2) {
   return Uri.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/uri_reference.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/uri_reference.js
 var UriReference = /^(?:[a-z][a-z0-9+\-.]*:(?:\/\/(?:(?:[-a-z0-9._~!$&'()*+,;=:]|%[0-9a-f]{2})*@)?(?:\[(?:(?:(?:[\da-f]{1,4}:){6}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::(?:[\da-f]{1,4}:){5}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:[\da-f]{1,4})?::(?:[\da-f]{1,4}:){4}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,1}[\da-f]{1,4})?::(?:[\da-f]{1,4}:){3}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,2}[\da-f]{1,4})?::(?:[\da-f]{1,4}:){2}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,3}[\da-f]{1,4})?::[\da-f]{1,4}:(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,4}[\da-f]{1,4})?::(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,5}[\da-f]{1,4})?::[\da-f]{1,4}|(?:(?:[\da-f]{1,4}:){0,6}[\da-f]{1,4})?::)|v[0-9a-f]+\.[-a-z0-9._~!$&'()*+,;=:]+)\]|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|(?:[-a-z0-9._~!$&'()*+,;=]|%[0-9a-f]{2})*)(?::\d*)?(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*|\/(?:(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?|(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?|(?:\/\/(?:(?:[-a-z0-9._~!$&'()*+,;=:]|%[0-9a-f]{2})*@)?(?:\[(?:(?:(?:[\da-f]{1,4}:){6}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::(?:[\da-f]{1,4}:){5}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:[\da-f]{1,4})?::(?:[\da-f]{1,4}:){4}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,1}[\da-f]{1,4})?::(?:[\da-f]{1,4}:){3}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,2}[\da-f]{1,4})?::(?:[\da-f]{1,4}:){2}(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,3}[\da-f]{1,4})?::[\da-f]{1,4}:(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,4}[\da-f]{1,4})?::(?:[\da-f]{1,4}:[\da-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(?:(?:[\da-f]{1,4}:){0,5}[\da-f]{1,4})?::[\da-f]{1,4}|(?:(?:[\da-f]{1,4}:){0,6}[\da-f]{1,4})?::)|v[0-9a-f]+\.[-a-z0-9._~!$&'()*+,;=:]+)\]|(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|(?:[-a-z0-9._~!$&'()*+,;=]|%[0-9a-f]{2})*)(?::\d*)?(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*|\/(?:(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?|(?:[-a-z0-9._~!$&'()*+,;=@]|%[0-9a-f]{2})+(?:\/(?:[-a-z0-9._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?)(?:\?(?:[-a-z0-9._~!$&'()*+,;=:@/?]|%[0-9a-f]{2})*)?(?:#(?:[-a-z0-9._~!$&'()*+,;=:@/?]|%[0-9a-f]{2})*)?$/i;
 function IsUriReference(value2) {
   return UriReference.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/uri_template.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/uri_template.js
 var UriTemplate = /^(?:(?:[^\x00-\x20"<>%\\^`{|}\x7f]|%[0-9a-f]{2})|\{[+#./;?&=,!@|]?(?:[a-z0-9_]|%[0-9a-f]{2})+(?:\.(?:[a-z0-9_]|%[0-9a-f]{2})+)*(?::[1-9]\d{0,3}|\*)?(?:,(?:[a-z0-9_]|%[0-9a-f]{2})+(?:\.(?:[a-z0-9_]|%[0-9a-f]{2})+)*(?::[1-9]\d{0,3}|\*)?)*\})*$/i;
 function IsUriTemplate(value2) {
   return UriTemplate.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/url.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/url.js
 function IsUrl(value2) {
   return URL.canParse(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/typebox/uuid.js
+// node_modules/@earendil-works/pi-schema/dist/formats/typebox/uuid.js
 var Uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 function IsUuid(value2) {
   return Uuid.test(value2);
 }
 
-// ../gateway/node_modules/@earendil-works/pi-schema/dist/formats/index.js
+// node_modules/@earendil-works/pi-schema/dist/formats/index.js
 var formats = Object.freeze({
   date: IsDate,
   "date-time": IsDateTime,
@@ -7236,7 +7236,7 @@ function codexIncludedUsage(accountRead, limits, extraCreditsAuthorized = false)
 // package.json
 var package_default = {
   name: "yed1z-command",
-  version: "1.0.0-rc.7",
+  version: "1.0.0-rc.8",
   private: true,
   type: "module",
   description: "Distributed agent control room: one coordinator, many inference and execution nodes",

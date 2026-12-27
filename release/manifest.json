@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "version": "1.0.0-rc.7",
+  "version": "1.0.0-rc.8",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
   "inputVersion": "1.0.0-rc.6",
@@ -17,19 +17,19 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T16:03:45.057+00:00",
-  "revision": "31b8575279e47c80034b669ae84a426d94d025ba",
-  "qualificationRevision": "31b8575279e47c80034b669ae84a426d94d025ba",
-  "sourceRevision": "31b8575279e47c80034b669ae84a426d94d025ba",
-  "sourceTree": "a946262d6230c8300e9e6163d1d91c6289a36057",
+  "generatedAt": "2026-12-27T16:07:42.435+00:00",
+  "revision": "bdc70d8683361632e919d849f5eefb630deb17a4",
+  "qualificationRevision": "bdc70d8683361632e919d849f5eefb630deb17a4",
+  "sourceRevision": "bdc70d8683361632e919d849f5eefb630deb17a4",
+  "sourceTree": "2a39310264de841445e53eb50df029d3f10002d9",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+  "runtimeArtifactDigest": "18fd1eadfd8f5db48dd10ea30558f99077ac09ad718fec21cb0754202e639f84",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
-  "vsix": "artifacts/yed1z-1.0.0-rc.7.vsix",
-  "vsixSha256": "60e3322ad5730ea4d5e3f663e8f02c9393be4bb1826adc9f2c61ffc1808dcf8b",
-  "vsixBytes": 2094811,
+  "vsix": "artifacts/yed1z-1.0.0-rc.8.vsix",
+  "vsixSha256": "69c9c3ec4876ee85d4009629319ae2a6ee957cda4462addd36952a6641495070",
+  "vsixBytes": 2094789,
   "validation": {
     "tests": {
       "tests": 2659,
@@ -41,36 +41,36 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-explorer-uploads-2026-12-27/validation.json"
+    "detail": "release/evidence/yed1z-explorer-release-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
-    "previousLiveDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "previousLiveDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "31b8575279e47c80034b669ae84a426d94d025ba",
+    "head": "bdc70d8683361632e919d849f5eefb630deb17a4",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-explorer-uploads-2026-12-27/validation.json"
+    "release/evidence/yed1z-explorer-release-2026-12-27/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-explorer-uploads-2026-12-27",
+  "evidenceDirectory": "release/evidence/yed1z-explorer-release-2026-12-27",
   "operationalIncrement": "Upload files from Explorer and honor Full Access for common project searches",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-explorer-uploads-2026-12-27/validation.json",
+  "verification": "release/evidence/yed1z-explorer-release-2026-12-27/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
-    "runtimeArtifactDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
-    "vsixSha256": "e736c52ff2ebe96f49c2125371a59f8e8020b6822e398c281a5a551c8bf3df93",
-    "evidence": "release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json"
+    "sourceRevision": "31b8575279e47c80034b669ae84a426d94d025ba",
+    "runtimeArtifactDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "vsixSha256": "60e3322ad5730ea4d5e3f663e8f02c9393be4bb1826adc9f2c61ffc1808dcf8b",
+    "evidence": "release/evidence/yed1z-explorer-uploads-2026-12-27/validation.json"
   },
   "limits": [
     "Each upload creates one new file of up to 5 MiB. The destination must support exclusive publication through hard links. Existing files are preserved.",
@@ -121,10 +121,9 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "31b8575279e47c80034b669ae84a426d94d025ba",
-    "status": "pending",
-    "runtimeArtifactDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
-    "commit": "4f7b8d908646530e6589566838bbcbbb927628cf"
+    "sourceCommit": "bdc70d8683361632e919d849f5eefb630deb17a4",
+    "status": "local",
+    "runtimeArtifactDigest": "18fd1eadfd8f5db48dd10ea30558f99077ac09ad718fec21cb0754202e639f84"
   },
   "ci": {
     "status": "not-run"

@@ -253,9 +253,9 @@ var init_local_telemetry = __esm({
   }
 });
 
-// ../gateway/node_modules/pend/index.js
+// node_modules/pend/index.js
 var require_pend = __commonJS({
-  "../gateway/node_modules/pend/index.js"(exports2, module2) {
+  "node_modules/pend/index.js"(exports2, module2) {
     module2.exports = Pend;
     function Pend() {
       this.pending = 0;
@@ -308,9 +308,9 @@ var require_pend = __commonJS({
   }
 });
 
-// ../gateway/node_modules/yauzl/fd-slicer.js
+// node_modules/yauzl/fd-slicer.js
 var require_fd_slicer = __commonJS({
-  "../gateway/node_modules/yauzl/fd-slicer.js"(exports2) {
+  "node_modules/yauzl/fd-slicer.js"(exports2) {
     var fs2 = require("fs");
     var util = require("util");
     var stream = require("stream");
@@ -465,9 +465,9 @@ var require_fd_slicer = __commonJS({
   }
 });
 
-// ../gateway/node_modules/yauzl/crc32.js
+// node_modules/yauzl/crc32.js
 var require_crc32 = __commonJS({
-  "../gateway/node_modules/yauzl/crc32.js"(exports2, module2) {
+  "node_modules/yauzl/crc32.js"(exports2, module2) {
     var CRC_TABLE = new Int32Array([
       0,
       1996959894,
@@ -737,9 +737,9 @@ var require_crc32 = __commonJS({
   }
 });
 
-// ../gateway/node_modules/yauzl/index.js
+// node_modules/yauzl/index.js
 var require_yauzl = __commonJS({
-  "../gateway/node_modules/yauzl/index.js"(exports2) {
+  "node_modules/yauzl/index.js"(exports2) {
     var fs2 = require("fs");
     var zlib = require("zlib");
     var fd_slicer = require_fd_slicer();

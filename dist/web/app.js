@@ -4896,7 +4896,7 @@
     }
   }
 
-  // ../gateway/node_modules/marked/lib/marked.esm.js
+  // node_modules/marked/lib/marked.esm.js
   function G() {
     return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
   }

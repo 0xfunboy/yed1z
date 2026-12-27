@@ -1,4 +1,9 @@
-# YED1Z Control Room 1.0.0-rc.7 team handoff
+# YED1Z Control Room 1.0.0-rc.8 team handoff
+
+## Reproducible Explorer release, 27 December 2026
+
+Use RC8 for Explorer uploads and Full Access. The [release checks](release/evidence/yed1z-explorer-release-2026-12-27/validation.json) cover source `bdc70d868336` and runtime `18fd1eadfd8f`. RC7 embedded dependency paths from a linked installation. RC8 preserves logical module paths so a fresh install and a shared dependency directory produce identical archives. The SSH runner is byte-identical to the one introduced with RC7. Keep its journal and generation.
+
 
 ## Explorer uploads and Full Access, 27 December 2026
 
