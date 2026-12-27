@@ -175,13 +175,15 @@ export function conversationPage(store: Store, user: User, options: {
         nextCursor: hasMore && last ? Buffer.from(JSON.stringify([...scope, String(last.created), String(last.id)])).toString('base64url') : null };
 }
 
-export function messagePage(store: Store, user: User, id: string, cursor: string | null): Conversation {
+export function messagePage(store: Store, user: User, id: string, cursor: string | null, limit = MESSAGE_PAGE_SIZE): Conversation {
     if (cursor !== null) assert(/^\d{1,10}$/.test(cursor), 400,'CURSOR','Cursore dei messaggi non valido.');
+    assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= MESSAGE_PAGE_SIZE, 400,'CHAT_LIMIT','Dimensione della pagina non valida.');
     const row = store.db.prepare('SELECT '+summary+' '+visible+' AND c.id=?').get(...args(store,user),id);
     assert(row,404,'NOT_FOUND','Conversazione non disponibile.');
     const chat = metadata(row, user), total = chat.messageWindow!.total;
     const end = cursor === null ? total : Math.min(Number(cursor), total);
-    const start = Math.max(0,end-MESSAGE_PAGE_SIZE);
+    // A previous response may have stopped at the byte ceiling partway through a page.
+    const start = Math.max(0,end-limit);
     const query = store.db.prepare(`SELECT m.value AS message FROM entities c, json_each(c.data,'$.messages') m
         WHERE c.id=? AND m.key>=? AND m.key<? ORDER BY m.key DESC`);
     let bytes = 0;

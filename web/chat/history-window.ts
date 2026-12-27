@@ -38,7 +38,9 @@ export class TranscriptView {
     try {
       while (active() && chat.messageWindow && chat.messageWindow.before > this.first) {
         const before = chat.messageWindow.before;
-        const next = await history.read(chat);
+        // Do not fetch rows from the following page when the byte ceiling
+        // delivered only part of the ten messages requested for this visit.
+        const next = await history.read(chat, undefined, Math.min(MESSAGE_PAGE_SIZE, before - this.first));
         if (!next || !this.matches(next) || !next.messageWindow) return;
         if (next.messageWindow.before >= before) {
           this.first = next.messageWindow.before;
@@ -97,12 +99,13 @@ export class MessageHistory {
   forget(id: string): void { this.previous.delete(id); this.failures.delete(id); }
   clear(): void { this.generation++; this.previous.clear(); this.failures.clear(); this.pending.clear(); }
 
-  async read(chat: Conversation, latest?: Promise<Conversation | undefined>): Promise<Conversation | undefined> {
+  async read(chat: Conversation, latest?: Promise<Conversation | undefined>, limit = MESSAGE_PAGE_SIZE): Promise<Conversation | undefined> {
     if (!chat.messageWindow?.before) return this.context.current(chat.id);
     const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
-    const key = `${generation}/${chat.id}/${revision}/${before}`;
+    const suffix = limit < Math.min(before, MESSAGE_PAGE_SIZE) ? `&limit=${limit}` : '';
+    const key = `${generation}/${chat.id}/${revision}/${before}${suffix}`;
     const pending = this.pending.get(key); if (pending) return pending;
-    const readCursor = () => this.api.request<Conversation>('GET', `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`);
+    const readCursor = () => this.api.request<Conversation>('GET', `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}${suffix}`);
     const request = latest ? latest.then(page => {
       if (generation !== this.generation) return;
       // Admission, a rewrite or a second window can advance the transcript

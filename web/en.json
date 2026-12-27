@@ -479,6 +479,8 @@
   "Scegli un messaggio concluso per creare il ramo.": "Choose a finished message to create the branch.",
   "Il ramo include il primo messaggio.": "The branch includes the first message.",
   "Il ramo include i messaggi da 1 a {0}.": "The branch includes messages 1 through {0}.",
+  "Carica il messaggio precedente": "Load the previous message",
+  "Carica i {0} messaggi precedenti": "Load {0} earlier messages",
   "Carica messaggi precedenti": "Load earlier messages",
   "La cronologia è cambiata. Riapri la scelta del messaggio di partenza.": "The conversation history changed. Reopen the branch dialog to select a starting message.",
   "Punto di partenza": "Starting message",

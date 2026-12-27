@@ -323,6 +323,7 @@ export class ControlRoom {
   private renderedConversationId = '';
   private renderedHistoryRevision = 0;
   private threadOpening = false;
+  private followsLatest = true;
   private renderedMessages = new Map<string, { key: string; text?: string; element: HTMLElement; workspace?: string }>();
   private panelTriggers: Partial<Record<'sidebar' | 'team', HTMLElement>> = {};
   private readonly resizeComposer?: () => void;
@@ -428,10 +429,10 @@ export class ControlRoom {
     }
     if (Resize) {
       let width = messages.clientWidth, height = messages.clientHeight;
-      let followsLatest = true;
       const onScroll = () => {
-        if (width === messages.clientWidth && height === messages.clientHeight)
-          followsLatest = messages.scrollHeight - messages.clientHeight - messages.scrollTop <= 4;
+        if (!height || !width || width !== messages.clientWidth || height !== messages.clientHeight) return;
+        this.followsLatest = messages.scrollHeight - messages.clientHeight - messages.scrollTop <= 4;
+        if (!this.followsLatest && this.transcript?.loading) this.threadOpening = false;
       };
       messages.addEventListener('scroll', onScroll, {passive:true});
       // The scrolling region reserves gutters on both sides. Count them as
@@ -442,7 +443,8 @@ export class ControlRoom {
         height = messages.clientHeight;
         const gutter = `${(messages.offsetWidth - messages.clientWidth) / 2}px`;
         if (messages.style.getPropertyValue('--thread-scroll-inset') !== gutter) messages.style.setProperty('--thread-scroll-inset', gutter);
-        if (resized && height && followsLatest) messages.scrollTop = messages.scrollHeight;
+        if (resized && height && this.threadOpening) this.scrollOpenedThread(messages);
+        else if (resized && height && this.followsLatest) messages.scrollTop = messages.scrollHeight;
       });
       observer.observe(messages);
       this.disposers.push(() => { observer.disconnect(); messages.removeEventListener('scroll', onScroll); });
@@ -2313,8 +2315,9 @@ export class ControlRoom {
     const loaded = data.conversations.find(chat => chat.id === conversationId && chat.projectId === project.id);
     if (loaded) {
       if (this.conversationId === loaded.id && !this.choosingHome) {
-        this.threadOpening = true;
         this.setView('control');
+        this.startTranscriptVisit(loaded);
+        this.renderMessages();
       } else this.selectConversation(loaded);
       return;
     }
@@ -2360,7 +2363,14 @@ export class ControlRoom {
     this.win.history.replaceState(this.win.history.state,'','#' + hash);
   }
 
-  private selectConversation(conversation: Conversation): void {
+  // An explicit selection starts a new visit even if the same chat is still
+  // selected. Keep cached pages for later clicks, separate from the visible range.
+  private startTranscriptVisit(conversation: Conversation, focusIndex?: number): void {
+    this.transcript = focusIndex === undefined ? undefined : new TranscriptView(conversation, focusIndex);
+    this.threadOpening = focusIndex === undefined;
+  }
+
+  private selectConversation(conversation: Conversation, focusIndex?: number): void {
     if (!this.data?.conversations.some(c => c.id === conversation.id)) return;
     const fromStart = this.choosingHome;
     const changed = this.serverConversationMode() && this.conversationId !== conversation.id;
@@ -2388,7 +2398,7 @@ export class ControlRoom {
       const location: Record<string,string> = this.serverConversationMode() ? {server:this.homeServerId} : {project:conversation.projectId};
       this.win.history.replaceState(this.win.history.state,'','#'+new URLSearchParams({view:'control',...location,conversation:conversation.id}));
     }
-    this.threadOpening = true;
+    this.startTranscriptVisit(conversation, focusIndex);
     this.render();
     if (fromStart) this.q(this.readingSharedChat ? '#chat-options' : '#message-input').focus({ preventScroll: true });
   }
@@ -3747,10 +3757,22 @@ export class ControlRoom {
     return full;
   }
   private scrollOpenedThread(messages: HTMLElement): void {
-    // Startup and background views can render a chat before it has a layout.
+    // A hidden shell or a metadata-only placeholder cannot settle the opening
+    // position. Keep following the tail while a byte-limited first page fills.
     if (!this.threadOpening || this.renderedConversationId !== this.conversationId || !messages.clientHeight) return;
+    const chat = this.conversation;
+    if (!chat || (chat.messageWindow?.before && !chat.messages.length)) return;
+    // A resize can arrive before the first scroll event of the new visit.
+    this.followsLatest = true;
     messages.scrollTop = messages.scrollHeight;
-    this.threadOpening = false;
+    this.threadOpening = !!this.transcript?.loading;
+  }
+
+  private followingLatest(messages: HTMLElement): boolean {
+    const gap = messages.scrollHeight - messages.clientHeight - messages.scrollTop;
+    // On a tall viewport the history button can be less than 100 px from
+    // the end. Leave it within reach while the reader is at the top.
+    return gap <= 4 || (gap < 100 && (messages.scrollTop > 4 || !messages.querySelector('.history-more')));
   }
 
   private outgoingScope() {
@@ -3770,14 +3792,17 @@ export class ControlRoom {
     const turn=this.currentOutgoing();
     if (!turn || this.view!=='control') return;
     const log=this.q('#messages');
-    const follow=forceScroll || log.scrollHeight-log.scrollTop-log.clientHeight<100;
+    const follow=forceScroll || this.followingLatest(log);
     const nodes=turn.elements(this.conversation,turn.run && this.liveAnswers.preview(turn.run));
     if (nodes.length) log.querySelector(':scope > .welcome')?.remove();
     // A snapshot can arrive before its DOM diff. Keep the current echo until
     // syncTranscript replaces it. Only a new submission retires an older one.
     if (forceScroll) for (const node of log.querySelectorAll(':scope > [data-outgoing]')) node.remove();
     for (const node of nodes) if (node.parentElement!==log) log.append(node);
-    if (follow) log.scrollTop=log.scrollHeight;
+    if (follow) {
+      this.followsLatest = true;
+      log.scrollTop = log.scrollHeight;
+    }
   }
 
   private updateWorkStatus?: ()=>void;
@@ -3788,11 +3813,13 @@ export class ControlRoom {
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
     if (changed) {
-      this.threadOpening = !!conversation;
-      if (!conversation || !this.transcript?.matches(conversation)) this.transcript = undefined;
+      if (!conversation || !this.transcript?.matches(conversation)) {
+        this.transcript = undefined;
+        this.threadOpening = !!conversation;
+      }
     }
     const inspecting = messages.querySelector('details.model-progress[open] :is(details.trace-tool[open],details.trace-event[open]):focus-within');
-    const scrollAtBottom = changed || this.threadOpening || (!prepending && !inspecting && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100);
+    const scrollAtBottom = changed || this.threadOpening || (!prepending && !inspecting && this.followingLatest(messages));
     this.renderedConversationId = this.conversationId;
     this.renderedHistoryRevision = historyRevision;
     const previousScrollTop = messages.scrollTop;
@@ -3809,13 +3836,47 @@ export class ControlRoom {
       this.syncTranscript(messages, conversation, changed);
     }
     if (this.threadOpening) this.scrollOpenedThread(messages);
-    else if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
+    else if (scrollAtBottom) {
+      this.followsLatest = true;
+      messages.scrollTop = messages.scrollHeight;
+    }
     else if (anchor && anchorTop !== undefined) {
       const current = anchor.isConnected ? anchor : this.renderedMessages.get(anchor.dataset.messageId!)?.element;
       if (current) messages.scrollTop += current.getBoundingClientRect().top - anchorTop;
       else messages.scrollTop = previousScrollTop;
     }
     else messages.scrollTop = previousScrollTop;
+  }
+
+  private earlierMessagesButton(messages: HTMLElement, view: TranscriptView): HTMLButtonElement {
+    // Keep keyboard focus across refreshes. Read the current chat at click
+    // time because bootstrap can replace it while this control stays mounted.
+    const update = (button: HTMLButtonElement, current: TranscriptView) => {
+      const count = Math.min(MESSAGE_PAGE_SIZE, current.first);
+      const label = current.loading ? this.t('Caricamento…') : count === 1 ? this.t('Carica il messaggio precedente')
+        : this.t`Carica i ${count} messaggi precedenti`;
+      const caption = button.querySelector('span')!;
+      if (caption.textContent !== label) caption.textContent = label;
+      button.disabled = current.loading;
+      button.setAttribute('aria-busy', String(current.loading));
+    };
+    let button = messages.querySelector<HTMLButtonElement>(':scope > button.history-more');
+    if (!button) {
+      button = this.button('', () => {
+        const chat = this.conversation, current = this.transcript;
+        if (!button?.isConnected || !chat || !current?.matches(chat) || current.loading || !current.first) return;
+        this.threadOpening = false;
+        this.followsLatest = false;
+        current.earlier();
+        const filling = this.fillTranscript(chat, current);
+        if (current.loading) update(button, current);
+        return filling;
+      }, { className: 'history-more', icon: 'up' });
+      button.append(this.el('span'));
+      button.setAttribute('aria-controls', messages.id);
+    }
+    update(button, view);
+    return button;
   }
 
   private syncTranscript(messages: HTMLElement, conversation: Conversation | undefined, changed: boolean): void {
@@ -3865,15 +3926,7 @@ export class ControlRoom {
       const view = this.transcript ??= new TranscriptView(conversation);
       const offset = conversation.messageWindow?.before ?? 0;
       if (offset > view.first && !view.loading) void this.fillTranscript(conversation, view);
-      if (offset || view.first) {
-        const label = conversation.messageWindow ? this.t('Carica messaggi precedenti')
-          : this.t`Mostra ${Math.min(MESSAGE_PAGE_SIZE, view.first)} messaggi precedenti`;
-        next.push(this.button(label, () => {
-          if (view.loading || this.transcript !== view) return;
-          view.earlier();
-          return this.fillTranscript(conversation, view);
-        }, { className: 'history-more', disabled: view.loading }));
-      }
+      if (offset || view.first) next.push(this.earlierMessagesButton(messages, view));
       const measuresByRun = new Map<string, NonNullable<ChatMessage['metrics']>>();
       for (const message of conversation.messages)
         if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
@@ -4089,7 +4142,7 @@ export class ControlRoom {
       if (this.disposed || epoch !== this.identityEpoch || this.deliveryState !== state || this.conversationId !== conversation.id) return;
       const current = messages.querySelector<HTMLElement>('.thread-deliveries');
       if (!current) return;
-      const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100;
+      const atBottom = this.followingLatest(messages);
       this.showThreadDeliveries(current, state);
       if (atBottom) messages.scrollTop = messages.scrollHeight;
     });
@@ -7202,8 +7255,7 @@ export class ControlRoom {
     }
     const index = parent.messages.findIndex(message => message.id === branch.messageId);
     if (index < 0) throw new Error(this.t('Il messaggio di origine non è più presente nella conversazione.'));
-    this.transcript = new TranscriptView(parent, index);
-    this.selectConversation(parent);
+    this.selectConversation(parent, index);
     const message = this.renderedMessages.get(branch.messageId)?.element;
     if (message) { message.tabIndex = -1; message.focus(); message.scrollIntoView?.({ block: 'center' }); }
   }

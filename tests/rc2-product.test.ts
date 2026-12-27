@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { Application } from '../src/server.ts';
 import { defaultConfig } from '../src/config.ts';
 import type { Account, ChatMessageAction, Conversation, Evidence, ModelRoute, Project, Provider, Run } from '../src/contracts.ts';
-import { GatewayClient, boundedJson } from '../vscode/src/client.ts';
+import { GatewayClient, apiPath, boundedJson } from '../vscode/src/client.ts';
 import { compileContext } from '../src/context.ts';
 import type { Completion } from '../src/orchestrator.ts';
 import type { InferenceRequest } from '../src/adapters/types.ts';
@@ -566,6 +566,35 @@ test('message windows keep whole turns at the byte ceiling and resume at the exa
         assert.equal(reply.data.messages.length,1);
         assert.equal(reply.data.messages[0].id,messages[before-1]!.id);
         assert.equal(reply.data.messages[0].text,messages[before-1]!.text);
+    }
+});
+
+test('a byte-limited chat page fills exactly ten messages through the editor gateway without reading an eleventh', async t => {
+    const f = await fixture(t);
+    const client = new GatewayClient(f.baseUrl,f.owner.token);
+    const messages = Array.from({length:24},(_,i) => ({
+        ...f.conversation.messages[0]!, id:'item-'+i, text:i >= 22 ? '界'.repeat(180_000) : 'item '+i
+    }));
+    f.app.store.put('conversation',{...f.conversation,messages});
+    const path = '/api/conversations/c/window';
+    const get = async (suffix: string) => {
+        const reply = await client.request('GET',path+suffix,undefined,AbortSignal.timeout(10_000));
+        assert.equal(reply.status,200);
+        return await boundedJson(reply) as Conversation;
+    };
+    const latest = await get('');
+    assert.deepEqual(latest.messageWindow,{total:24,before:23});
+    const rest = await get('?before=23&limit=9');
+    assert.deepEqual(rest.messageWindow,{total:24,before:14});
+    const ids = (chat: Conversation) => chat.messages.map(m => m.id);
+    assert.deepEqual([...ids(rest),...ids(latest)],messages.slice(-10).map(m => m.id));
+    assert.deepEqual(ids(await get('?before=14&limit=10')),messages.slice(4,14).map(m => m.id));
+    assert.deepEqual(ids(await get('?before=4&limit=1')),['item-3']);
+    assert.equal((await f.request('GET',path+'?before=23&limit=9',undefined,f.colleague.token)).status,404);
+    for (const limit of ['0','11','-1','1.5','1e1','','9&limit=8','9&before=8']) {
+        const route = path+'?before=23&limit='+limit;
+        assert.throws(() => apiPath(route), /Parametri API/);
+        assert.equal((await f.request('GET',route)).status,400);
     }
 });
 

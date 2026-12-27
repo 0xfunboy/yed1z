@@ -1,6 +1,7 @@
 import { isConversationTransfer, isExplorerUpload } from '../../web/transport-limits.ts';
 import { isDeliveryDownload, isMediaFile, isMediaPreview } from '../../web/download.ts';
 import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
+import { MESSAGE_PAGE_SIZE } from '../../src/shared/message-limits.ts';
 import type { ChatFileContext } from '../../src/contracts.ts';
 import { validPreviewPath, validPreviewQuery } from '../../src/shared/preview-query.ts';
 
@@ -45,7 +46,9 @@ export function apiPath(raw:unknown):string{
     const chatIndex = url.pathname === '/api/bootstrap' && uniqueKeys && params.get('threads') === 'index' && fields.every(k=>k==='threads' ||
       k==='limit' && /^\d{1,3}$/.test(params.get(k)!) && Number(params.get(k))>=1 && Number(params.get(k))<=250 ||
       k==='selected' && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)!));
-    const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
+    const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname)
+      && /^\?before=\d{1,10}(?:&limit=[1-9]\d?)?$/.test(url.search)
+      && (!params.has('limit') || Number(params.get('limit')) <= MESSAGE_PAGE_SIZE);
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
     const gitPath = params.get('path');
     const gitInspection = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/git$/.test(url.pathname)

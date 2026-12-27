@@ -478,10 +478,10 @@ class WindowApi extends FixtureApi {
       for (const chat of result.conversations) { chat.messageWindow = { before: chat.messages.length, total: chat.messages.length }; chat.messages = []; }
       return result as T;
     }
-    const match = /^\/api\/conversations\/c1\/window(?:\?before=(\d+))?$/.exec(path);
+    const match = /^\/api\/conversations\/c1\/window(?:\?before=(\d+)(?:&limit=(\d+))?)?$/.exec(path);
     if (match) {
       const chat = structuredClone(this.state.conversations[0]!);
-      const before = Number(match[1] ?? chat.messages.length), start = Math.max(0, before - this.pageSize), total = chat.messages.length;
+      const before = Number(match[1] ?? chat.messages.length), start = Math.max(0, before - Math.min(this.pageSize,Number(match[2] ?? 10))), total = chat.messages.length;
       this.cursors.push(before);
       chat.messages = chat.messages.slice(start, before); chat.messageWindow = { total, before: start };
       if (this.gate?.before === before) { this.started = true; await this.gate.value.promise; }
@@ -790,7 +790,7 @@ test('branch origin resolves an authorized off-page parent and focuses the speci
 test('an earlier-message page is applied when a bootstrap replaces the conversation object in flight', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
   api.gate = { before: 110, value: deferred() };
-  buttonText('Carica messaggi precedenti').click(); await until(() => api.started, 'Earlier page was not requested');
+  buttonText('Carica i 10 messaggi precedenti').click(); await until(() => api.started, 'Earlier page was not requested');
   await app.refresh(); api.gate.value.resolve();
   await until(() => !!root.querySelector('[data-message-id="m100"]'), 'The page was lost after concurrent bootstrap');
   assert.ok(root.querySelector('[data-message-id="m119"]'));
@@ -798,7 +798,7 @@ test('an earlier-message page is applied when a bootstrap replaces the conversat
 
 test('new canonical messages preserve the already expanded contiguous history', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
-  buttonText('Carica messaggi precedenti').click();
+  buttonText('Carica i 10 messaggi precedenti').click();
   await until(() => !!root.querySelector('[data-message-id="m100"]'), 'History did not expand');
   const chat = api.state.conversations[0]!; chat.updatedAt = new Date(Date.now() + 1000).toISOString();
   chat.messages.push({ id: 'm120', role: 'assistant', text: 'New canonical response', createdAt: chat.updatedAt });
@@ -894,7 +894,7 @@ test('an artifact response authorized before logout cannot reopen its private do
 
 test('a changed canonical overlap replaces its old content while preserving compatible earlier history', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
-  buttonText('Carica messaggi precedenti').click();
+  buttonText('Carica i 10 messaggi precedenti').click();
   await until(() => !!root.querySelector('[data-message-id="m100"]'), 'History did not expand');
   const chat = api.state.conversations[0]!; chat.updatedAt = new Date(Date.now() + 1000).toISOString();
   chat.messages[115]!.text = 'Canonical corrected text';
@@ -912,7 +912,7 @@ test('a malformed history cursor cannot prepend another conversation to the tran
     }
   }
   const api = new CorruptWindowApi(), { root, buttonText } = await setup(t, api);
-  buttonText('Carica messaggi precedenti').click();
+  buttonText('Carica i 10 messaggi precedenti').click();
   await until(() => root.querySelector('#banner')!.textContent!.includes('Cursore storico non valido'), 'Invalid page was not rejected');
   assert.equal(root.querySelectorAll('[data-message-id]').length, 10);
   assert.equal(root.querySelector('[data-message-id="m100"]'), null);

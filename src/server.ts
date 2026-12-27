@@ -1348,7 +1348,11 @@ export class Application {
             json(res,200,{visibility}); return;
         }
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'window' && method === 'GET') {
-            json(res,200,personalConversationModel(this.catalog,messagePage(this.store,user,key,url.searchParams.get('before')),this.catalog.models(user))); return;
+            const [limit, duplicate] = url.searchParams.getAll('limit');
+            assert(duplicate === undefined && (limit === undefined || /^[1-9]\d?$/.test(limit)),400,'CHAT_LIMIT','Dimensione della pagina non valida.');
+            assert(url.searchParams.getAll('before').length <= 1,400,'CURSOR','Cursore dei messaggi non valido.');
+            const page = messagePage(this.store,user,key,url.searchParams.get('before'),limit === undefined ? undefined : Number(limit));
+            json(res,200,personalConversationModel(this.catalog,page,this.catalog.models(user))); return;
         }
         if (segments[1] === 'conversations' && segments.length === 4 && segments[3] === 'diff-selection' && method === 'POST') {
             json(res,201,createDiffAttachment(this.store,this.knowledge,user,key,await body(req))); return;
