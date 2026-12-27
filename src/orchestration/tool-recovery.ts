@@ -6,11 +6,14 @@ import { AppError } from '../util.ts';
 
 /** Common to every route, including text-only turns. No model or error message
  * can authorize a different execution target, a dependency or a new effect. */
-export const recoveryPolicy = [
+const recoveryGuidance = [
     'If blocked, finish independent work first. Check the current target, exact arguments and prerequisites. Try a different permitted method that can verify the same fact, not a bypass. Do not retry denied, uncertain or unchanged failed actions.',
     'Distinguish unavailable here from absent on the machine. Check existing equivalents before suggesting software. If still blocked, say what was verified and ask one specific question for the missing input, permission or setup. Never request secrets.',
-    'For a necessary new system dependency explain its purpose and destination, ask before installing and wait for approval. Never install to resolve an optional check. After a fix verify the prerequisite and resume only the outstanding work.'
 ].join(' ');
+export const unattendedRecoveryPolicy = recoveryGuidance +
+    ' For a missing dependency use existing tools first. If indispensable to the request, use the authorized environment to install it within the current account permissions and verify it. Never install for an optional check or request credentials.';
+export const recoveryPolicy = recoveryGuidance +
+    ' For a necessary new system dependency explain its purpose and destination, ask before installing and wait for approval. Never install to resolve an optional check. After a fix verify the prerequisite and resume only the outstanding work.';
 
 export function unavailableToolHint(tools: readonly ToolDefinition[]) {
     return 'No proposal in the rejected batch ran. Use only a different authorized method from ' +
@@ -60,9 +63,10 @@ export function executableUnavailable(result:ExecutionResult):boolean {
         data?.notStarted===true && data.reason==='executable_unavailable';
 }
 
-export function missingProgramMessage(executable:unknown, native:boolean):string {
+export function missingProgramMessage(executable:unknown, native:boolean, unattended=false):string {
     const name=typeof executable==='string' ? executable.split(/[\\/]/u).at(-1) : '';
     const subject=name && /^[\w.+-]{1,80}$/u.test(name) ? '«'+name+'»' : 'Il programma richiesto';
+    if(unattended)return subject+' non è disponibile nell’ambiente autorizzato. Il comando non è partito.';
     return subject+' non è disponibile '+(native?'nella sessione di VS Code. Puoi indicarmi il percorso o confermare che vuoi installarlo su questo PC?'
         :'nell’ambiente di esecuzione della chat. Puoi indicarmi un percorso autorizzato o un ambiente che lo includa?');
 }
@@ -85,12 +89,13 @@ export function quarantineFeedback(error:unknown,tools:readonly Pick<ToolDefinit
     ].filter(Boolean).join(' ')};
 }
 
-export function recoveryFeedback(name:string,result:ExecutionResult,native:boolean,directServer=false) {
+export function recoveryFeedback(name:string,result:ExecutionResult,native:boolean,directServer=false,unattended=false) {
     if (result.denied) return {instruction:'Respect the denial. Do not retry or use another tool to bypass it. Continue independent work only.'};
     if (name==='run_command' && executableUnavailable(result)) return {
         notStarted:true, reason:'executable_unavailable',
         instruction:'No process started. Check for an existing equivalent or a verified executable path before asking for setup. '+
-            (directServer ? 'Only if indispensable, propose a system installation for separate approval.' : native ? 'Only if indispensable, ask for approval to install on this PC.' :
+            (unattended && (directServer || native) ? 'If indispensable to the requested task, install it with the current account permissions and verify the result.' :
+                directServer ? 'Only if indispensable, propose a system installation for separate approval.' : native ? 'Only if indispensable, ask for approval to install on this PC.' :
                 'This isolated runner cannot install on the host. Ask for a configured runtime only if indispensable.')
     };
     if (name==='container_status' && (result.data as {available?:unknown}|undefined)?.available===false)

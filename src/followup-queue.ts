@@ -1,4 +1,4 @@
-import { fullAccessGrants, nativeServerTurn } from './full-access.ts';
+import { fullAccessGrants, nativeServerTurn, unattendedCommandTurn } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { checkTurnDestination } from './destination-precondition.ts';
 import { isPrivateConversation } from './chat-archive.ts';
@@ -209,7 +209,7 @@ export class FollowupQueues {
     // The active execution target cannot change isolation during the turn.
     // Without the exact same explicit grant, keep the message as a follow-up.
     private compatibleGuidance(run:Run|undefined,body:Body) {
-        if(run?.fullAccess?.serverExecution!=='native-v1') return true;
+        if(run?.fullAccess?.serverExecution!=='native-v1' && !run?.fullAccess?.commandPolicy) return true;
         const permissions=body.permissions as Partial<Run['permissions']>|undefined;
         return body.fullAccessGrantId===run.fullAccess.grantId && permissions?.commands===true &&
             (!run.permissions.write || permissions.write===true) && !permissions.deploy;
@@ -219,6 +219,8 @@ export class FollowupQueues {
         const task=run.tasks.at(-1);
         if(run.fullAccess?.serverExecution==='native-v1' && (!this.compatibleGuidance(run,entry.body) ||
             !task || !run.spec?.targetId || !nativeServerTurn(this.store,run,task,run.spec.targetId))) return false;
+        if(run.fullAccess?.commandPolicy && (!this.compatibleGuidance(run,entry.body) || !task ||
+            !unattendedCommandTurn(this.store,run,task)))return false;
         return run.mode==='chat' && run.status==='executing' && !run.spec?.editorWorkspace && !run.spec?.editorChatFolder &&
             !run.spec?.terminal && !run.spec?.mediaRequest && !run.background &&
             (!entry.body.routeId || run.routeId===entry.body.routeId) &&
@@ -240,7 +242,7 @@ export class FollowupQueues {
         const guidance=[...(run.guidance??[]),note];
         // Only matching, separately authorized direct requests retain their
         // existing permissions. Never inherit an ordinary automatic approval.
-        const permissions=run.fullAccess?.serverExecution==='native-v1' ? {...run.permissions,deploy:false} :
+        const permissions=run.fullAccess?.serverExecution==='native-v1' || run.fullAccess?.commandPolicy ? {...run.permissions,deploy:false} :
             {write:false,commands:false,deploy:false};
         this.store.transaction(()=>{
             queue.entries.shift();

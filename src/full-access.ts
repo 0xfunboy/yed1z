@@ -14,8 +14,9 @@ const denied='Full Access richiede un amministratore e una chat personale con un
 const expired='Full Access è scaduto, è stato revocato o la destinazione è cambiata. Verifica le approvazioni della chat.';
 
 function matches(store:Store, grant:Grant, user:User, project:Project, chat:Conversation) {
-    if(grant.serverExecution==='native-v1' && (!project.serverId || !project.targetId || project.editorFolder ||
-        grant.privateRevision===undefined || grant.privateRevision!==privateRevision(store,chat.id)))return false;
+    if(grant.serverExecution==='native-v1' && (!project.serverId || !project.targetId || project.editorFolder))return false;
+    if((grant.serverExecution==='native-v1' || grant.commandPolicy) &&
+        (grant.privateRevision===undefined || grant.privateRevision!==privateRevision(store,chat.id)))return false;
     return user.role==='admin' && user.id===grant.ownerId && user.id===chat.ownerId &&
         chat.id===grant.conversationId && chat.projectId===grant.projectId && project.id===grant.projectId &&
         fullAccessCurrent(grant.expiresAt) && grant.expectedWorkspace===conversationDestination(project,chat);
@@ -45,6 +46,9 @@ export function changeFullAccess(workbench:WorkbenchServers, user:User, chatId:s
         if(input.previousGrantId!==undefined)assert(previous.some(g=>g.id===input.previousGrantId &&
             matches(store,g,actor,project,chat)),409,'FULL_ACCESS_CHANGED',expired);
         const revision=privateRevision(store,chat.id);
+        const policy=input.commandPolicy;
+        assert(policy===undefined || policy==='unattended-v1',400,'FULL_ACCESS_POLICY','Criterio dei comandi non valido.');
+        if(policy)assert(revision!==undefined,403,'FULL_ACCESS_PRIVATE',denied);
         const bound=workbench.conversationProject(actor,project,chat.serverScope);
         if(mode)assert(revision!==undefined && bound.serverId && bound.targetId && !bound.editorFolder &&
             (chat.serverScope ?? bound.serverDirectory)?.directoryIdentity,403,'FULL_ACCESS_SERVER',
@@ -59,7 +63,8 @@ export function changeFullAccess(workbench:WorkbenchServers, user:User, chatId:s
         } else assert(project.targetId && project.workspace,409,'FULL_ACCESS_FOLDER',denied);
         for(const grant of previous)store.remove(kind,grant.id);
         const grant:Grant={id:id('full'),ownerId:actor.id,conversationId:chatId,projectId:project.id,expectedWorkspace,
-            ...(mode && {serverExecution:mode}),...(mode==='native-v1' && {privateRevision:revision}),
+            ...(mode && {serverExecution:mode}),...(policy && {commandPolicy:policy}),
+            ...((mode==='native-v1' || policy) && {privateRevision:revision}),
             createdAt:now(),expiresAt:duration==='always' ? null : new Date(Date.now()+duration*60_000).toISOString()};
         store.put(kind,grant);
         return {projectId:project.id,response:{grant}};
@@ -81,18 +86,31 @@ export function bindFullAccess(store:Store, user:User, chat:Conversation, projec
     if(key===undefined)return;
     const grant=typeof key==='string' && store.get<Grant>(kind,key);
     assert(grant && matches(store,grant,store.require<User>('user',user.id),project,chat),403,'FULL_ACCESS_INVALID',expired);
-    return {grantId:grant.id,expiresAt:grant.expiresAt,...(grant.serverExecution && {serverExecution:grant.serverExecution})};
+    return {grantId:grant.id,expiresAt:grant.expiresAt,
+        ...(grant.commandPolicy && {commandPolicy:grant.commandPolicy}),...(grant.serverExecution && {serverExecution:grant.serverExecution})};
 }
 
 export function fullAccessActive(store:Store,run:Run):boolean {
     const ref=run.fullAccess;
     if(!ref || !fullAccessCurrent(ref.expiresAt))return false;
+    // The executor calls assertFullAccess again just before dispatch. Include
+    // changes to delegation made while an editor or runner was preparing.
+    if(ref.commandPolicy && run.mode==='chat' && hasRunDelegates(store,run))return false;
     const grant=store.get<Grant>(kind,ref.grantId);
-    if(!grant || grant.serverExecution!==ref.serverExecution || grant.ownerId!==run.ownerId || grant.conversationId!==run.conversationId ||
+    if(!grant || grant.commandPolicy!==ref.commandPolicy || grant.serverExecution!==ref.serverExecution || grant.ownerId!==run.ownerId || grant.conversationId!==run.conversationId ||
         grant.projectId!==run.projectId || ref.expiresAt!==grant.expiresAt)return false;
     const actor=store.get<User>('user',run.ownerId),project=store.get<Project>('project',run.projectId);
     const chat=store.get<Conversation>('conversation',run.conversationId);
     return !!actor && !!project && !!chat && matches(store,grant,actor,project,chat);
+}
+
+// The grant covers a process in a verified execution environment. Neither
+// a program name nor a model-provided argument can confer this permission.
+// Callers still verify the selected host, isolation or editor turn separately.
+export function unattendedCommandTurn(store:Store,run:Run,task:AgentTask):boolean {
+    return run.fullAccess?.commandPolicy==='unattended-v1' && run.mode==='chat' && !run.background &&
+        run.permissions.commands && task.role==='primary' && task.runId===run.id &&
+        fullAccessActive(store,run);
 }
 
 // A chat grant is never inherited by a mission, a scheduled run or a worker.

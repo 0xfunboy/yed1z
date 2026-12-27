@@ -8,7 +8,11 @@ In a trusted workspace, select the upload icon in the VS Code Explorer toolbar o
 
 Uploads support binary and empty files up to 5 MiB each. Existing entries are preserved. If the connection drops before you see a receipt, check the destination before trying again. Workspace files and chat attachments are separate.
 
-Full Access now handles Git searches that include untracked files, combined search flags and common project filters. Existing pending decisions keep their original approval requirements.
+## Administrator Full Access
+
+In a private chat, choose **Approvals → Full Access**. For an older grant, select **Review access** once. Check the destination and duration. **Always** stays active until revoked. Choose **Manual** to revoke access.
+
+The main agent can run arbitrary commands without further YED1Z prompts, including installs, destructive commands and Git pushes. Direct commands have the operating system permissions of the selected account. They can access files outside the starting directory and use the network. Only enable this for trusted work. Local VS Code commands still require the authenticated session for each turn. Isolation, device restrictions and the managed deployment workflow retain their own controls. Existing pending approvals remain unchanged.
 
 ## Aggiornamenti
 

@@ -3586,6 +3586,62 @@ test('Full Access runs successive workspace scripts with the current PC proof an
   assert.match(actions?.[1]?.terminal?.output??'',/roads\.glb/);
 });
 
+test('unattended Full Access reuses the editor grant but requires a fresh authenticated proof for each turn',{timeout:25_000},async t=>{
+  const queue:{executable:string;args:string[]}[]=[];
+  let sequence=0;
+  const prompts:string[]=[];
+  const {f,pc,chat,send,commandTurn}=await nativeChatSession(t,async request=>{
+    const command=queue.shift();
+    if(command)prompts.push(request.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'));
+    return command ? {...result(''),toolCalls:[{id:'unattended-'+(++sequence),name:'run_command',
+      arguments:JSON.stringify(command)}],finishReason:'tool_calls'} : result('Verifica conclusa.');
+  },true);
+  await gitFixture(pc,'init');
+  const file=path.join(pc,'proof.txt');
+  await writeFile(file,'editor fixture');
+  const project=f.app.store.require<Project>('project',chat.projectId);
+  const endpoint='/api/conversations/'+chat.id+'/full-access';
+  const issued=await f.api(endpoint,{body:{confirm:true,durationMinutes:60,commandPolicy:'unattended-v1',
+    expectedWorkspace:conversationDestination(project,chat)}});
+  assert.equal(issued.status,200,JSON.stringify(issued.data));
+  const grant=issued.data.grant;
+  assert.equal(grant.commandPolicy,'unattended-v1');
+  assert.equal(grant.serverExecution,undefined);
+  const check=async(turn:string,command:{executable:string;args:string[]})=>{
+    queue.push(command);
+    const started=await send('Controlla il progetto con il comando di verifica '+(sequence+1)+'.',true,turn,undefined,grant.id);
+    assert.equal(started.status,202,JSON.stringify(started.data));
+    await commandTurn(started.data.id,turn);
+    await f.app.orchestrator.idle(started.data.id);
+    const run=f.app.store.require<Run>('run',started.data.id);
+    assert.equal(run.status,'succeeded',run.error);
+    assert.equal(run.fullAccess?.grantId,grant.id);
+    assert.equal(run.fullAccess?.commandPolicy,'unattended-v1');
+    assert.match(prompts.at(-1)!,/current trusted VS Code session/i);
+    assert.match(prompts.at(-1)!,/no further command approval/i);
+    assert.doesNotMatch(prompts.at(-1)!,/ask before installing|separate system installation|new system dependencies require/i);
+    assert.equal(run.spec?.editorWorkspace?.automaticTurn,undefined);
+    assert.deepEqual(run.operations?.map(op=>op.fullAccessApproved),[true]);
+    assert.deepEqual(f.app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
+    return run.tasks[0].actions?.find(a=>a.terminal)?.terminal?.output?.trim();
+  };
+  const turn='b'.repeat(32);
+  assert.equal(await check(turn,{executable:process.platform==='win32'?'git.exe':'git',args:['hash-object','--no-filters',file]}),
+    await gitFixture(pc,'hash-object','--no-filters',file));
+  const replay=await send('Riprova con il permesso precedente.',true,turn,undefined,grant.id);
+  assert.equal(replay.status,409);
+  assert.equal(replay.data.code,'EDITOR_AUTOMATIC');
+  // Node only prints the arguments. There is no package manager or external request.
+  assert.equal(await check('c'.repeat(32),{executable:process.execPath,args:[
+    '-e','console.log(process.argv.slice(1).join(" "))','npm','install','-g','fixture-only'
+  ]}),'npm install -g fixture-only');
+  assert.equal((await f.api(endpoint,{method:'DELETE',body:{grantId:grant.id}})).status,200);
+  const revoked=await send('Controlla lo stato.',true,'d'.repeat(32),undefined,grant.id);
+  assert.equal(revoked.status,403);
+  assert.equal(revoked.data.code,'FULL_ACCESS_INVALID');
+  assert.equal(await readFile(file,'utf8'),'editor fixture');
+});
+
 test('Full Access retrieves a retired command receipt and suppresses a replay after compaction',{timeout:20000},async t=>{
   let round=0, first='';
   const commands=['one','two'].map(value=>({executable:process.execPath,args:['-e',

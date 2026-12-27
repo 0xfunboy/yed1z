@@ -1,4 +1,4 @@
-import { approvalLevel, approvalWorkspace, bindFullAccess, nativeServerTurn, projectCommand, turnLevel } from './full-access.ts';
+import { approvalLevel, approvalWorkspace, bindFullAccess, nativeServerTurn, projectCommand, turnLevel, unattendedCommandTurn } from './full-access.ts';
 import { turnAttachments } from './attachment-scope.ts';
 import { resumeChat, recordedTerminal, type ResumeOptions } from './orchestration/chat-resume.ts';
 import { chatLimits } from './orchestration/chat-budget.ts';
@@ -1881,15 +1881,20 @@ export class Orchestrator {
         if(directServer && (!inScope || level!==approvalLevel.full || !nativeServerTurn(this.store,run,task,a.targetId) ||
             !a.serverCommandDigest || call?.name!=='run_command' || a.kind!=='command' ||
             operation?.kind!=='command' || a.requiresExplicitApproval!==true))return false;
-        const eligible = level>=approvalLevel.automatic && inScope && !installation;
+        const unattended = inScope && level===approvalLevel.full && a.kind==='command' &&
+            a.requiresExplicitApproval===true && operation?.kind==='command' && call?.name==='run_command' &&
+            unattendedCommandTurn(this.store,run,task);
+        const eligible = level>=approvalLevel.automatic && inScope && (!installation || unattended);
         let explicitCommand = false, scopedCommand = false;
         if (call?.name === 'run_command') {
             try {
                 const args=JSON.parse(call.arguments);
                 explicitCommand=typeof args.executable==='string';
-                // Both levels require the same proof of scope for native Git -C.
-                scopedCommand=explicitCommand && projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true,
-                    directServer,level===approvalLevel.full);
+                // Only legacy grants and Automatic classify individual commands.
+                // The executor has already validated the process and bound its digest.
+                scopedCommand=explicitCommand && (unattended ||
+                    projectCommand(args,sandbox==='linux-bwrap-v1' || a.verifiedGitDirectory===true,
+                        directServer,level===approvalLevel.full));
             } catch { return false; }
         }
         // Full Access inherits every automatic path. Verified server isolation

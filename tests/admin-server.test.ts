@@ -13,7 +13,7 @@ import {Workspace} from '../src/execution/workspace.ts';
 import {commandSandboxAvailable} from '../src/execution/controlled-command.ts';
 import {quoteRemote} from '../src/execution/index.ts';
 import type {ExecutionTarget} from '../src/execution/types.ts';
-import {fullAccessActive, nativeServerTurn, projectCommand} from '../src/full-access.ts';
+import {fullAccessActive, nativeServerTurn, projectCommand, unattendedCommandTurn} from '../src/full-access.ts';
 import {Application} from '../src/server.ts';
 import {conversationDestination} from '../src/shared/conversation-destination.ts';
 import {now} from '../src/util.ts';
@@ -282,12 +282,90 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
     assert.equal(nativeServerTurn(app.store,run,task,'fixture'),false);
 });
 
-test('direct server guidance requires matching consent and leaves subsequent commands usable',
+for (const kind of ['local','ssh'] as const) test('unattended Full Access binds every command to the private administrator chat on '+kind,
+    {timeout:30_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const commands:(Command|string)[]=[];
+    const {app,api,grant,send,access,input,child,owner,base,prompts}=await fixture(t,kind,commands);
+    const previous=await grant('native-v1');
+    assert.equal(previous.commandPolicy,undefined);
+    const requested={...input,serverExecution:'native-v1',commandPolicy:'unattended-v1',previousGrantId:previous.id};
+    await api(access,{...requested,confirm:false},400);
+    await api(access,{...requested,commandPolicy:'unknown'},400);
+    const {grant:issued}=await api<{grant:FullAccessGrant}>(access,requested);
+    assert.equal(issued.commandPolicy,'unattended-v1');
+    assert.equal(issued.serverExecution,'native-v1');
+    assert.notEqual(issued.id,previous.id);
+    await send(previous.id,403);
+    const prompted=new Promise<void>(resolve=>{
+        app.store.events.on('event',event=>{if(event.type==='approval.created')resolve();});
+    });
+    const check=async(text:string,batch:Command[])=>{
+        commands.push(...batch,'Verifica conclusa.');
+        const start=prompts.length;
+        const accepted=await send(issued.id,202,text);
+        await Promise.race([app.orchestrator.idle(accepted.id),prompted]);
+        const run=app.store.require<Run>('run',accepted.id);
+        assert.equal(run.fullAccess?.grantId,issued.id);
+        assert.equal(run.fullAccess?.commandPolicy,'unattended-v1');
+        assert.equal(fullAccessActive(app.store,{...run,fullAccess:{...run.fullAccess!,commandPolicy:undefined}}),false);
+        const primary=run.tasks[0]!;
+        assert.equal(unattendedCommandTurn(app.store,run,primary),true);
+        const delegated={...run,id:run.id+'_delegated'};
+        app.store.put('run-access',{id:'run-access_'+delegated.id,grants:[{userId:'other',capabilities:['steer']}]});
+        assert.equal(fullAccessActive(app.store,delegated),false);
+        assert.equal(unattendedCommandTurn(app.store,delegated,{...primary,runId:delegated.id}),false);
+        assert.equal(unattendedCommandTurn(app.store,run,{...primary,role:'coder'}),false);
+        assert.equal(unattendedCommandTurn(app.store,{...run,mode:'mission'},primary),false);
+        assert.equal(unattendedCommandTurn(app.store,{...run,background:{deadlineAt:now()}},primary),false);
+        const prompt=prompts[start]!;
+        assert.match(prompt,/directly on the registered server/i);
+        assert.match(prompt,/no further command approval/i);
+        assert.doesNotMatch(prompt,/ask before installing|separate system installation|new system dependencies require/i);
+        assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
+        assert.equal(run.status,'succeeded',run.error);
+        assert.equal(run.operations?.length,batch.length);
+        assert.ok(run.operations?.every(op=>op.fullAccessApproved && op.state==='succeeded'));
+        const receipts=app.store.all<Evidence>('evidence').filter(e=>e.runId===run.id && e.title==='run_command');
+        assert.equal(receipts.length,batch.length);
+        assert.ok(receipts.every(e=>e.ok));
+        return receipts.map(e=>e.output.trim());
+    };
+    const file=path.join(child,'proof.txt');
+    const first=await check('Controlla Git e leggi la prova nella cartella projects/example.',[
+        {executable:'git',args:['hash-object','--no-filters',file]},
+        {executable:'/bin/cat',args:[file]}
+    ]);
+    assert.ok(first.some(output=>/^[0-9a-f]{40,64}$/u.test(output)));
+    assert.ok(first.includes('fixture'));
+    // A shell function shadows the package manager. Nothing is installed.
+    const second=await check('Controlla la versione di Git e simula il comando nella stessa cartella.',[
+        {executable:'git',args:['version','--build-options']},
+        {executable:'/bin/bash',args:['-c','brew() { printf "simulated %s" "$*"; }; brew install fixture-only']}
+    ]);
+    assert.ok(second.some(output=>output.includes('git version ')));
+    assert.ok(second.includes('simulated install fixture-only'));
+    app.store.put('user',{...owner.user,role:'operator'});
+    await send(issued.id,403);
+    await api(access,requested,403);
+    app.store.put('user',owner.user);
+    await api(base+'/visibility',{visibility:'project',expectedRevision:0},200,'PATCH');
+    await api(access,{...requested,previousGrantId:undefined},403);
+    await send(issued.id,403);
+    await api(base+'/visibility',{visibility:'private',expectedRevision:1},200,'PATCH');
+    await send(issued.id,403);
+    assert.equal(await readFile(file,'utf8'),'fixture');
+});
+
+for(const isolated of [false,true])test('guidance requires matching consent and preserves '+(isolated?'isolated unattended':'direct')+' commands',
     {timeout:20_000,skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
     const commands:(Command|undefined)[]=[];
-    const {app,api,grant,send,base}=await fixture(t,'local',commands);
-    const issued=await grant('native-v1');
-    commands.push({executable:'git',args:['status','--short'],before:async()=>{
+    const {app,api,grant,send,base,input,access}=await fixture(t,isolated?'ssh':'local',commands);
+    const issued=isolated ? (await api<{grant:FullAccessGrant}>(access,
+        {...input,serverExecution:'isolated-v1',commandPolicy:'unattended-v1'})).grant : await grant('native-v1');
+    const prompted=new Promise<void>(resolve=>{
+        app.store.events.on('event',event=>{if(event.type==='approval.created')resolve();});
+    });
+    commands.push({executable:'git',args:isolated?['version','--build-options']:['status','--short'],before:async()=>{
         const run=app.store.all<Run>('run')[0]!;
         const followup={mode:'chat',text:'Controlla anche il percorso.',permissions:{write:true,commands:true,deploy:false}};
         const select={revision:1,guideRun:run.id};
@@ -297,11 +375,13 @@ test('direct server guidance requires matching consent and leaves subsequent com
         await api(base+'/queue/manual',{revision:1},200,'DELETE');
         await api(base+'/messages',{...followup,fullAccessGrantId:issued.id,queue:{...queue,id:'direct'}},202);
         await api(base+'/queue/direct',select,200,'PATCH');
-    }},{executable:'pwd',args:[]});
+    }},isolated?{executable:'git',args:['hash-object','proof.txt']}:{executable:'pwd',args:[]});
     const accepted=await send(issued.id);
-    await app.orchestrator.idle(accepted.id);
+    await Promise.race([app.orchestrator.idle(accepted.id),prompted]);
     const run=app.store.require<Run>('run',accepted.id);
+    assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
     assert.equal(run.status,'succeeded',run.error);
+    assert.equal(nativeServerTurn(app.store,run,run.tasks[0]!,'fixture'),!isolated);
     assert.deepEqual(run.guidance?.map(note=>note.id),['direct']);
     assert.equal(run.operations?.length,2);
     assert.ok(run.operations?.every(op=>op.fullAccessApproved && op.state==='succeeded'));

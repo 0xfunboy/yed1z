@@ -717,6 +717,8 @@ export interface AgentTask {
     routing?: import('./routing-types.ts').RouteDecision;
 }
 export interface FullAccessGrant {
+    /** Absent on older grants, which retain per-command review. */
+    commandPolicy?:'unattended-v1';
     serverExecution?:'native-v1'|'isolated-v1';
     id: string;
     conversationId: string;
@@ -725,7 +727,7 @@ export interface FullAccessGrant {
     expiresAt: string | null;
 }
 export interface Run {
-    fullAccess?: {grantId:string; serverExecution?:FullAccessGrant['serverExecution']; expiresAt:FullAccessGrant['expiresAt']};
+    fullAccess?: {grantId:string; commandPolicy?:FullAccessGrant['commandPolicy']; serverExecution?:FullAccessGrant['serverExecution']; expiresAt:FullAccessGrant['expiresAt']};
     selectionReason?: string;
     delivery?: import('./orchestration/delivery.ts').Delivery;
     guidance?: Array<{id:string;text:string;createdAt:string}>;
@@ -1065,7 +1067,7 @@ export interface Bootstrap {
     executionContexts?: ProjectExecutionContext[];
     pendingDeliveries?: DeliveryNotice[];
     fullAccessGrants?: FullAccessGrant[];
-    workbenchFeatures?: { adminServerExecution?:boolean; fullAccess?: boolean; fullAccessAlways?: boolean; turnWorkspaceBinding?: boolean; contextCompaction?: boolean; automaticCompactionPercent?: number; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
+    workbenchFeatures?: { unattendedCommands?:boolean; adminServerExecution?:boolean; fullAccess?: boolean; fullAccessAlways?: boolean; turnWorkspaceBinding?: boolean; contextCompaction?: boolean; automaticCompactionPercent?: number; serverExplorer?: boolean; serverConversations?: boolean; editorWorkspace?: boolean; editorSessions?: boolean; conversationPaging?: boolean; teamProfiles?: boolean; taskMailbox?: boolean; runGrants?: boolean; teamModelGuidance?: boolean; releaseCandidates?: boolean; personalPicker?: boolean; projectJourney?: boolean; projectDevelopers?: boolean; taskModelPool?: boolean; isolatedAntigravityText?: boolean; workspaceGit: boolean; catalogRefresh: boolean; sshInspection?: boolean; conversationVisibility?: boolean; conversationRename?: boolean; messageEditing?: boolean; accountRouting?: boolean };
     version: string;
     user: User;
     projects: Project[];

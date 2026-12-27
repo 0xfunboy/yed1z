@@ -438,8 +438,12 @@ for(const method of ['native tools','JSON proposals','SSH runner'])test('project
     assert.equal(f.jobs.length,1);
     assert.doesNotMatch(JSON.stringify(f.jobs),/game\/assets|savePath/);
     assert.match(prompt(f.calls[0]),/include savePath|with savePath/);
-    const receipt=f.calls[1].messages.find(message=>message.role===(json?'user':'tool') && message.content.includes('"workspace":'))!;
-    if(!json)assert.equal(receipt.toolCallId,'paint-1');
+    // A slow SSH export can still be pending in the second request. Look
+    // for the original call's settled receipt, never the duplicate proposal.
+    const receipt=f.calls.slice(1).flatMap(request=>request.messages).find(message=>
+        (json ? message.role==='user' : message.role==='tool' && message.toolCallId==='paint-1') &&
+        message.content.includes('"workspace":'));
+    assert.ok(receipt,'Expected a workspace receipt for the original generation');
     assert.match(receipt.content,/"workspace":\{"ok":true/);
     assert.match(receipt.content,/game\/assets\/sky.png/);
     assert.equal(run.operations?.length,1);

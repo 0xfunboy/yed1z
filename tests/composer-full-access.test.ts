@@ -30,8 +30,10 @@ class ApprovalApi extends FixtureApi {
         assert.equal(method,'POST');
         assert.equal(body.expectedWorkspace,this.workspace);
         const grant=this.enable(body.durationMinutes==='always' ? null : body.durationMinutes*60000);
+        Object.assign(grant,{createdAt:new Date().toISOString()});
         if (body.previousGrantId) grant.id='full_updated';
         if (body.serverExecution) Object.assign(grant,{serverExecution:body.serverExecution});
+        if (body.commandPolicy) Object.assign(grant,{commandPolicy:body.commandPolicy});
         return {grant} as T;
     }
 }
@@ -152,7 +154,7 @@ for (const direct of [false,true]) test('legacy server grants require an explici
     const requests=api.calls.filter(c=>c.path===api.grantUrl);
     assert.equal(requests.length,1);
     assert.equal(requests[0]!.method,'POST');
-    assert.deepEqual(requests[0]!.body,{expectedWorkspace:api.workspace,confirm:true,durationMinutes:60,
+    assert.deepEqual(requests[0]!.body,{expectedWorkspace:api.workspace,confirm:true,durationMinutes:'always',
         serverExecution:direct?'native-v1':'isolated-v1',previousGrantId:previous.id});
     assert.equal(f.status.hidden,true);
     assert.equal(review.hidden,true);
@@ -261,6 +263,7 @@ test('Full Access never follows a changed folder and does not become available t
     dialog.close();
     f.api.enable();
     f.api.state.user.role='operator';
+    f.api.state.workbenchFeatures!.unattendedCommands=true;
     await f.app.refresh();
     assert.equal(f.full.hidden,true);
     assert.equal(f.full.disabled,true);
@@ -351,7 +354,7 @@ test('one-turn limits pause Full Access without renewing it, and choosing Automa
     assert.equal(api.calls.filter(c=>c.path===api.grantUrl && c.method==='DELETE').length,1);
 });
 
-for(const native of [true,false]) for(const original of ['full_hidden','full_old','different-expiry','different-execution',undefined])
+for(const native of [true,false]) for(const original of ['full_hidden','full_old','different-expiry','different-execution','different-policy','unattended',undefined])
 test('resuming a turn only keeps its own Full Access grant, original '+original+' editor '+native,async t=>{
     const api=new ApprovalApi();
     if (native) {
@@ -365,11 +368,17 @@ test('resuming a turn only keeps its own Full Access grant, original '+original+
         }});
     }
     const grant=api.enable();
+    if (original==='different-policy'||original==='unattended') {
+        api.state.workbenchFeatures!.unattendedCommands=true;
+        Object.assign(grant,{commandPolicy:'unattended-v1'});
+    }
     const run=runFixture('interrupted');
     run.mode='chat';
     run.permissions={write:true,commands:true,deploy:false};
     run.errorCode='INFERENCE_INTERRUPTED';
     if(original)run.fullAccess=original==='different-expiry' ? {grantId:grant.id,expiresAt:null}
+        : original==='unattended' ? {grantId:grant.id,expiresAt:grant.expiresAt,commandPolicy:'unattended-v1'}
+        : original==='different-policy' ? {grantId:grant.id,expiresAt:grant.expiresAt}
         : original==='different-execution' ? {grantId:grant.id,expiresAt:grant.expiresAt,serverExecution:'native-v1'}
         : {grantId:original,expiresAt:grant.expiresAt};
     run.spec={capturedAt:run.createdAt,targetId:'coordinator',resource:{machineId:'machine',path:'/workspace'},
@@ -387,7 +396,8 @@ test('resuming a turn only keeps its own Full Access grant, original '+original+
     f.click('.chat-turn-resume');
     await f.flush();
     const body=api.calls.find(c=>c.path.endsWith('/resume'))!.body;
-    const kept=original===grant.id;
+    const kept=original===grant.id || original==='unattended';
+    assert.equal(body.commandPolicy,undefined);
     assert.equal(body.fullAccessGrantId,kept?grant.id:undefined);
     assert.deepEqual(body.editorAutomatic,native && kept ? {path:'/workspace'} : undefined);
     assert.deepEqual(body.permissions,{write:kept,commands:kept});
@@ -521,4 +531,160 @@ test('older coordinators keep the timed Full Access choices only',async t=>{
     const select=f.open().querySelector<HTMLSelectElement>('[name=durationMinutes]')!;
     assert.equal(select.value,'60');
     assert.equal(select.querySelector('option[value=always]'),null);
+});
+
+for (const native of [false,true]) for (const direct of [false,true])
+test('private Full Access confirms unattended commands on web and Remote SSH, native '+native+', direct '+direct,async t=>{
+    const api=serverApi();
+    api.state.workbenchFeatures!.unattendedCommands=true;
+    if (native) {
+        api.native=true;
+        Object.assign(api,{onHost(listener:(context:HostContext)=>void){
+            listener({endpoint:'https://gateway.test',host:'Remote SSH',trusted:true,workspaceHost:true,remoteName:'ssh-remote'});
+            return ()=>{};
+        }});
+    }
+    const f=await composer(t,api);
+    if (native) f.setLanguage('en');
+    const dialog=f.open();
+    const checkbox=dialog.querySelector<HTMLInputElement>('[name=serverExecution]')!;
+    assert.ok(checkbox.checked);
+    assert.match(dialog.textContent!,native ? /without asking again.*delete data.*install software.*git push/ :
+        /senza altre conferme.*eliminare dati.*installare software.*git push/);
+    assert.match(dialog.textContent!,native ? /isolated.*without network.*Operating system.*Managed releases/ :
+        /isolati.*senza accesso alla rete.*sistema operativo.*rilasci gestiti/);
+    if (!direct) checkbox.click();
+    f.buttonText(native?'Enable Full Access':'Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.deepEqual(api.calls.find(c=>c.path===api.grantUrl)?.body,{
+        expectedWorkspace:api.workspace,durationMinutes:60,confirm:true,serverExecution:direct?'native-v1':'isolated-v1',
+        commandPolicy:'unattended-v1'
+    });
+    assert.equal(f.mode.value,'full');
+    assert.match(f.mode.title,native ? /without further prompts/ : /senza altre conferme/);
+    assert.match(f.mode.title,direct ? /directly|direttamente/ : /isolated|isolati/);
+    assert.equal(f.status.hidden,true);
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,'full_hidden');
+    assert.deepEqual(msg.permissions,{write:true,commands:true,deploy:false});
+    for (const field of ['commandPolicy','serverExecution','editorAutomatic']) assert.ok(!(field in msg));
+    assert.doesNotMatch(JSON.stringify(f.dom.window.localStorage),/unattended-v1|full_hidden/);
+});
+
+for (const legacy of ['native-v1','isolated-v1','unspecified','editor'])
+test('reviewing an earlier Full Access grant requires one explicit update and retains Always and the selected mode '+legacy,async t=>{
+    const editor=legacy==='editor';
+    const api=editor?new ApprovalApi():serverApi();
+    api.state.workbenchFeatures!.unattendedCommands=true;
+    if (editor) {
+        api.native=true;
+        Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:true});
+        const project=api.state.projects[0]!;
+        delete project.targetId;delete project.workspace;
+        project.editorFolder={path:'/workspace',host:'Desktop'};
+        Object.assign(api,{onHost(listener:(context:HostContext)=>void){
+            listener({endpoint:'https://gateway.test',host:'Desktop',trusted:true,workspaceHost:true,localFolderPicker:true});
+            return ()=>{};
+        }});
+    }
+    const previous=api.enable(null);
+    if (legacy==='native-v1'||legacy==='isolated-v1') Object.assign(previous,{serverExecution:legacy});
+    const f=await composer(t,api);
+    const review=f.root.querySelector<HTMLButtonElement>('#review-server-execution')!;
+    assert.equal(f.status.hidden,false);
+    assert.match(f.status.textContent!,/limiti.*conferma/);
+    assert.equal(review.hidden,false);
+    assert.doesNotMatch(f.mode.title,/senza altre conferme/);
+    review.click();
+    const dialog=f.root.querySelector<HTMLDialogElement>('.full-access-dialog[open]')!;
+    const checkbox=dialog.querySelector<HTMLInputElement>('[name=serverExecution]');
+    if (editor) {
+        assert.equal(checkbox,null);
+        assert.match(dialog.textContent!,/VS Code verifica.*permessi.*rete.*fuori dalla cartella/);
+    } else assert.equal(checkbox!.checked,legacy!=='isolated-v1');
+    assert.equal(dialog.querySelector<HTMLSelectElement>('[name=durationMinutes]')!.value,'always');
+    assert.equal(dialog.querySelector<HTMLElement>('#full-access-duration-note')!.hidden,false);
+    assert.equal(api.calls.some(c=>c.path===api.grantUrl),false);
+    f.buttonText('Aggiorna Full Access',dialog).click();
+    await f.flush();
+    const requests=api.calls.filter(c=>c.path===api.grantUrl);
+    assert.equal(requests.length,1);
+    assert.deepEqual(requests[0]!.body,{expectedWorkspace:api.workspace,confirm:true,durationMinutes:'always',
+        ...(!editor && {serverExecution:legacy==='isolated-v1'?'isolated-v1':'native-v1'}),
+        previousGrantId:previous.id,commandPolicy:'unattended-v1'});
+    assert.equal(review.hidden,true);
+    assert.equal(f.status.hidden,true);
+    assert.match(f.mode.title,/fino a revoca/);
+    const msg=await f.send();
+    assert.equal(msg.fullAccessGrantId,'full_updated');
+    assert.deepEqual(msg.editorAutomatic,editor?{path:'/workspace'}:undefined);
+});
+
+test('a different duration cannot confirm the selected Full Access grant',async t=>{
+    const api=serverApi();
+    api.state.workbenchFeatures!.unattendedCommands=true;
+    api.fault=(method,path,body)=>{
+        if(method==='POST' && path===api.grantUrl)body.durationMinutes=240;
+        return undefined;
+    };
+    const f=await composer(t,api),dialog=f.open();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/Attivazione non confermata/);
+});
+
+test('missing policy confirmation cannot activate unattended commands',async t=>{
+    const api=serverApi();
+    api.state.workbenchFeatures!.unattendedCommands=true;
+    api.fault=(method,path,body)=>{
+        if(method==='POST' && path===api.grantUrl)delete body.commandPolicy;
+        return undefined;
+    };
+    const f=await composer(t,api),dialog=f.open();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.match(dialog.querySelector('[role=alert]')!.textContent!,/Attivazione non confermata/);
+    assert.doesNotMatch(f.mode.title,/senza altre conferme/);
+    assert.match(f.status.textContent!,/limiti.*conferma/);
+});
+
+for (const change of ['feature','visibility','duration','editor-trust'])
+test('an unattended approval dialog invalidates stale consent on change of '+change,async t=>{
+    const api=new ApprovalApi();
+    api.state.workbenchFeatures!.unattendedCommands=true;
+    let revokeTrust:()=>void;
+    if (change==='editor-trust') {
+        api.native=true;
+        Object.assign(api.state.workbenchFeatures!,{editorWorkspace:true,editorSessions:true});
+        const project=api.state.projects[0]!;
+        delete project.targetId;delete project.workspace;
+        project.editorFolder={path:'/workspace',host:'Desktop'};
+        Object.assign(api,{onHost(listener:(context:HostContext)=>void){
+            const host={endpoint:'https://gateway.test',host:'Desktop',trusted:true,workspaceHost:true,localFolderPicker:true};
+            listener(host);
+            revokeTrust=()=>listener({...host,trusted:false});
+            return ()=>{};
+        }});
+    }
+    const f=await composer(t,api),dialog=f.open();
+    assert.match(dialog.textContent!,/git push/);
+    if (change==='feature') delete api.state.workbenchFeatures!.unattendedCommands;
+    if (change==='visibility') api.state.conversations[0]!.visibility='project';
+    if (change==='duration') {
+        dialog.querySelector<HTMLSelectElement>('[name=durationMinutes]')!.value='always';
+        delete api.state.workbenchFeatures!.fullAccessAlways;
+    }
+    if (change==='editor-trust') revokeTrust!();
+    await f.app.refresh();
+    f.buttonText('Attiva Full Access',dialog).click();
+    await f.flush();
+    assert.equal(api.calls.some(c=>c.path===api.grantUrl),false);
+    assert.equal(f.mode.value,'manual');
+    if (change==='visibility'||change==='feature') {
+        dialog.close();
+        const legacy=f.open();
+        assert.doesNotMatch(legacy.textContent!,/git push/);
+        f.buttonText('Attiva Full Access',legacy).click();await f.flush();
+        assert.ok(!('commandPolicy' in api.calls.find(c=>c.path===api.grantUrl)!.body));
+    }
 });
