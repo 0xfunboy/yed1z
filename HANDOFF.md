@@ -8,6 +8,8 @@ The green check counts confirmed successes. Select the amber badge to inspect fa
 
 RC14 retains the RC13 SSH runner, generation and journals.
 
+The [delivery report](release/evidence/yed1z-activity-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/49e60b04a0116a975e35127dbcdfd8a2f2a5caaf/artifacts/yed1z-1.0.0-rc.14.vsix) has SHA-256 `db6d18280d99e3f63fcd80cd691ce72ad13dd8bff9e921866f45a99dc919d887`. Reload open editor windows to activate the new version.
+
 ## Chat history and opening position, 27 December 2026
 
 The [RC13 checks](release/evidence/yed1z-chat-history-2026-12-27/validation.json) cover source `dbc05b2a1216` and runtime `c1fb27bcb894`. Opening a conversation starts at the newest message and displays up to ten messages. Reselecting the same conversation starts a new visit even if earlier pages are cached.
