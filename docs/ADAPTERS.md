@@ -179,25 +179,18 @@ richiesta una sola volta, poi il sistema attende l'identificatore esatto del mod
 su `/v1/models` dell'engine. Errori di autorizzazione o redirect non provocano una
 commutazione. Stato `available` di un catalogo statico non significa modello pronto.
 
-Topologia ricavata dai sorgenti del gateway fornito, da convalidare sull'impianto:
+### Historical engine topology
 
-| Risorsa | Attivazione esistente | Readiness diretto |
-|---|---|---|
-| DeepSeek Strix | ricetta operatore `/home/funboy/.local/bin/cluster-model deepseek` | engine sul coordinator, porta 18231 |
-| Qwen Strix | ricetta operatore `/home/funboy/.local/bin/cluster-model qwen` | engine sul nodo 01, porta 18562; associazione del template corretta sui sorgenti allegati, da verificare live |
-| Qwen CUDA | `POST http://192.168.178.47:8090/switch`, body `{ "model": "qwen" }` | engine sulla 3090, porta 8080 |
-| DeepSeek CUDA | stesso endpoint, body `{ "model": "deepseek" }` | engine sulla 3090, porta 8085 |
+The original gateway used the following activation paths. The table records the earlier design only. Use the current [Dual Strix](DUAL-STRIX-ADMISSION.md) and [RTX](RTX-ADMISSION.md) admission procedures for operations. Look up enabled routes in the authenticated catalog and confirm residency through the managed bridge.
 
-Il `/models` del node agent CUDA restituisce una lista statica quando l'engine è
-spento: **non va usato come controllo di readiness**. L'ID effettivo restituito
-dall'engine va configurato, senza assumere che coincida con l'alias pubblico del
-vecchio gateway. Gli indirizzi LAN degli Strix non sono hardcoded: le fonti
-storiche contengono associazioni contraddittorie di `.67` e `.77`.
+| Engine family | Original activation path |
+|---|---|
+| DeepSeek on Strix | Operator recipe for the distributed engine |
+| Qwen on Strix | Operator recipe for the first node |
+| Qwen on CUDA | Model switch through the node agent |
+| DeepSeek on CUDA | Model switch through the node agent |
 
-Le prenotazioni del nuovo orchestratore non possono proteggere da uno script
-esterno che termina arbitrariamente un engine. Durante il passaggio operativo va
-stabilito un solo proprietario delle commutazioni e vanno preservati i lock già
-usati dalla ricetta `cluster-model`.
+A static catalog can list an unloaded engine. Check the exact model identity, current load and available capacity before admitting work. Keep the reservation until completion is confirmed. Direct engine commands and switch requests can bypass the shared admission controls.
 
 ## Fonti primarie e verifica
 

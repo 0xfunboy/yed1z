@@ -122,12 +122,15 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
-    "status": "local",
+    "status": "qualified",
     "runtimeArtifactDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
-    "commit": "e5697c4654686f846d45660421aeba6df87d1936"
+    "commit": "3fdb1f603ec0764a1ae5ad72ba855384b8b50724"
   },
   "ci": {
-    "status": "not-run"
+    "status": "success",
+    "commit": "3fdb1f603ec0764a1ae5ad72ba855384b8b50724",
+    "observedAt": "2026-12-27T14:52:59+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52114164049"
   },
   "qualificationScope": "remote-session-continuity",
   "historicalOperationalConfiguration": {

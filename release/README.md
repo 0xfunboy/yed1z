@@ -11,6 +11,8 @@ For the current release, follow the `verification` field in the [manifest](manif
 3. For an authorized fleet rollout, back up each existing extension and its registration. Install the verified VSIX using the target account's VS Code Server CLI. Check the registration, installed files and gateway digest on each target.
 4. Record the results separately from interactive editor tests. Supply a direct download link pinned to the release commit and the package checksum.
 
+The VS Code updater reads the public manifest from `main`. Set `artifactPublication.status` to `qualified` and `ci.status` to `success` only after a successful workflow for the exact commit serving the VSIX. Both commit fields must identify that revision. Verify its VSIX, runtime digest, source revision and live deployment evidence together. Preserve `generatedAt` when publishing metadata for unchanged bytes so older builds keep their original order. Keep the original installation receipt tied to its release commit.
+
 | Verification record | Scope |
 |---|---|
 | [Harness continuity extension delivery](evidence/yed1z-harness-continuity-2026-12-26/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |
