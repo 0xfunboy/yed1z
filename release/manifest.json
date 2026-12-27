@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-26T22:29:26.136+00:00",
-  "revision": "87f3233219fe7707923b83f454d1413d2ae015d8",
-  "qualificationRevision": "87f3233219fe7707923b83f454d1413d2ae015d8",
-  "sourceRevision": "87f3233219fe7707923b83f454d1413d2ae015d8",
-  "sourceTree": "6842719e349ae56c67a43e70a10a7593feca2111",
+  "generatedAt": "2026-12-27T13:04:30.712+00:00",
+  "revision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
+  "qualificationRevision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
+  "sourceRevision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
+  "sourceTree": "52a73ed1351eb7443c8abf9ef166863139ba04bb",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+  "runtimeArtifactDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
   "vsix": "artifacts/yed1z-1.0.0-rc.6.vsix",
-  "vsixSha256": "5643e26423ddba5354a2987541c8b2febd77827f321de046731e687064520943",
-  "vsixBytes": 2087209,
+  "vsixSha256": "e736c52ff2ebe96f49c2125371a59f8e8020b6822e398c281a5a551c8bf3df93",
+  "vsixBytes": 2087208,
   "validation": {
     "tests": {
-      "tests": 2623,
-      "pass": 2623,
+      "tests": 2637,
+      "pass": 2637,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-harness-continuity-2026-12-26/validation.json"
+    "detail": "release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
-    "previousLiveDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "previousLiveDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "87f3233219fe7707923b83f454d1413d2ae015d8",
+    "head": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-harness-continuity-2026-12-26/validation.json"
+    "release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-harness-continuity-2026-12-26",
-  "operationalIncrement": "Keep verified Full Access Git queries and long chat turns moving on both clients",
+  "evidenceDirectory": "release/evidence/yed1z-remote-session-continuity-2026-12-27",
+  "operationalIncrement": "Preserve authorized sessions and managed workspace downloads across controller relocation",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-harness-continuity-2026-12-26/validation.json",
+  "verification": "release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "0f2eeabeb7271c8ecd064240261c726862441d92",
-    "runtimeArtifactDigest": "94b6510901e54106a9dcdec7215161064825ddd1ee156958252fdb147515f4f3",
-    "vsixSha256": "bbb8763111d82e22443a48d9bd2bb1527068983340b189ca2aa767613049cab2",
-    "evidence": "release/evidence/yed1z-ssh-command-recovery-2026-12-26/validation.json"
+    "sourceRevision": "87f3233219fe7707923b83f454d1413d2ae015d8",
+    "runtimeArtifactDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
+    "vsixSha256": "5643e26423ddba5354a2987541c8b2febd77827f321de046731e687064520943",
+    "evidence": "release/evidence/yed1z-harness-continuity-2026-12-26/validation.json"
   },
   "limits": [
-    "Full Access requires a valid grant for this destination. Manual and Automatic retain their own approval rules. Host administration and external effects retain separate checks.",
-    "Only complete older exchanges with a verified operation and matching receipt can leave the prompt. The latest exchange, unresolved actions, mandatory instructions and original request stay protected.",
-    "The large histories use synthetic data with the Codex request serializer. No production chat was resumed, no tool was replayed and no inference throughput claim is made."
+    "Provider profiles keep their current owner and routing permissions. Unmanaged native execution remains restricted to its authorized local workspace.",
+    "Remote root downloads require an explicit target setting and an independently journalled runner. No automatic replay is permitted.",
+    "The local query cache applies to repeated short text queries in an identical authorization scope. It does not change model weights or cold embedding latency."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,15 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "87f3233219fe7707923b83f454d1413d2ae015d8",
+    "sourceCommit": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
     "status": "local",
-    "runtimeArtifactDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
-    "commit": "864e826a15a4c0106cc6e1e3efc101ab742a761e"
+    "runtimeArtifactDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739"
   },
   "ci": {
     "status": "not-run"
   },
-  "qualificationScope": "harness-continuity",
+  "qualificationScope": "remote-session-continuity",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

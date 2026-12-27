@@ -239,10 +239,10 @@ var legacy = {
 };
 var mayaVariantId = "glm-5.3-flash-abliterated";
 var mayaVariantAliases = [mayaVariantId, "glm-5.3-abliterated", "glm-abliterated"];
-function profileAliases(provider, model) {
-  if (model.aliases) return model.aliases;
-  if (model.mayaAbliteration)
-    return provider.id === "cuda-glm" && model.model === mayaVariantId ? mayaVariantAliases : [model.model];
+function profileAliases(provider, model2) {
+  if (model2.aliases) return model2.aliases;
+  if (model2.mayaAbliteration)
+    return provider.id === "cuda-glm" && model2.model === mayaVariantId ? mayaVariantAliases : [model2.model];
   if (provider.tag && ["cluster", "local"].includes(provider.tag) && Object.hasOwn(legacy, provider.id) && provider.models?.filter((m) => !m.mayaAbliteration).length === 1) return legacy[provider.id];
   return [];
 }
@@ -316,9 +316,9 @@ function quotaReserveDenial(signal, route, provider) {
   const remaining = signal.remaining.toLocaleString("it-IT", { maximumFractionDigits: 2 });
   return `Riserva quota del ${reserve}% raggiunta. Residuo ${remaining}%.`;
 }
-function antigravityQuotaApplies(bucketId, model) {
-  if (bucketId === "antigravity-gemini") return /^gemini-/i.test(model);
-  if (bucketId === "antigravity-third-party") return /^(?:claude|gpt)-/i.test(model);
+function antigravityQuotaApplies(bucketId, model2) {
+  if (bucketId === "antigravity-gemini") return /^gemini-/i.test(model2);
+  if (bucketId === "antigravity-third-party") return /^(?:claude|gpt)-/i.test(model2);
 }
 function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOverage = false, provider, reservePercent = 0 } = {}) {
   const quota = account.quota;
@@ -330,8 +330,8 @@ function routeQuotaSignal(account, route, at = Date.now(), { allowCodexPlanOvera
   const manualReserve = Math.max(route.accountRouting?.reservePercent ?? 0, floor);
   const amount = (remaining, unit, source2) => ({ source: source2, remaining, unit, blocked: remaining <= 0 || unit === "percent" && remaining <= (source2 === "observed" ? reserve : manualReserve) });
   if (quota) {
-    const model = route.model ?? "";
-    const liveWindows = (quota.windows ?? []).filter((w) => antigravityQuotaApplies(w.bucketId, model) !== false && Date.parse(w.observedAt ?? quota.observedAt) <= at && !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
+    const model2 = route.model ?? "";
+    const liveWindows = (quota.windows ?? []).filter((w) => antigravityQuotaApplies(w.bucketId, model2) !== false && Date.parse(w.observedAt ?? quota.observedAt) <= at && !(allowCodexPlanOverage && reserve === 0 && w.scope === "codex-included" && w.usedPercent === 100) && w.usedPercent !== void 0 && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 && (!w.resetAt || Date.parse(w.resetAt) > at));
     const reportedWindows = liveWindows.filter((window) => {
       const timestamp2 = Date.parse(window.observedAt ?? quota.observedAt);
       return at - timestamp2 <= 3e5 || subscription && reserve > 0 && quota.observationSource === "official-runtime" && !!window.resetAt && 100 - window.usedPercent <= reserve;
@@ -1262,12 +1262,12 @@ import { createInterface } from "node:readline";
 
 // src/adapters/metrics.ts
 import { performance as performance2 } from "node:perf_hooks";
-function baseMetrics(started, first, model) {
+function baseMetrics(started, first, model2) {
   return {
     totalMs: performance2.now() - started,
     ...first !== void 0 ? { ttftMs: first - started } : {},
-    ...model.contextWindow ? { contextLimit: model.contextWindow } : {},
-    sources: { usage: "unknown", ttft: "gateway", prefill: "unknown", decode: "unknown", context: model.contextWindow ? "configured" : "unknown" }
+    ...model2.contextWindow ? { contextLimit: model2.contextWindow } : {},
+    sources: { usage: "unknown", ttft: "gateway", prefill: "unknown", decode: "unknown", context: model2.contextWindow ? "configured" : "unknown" }
   };
 }
 function addUsageMetrics(metrics, usage3) {
@@ -1375,8 +1375,8 @@ function claudeUsageQuota(response) {
       const match = /^(?:Claude )?(Opus|Sonnet|Haiku|Fable)(?: (\d{1,2}(?:\.\d{1,2})?))?$/iu.exec(name);
       if (!match) continue;
       const family = match[1][0].toUpperCase() + match[1].slice(1).toLowerCase();
-      const model = family + (match[2] ? " " + match[2] : "");
-      add(raw, "seven_day", "claude-" + model.toLowerCase().replace(/[ .]/gu, "-"), "Claude " + model);
+      const model2 = family + (match[2] ? " " + match[2] : "");
+      add(raw, "seven_day", "claude-" + model2.toLowerCase().replace(/[ .]/gu, "-"), "Claude " + model2);
     }
   }
   if (!buckets.size) return;
@@ -1462,10 +1462,10 @@ function readWindows(base, accountId, now2) {
     if (!Number.isFinite(age) || age < -6e4 || age > MAX_AGE || !Array.isArray(data.models) || data.models.length > 2e3)
       return /* @__PURE__ */ new Map();
     const windows = /* @__PURE__ */ new Map();
-    for (const model of data.models) {
-      if (typeof model?.slug !== "string" || !validWindow(model.context_window)) continue;
-      if (windows.has(model.slug)) return /* @__PURE__ */ new Map();
-      windows.set(model.slug, model.context_window);
+    for (const model2 of data.models) {
+      if (typeof model2?.slug !== "string" || !validWindow(model2.context_window)) continue;
+      if (windows.has(model2.slug)) return /* @__PURE__ */ new Map();
+      windows.set(model2.slug, model2.context_window);
     }
     return windows;
   } finally {
@@ -1474,7 +1474,7 @@ function readWindows(base, accountId, now2) {
 }
 var CodexModelWindows = class {
   catalogs = /* @__PURE__ */ new Map();
-  forModel(directory, accountId, model) {
+  forModel(directory, accountId, model2) {
     const now2 = Date.now();
     const key2 = JSON.stringify([directory, accountId]);
     let cached = this.catalogs.get(key2);
@@ -1487,13 +1487,13 @@ var CodexModelWindows = class {
       cached = { expires: now2 + 3e4, windows };
       this.catalogs.set(key2, cached);
     }
-    return cached.windows.get(model);
+    return cached.windows.get(model2);
   }
 };
-function claudeDefaultWindow(model) {
-  if (/^claude-[a-z0-9-]+\[1m\]$/u.test(model)) return 1e6;
-  if (/^claude-(?:(?:fable|opus|sonnet)-5(?:-\d+)?|haiku-5-5|opus-4-[78])$/u.test(model)) return 1e6;
-  if (/^claude-(?:(?:opus|sonnet)-4(?:-[56])?|haiku-4-5)$/u.test(model)) return 2e5;
+function claudeDefaultWindow(model2) {
+  if (/^claude-[a-z0-9-]+\[1m\]$/u.test(model2)) return 1e6;
+  if (/^claude-(?:(?:fable|opus|sonnet)-5(?:-\d+)?|haiku-5-5|opus-4-[78])$/u.test(model2)) return 1e6;
+  if (/^claude-(?:(?:opus|sonnet)-4(?:-[56])?|haiku-4-5)$/u.test(model2)) return 2e5;
 }
 
 // src/shared/team-models.ts
@@ -1507,11 +1507,11 @@ var claudeSubscriptionModels = [
   label: familyLabel + " " + version,
   upstreamId: "claude-" + id2 + "-" + version.replaceAll(".", "-")
 }));
-function claudeModelVersion(model) {
-  return claudeSubscriptionModels.find((item) => item.id === model);
+function claudeModelVersion(model2) {
+  return claudeSubscriptionModels.find((item) => item.id === model2);
 }
-function isClaudeModelId(model) {
-  return /^claude-(?:\d+(?:-\d+)*-)?[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+(?:-\d+)*(?:\[1m\])?$/u.test(model);
+function isClaudeModelId(model2) {
+  return /^claude-(?:\d+(?:-\d+)*-)?[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+(?:-\d+)*(?:\[1m\])?$/u.test(model2);
 }
 var slots = {
   codex: {
@@ -1531,12 +1531,12 @@ var slots = {
   }
 };
 var efforts = { light: "low", balanced: "medium", strong: "high" };
-function teamProvider(provider, model) {
+function teamProvider(provider, model2) {
   if (provider?.kind === "codex" || provider?.kind === "antigravity") return provider.kind;
-  if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model)) return "claude";
+  if (provider?.kind === "claude-cli" || provider?.kind === "anthropic" || provider && !["local", "cluster"].includes(provider.tag ?? "") && /^claude-/i.test(model2)) return "claude";
 }
-function modelKey(model, provider) {
-  const key2 = model.toLowerCase();
+function modelKey(model2, provider) {
+  const key2 = model2.toLowerCase();
   return provider === "claude" ? key2.replace(/-\d{8}$/u, "") : provider === "antigravity" ? key2.replace(/-(?:low|medium|high|xhigh|max)$/u, "") : key2;
 }
 function teamModelProfiles(models, providers) {
@@ -1642,17 +1642,17 @@ function reasoningEffortFormat(value2) {
   assert(value2 === "chat-completions" || value2 === "template" || value2 === "toggle", 400, "REASONING", "Formato del ragionamento non valido.");
   return value2;
 }
-function builtInLocalReasoning(provider, model) {
+function builtInLocalReasoning(provider, model2) {
   if (!supportsOperatorReasoning(provider)) return;
-  if (provider.id === "strix-nixlab1214" && model === "deepseek-v4.1-flash-1214-strixfold")
+  if (provider.id === "strix-nixlab1214" && model2 === "deepseek-v4.1-flash-1214-strixfold")
     return { supportedReasoningEfforts: [...reasoningScale], reasoningEffortFormat: "chat-completions" };
-  if (provider.id === "cuda-qwen4" && model === "qwen4-35b-a3b-uncensored-gpu")
+  if (provider.id === "cuda-qwen4" && model2 === "qwen4-35b-a3b-uncensored-gpu")
     return { supportedReasoningEfforts: ["none", "low", "high", "xhigh"], reasoningEffortFormat: "template" };
-  if (provider.id === "cuda-glm" && ["glm-5.3-flash", "glm-5.3-flash-abliterated"].includes(model) || provider.id === "cuda-deepseek" && model === "deepseek-v4.1-flash")
+  if (provider.id === "cuda-glm" && ["glm-5.3-flash", "glm-5.3-flash-abliterated"].includes(model2) || provider.id === "cuda-deepseek" && model2 === "deepseek-v4.1-flash")
     return { supportedReasoningEfforts: ["none", "low", "high", "max"], reasoningEffortFormat: "chat-completions" };
-  if (provider.id === "strix-qwen" && model === "qwen38-uncensored-gufo" || provider.id === "cuda-qwen" && model === "qwen3.8-flash-next-iq3_s")
+  if (provider.id === "strix-qwen" && model2 === "qwen38-uncensored-gufo" || provider.id === "cuda-qwen" && model2 === "qwen3.8-flash-next-iq3_s")
     return { supportedReasoningEfforts: ["none", "low", "medium", "xhigh"], reasoningEffortFormat: "chat-completions" };
-  if (provider.id === "strix-deepseek" && model === "deepseek-v4.1-flash")
+  if (provider.id === "strix-deepseek" && model2 === "deepseek-v4.1-flash")
     return { supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh"], reasoningEffortFormat: "template" };
 }
 
@@ -4926,9 +4926,9 @@ async function completeClaudeSubscription(request2) {
   return completeClaude(request2, true);
 }
 async function completeClaude(request2, subscription) {
-  const { model, connection, messages } = request2;
-  const legacy2 = claudeModelVersion(model.id);
-  const upstreamId = subscription ? legacy2?.upstreamId ?? (isClaudeModelId(model.id) ? model.id : void 0) : legacy2?.id;
+  const { model: model2, connection, messages } = request2;
+  const legacy2 = claudeModelVersion(model2.id);
+  const upstreamId = subscription ? legacy2?.upstreamId ?? (isClaudeModelId(model2.id) ? model2.id : void 0) : legacy2?.id;
   const images = messages.flatMap((message) => message.contentParts?.flatMap((part) => part.type === "image_url" ? [part.image_url.url] : []) ?? []);
   if (!upstreamId || request2.tools?.length || !subscription && images.length)
     throw new AdapterError("La connessione Claude Code non supporta la combinazione di immagini e strumenti richiesta.");
@@ -4937,10 +4937,10 @@ async function completeClaude(request2, subscription) {
   const started = performance3.now();
   const preparedPrompt = prepareClaudePrompt(messages, request2.outputSchema, subscription);
   const maxTurns = usingSearch ? 3 : request2.outputSchema ? 2 : 1;
-  const outputTokensReserved = maxTurns > 1 ? model.maxOutputTokens ?? 4096 : model.maxOutputTokens;
+  const outputTokensReserved = maxTurns > 1 ? model2.maxOutputTokens ?? 4096 : model2.maxOutputTokens;
   if (maxTurns > 1 && (!Number.isSafeInteger(outputTokensReserved) || outputTokensReserved < maxTurns * 128))
     throw new AdapterError("Budget insufficiente per il protocollo Claude: occorrono almeno " + maxTurns * 128 + " token riservati. Nessuna inferenza \xE8 stata avviata.", 409, void 0, "CLAUDE_PROTOCOL_BUDGET");
-  const outputTokensPerTurn = maxTurns > 1 ? Math.floor(outputTokensReserved / maxTurns) : model.maxOutputTokens;
+  const outputTokensPerTurn = maxTurns > 1 ? Math.floor(outputTokensReserved / maxTurns) : model2.maxOutputTokens;
   const args = [
     "--print",
     "--output-format",
@@ -4976,7 +4976,7 @@ async function completeClaude(request2, subscription) {
       "dontAsk"
     );
   } else args.unshift("--bare");
-  if (model.reasoningEffort && (subscription || model.id !== "haiku")) args.push("--effort", model.reasoningEffort);
+  if (model2.reasoningEffort && (subscription || model2.id !== "haiku")) args.push("--effort", model2.reasoningEffort);
   let prompt = preparedPrompt.prompt;
   if (images.length) {
     args.push("--input-format", "stream-json");
@@ -5092,7 +5092,7 @@ async function completeClaude(request2, subscription) {
     firstTextAt ??= performance3.now();
     request2.onText(remainder);
   }
-  const metrics = baseMetrics(started, firstTextAt, model);
+  const metrics = baseMetrics(started, firstTextAt, model2);
   if (knownUsage) {
     addUsageMetrics(metrics, knownUsage);
     metrics.sources.usage = "provider";
@@ -5150,14 +5150,14 @@ import { performance as performance5 } from "node:perf_hooks";
 
 // src/adapters/ollama-info.ts
 async function enrichOllamaModels(connection, models, secret, signal) {
-  const pending = models.filter((model) => model.capabilitySource === "unknown" || !model.contextWindow);
+  const pending = models.filter((model2) => model2.capabilitySource === "unknown" || !model2.contextWindow);
   const selected = pending.slice(0, 20);
   let unavailable2 = 0;
   for (let index = 0; index < selected.length; index += 4) {
     signal.throwIfAborted();
-    await Promise.all(selected.slice(index, index + 4).map(async (model) => {
+    await Promise.all(selected.slice(index, index + 4).map(async (model2) => {
       try {
-        const { data } = await checkedJSON(connection, "/api/show", secret, AbortSignal.any([signal, AbortSignal.timeout(1e3)]), { model: model.id, verbose: false });
+        const { data } = await checkedJSON(connection, "/api/show", secret, AbortSignal.any([signal, AbortSignal.timeout(1e3)]), { model: model2.id, verbose: false });
         const info = record(data), advertised = Array.isArray(info.capabilities) ? info.capabilities : void 0;
         if (advertised?.length) {
           const capabilities = [];
@@ -5165,14 +5165,14 @@ async function enrichOllamaModels(connection, models, secret, signal) {
           if (advertised.includes("tools")) capabilities.push("tools");
           if (advertised.includes("embedding")) capabilities.push("embedding");
           if (advertised.includes("vision")) capabilities.push("vision");
-          model.capabilities = capabilities;
-          model.capabilitySource = "provider";
+          model2.capabilities = capabilities;
+          model2.capabilitySource = "provider";
         }
         const metadata2 = record(info.model_info), architecture = metadata2["general.architecture"];
         const maximum = typeof architecture === "string" ? integer(metadata2[`${architecture}.context_length`]) : void 0;
         const parameters = record(info.parameters);
         const configured = integer(parameters.num_ctx) ?? (typeof info.parameters === "string" ? Number(info.parameters.match(/^\s*num_ctx\s+(\d+)\s*$/m)?.[1] ?? 0) : 0);
-        if (Number.isSafeInteger(configured) && configured > 0 && configured <= 2e6) model.contextWindow = maximum && maximum > 0 ? Math.min(configured, maximum) : configured;
+        if (Number.isSafeInteger(configured) && configured > 0 && configured <= 2e6) model2.contextWindow = maximum && maximum > 0 ? Math.min(configured, maximum) : configured;
       } catch (error) {
         if (signal.aborted) throw error;
         unavailable2++;
@@ -6588,7 +6588,7 @@ async function geminiStream(events, request2, url2) {
 }
 
 // src/adapters/inference.ts
-function profile(connection, model) {
+function profile(connection, model2) {
   const kind = connection.kind === "cluster" || connection.kind === "gemrouter" ? "openai-compatible" : connection.kind;
   if (kind === "ollama" || kind === "claude-cli") throw new Error("This provider uses its own adapter.");
   return {
@@ -6596,19 +6596,19 @@ function profile(connection, model) {
     name: connection.label,
     kind,
     accountId: connection.accountId ?? connection.id,
-    model: model.id,
+    model: model2.id,
     ...connection.kind === "openai-compatible" && connection.maya ? { maya: connection.maya } : {},
-    contextWindow: model.contextWindow,
-    maxOutputTokens: model.maxOutputTokens,
-    temperature: model.temperature,
-    topP: model.topP,
-    stop: model.stop,
-    enableThinking: model.enableThinking,
-    reasoningEffort: model.reasoningEffort,
-    templateReasoningEffort: model.templateReasoningEffort,
-    reasoningBudgetTokens: model.reasoningBudgetTokens,
-    toolChoice: model.toolChoice,
-    parallelToolCalls: model.parallelToolCalls,
+    contextWindow: model2.contextWindow,
+    maxOutputTokens: model2.maxOutputTokens,
+    temperature: model2.temperature,
+    topP: model2.topP,
+    stop: model2.stop,
+    enableThinking: model2.enableThinking,
+    reasoningEffort: model2.reasoningEffort,
+    templateReasoningEffort: model2.templateReasoningEffort,
+    reasoningBudgetTokens: model2.reasoningBudgetTokens,
+    toolChoice: model2.toolChoice,
+    parallelToolCalls: model2.parallelToolCalls,
     ...connection.baseUrl ? { baseUrl: connection.baseUrl } : {},
     ...connection.command ? { command: connection.command } : {},
     ...connection.args ? { args: connection.args } : {},
@@ -6757,7 +6757,7 @@ async function embed(request2) {
   if (!Number.isInteger(limit) || limit < 32 || limit > 4096) throw new AdapterError("Invalid embedding input character limit.");
   if (request2.texts.every((text3) => text3.length <= limit)) return embedBatch(request2, request2.texts, signal);
   const vectors = [];
-  let model, dimensions2 = 0, inputTokens = 0;
+  let model2, dimensions2 = 0, inputTokens = 0;
   let batch = [];
   for (const part of embeddingParts(request2.texts, limit)) {
     batch.push(part);
@@ -6768,11 +6768,11 @@ async function embed(request2) {
   }
   if (batch.length) await consume(batch);
   if (vectors.some((vector) => vector.some((value2) => !Number.isFinite(value2)))) throw new AdapterError("Embedding pooling produced a non-finite value.");
-  return { model: model ?? request2.model, dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
+  return { model: model2 ?? request2.model, dimensions: dimensions2, vectors, ...inputTokens !== void 0 ? { inputTokens } : {} };
   async function consume(parts) {
     const result2 = await embedBatch(request2, parts.map((part) => part.text), signal);
-    if (model !== void 0 && (result2.model !== model || result2.dimensions !== dimensions2)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
-    model = result2.model;
+    if (model2 !== void 0 && (result2.model !== model2 || result2.dimensions !== dimensions2)) throw new AdapterError("Embedding response changed model or dimensions between batches.");
+    model2 = result2.model;
     dimensions2 = result2.dimensions;
     inputTokens = inputTokens === void 0 || result2.inputTokens === void 0 ? void 0 : inputTokens + result2.inputTokens;
     for (const [index, part] of parts.entries()) {
@@ -7578,8 +7578,8 @@ var SessionWindow = class {
     if (early) this.sample.resolve(early);
     this.initial.clear();
   }
-  selecting(model) {
-    this.expected = model;
+  selecting(model2) {
+    this.expected = model2;
     this.confirmed = false;
     this.sample = deferred();
   }
@@ -7641,64 +7641,64 @@ async function inspectAntigravity(options) {
     const legacy2 = record2(session.models);
     const variants = (Array.isArray(legacy2.availableModels) ? legacy2.availableModels : []).slice(0, 500).map(record2);
     if (!modelSelector) for (const variant of variants) add(variant.modelId, variant.name);
-    for (const model of models.values()) {
-      const option = modelOptions.find((row) => row.value === model.id);
-      const variant = variants.find((row) => row.modelId === model.id);
+    for (const model2 of models.values()) {
+      const option = modelOptions.find((row) => row.value === model2.id);
+      const variant = variants.find((row) => row.modelId === model2.id);
       const window2 = (option && advertisedWindow(option)) ?? (variant && advertisedWindow(variant));
-      if (window2) model.contextWindow = window2;
+      if (window2) model2.contextWindow = window2;
     }
     const current = cleanLabel(modelSelector?.currentValue);
-    if (modelSelector) for (const model of models.values()) {
-      const prefix = model.id + "-";
+    if (modelSelector) for (const model2 of models.values()) {
+      const prefix = model2.id + "-";
       const efforts2 = variants.flatMap(({ modelId }) => typeof modelId === "string" && modelId.startsWith(prefix) ? [modelId.slice(prefix.length)] : []).filter(validReasoningEffort);
-      if (efforts2.length) model.supportedReasoningEfforts = [...new Set(efforts2)];
+      if (efforts2.length) model2.supportedReasoningEfforts = [...new Set(efforts2)];
     }
     const optionsSignal = AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(timeoutMs, 6e3))]);
     const initial = models.get(current);
     const observed2 = /* @__PURE__ */ new Map();
-    const measure = async (model, wait3) => {
+    const measure = async (model2, wait3) => {
       const size = await window.read(optionsSignal, wait3);
       if (!size) return;
-      observed2.set(size, model.id);
-      if (!model.contextWindow) model.acpContextWindow = size;
+      observed2.set(size, model2.id);
+      if (!model2.contextWindow) model2.acpContextWindow = size;
     };
     if (initial) await measure(initial, 120);
     let selected = current;
-    const select = async (model) => {
+    const select = async (model2) => {
       if (!modelSelector?.id || !initial || optionsSignal.aborted) return;
       const signal = AbortSignal.any([optionsSignal, AbortSignal.timeout(1500)]);
-      window.selecting(model.id);
+      window.selecting(model2.id);
       selected = "";
       const configured = await rpc.request("session/set_config_option", {
         sessionId: session.sessionId,
         configId: modelSelector.id,
-        value: model.id
+        value: model2.id
       }, { signal }).then(record2, () => void 0);
       if (!Array.isArray(configured?.configOptions)) return;
       const options2 = configured.configOptions.map(record2);
       const selector = acpSelector(options2, "model");
-      if (selector?.currentValue !== model.id) return;
-      selected = model.id;
-      const option = acpChoices(selector.options).find((row) => row.value === model.id);
-      if (option) model.contextWindow ??= advertisedWindow(option);
-      if (observed2.size) await measure(model, 65);
+      if (selector?.currentValue !== model2.id) return;
+      selected = model2.id;
+      const option = acpChoices(selector.options).find((row) => row.value === model2.id);
+      if (option) model2.contextWindow ??= advertisedWindow(option);
+      if (observed2.size) await measure(model2, 65);
       return options2;
     };
-    for (const model of models.values()) {
+    for (const model2 of models.values()) {
       if (optionsSignal.aborted) break;
-      const options2 = model.id === current ? configs : await select(model);
+      const options2 = model2.id === current ? configs : await select(model2);
       if (!options2) continue;
       const offered = acpChoices(acpSelector(options2, "thought_level")?.options).map((option) => option.value);
       const efforts2 = [...new Set(offered.filter(validReasoningEffort))];
-      if (efforts2.length) model.supportedReasoningEfforts = efforts2;
+      if (efforts2.length) model2.supportedReasoningEfforts = efforts2;
     }
     if (observed2.size >= 2) {
       const alternatives = [...observed2.values()].reverse().slice(0, 2);
-      for (const model of models.values()) {
+      for (const model2 of models.values()) {
         for (const alternative of alternatives) {
-          if (optionsSignal.aborted || model.contextWindow || model.acpContextWindow) break;
+          if (optionsSignal.aborted || model2.contextWindow || model2.acpContextWindow) break;
           if (selected !== alternative && !await select(models.get(alternative))) continue;
-          await select(model);
+          await select(model2);
         }
       }
     }
@@ -8012,10 +8012,10 @@ import { randomUUID as randomUUID4 } from "node:crypto";
 
 // src/adapters/engine-model-status.ts
 function engineModelStatus(row) {
-  const model = record(row);
-  if (typeof model.id !== "string" || !model.id.trim()) return "unknown";
-  if (!Object.hasOwn(model, "status")) return "ready";
-  const state = typeof model.status === "string" ? model.status : record(model.status).value;
+  const model2 = record(row);
+  if (typeof model2.id !== "string" || !model2.id.trim()) return "unknown";
+  if (!Object.hasOwn(model2, "status")) return "ready";
+  const state = typeof model2.status === "string" ? model2.status : record(model2.status).value;
   if (typeof state !== "string") return "unknown";
   switch (state.trim().toLowerCase()) {
     case "loaded":
@@ -8188,11 +8188,11 @@ async function readEngineStatus(spec, signal) {
     const payload = record(await readJSON(response, attempt, 1024 * 1024));
     if (!Array.isArray(payload.data)) return "unknown";
     const models = payload.data.map((item) => ({ id: record(item).id, state: engineModelStatus(item) }));
-    const matching = models.filter((model) => typeof model.id === "string" && ids.includes(model.id));
-    const ready = new Set(matching.filter((model) => model.state === "ready").map((model) => model.id));
-    if (matching.some((model) => model.state !== "ready" && ready.has(model.id))) return "unknown";
+    const matching = models.filter((model2) => typeof model2.id === "string" && ids.includes(model2.id));
+    const ready = new Set(matching.filter((model2) => model2.state === "ready").map((model2) => model2.id));
+    if (matching.some((model2) => model2.state !== "ready" && ready.has(model2.id))) return "unknown";
     if (ready.size) return "ready";
-    if (models.some((model) => model.state === "unknown")) return "unknown";
+    if (models.some((model2) => model2.state === "unknown")) return "unknown";
     return "standby";
   } catch (error) {
     signal.throwIfAborted();
@@ -9427,10 +9427,10 @@ function retryDelay(response, failures) {
   if (!response || !temporaryStatuses.has(response.status)) return backoff;
   const after = response.headers.get("retry-after");
   if (!after) return backoff;
-  const delay5 = /^\d+$/u.test(after) ? Number(after) * 1e3 : Date.parse(after) - Date.now();
-  if (Number.isNaN(delay5)) return backoff;
-  check(delay5 <= DOWNLOAD_DURATION_MS, "La fonte richiede di attendere oltre la durata massima del download. Nessun file pubblicato.");
-  return Math.max(backoff, delay5);
+  const delay6 = /^\d+$/u.test(after) ? Number(after) * 1e3 : Date.parse(after) - Date.now();
+  if (Number.isNaN(delay6)) return backoff;
+  check(delay6 <= DOWNLOAD_DURATION_MS, "La fonte richiede di attendere oltre la durata massima del download. Nessun file pubblicato.");
+  return Math.max(backoff, delay6);
 }
 async function transfer(request2, op, handle, folder, send = pinnedFetch, durable) {
   const hash2 = createHash6("sha256");
@@ -9484,7 +9484,7 @@ async function transfer(request2, op, handle, folder, send = pinnedFetch, durabl
     const signal = AbortSignal.any([lifetime, idle.signal]);
     const timer = setTimeout(() => idle.abort(), 9e4);
     let response;
-    let delay5;
+    let delay6;
     try {
       let url2 = checkDownload(request2.target, op);
       for (let hop = 0; ; hop++) {
@@ -9604,14 +9604,14 @@ async function transfer(request2, op, handle, folder, send = pinnedFetch, durabl
         ++failures <= consecutiveRetries && ++retries <= maxRetries,
         "Trasferimento interrotto" + (response && temporaryStatuses.has(response.status) ? " (HTTP " + response.status + ")" : "") + ". Tentativi di ripresa esauriti. Nessun file pubblicato."
       );
-      delay5 = retryDelay(response, failures);
+      delay6 = retryDelay(response, failures);
     } finally {
       clearTimeout(timer);
       await response?.body?.cancel().catch(() => {
       });
     }
-    progress("Download " + op.path + " \xB7 nuovo tentativo tra " + Math.ceil(delay5 / 1e3) + " s \xB7 " + bytes + " byte ricevuti");
-    await timers.setTimeout(delay5, void 0, { signal: lifetime });
+    progress("Download " + op.path + " \xB7 nuovo tentativo tra " + Math.ceil(delay6 / 1e3) + " s \xB7 " + bytes + " byte ricevuti");
+    await timers.setTimeout(delay6, void 0, { signal: lifetime });
   }
 }
 async function executeDownload(request2, workspace, op, send = pinnedFetch) {
@@ -9978,9 +9978,9 @@ function counters(payload, probe) {
     }
   }
   const reported = raw.capacity;
-  const capacity = probe.capacity === void 0 ? reported : reported === void 0 ? probe.capacity : Math.min(probe.capacity, reported);
+  const capacity2 = probe.capacity === void 0 ? reported : reported === void 0 ? probe.capacity : Math.min(probe.capacity, reported);
   const residentModel = typeof raw.residentModel === "string" && raw.residentModel.length <= 200 && !/[\x00-\x1f]/.test(raw.residentModel) ? raw.residentModel : void 0;
-  return { activeRequests: raw.activeRequests, ...protection ? { protection } : {}, ...raw.queuedRequests !== void 0 ? { queuedRequests: raw.queuedRequests } : {}, ...capacity !== void 0 ? { capacity } : {}, ...residentModel ? { residentModel } : {}, ...raw.uncertainRequests !== void 0 ? { uncertainRequests: raw.uncertainRequests } : {} };
+  return { activeRequests: raw.activeRequests, ...protection ? { protection } : {}, ...raw.queuedRequests !== void 0 ? { queuedRequests: raw.queuedRequests } : {}, ...capacity2 !== void 0 ? { capacity: capacity2 } : {}, ...residentModel ? { residentModel } : {}, ...raw.uncertainRequests !== void 0 ? { uncertainRequests: raw.uncertainRequests } : {} };
 }
 function currentLoad(observation2, probe, now2 = Date.now()) {
   if (!observation2) return void 0;
@@ -10076,6 +10076,9 @@ async function sampleProviderLoad(target, signal) {
     return { ...base, status: "unknown", reason };
   }
 }
+
+// src/routing/load-monitor.ts
+import { setTimeout as delay3 } from "node:timers/promises";
 
 // src/scheduler.ts
 var MAX_WAITING = 256;
@@ -10408,6 +10411,24 @@ var InferenceLoadMonitor = class {
   async sampleNow(providers, signal) {
     await Promise.all([...new Map(providers.filter((provider) => provider.enabled !== false && provider.loadProbe).map((provider) => [provider.id, provider])).values()].map((provider) => this.read(provider, signal, "interactive")));
   }
+  /** A cold engine can publish its model list while paging is still in
+   * progress. Wait for fresh admission telemetry before the first POST.
+   * No inference or lifecycle operation is retried here. */
+  async afterColdStart(target, signal) {
+    if (target.loadProbe?.pressureProfile !== "dual-strix-v1") return;
+    const deadline = performance.now() + 3e4;
+    for (; ; ) {
+      signal.throwIfAborted();
+      const sample = await this.read(target, signal, "interactive");
+      if (sample.uncertainRequests) throw new AppError(503, "NODE_QUARANTINED", sample.reason);
+      if (sample.status === "available" && !sample.protection && !sample.switchProtection) return;
+      if (sample.status === "unknown" || sample.status === "stale")
+        throw new AppError(503, "LOAD_UNAVAILABLE", sample.reason);
+      if (sample.protection !== "PRESSURE_PSI" || performance.now() + 1e3 >= deadline)
+        throw new AppError(503, "EXTERNAL_BUSY", sample.reason);
+      await delay3(1e3, void 0, { signal });
+    }
+  }
   refresh(providers, signal) {
     if (this.refreshing) return this.refreshing;
     const targets = providers.filter((provider) => provider.enabled !== false && provider.loadProbe).slice(0, 200);
@@ -10626,6 +10647,15 @@ function loadConfig(file) {
         "CONFIG",
         "I download persistenti richiedono un elenco di origini autorizzate."
       );
+    if (t.workspaceRootDownloads !== void 0) {
+      const journal = t.runnerStateDirectory, root = path13.posix.resolve(t.workspaceRoot);
+      assert(
+        typeof t.workspaceRootDownloads === "boolean" && (!t.workspaceRootDownloads || t.kind === "ssh" && !!t.resourceMachineId && t.workspaceDurableDownloads === true && !t.workspaceSubdirectoriesOnly && root !== "/" && root === t.workspaceRoot && !!journal && journal === path13.posix.resolve(journal) && journal !== "/" && journal !== root && !journal.startsWith(root + "/") && !root.startsWith(journal + "/")),
+        400,
+        "CONFIG",
+        "I download dalla radice richiedono un runner SSH persistente con identit\xE0 e registro separato."
+      );
+    }
     if (t.workspaceDownloadHosts !== void 0) {
       assert(
         t.kind === "ssh" || t.kind === "local" && t.workspaceDurableDownloads === true && !t.workspaceSubdirectoriesOnly,
@@ -10678,12 +10708,12 @@ function loadConfig(file) {
     }
     if (p.baseUrl)
       p.baseUrl = endpoint2(p.baseUrl);
-    for (const model of p.models ?? []) if (model.aliases !== void 0)
-      model.aliases = textList(model.aliases, 64).map((alias2) => str(alias2, "Alias modello", 200));
-    for (const model of p.models ?? []) if (model.harnessToolTransport !== void 0) {
-      assert(["native", "json-proposals"].includes(model.harnessToolTransport), 400, "CONFIG", "Trasporto strumenti harness non valido.");
+    for (const model2 of p.models ?? []) if (model2.aliases !== void 0)
+      model2.aliases = textList(model2.aliases, 64).map((alias2) => str(alias2, "Alias modello", 200));
+    for (const model2 of p.models ?? []) if (model2.harnessToolTransport !== void 0) {
+      assert(["native", "json-proposals"].includes(model2.harnessToolTransport), 400, "CONFIG", "Trasporto strumenti harness non valido.");
       assert(
-        model.harnessToolTransport !== "json-proposals" || p.kind === "openai-compatible",
+        model2.harnessToolTransport !== "json-proposals" || p.kind === "openai-compatible",
         400,
         "CONFIG",
         "Il trasporto JSON degli strumenti richiede un endpoint OpenAI-compatible qualificato per response_format JSON Schema."
@@ -10704,19 +10734,19 @@ function loadConfig(file) {
         bases.add(base2.model);
       }
     }
-    for (const model of p.models ?? []) {
-      if (model.contextWindow !== void 0 && localInferenceSource(p))
-        model.contextWindow = integer2(model.contextWindow, 16384, 1, 2e6);
-      if (model.routingEstimate !== void 0) model.routingEstimate = validateRouteCostEstimate(model.routingEstimate);
-      if (model.supportedReasoningEfforts === void 0 && model.reasoningEffortFormat === void 0) continue;
+    for (const model2 of p.models ?? []) {
+      if (model2.contextWindow !== void 0 && localInferenceSource(p))
+        model2.contextWindow = integer2(model2.contextWindow, 16384, 1, 2e6);
+      if (model2.routingEstimate !== void 0) model2.routingEstimate = validateRouteCostEstimate(model2.routingEstimate);
+      if (model2.supportedReasoningEfforts === void 0 && model2.reasoningEffortFormat === void 0) continue;
       assert(
-        supportsOperatorReasoning(p) && model.supportedReasoningEfforts !== void 0,
+        supportsOperatorReasoning(p) && model2.supportedReasoningEfforts !== void 0,
         400,
         "CONFIG",
         "Dichiara i livelli di ragionamento soltanto per un motore locale Chat Completions."
       );
-      if (model.reasoningEffortFormat !== void 0) model.reasoningEffortFormat = reasoningEffortFormat(model.reasoningEffortFormat);
-      model.supportedReasoningEfforts = configuredReasoningEfforts(model.supportedReasoningEfforts, model.reasoningEffortFormat);
+      if (model2.reasoningEffortFormat !== void 0) model2.reasoningEffortFormat = reasoningEffortFormat(model2.reasoningEffortFormat);
+      model2.supportedReasoningEfforts = configuredReasoningEfforts(model2.supportedReasoningEfforts, model2.reasoningEffortFormat);
     }
     if (p.inferenceHostNodeIds !== void 0) {
       p.inferenceHostNodeIds = textList(p.inferenceHostNodeIds);
@@ -10755,16 +10785,16 @@ function loadConfig(file) {
     }
   return cfg;
 }
-function managedWindow(provider, model) {
+function managedWindow(provider, model2) {
   if (!provider || !localInferenceSource(provider)) return;
-  const profile2 = provider.models?.find((entry) => entry.model === model);
+  const profile2 = provider.models?.find((entry) => entry.model === model2);
   if (!profile2?.contextWindow) return;
-  if (provider.activation?.nodeProtocol && provider.activation.expectedModel === (profile2.mayaAbliteration?.baseModel ?? model) || profile2.capabilities?.length === 1 && profile2.capabilities[0] === "embedding") return profile2.contextWindow;
+  if (provider.activation?.nodeProtocol && provider.activation.expectedModel === (profile2.mayaAbliteration?.baseModel ?? model2) || profile2.capabilities?.length === 1 && profile2.capabilities[0] === "embedding") return profile2.contextWindow;
 }
-function routeResources(model, config2, provider) {
-  const nodes = /* @__PURE__ */ new Set([...model.nodeIds, ...provider?.nodeIds ?? []]);
+function routeResources(model2, config2, provider) {
+  const nodes = /* @__PURE__ */ new Set([...model2.nodeIds, ...provider?.nodeIds ?? []]);
   const inferred = config2.resourceGroups.filter((g) => g.nodeIds.some((id2) => nodes.has(id2))).map((g) => g.id);
-  return [.../* @__PURE__ */ new Set([...model.resourceGroupIds, ...provider?.resourceGroupIds ?? [], ...inferred])];
+  return [.../* @__PURE__ */ new Set([...model2.resourceGroupIds, ...provider?.resourceGroupIds ?? [], ...inferred])];
 }
 
 // src/connection-health.ts
@@ -12110,12 +12140,12 @@ var inSource = import.meta.url.endsWith(".ts");
 var workerUrl = new URL(inSource ? "./typescript-worker.ts" : "./typescript-worker.cjs", import.meta.url);
 
 // src/execution/text-matches.ts
-function lineMatches(query, capacity) {
+function lineMatches(query, capacity2) {
   const width = Math.max(600, query.length);
   const hits = [];
   let line = 1, carry = "", clipped = false, captured = false;
   function consume(chunk) {
-    for (let start = 0; start < chunk.length && hits.length < capacity; ) {
+    for (let start = 0; start < chunk.length && hits.length < capacity2; ) {
       const end = chunk.indexOf("\n", start);
       if (!captured) {
         const text3 = carry + chunk.slice(start, end < 0 ? void 0 : end);
@@ -12487,7 +12517,7 @@ import os3 from "node:os";
 
 // src/execution/infra-rpc.ts
 import { request } from "node:http";
-import { setTimeout as delay3 } from "node:timers/promises";
+import { setTimeout as delay4 } from "node:timers/promises";
 var invalid2 = () => new Error("Invalid RPC health response.");
 var Unavailable = class extends Error {
   reason;
@@ -12569,7 +12599,7 @@ async function collectRpcHealth(target, signal) {
     const start = performance.now();
     const syncing = await optional("eth_syncing", 3, syncProgress);
     const peerCount = await optional("net_peerCount", 4, quantity);
-    await delay3(Math.max(0, 1200 - (performance.now() - start)), void 0, { signal: deadline });
+    await delay4(Math.max(0, 1200 - (performance.now() - start)), void 0, { signal: deadline });
     const blockNumber = quantity(await call2(port, "eth_blockNumber", 5, deadline));
     return {
       chainId,
@@ -14745,6 +14775,66 @@ var QuotaCredits = class {
   }
 };
 
+// src/local-query-cache.ts
+import { createHmac, randomBytes } from "node:crypto";
+var model = "paraphrase-multilingual-MiniLM-L12-v2";
+var ttlMs = 3e4;
+var capacity = 96;
+var LocalQueryCache = class {
+  #entries = /* @__PURE__ */ new Map();
+  #key = randomBytes(32);
+  wrap(request2, invoke, userId, routeId, queryProjectId) {
+    const { connection, texts, signal, maxEmbeddingChars } = request2;
+    if (!queryProjectId || !userId || !routeId || !connection.accountId || connection.id !== "local-encoder" || connection.kind !== "openai-compatible" || connection.baseUrl !== "http://127.0.0.1:18462/v1" || connection.admissionOrigin || request2.model !== model || texts.length !== 1 || !texts[0] || texts[0].length > Math.min(120, maxEmbeddingChars ?? 120)) return invoke;
+    const digest3 = createHmac("sha256", this.#key).update(JSON.stringify([
+      userId,
+      queryProjectId,
+      routeId,
+      connection.accountId,
+      maxEmbeddingChars,
+      texts[0]
+    ])).digest("hex");
+    return async (tokens, send) => {
+      let fresh;
+      const result2 = await invoke(tokens, async () => {
+        signal.throwIfAborted();
+        const hit = this.#entries.get(digest3);
+        if (hit && hit.until > performance.now()) {
+          this.#entries.delete(digest3);
+          this.#entries.set(digest3, hit);
+          return { model, dimensions: 384, vectors: [Array.from(hit.vector)], inputTokens: 0 };
+        }
+        if (hit) this.#forget(digest3);
+        fresh = await send();
+        return fresh;
+      });
+      if (fresh === result2 && !signal.aborted && result2.model === model && !result2.quota && result2.dimensions === 384 && result2.vectors.length === 1 && result2.vectors[0].length === 384 && result2.vectors[0].every(Number.isFinite)) {
+        this.#remember(digest3, result2.vectors[0]);
+      }
+      return result2;
+    };
+  }
+  #remember(digest3, values) {
+    this.#forget(digest3);
+    if (this.#entries.size >= capacity) this.#forget(this.#entries.keys().next().value);
+    this.#entries.set(digest3, {
+      vector: Float64Array.from(values),
+      until: performance.now() + ttlMs,
+      timer: setTimeout(this.#forget.bind(this, digest3), ttlMs).unref()
+    });
+  }
+  #forget(digest3) {
+    const entry = this.#entries.get(digest3);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    entry.vector.fill(0);
+    this.#entries.delete(digest3);
+  }
+  clear() {
+    for (const digest3 of this.#entries.keys()) this.#forget(digest3);
+  }
+};
+
 // src/shared/context-budget.ts
 var DEFAULT_CONTEXT_WINDOW = 16384;
 
@@ -14889,7 +14979,7 @@ function checkAutonomousResidency(candidates, catalog, signal, deadline) {
 }
 
 // src/routing.ts
-import { setTimeout as delay4 } from "node:timers/promises";
+import { setTimeout as delay5 } from "node:timers/promises";
 
 // src/quota-lease.ts
 function reserveQuotaAttempt(catalog, actorId, selected, routeId, estimate, signal, access4 = {}) {
@@ -15019,8 +15109,8 @@ var RouteRouter = class {
     const native = provider.kind === "codex" || provider.kind === "antigravity";
     const accountGroup = "account:" + account.id;
     const configured = provider.maxConcurrent ?? 4;
-    const capacity = native || provider.claudeSubscription ? 1 : Number.isSafeInteger(configured) && configured >= 1 && configured <= 16 ? configured : 1;
-    this.catalog.scheduler.ensureGroup({ id: accountGroup, label: "Account \xB7 " + account.label, nodeIds: [], capacity }, true);
+    const capacity2 = native || provider.claudeSubscription ? 1 : Number.isSafeInteger(configured) && configured >= 1 && configured <= 16 ? configured : 1;
+    this.catalog.scheduler.ensureGroup({ id: accountGroup, label: "Account \xB7 " + account.label, nodeIds: [], capacity: capacity2 }, true);
     const candidate = { route, provider, account, groups: this.catalog.scheduler.routeGroups([...hardware, accountGroup], provider.id) };
     const deny = (code, reason, status2 = "unavailable") => {
       candidate.unavailable = { code, reason, status: status2 };
@@ -15329,7 +15419,7 @@ var RouteRouter = class {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(left)]);
           try {
-            if (backoff) await delay4(backoff, void 0, { signal: bounded2 });
+            if (backoff) await delay5(backoff, void 0, { signal: bounded2 });
             const targets = missing2.flatMap((c) => this.relatedLoadTargets(c.provider.id, c.groups));
             await this.catalog.loadMonitor.sampleNow(targets, bounded2);
           } catch (error) {
@@ -15357,7 +15447,7 @@ var RouteRouter = class {
           }
           const bounded2 = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, remaining))]);
           try {
-            await delay4(Math.min(250, remaining), void 0, { signal: bounded2 });
+            await delay5(Math.min(250, remaining), void 0, { signal: bounded2 });
             await this.catalog.loadMonitor.sampleNow(waiting.filter((candidate) => candidate.unavailable?.code === "EXTERNAL_BUSY").flatMap((candidate) => this.relatedLoadTargets(candidate.provider.id, candidate.groups)), bounded2);
           } catch (error) {
             signal.throwIfAborted();
@@ -15538,6 +15628,7 @@ function profileWindow(provider, profile2, old, observed2) {
 var Catalog = class {
   media;
   chatActivity = new ChatActivity();
+  queryCache = new LocalQueryCache();
   codexWindows = new CodexModelWindows();
   saturatedRoutes = /* @__PURE__ */ new Map();
   markSaturated(routeId) {
@@ -15566,6 +15657,7 @@ var Catalog = class {
   shutdown;
   constructor(store, config2, scheduler, shutdown) {
     this.shutdown = shutdown;
+    shutdown?.addEventListener("abort", () => this.queryCache.clear(), { once: true });
     this.store = store;
     this.credits = new QuotaCredits(store);
     this.config = config2;
@@ -15644,9 +15736,9 @@ var Catalog = class {
     const providers = this.store.all("provider").filter((provider) => members.includes(provider.ownerId) && ["codex", "claude-cli", "antigravity"].includes(provider.kind) && this.sourceAllowed(provider));
     const byId = new Map(providers.map((provider) => [provider.id, provider]));
     const connections = new Set(this.store.all("account").filter((account) => !account.removedAt && byId.has(account.providerId) && members.includes(account.ownerId)).map((account) => account.id));
-    const models = this.store.all("model").filter((model) => connections.has(model.accountId));
+    const models = this.store.all("model").filter((model2) => connections.has(model2.accountId));
     const profiles = teamModelProfiles(models, providers);
-    return ["codex", "claude", "antigravity"].map((provider) => ({ provider, models: [...new Set(models.filter((model) => !model.archived && model.discoveryStatus !== "missing" && teamProvider(byId.get(model.providerId), model.model) === provider).sort((a, b) => Number(!!profiles[b.id]) - Number(!!profiles[a.id]) || a.label.localeCompare(b.label)).map((model) => model.label))] }));
+    return ["codex", "claude", "antigravity"].map((provider) => ({ provider, models: [...new Set(models.filter((model2) => !model2.archived && model2.discoveryStatus !== "missing" && teamProvider(byId.get(model2.providerId), model2.model) === provider).sort((a, b) => Number(!!profiles[b.id]) - Number(!!profiles[a.id]) || a.label.localeCompare(b.label)).map((model2) => model2.label))] }));
   }
   sharesCloudWith(user, ownerId) {
     const members = this.config.inferenceTeamUserIds;
@@ -15883,7 +15975,7 @@ var Catalog = class {
     if (claude && (stored.label === claude.familyLabel || stored.label === claude.id || stored.label.startsWith(claude.familyLabel + " ") && /^\d+(?:\.\d+)+$/u.test(stored.label.slice(claude.familyLabel.length + 1))))
       stored.label = claude.label;
     const seed = this.config.providers.find((candidate) => candidate.id === route.providerId);
-    const profile2 = seed?.models?.find((model) => model.model === route.model);
+    const profile2 = seed?.models?.find((model2) => model2.model === route.model);
     const configured = !stored.reasoningEffortsOverridden && provider && profile2;
     const ceiling = managedWindow(seed, route.model);
     if (ceiling) {
@@ -16301,7 +16393,7 @@ var Catalog = class {
       this.store.put("account", current2);
     }
     const incomplete = result2.accountChecked === false || result2.authenticated && result2.catalogComplete === false;
-    if (incomplete && (provider.kind === "codex" || known.some((model) => model.discoveryStatus === "present"))) {
+    if (incomplete && (provider.kind === "codex" || known.some((model2) => model2.discoveryStatus === "present"))) {
       const current2 = this.store.require("account", accountId);
       current2.catalogProblem = "incomplete";
       if (provider.claudeSubscription && result2.authenticated === true) current2.sessionExpiresAt = result2.sessionExpiresAt;
@@ -16318,9 +16410,9 @@ var Catalog = class {
     const legacyClaude = /* @__PURE__ */ new Map();
     if (provider.claudeSubscription && result2.catalogComplete) for (const old of known) {
       const exact = claudeModelVersion(old.model)?.upstreamId;
-      if (exact && reported.has(exact) && !known.some((model) => model.model === exact)) legacyClaude.set(exact, old);
+      if (exact && reported.has(exact) && !known.some((model2) => model2.model === exact)) legacyClaude.set(exact, old);
     }
-    const migrated = new Set([...legacyClaude.values()].map((model) => model.id));
+    const migrated = new Set([...legacyClaude.values()].map((model2) => model2.id));
     const isAuthenticated = !("authenticated" in result2) || result2.authenticated === true;
     const models = this.store.transaction(() => {
       if (isAuthenticated) {
@@ -16334,7 +16426,7 @@ var Catalog = class {
         return result2.models.map((m) => {
           const old = known.find((k) => k.model === m.id && this.matchesMayaConfig(k)) ?? legacyClaude.get(m.id);
           const keepDeclaration = old?.capabilitiesOverridden || old?.capabilitySource === "operator" && !m.capabilities.length;
-          const configured = seed?.models?.find((model) => model.model === m.id);
+          const configured = seed?.models?.find((model2) => model2.model === m.id);
           const label3 = m.label === m.id && configured ? configured.label : m.label;
           const declared = keepDeclaration ? old.capabilities : m.capabilitySource === "unknown" && !m.capabilities.length ? configured?.capabilities ?? old?.capabilities : void 0;
           return this.store.put("model", {
@@ -16378,7 +16470,7 @@ var Catalog = class {
     if (result2.authenticated === true && current.accessIssue?.kind === "authentication") delete current.accessIssue;
     current.status = current.accessIssue ? "error" : Date.parse(current.quota?.cooldownUntil ?? "") > Date.now() ? "cooldown" : result2.declaredOnly && current.status !== "ready" && result2.authenticated !== true || "authenticated" in result2 && result2.authenticated !== true ? "unknown" : "ready";
     this.store.put("account", current);
-    return { models: models.map((model) => this.withObservedCapabilities(model)), account: current, warnings: result2.warnings };
+    return { models: models.map((model2) => this.withObservedCapabilities(model2)), account: current, warnings: result2.warnings };
   }
   async login(user, accountId, onAuth, signal) {
     assert(["admin", "operator"].includes(user.role), 403, "TRUSTED_EXECUTION", "CLI riservate a operatori fidati.");
@@ -16414,12 +16506,14 @@ var Catalog = class {
     }
   }
   embedder(user, routeId, localOnly = false) {
-    return async (texts, signal) => {
+    return async (texts, signal, queryProjectId) => {
       const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: "embedding", localOnly, strategy: "pinned", automaticSwitch: true, priority: "background", maxWaitMs: 5e3, signal });
       try {
         await this.activate(lease.provider.id, signal, void 0, { userId: user.id, automaticSwitch: lease.automaticSwitch });
         const maxEmbeddingChars = this.config.providers.find((provider) => provider.id === lease.provider.id)?.maxEmbeddingChars;
-        const result2 = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars, invokeBatch: lease.invoke });
+        const request2 = { connection: lease.connection, model: lease.route.model, texts, signal, maxEmbeddingChars };
+        const invokeBatch = this.queryCache.wrap(request2, lease.invoke, user.id, lease.route.id, queryProjectId);
+        const result2 = await embed({ ...request2, secret: lease.secret, invokeBatch });
         return result2.vectors;
       } finally {
         lease.release();
@@ -16502,6 +16596,8 @@ var Catalog = class {
     } finally {
       releaseFence?.();
     }
+    if (spec.nodeProtocol && configured && !signal.aborted)
+      await this.loadMonitor.afterColdStart(configured, signal);
     if (!lifecycleSignal) signal.throwIfAborted();
   }
   async refresh(signal) {
@@ -16872,12 +16968,12 @@ async function probeInference(connection, options) {
   const models = catalog.models.map((m) => m.id);
   const result2 = { models, catalogWarnings: catalog.warnings, quota: catalog.quota.state };
   if (!options.generate) return result2;
-  const model = options.model ?? catalog.models.find((m) => !m.capabilities.includes("embedding") || m.capabilities.includes("chat"))?.id;
-  assert(model && models.includes(model), 400, "MODEL", "Modello di chat assente dal catalogo.");
+  const model2 = options.model ?? catalog.models.find((m) => !m.capabilities.includes("embedding") || m.capabilities.includes("chat"))?.id;
+  assert(model2 && models.includes(model2), 400, "MODEL", "Modello di chat assente dal catalogo.");
   let chunks = 0;
   const turn = await complete({
     connection,
-    model: { id: model, maxOutputTokens: 192, temperature: 0 },
+    model: { id: model2, maxOutputTokens: 192, temperature: 0 },
     secret: options.secret,
     signal: options.signal,
     messages: [{ role: "user", content: "Return just the two letters OK. /no_think" }],
@@ -16886,7 +16982,7 @@ async function probeInference(connection, options) {
     }
   });
   return { ...result2, inference: {
-    model,
+    model: model2,
     textReceived: Boolean(turn.text.trim()),
     exactOK: turn.text.trim() === "OK",
     chunks,
@@ -16973,7 +17069,7 @@ function bindProjectWorkspace(user, project, input, previous) {
 import { DatabaseSync as DatabaseSync2, backup } from "node:sqlite";
 import { chmodSync, closeSync as closeSync3, existsSync, mkdirSync as mkdirSync2, openSync as openSync3, readFileSync as readFileSync3, rmSync, writeFileSync } from "node:fs";
 import path27 from "node:path";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes as randomBytes2 } from "node:crypto";
 import { EventEmitter } from "node:events";
 
 // src/project-journey.ts
@@ -17160,7 +17256,7 @@ var Store = class {
     }
     const keyPath = path27.join(this.directory, "master.key");
     if (!existsSync(keyPath))
-      writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 384 });
+      writeFileSync(keyPath, randomBytes2(32), { flag: "wx", mode: 384 });
     chmodSync(keyPath, 384);
     this.key = readFileSync3(keyPath);
     if (this.key.length !== 32)
@@ -17328,7 +17424,7 @@ var Store = class {
   }
   createUser(name, role) {
     const user = { id: id("usr"), name, role, createdAt: now() };
-    const token2 = randomBytes(32).toString("base64url");
+    const token2 = randomBytes2(32).toString("base64url");
     this.transaction(() => {
       this.put("user", user);
       this.db.prepare("INSERT INTO auth VALUES (?,?,?,NULL)").run(hash(token2), user.id, "key");
@@ -17344,7 +17440,7 @@ var Store = class {
     return this.get("user", String(row.user_id));
   }
   session(user) {
-    const token2 = randomBytes(32).toString("base64url");
+    const token2 = randomBytes2(32).toString("base64url");
     this.db.prepare("INSERT INTO auth VALUES (?,?,?,?)").run(hash(token2), user.id, "session", Date.now() + 12 * 60 * 60 * 1e3);
     this.db.prepare("DELETE FROM auth WHERE expires IS NOT NULL AND expires<?").run(Date.now());
     return token2;
@@ -17353,7 +17449,7 @@ var Store = class {
     this.db.prepare("DELETE FROM auth WHERE hash=? AND kind=?").run(hash(token2), "session");
   }
   setSecret(key2, value2) {
-    const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", this.key, iv);
+    const iv = randomBytes2(12), cipher = createCipheriv("aes-256-gcm", this.key, iv);
     const encrypted = Buffer.concat([cipher.update(value2, "utf8"), cipher.final()]);
     this.db.prepare("INSERT OR REPLACE INTO secrets VALUES (?,?)").run(key2, Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64"));
   }
