@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T22:02:19.842+00:00",
+  "generatedAt": "2026-12-27T22:03:42.987+00:00",
   "revision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
   "qualificationRevision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
   "sourceRevision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-chat-history-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
     "previousLiveDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -122,8 +122,9 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
-    "status": "local",
-    "runtimeArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50"
+    "status": "pending",
+    "runtimeArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "commit": "87105d00302f4308ecbe0e712f0abd90e5bec00b"
   },
   "ci": {
     "status": "not-run"

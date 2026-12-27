@@ -609,5 +609,40 @@
       ],
       "scope": "Large synthetic records reached the one MiB response budget. Each partial page requested four missing messages."
     }
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-27T22:03:33.715+00:00",
+    "localHealthDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "localInferenceHealthDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "inferenceHealthDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "preservedAccessGrants": 2,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true,
+    "runnerDeployment": {
+      "machines": 5,
+      "staticTargets": 5,
+      "registeredTargets": 2,
+      "protocol": 2,
+      "sha256": "e1089c2ea05ad1f473d1b5f5fbc906d1bcb6638a893e875692df51340d24f5b4",
+      "existingJournalsPreserved": true,
+      "unchanged": true
+    },
+    "inferenceChecks": {
+      "authorizedCatalogUnchanged": true,
+      "gufoAliasPresent": true,
+      "liveJsonAndSse": "Verified on the resident cuda-qwen4 model. The release checks did not switch models or start a cold Gufo request."
+    },
+    "controlRoomHealthDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50"
   }
 }
