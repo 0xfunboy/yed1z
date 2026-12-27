@@ -79,5 +79,45 @@
       "cases": 2,
       "scope": "Isolated API provider with a fixed route and a visible reply in Chromium."
     }
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-27T16:03:27.917+00:00",
+    "localHealthDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "localInferenceHealthDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "inferenceHealthDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "preservedAccessGrants": 2,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true,
+    "runnerDeployment": {
+      "machines": 5,
+      "staticTargets": 5,
+      "registeredTargets": 2,
+      "protocol": 2,
+      "sha256": "c9e99e5f2c0cf2ec17f32e8f0053f1c1e54d6ded410475502b28e4346604877f",
+      "existingJournalsPreserved": true
+    },
+    "hostUploadTests": {
+      "runner": "c9e99e5f2c0cf2ec17f32e8f0053f1c1e54d6ded410475502b28e4346604877f",
+      "machines": 5,
+      "sshTransports": 4,
+      "scope": "Disposable directories and journals. Verified a binary upload, its bytes and terminal receipt using the selected Node executable on each machine."
+    },
+    "inferenceChecks": {
+      "authorizedCatalogUnchanged": true,
+      "gufoAliasPresent": true,
+      "liveJsonAndSse": "Verified on the resident DeepSeek model. The release checks did not switch models or start a cold Gufo request."
+    },
+    "controlRoomHealthDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e"
   }
 }
