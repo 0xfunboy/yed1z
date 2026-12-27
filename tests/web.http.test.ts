@@ -1036,3 +1036,39 @@ test('editing only the attachments sends the replacement list over HTTP and keep
   assert.doesNotMatch(get('#attachments-preview').textContent!,/Sostituto\.md/);
   assert.equal(f.app.knowledge.artifact(f.identity.user,old.id).artifact.name,old.name);
 });
+
+test('explicit chat keeps a non-rotating account when routing is omitted and leaves explicit Auto unchanged',async t=>{
+  const f=await realUi(t,'admin','Answer from the selected account.');
+  const route=f.app.catalog.models(f.identity.user)[0]!;
+  const account=f.app.store.require<Account>('account',route.accountId);
+  const permissions={interactive:true,orchestrate:false,delegate:false,rotate:false};
+  f.app.store.put<Account>('account',{...account,accessPolicy:{version:1,source:'configuration',authKind:'api',permissions,reason:'Fixed account'}});
+  await f.client.refresh();
+  f.root.querySelector<HTMLButtonElement>('#native-start [data-start-server="configured:local"]')!.click();
+  f.root.querySelector<HTMLButtonElement>('#home-new-conversation')!.click();
+  await eventually(()=>f.dom.window.location.hash.includes('conversation='),'Server conversation did not open');
+  const chat=f.app.store.all<Conversation>('conversation')[0]!;
+  f.app.store.put<Conversation>('conversation',{...chat,routeId:route.id,accountSelection:'same-model',intentRouting:false});
+  const send=async(routing?:{strategy:'auto'})=>{
+    const response=await fetch(f.origin+'/api/conversations/'+chat.id+'/messages',{method:'POST',
+      headers:{Authorization:'Bearer '+f.identity.token,'Content-Type':'application/json'},
+      body:JSON.stringify({routeId:route.id,mode:'chat',text:'Write a short greeting in English.',routing})});
+    const result=await response.json();
+    assert.equal(response.status,202,JSON.stringify(result));
+    await f.app.orchestrator.idle(result.id);
+    return f.app.store.require<import('../src/contracts.ts').Run>('run',result.id);
+  };
+  const direct=await send();
+  assert.equal(direct.status,'succeeded',direct.error);
+  assert.equal(direct.routing?.strategy,'pinned');
+  assert.equal(direct.routing?.accountSelection,undefined);
+  assert.deepEqual(direct.routing?.fallbackRouteIds,[]);
+  assert.equal(direct.routeId,route.id);
+  await f.client.refresh();
+  await eventually(()=>f.root.querySelector('#messages')!.textContent!.includes('Answer from the selected account.'),'Answer missing in the shared web client');
+  const automatic=await send({strategy:'auto'});
+  assert.equal(automatic.routing?.strategy,'auto');
+  assert.equal(automatic.status,'failed');
+  assert.match(automatic.error??'',/account fisso/u);
+  assert.deepEqual(f.app.store.require<Account>('account',route.accountId).accessPolicy?.permissions,permissions);
+});

@@ -11,7 +11,7 @@ import { assert,hash,id,now,str } from './util.ts';
 import { MAX_TEXT_ATTACHMENT_BYTES } from './shared/attachment-formats.ts';
 export type Retrieved = Omit<KnowledgePassage, 'citation' | 'signals'> & Partial<Pick<KnowledgePassage, 'citation' | 'signals'>>;
 export interface EmbeddingFunction {
-    (texts: string[], signal: AbortSignal): Promise<number[][]>;
+    (texts: string[], signal: AbortSignal, queryProjectId?: string): Promise<number[][]>;
 }
 const CHUNK_OVERLAP = 180;
 const CHUNK_SIZE = 1800;
@@ -361,7 +361,7 @@ export class Knowledge {
                 try {
                     const queries = querySlots(query);
                     const deadline = AbortSignal.timeout(4000);
-                    const embeddings = await options.embed(queries, options.signal ? AbortSignal.any([options.signal, deadline]) : deadline);
+                    const embeddings = await options.embed(queries, options.signal ? AbortSignal.any([options.signal, deadline]) : deadline, projectId);
                     assert(embeddings.length === queries.length, 502, 'EMBEDDING', 'Numero embeddings non valido.');
                     for (const embedding of embeddings) validateVector(embedding);
                     options.signal?.throwIfAborted();

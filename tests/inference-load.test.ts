@@ -550,3 +550,24 @@ test('DeepSeek cold reserve is checked on both EVOs without blocking Gufo or an 
     dual.uncertainRequests=1;
     assert.equal((await read()).status,'unknown');
 });
+
+test('cold launch waits out transient paging before dispatch and preserves hard vetoes', async t => {
+    const monitor = new InferenceLoadMonitor();
+    let reads = 0, reason = 'PRESSURE_PSI';
+    const url = await http(t, (req, res) => {
+        assert.equal(req.method, 'GET');
+        reads++;
+        res.end(JSON.stringify(bridgeLoad('dual-strix-v1', reads === 2 ? 'OK' : reason)));
+    });
+    const dual = target(url, {pressureProfile:'dual-strix-v1'});
+    await monitor.afterColdStart(dual, signal());
+    assert.equal(reads, 2);
+    reason = 'PRESSURE_RAM';
+    await assert.rejects(monitor.afterColdStart(dual, signal()), code('EXTERNAL_BUSY'));
+    assert.equal(reads, 3);
+    await monitor.afterColdStart(target(url), signal());
+    assert.equal(reads, 3);
+    reason = 'PRESSURE_PSI';
+    await assert.rejects(monitor.afterColdStart(dual, AbortSignal.timeout(200)), /abort|timeout/i);
+    assert.equal(reads, 4);
+});

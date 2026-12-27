@@ -69,6 +69,8 @@ export interface ExecutionTarget {
   workspaceDownloadHosts?: string[];
   /** Requires an explicitly enabled Linux runner and a pinned digest. */
   workspaceDurableDownloads?: boolean;
+  /** Coordinator only. Allow verified child downloads from a registered SSH root chat. */
+  workspaceRootDownloads?: boolean;
   commands: CommandRecipe[];
   deployments?: DeploymentRecipe[];
 }

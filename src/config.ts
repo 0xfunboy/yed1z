@@ -217,6 +217,15 @@ export function loadConfig(file: string): Config {
         if (t.workspaceDurableDownloads!==undefined)
             assert(typeof t.workspaceDurableDownloads==='boolean' && (!t.workspaceDurableDownloads || t.workspaceDownloadHosts?.length),
                 400,'CONFIG','I download persistenti richiedono un elenco di origini autorizzate.');
+        if (t.workspaceRootDownloads!==undefined) {
+            const journal=t.runnerStateDirectory, root=path.posix.resolve(t.workspaceRoot);
+            assert(typeof t.workspaceRootDownloads==='boolean' && (!t.workspaceRootDownloads ||
+                t.kind==='ssh' && !!t.resourceMachineId && t.workspaceDurableDownloads===true &&
+                !t.workspaceSubdirectoriesOnly && root!=='/' && root===t.workspaceRoot && !!journal &&
+                journal===path.posix.resolve(journal) && journal!=='/' && journal!==root &&
+                !journal.startsWith(root+'/') && !root.startsWith(journal+'/')),400,'CONFIG',
+                'I download dalla radice richiedono un runner SSH persistente con identità e registro separato.');
+        }
         if (t.workspaceDownloadHosts !== undefined) {
             assert(t.kind==='ssh' || (t.kind==='local' && t.workspaceDurableDownloads===true && !t.workspaceSubdirectoriesOnly),
                 400,'CONFIG','Sul coordinatore abilita i download persistenti in un workspace autorizzato.');

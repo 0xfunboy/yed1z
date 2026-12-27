@@ -14,6 +14,7 @@ import type { ExecutionTarget } from '../execution/types.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import type { Orchestrator } from '../orchestrator.ts';
 import { modelDestination } from './model-storage.ts';
+import { rootDownloadContext } from './root-download.ts';
 import { currentActor } from './authority.ts';
 import { now } from '../util.ts';
 
@@ -240,10 +241,18 @@ export async function inspectStoppedDownload(host:Orchestrator,run:Run,op:RunOpe
         return;
     }
     if (target.kind!=='ssh' || op.remoteOperationId!==op.id)return;
-    const result=await execute({target,workspace,operation:{kind:'inspect_download',operationId:op.id,actorId:inspector,download:request},
+    let physical={workspace,remote:request};
+    const parent=op.download?.remoteParentIdentity;
+    if (workspace==='.') {
+        const bind=rootDownloadContext(host.workbench,actor,target,project,run);
+        if (!bind || !parent || op.executionWorkspace!==posix.dirname(request.path)) return;
+        physical=await bind(request,signal,parent);
+    } else if(parent) return;
+    const result=await execute({target,workspace:physical.workspace,operation:{kind:'inspect_download',operationId:op.id,actorId:inspector,download:physical.remote},
         signal,approve:async()=>false});
     const receipt=result.data as RunnerReceipt|undefined;
     if (!result.ok || !receipt || receipt.protocol!==2 || receipt.operationId!==op.id ||
+        parent && (receipt.generation!==(target.runnerGeneration??1) || receipt.downloadParentIdentity && receipt.downloadParentIdentity!==parent) ||
         receipt.resource.path!==op.resource.path ||
         (target.resourceMachineId ? receipt.resource.machineId!==op.resource.machineId :
             !receipt.resource.machineId.startsWith('local:') && receipt.resource.machineId!==op.resource.machineId)) return;

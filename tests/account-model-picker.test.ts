@@ -614,7 +614,7 @@ test('signed-out account, unknown catalogue, revoked access, remote workspace an
     ['signed out',api=>{api.state.accounts.find(account=>account.id==='personal')!.status='unknown';},/Accesso dell’account non verificato/],
     ['unknown catalogue',api=>{api.state.models.find(model=>model.id==='agy-0')!.discoveryStatus='unverified';},/Aggiorna il catalogo/],
     ['revoked access',api=>{api.state.accounts.find(account=>account.id==='personal')!.accessIssue={kind:'service-disabled',code:'FIXTURE_REVOKED',message:'Accesso ritirato dalla fixture',observedAt:now};},/Accesso ritirato/],
-    ['remote workspace',api=>{api.state.targets[0]!.kind='ssh';},/Questo progetto usa SSH/],
+    ['remote workspace',api=>{api.state.targets[0]!.kind='ssh';},/Per SSH scegli un profilo CLI isolato autorizzato o un modello via API/],
     ['missing isolation',api=>{api.state.workbenchFeatures!.isolatedAntigravityText=false;},/Isolamento in sola lettura non disponibile/],
     ['non-owner',api=>{api.state.accounts.find(account=>account.id==='personal')!.ownerId='u2';},/soltanto dal titolare/],
   ];

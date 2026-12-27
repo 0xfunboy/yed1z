@@ -15,8 +15,8 @@ import { SERVER_INSTALL_PROGRAM, SERVER_PROBE_PROGRAM } from './workbench-provis
 import type { ServerAttestation, ServerProvisionPreview, SshImportPreview, WorkbenchServer } from './workbench-types.ts';
 import { AppError, assert, hash, id, now } from './util.ts';
 
-interface Probe {home:string;rootPath:string;nodePath:string;nodeVersion:string;hostname:string;machineIdentity:string;journals:string[];journalIdentities:Record<string,string>;}
-interface ProvisionRecord extends ServerProvisionPreview {ownerId:string;serverVersion:number;home:string;target:ExecutionTarget;node:NodeConfig;configDigest:string;configSnapshot:string;existingJournal:boolean;journalIdentity?:string;status:'preview'|'installing'|'installed'|'failed';refresh?:boolean;}
+interface Probe {peerUid?:number;journalGeneration?:number;home:string;rootPath:string;nodePath:string;nodeVersion:string;hostname:string;machineIdentity:string;journals:string[];journalIdentities:Record<string,string>;}
+interface ProvisionRecord extends ServerProvisionPreview {peerUid?:number;ownerId:string;serverVersion:number;home:string;target:ExecutionTarget;node:NodeConfig;configDigest:string;configSnapshot:string;existingJournal:boolean;journalIdentity?:string;status:'preview'|'installing'|'installed'|'failed';refresh?:boolean;}
 interface DurableTarget {id:string;schema:1;target:ExecutionTarget;node:NodeConfig;nodeCreated:boolean;runnerDigest:string;createdAt:string;machineIdentity?:string;
     /** A fleet rollout records this alongside the new pointer only after
      * verifying both runner digests, SSH destination and unchanged journal. */
@@ -121,6 +121,40 @@ export class WorkbenchProvisioner {
         }
         return target;
     }
+    /** A coordinator may move onto a registered workbench host under a separate
+     * account. Only refresh an installation that already owns this exact journal.
+     * HOME is not proof of account separation in a mounted service environment. */
+    private assertPeerRefresh(serverId:string, previous:ExecutionTarget|undefined,
+        peer:{peerUid?:number;home:string;machineIdentity:string;journalIdentity?:string},observed?:ServerAttestation) {
+        const uid=process.getuid?.(), targetId=previous?.id;
+        const saved=targetId && this.store.get<DurableTarget>(targetKind,'target:'+targetId);
+        const server=this.store.get<WorkbenchServer>('workbench-server',serverId);
+        const root=server?.observation, journal=path.posix.join(peer.home,'.local/share/yed1z-runner');
+        const prior=this.store.all<ProvisionRecord>(recordKind).findLast(item=>item.status==='installed' &&
+            item.serverId===serverId && item.target.id===targetId && item.existingJournal &&
+            item.target.remoteConfig===previous?.remoteConfig && item.machineIdentity===peer.machineIdentity);
+        assert(previous && saved && saved.machineIdentity===peer.machineIdentity &&
+            previous.kind==='ssh' && previous.workspaceSubdirectoriesOnly===true && previous.infrastructureServerId===serverId &&
+            previous.resourceMachineId===peer.machineIdentity && previous.workspaceRoot===peer.home &&
+            previous.runnerStateDirectory===journal && !!previous.runnerGeneration &&
+            !!uid && process.geteuid?.()===uid && Number.isSafeInteger(peer.peerUid) && (peer.peerUid??0)>0 && peer.peerUid!==uid &&
+            peer.home!=='/' && !workbenchProtectedPath(peer.home) && !!peer.journalIdentity &&
+            prior && prior.journalIdentity===peer.journalIdentity && prior.journalDirectory===journal &&
+            prior.target.runnerGeneration===previous.runnerGeneration && prior.sshAlias===previous.sshHost &&
+            prior.home===peer.home && (prior.peerUid===undefined || prior.peerUid===peer.peerUid) &&
+            server?.state==='verified' && server.source==='ssh-import' && server.sshAlias===previous.sshHost &&
+            server.targetId===targetId && server.rootPath===peer.home && root?.targetId===targetId &&
+            root.machineIdentity===peer.machineIdentity && root.path===peer.home && root.rootPath===peer.home &&
+            root.resourceMachineId===previous.resourceMachineId && root.runnerStateDirectory===journal &&
+            root.runnerGeneration===previous.runnerGeneration && !!root.directoryIdentity,
+            409,'LOCAL_ALIAS','Per il server del coordinator è consentito solo aggiornare un runner già verificato, con account e registro separati.');
+        if(observed)assert(observed.schema==='yed1z.workspace.v1' && observed.targetId===targetId &&
+            observed.machineIdentity===root.machineIdentity && observed.directoryIdentity===root.directoryIdentity &&
+            observed.path===root.path && observed.rootPath===root.rootPath && observed.relativePath==='.' &&
+            observed.runnerStateDirectory===journal && observed.runnerGeneration===previous.runnerGeneration &&
+            observed.resourceMachineId===previous.resourceMachineId,
+            409,'TOPOLOGY_CHANGED','Identità del runner o cartella del server cambiata.');
+    }
     private assertRefresh(record:ProvisionRecord,server:Pick<WorkbenchServer,'id'|'targetId'>):void {
         if(!record.refresh) return;
         const desired=this.config.serverInfrastructure?.[server.id];
@@ -155,10 +189,18 @@ export class WorkbenchProvisioner {
         }
         assert(alias&&aliases.aliases.some(a=>a.alias===alias),409,'SSH_ALIAS_NOT_CONFIGURED','Questo alias non esiste nel config SSH del coordinator. Configuralo e verifica l’accesso SSH; importare metadata dal PC non trasferisce credenziali.');
         const known=this.config.targets.find(t=>t.kind==='ssh'&&t.sshHost===alias),launcher=known?.remoteNode||'node';
-        const bundle=await this.bundle(),probe=await this.transport(alias,launcher,SERVER_PROBE_PROGRAM,{rootPath,journalDirectories:this.config.targets.map(t=>t.runnerStateDirectory).filter(Boolean),knownNodePaths:this.config.targets.map(t=>t.remoteNode).filter(Boolean)},signal,known?.sshPort) as Probe;
+        const local=await machineFingerprint();
+        const refreshJournal=previous?.resourceMachineId===local ? previous.runnerStateDirectory : undefined;
+        const bundle=await this.bundle(),probe=await this.transport(alias,launcher,SERVER_PROBE_PROGRAM,{rootPath,refreshJournal,journalDirectories:this.config.targets.map(t=>t.runnerStateDirectory).filter(Boolean),knownNodePaths:this.config.targets.map(t=>t.remoteNode).filter(Boolean)},signal,known?.sshPort) as Probe;
         assert(/^machine-sha256:[a-f0-9]{64}$/u.test(probe.machineIdentity)&&path.isAbsolute(probe.home)&&path.isAbsolute(probe.rootPath)&&path.isAbsolute(probe.nodePath)&&/^v24\./u.test(probe.nodeVersion),502,'PROVISION_PROBE','Attestazione SSH non valida.');
         assert(!workbenchProtectedPath(probe.rootPath),403,'PROTECTED_PATH','Scegli la home o una cartella di progetto, senza credenziali.');
-        const local=await machineFingerprint();assert(probe.machineIdentity!==local,409,'LOCAL_ALIAS','L’alias punta al coordinator: usa il server locale registrato, senza installare un secondo runner.');
+        const peer=probe.machineIdentity===local;
+        if(peer) {
+            assert(previous && refreshJournal && probe.journalGeneration===previous.runnerGeneration &&
+                probe.nodePath===previous.remoteNode && probe.rootPath===previous.workspaceRoot,
+                409,'LOCAL_ALIAS','L’alias punta al coordinator. Non è possibile installare un secondo runner.');
+            this.assertPeerRefresh(server.id,previous,{...probe,journalIdentity:probe.journalIdentities?.[refreshJournal]});
+        }
         const observations=await Promise.all(this.config.targets.filter(t=>t.kind==='ssh').map(async target=>{
             try {const observed=await this.attest({target,workspace:'.',operation:{kind:'attest-workspace'},signal,approve:async()=>false});assert(observed.ok,503,'TOPOLOGY_UNVERIFIED','Target non verificato.');return{target,observed:observed.data as ServerAttestation,identity:(observed.data as ServerAttestation).machineIdentity};}
             catch{throw new AppError(409,'TOPOLOGY_UNVERIFIED','Non tutti i runner registrati sono raggiungibili e aggiornati. Verifica prima le identità fisiche: un nuovo alias non deve creare un journal parallelo.');}
@@ -199,6 +241,12 @@ export class WorkbenchProvisioner {
             home:probe.home,target,node:this.config.nodes.find(n=>n.id===nodeId)||{id:nodeId,label:alias,kind:'server',host:alias,capabilities:['execution','ssh']},configDigest,configSnapshot:hash(JSON.stringify(this.config.targets)),existingJournal:probe.journals.includes(journalDirectory),journalIdentity:probe.journalIdentities?.[journalDirectory],status:'preview'};
         if(refresh) {
             record.refresh=true;
+            if(peer) {
+                record.peerUid=probe.peerUid;
+                const observation=sameMachine.find(item=>item.target===previous)?.observed;
+                assert(observation,409,'TOPOLOGY_UNVERIFIED','Runner esistente non verificato.');
+                this.assertPeerRefresh(server.id,previous,record,observation);
+            }
             this.assertRefresh(record,server);
             const policy=target.infrastructure!;
             const services=Object.entries(policy.services??{});
@@ -223,14 +271,23 @@ export class WorkbenchProvisioner {
         assert(hash(JSON.stringify(this.config.targets))===record.configSnapshot,409,'TOPOLOGY_CHANGED','La topologia è cambiata dopo l’anteprima.');
         assert((await this.aliases(user)).aliases.some(a=>a.alias===record.sshAlias),409,'SSH_ALIAS_NOT_CONFIGURED','Alias SSH non più configurato.');
         const bundle=await this.bundle();assert(hash(bundle)===record.runnerDigest,409,'RUNNER_CHANGED','Il bundle runner è cambiato: ripeti l’anteprima.');
+        const peer=record.machineIdentity===await machineFingerprint();
+        const installed=this.config.targets.find(t=>t.id===server.targetId);
+        if(peer || record.peerUid!==undefined) {
+            assert(peer && record.refresh && record.existingJournal && installed?.id===record.target.id &&
+                record.target.remoteNode===installed.remoteNode && record.target.runnerGeneration===installed.runnerGeneration &&
+                record.journalDirectory===installed.runnerStateDirectory,409,'LOCAL_ALIAS','Verifica di nuovo il runner già installato.');
+            this.assertPeerRefresh(server.id,installed,record);
+        }
         const target={...record.target,kind:'local' as const};delete target.remoteNode;delete target.remoteRunner;delete target.remoteConfig;delete target.sshHost;delete target.sshPort;
         this.admin(user);assertCurrent();this.assertRefresh(record,server);record.status='installing';this.store.put(recordKind,record);
         try{
-            const receipt=await this.transport(record.sshAlias,record.target.remoteNode!,SERVER_INSTALL_PROGRAM,{home:record.home,machineIdentity:record.machineIdentity,rootPath:record.rootPath,bundle:bundle.toString('base64'),runnerDigest:record.runnerDigest,runnerPath:record.target.remoteRunner,configPath:record.target.remoteConfig,configDigest:record.configDigest,journalDirectory:record.journalDirectory,target,existingJournal:record.existingJournal,journalIdentity:record.journalIdentity,reusesExistingJournal:record.reusesExistingJournal},signal,record.target.sshPort) as {runnerDigest:string;configDigest:string;machineIdentity:string};
+            const receipt=await this.transport(record.sshAlias,record.target.remoteNode!,SERVER_INSTALL_PROGRAM,{peerUid:record.peerUid,home:record.home,machineIdentity:record.machineIdentity,rootPath:record.rootPath,bundle:bundle.toString('base64'),runnerDigest:record.runnerDigest,runnerPath:record.target.remoteRunner,configPath:record.target.remoteConfig,configDigest:record.configDigest,journalDirectory:record.journalDirectory,target,existingJournal:record.existingJournal,journalIdentity:record.journalIdentity,reusesExistingJournal:record.reusesExistingJournal},signal,record.target.sshPort) as {runnerDigest:string;configDigest:string;machineIdentity:string};
             this.admin(user);assertCurrent();assert(receipt.runnerDigest===record.runnerDigest&&receipt.configDigest===record.configDigest&&receipt.machineIdentity===record.machineIdentity,502,'PROVISION_RECEIPT','La ricevuta di installazione non coincide con i byte approvati.');
             const check=await this.attest({target:record.target,workspace:'.',operation:{kind:'attest-workspace'},signal,approve:async()=>false});
             assert(check.ok&&(check.data as ServerAttestation).machineIdentity===record.machineIdentity&&(check.data as ServerAttestation).path===record.rootPath,502,'RUNNER_ATTESTATION','Il nuovo runner non ha attestato macchina e root: il target non è attivato.');
             this.admin(user);assertCurrent();assert(hash(JSON.stringify(this.config.targets))===record.configSnapshot,409,'TOPOLOGY_CHANGED','La topologia è cambiata durante l’installazione. I file restano inattivi.');
+            if(peer)this.assertPeerRefresh(server.id,installed,record,check.data as ServerAttestation);
             const previous=this.store.get<DurableTarget>(targetKind,'target:'+record.target.id);
             const durable:DurableTarget={id:'target:'+record.target.id,schema:1,target:record.target,node:record.node,nodeCreated:previous?.nodeCreated??!this.config.nodes.some(node=>node.id===record.node.id),runnerDigest:record.runnerDigest,machineIdentity:record.machineIdentity,createdAt:now()};
             const existing=this.config.targets.find(t=>t.id===record.target.id);

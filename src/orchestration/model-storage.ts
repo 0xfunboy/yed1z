@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { RootDownload } from './root-download.ts';
 import type { Config } from '../config.ts';
 import type { Project, Run, User } from '../contracts.ts';
 import type { ExecutionTarget, ToolDefinition } from '../execution/types.ts';
@@ -94,19 +95,21 @@ interface StorageAction {
     workspace: string;
     resource: WorkspaceResource;
     relative: string;
-    download?: {workspace:string;request:DownloadOperation};
+    download?: {workspace:string;request:DownloadOperation;remoteParentIdentity?:string};
+    childDownload?: Awaited<ReturnType<RootDownload>>;
     verify?: (actor:User,signal:AbortSignal)=>Promise<void>;
 }
 
 /** Bind the file identity before dispatch. Invalid paths and non-public URLs never enter the recovery journal. */
 export async function storageAction(target: ExecutionTarget, workspace: string | undefined, call: ToolCall, args: Record<string,unknown>,
-    models: ReturnType<typeof modelDestination>): Promise<StorageAction | undefined> {
+    models: ReturnType<typeof modelDestination>, root?: {bind:RootDownload;signal:AbortSignal}): Promise<StorageAction | undefined> {
     const read = call.name === 'list_files' || call.name === 'inspect_file';
     if (call.name !== 'download_file' && !((call.name === 'create_directory' || read) && args.destination !== undefined)) return;
     const {destination,...input} = args;
     const shared = destination === 'models' ? models : undefined;
     const local=coordinatorDownloads(target);
-    assert(workspace && (local || target.kind === 'ssh' && workspace !== '.') &&
+    const bind=target.kind==='ssh' && workspace==='.' && call.name==='download_file' && destination===undefined ? root : undefined;
+    assert(workspace && (local || bind || target.kind === 'ssh' && workspace !== '.') &&
         (destination === undefined || destination === 'workspace' && models || shared),
         403,'MODEL_ROOT','Destinazione non autorizzata.');
     const folder = shared?.workspace ?? workspace;
@@ -126,6 +129,12 @@ export async function storageAction(target: ExecutionTarget, workspace: string |
     const relative = path.posix.join(folder,file);
     await assertNarrowWorkspace(target,folder);
     const resource = await canonicalWorkspaceResource(target,relative);
+    if (bind && download) {
+        const childDownload=await bind.bind(download.request,bind.signal);
+        return {call:{...call,arguments:JSON.stringify({...input,path:childDownload.remote.path})},
+            workspace:childDownload.workspace,resource,relative,childDownload,
+            download:{...download,remoteParentIdentity:childDownload.identity}};
+    }
     let identity: string | undefined;
     return {call:{...call,arguments:JSON.stringify(input)},workspace:folder,resource,relative,download,
         verify:shared && (async (actor,signal)=>{

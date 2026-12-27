@@ -178,3 +178,75 @@ test('verified SSH refresh preserves existing chats and revokes drifted server p
     delete f.service.config.serverInfrastructure;
     assert.equal(restart().config.targets[0].infrastructure,undefined);
 });
+
+test('same machine permits only an existing independent account refresh with the original journal',
+    {skip:process.platform!=='linux'||process.getuid?.()===0},async t=>{
+    const f=await fixture(t);
+    const {machineFingerprint}=await import('../src/execution/workbench-fs.ts');
+    const {realpath,stat}=await import('node:fs/promises');
+    const machine=await machineFingerprint(),uid=process.getuid!();
+    await writeFile(path.join(f.directory,'machine-id'),await readFile('/etc/machine-id'));
+    const journal=new RunnerJournal(f.journal,[]);journal.fence(1);journal.close();
+    const file=path.join(f.journal,'receipts.sqlite'),original=await stat(file);
+    const journalIdentity=[original.dev,original.ino,original.birthtimeMs].join(':');
+    const targetId='ssh_'+'a'.repeat(24),server={...f.server,version:2,targetId};
+    const policy={rpc:{nitro:{port:8547,chainId:4663}}};
+    const previous:ExecutionTarget={id:targetId,nodeId:'server-old',kind:'ssh',sshHost:'fixture',commands:[],
+        workspaceSubdirectoriesOnly:true,workspaceRoot:f.home,runnerGeneration:1,runnerStateDirectory:f.journal,
+        resourceMachineId:machine,remoteNode:await realpath(process.execPath),
+        remoteRunner:path.join(f.journal,'installs','1'.repeat(64),'runner.mjs'),
+        remoteConfig:path.join(f.journal,'targets',targetId,'1'.repeat(64)+'.json'),
+        infrastructure:policy,infrastructureServerId:server.id};
+    const attest=async(request:Parameters<typeof executeLocal>[0])=>executeLocal({...request,target:{...request.target,kind:'local'}});
+    const observation=(await attest({target:previous,workspace:'.',operation:{kind:'attest-workspace'},
+        signal:AbortSignal.timeout(5000),approve:async()=>false})).data as ServerAttestation;
+    const registration={...server,source:'ssh-import',state:'verified',kind:'ssh',rootPath:f.home,observation};
+    f.store.put('workbench-server',registration);
+    f.store.put('workbench-target',{id:'target:'+targetId,schema:1,target:previous,node:{id:previous.nodeId,label:'old',kind:'server'},
+        nodeCreated:true,runnerDigest:'1'.repeat(64),machineIdentity:machine,createdAt:new Date().toISOString()});
+    const pin={id:'old-install',status:'installed',serverId:server.id,sshAlias:server.sshAlias,target:previous,home:f.home,
+        existingJournal:true,journalDirectory:f.journal,journalIdentity,machineIdentity:machine};
+    f.store.put('workbench-provision',pin);
+    // A real SSH account supplies both its login home and HOME. Keep both
+    // rooted in the fixture. The remote process still uses its actual UID.
+    let change:(p:Record<string,unknown>)=>void=()=>{};
+    const transport:ProvisionTransport=async(alias,node,program,input,signal)=>{
+        const result=await f.options.transport(alias,node,program.replaceAll('os.userInfo().homedir',JSON.stringify(f.home)),input,signal);
+        if(program===SERVER_PROBE_PROGRAM)change(result as Record<string,unknown>);
+        return result;
+    };
+    const service=new WorkbenchProvisioner(f.store,{...defaultConfig(),nodes:[],targets:[],
+        serverInfrastructure:{[server.id]:{targetId,policy}}},{...f.options,attest,transport});
+    const preview=()=>service.preview(f.admin,server);
+    await assert.rejects(preview(),{code:'LOCAL_ALIAS'}); // same authenticated account
+    // Simulate the coordinator account changing while shared bind-mount names stay identical.
+    t.mock.method(process,'getuid',()=>uid+10000);
+    t.mock.method(process,'geteuid',()=>uid+10000);
+    await assert.rejects(service.preview(f.admin,f.server),{code:'LOCAL_ALIAS'}); // no new alias
+    for(const override of [{peerUid:0},{peerUid:undefined},{peerUid:uid+10000},{journalGeneration:2},{journalIdentities:{}}]){
+        change=data=>Object.assign(data,override);
+        await assert.rejects(preview(),{code:'LOCAL_ALIAS'});
+    }
+    change=data=>{data.rootPath=path.join(f.home,'.ssh')};
+    await assert.rejects(preview(),{code:'PROTECTED_PATH'});
+    change=()=>{};
+    f.store.put('workbench-server',{...registration,observation:{...observation,directoryIdentity:'0'.repeat(64)}});
+    await assert.rejects(preview(),{code:'TOPOLOGY_CHANGED'});
+    f.store.put('workbench-server',registration);
+    f.store.put('workbench-provision',{...pin,journalIdentity:'different'});
+    await assert.rejects(preview(),{code:'LOCAL_ALIAS'});
+    f.store.put('workbench-provision',pin);
+    const stale=await preview();
+    await rename(file,file+'.saved');
+    const replacement=new RunnerJournal(f.journal,[]);replacement.fence(1);replacement.close();
+    await assert.rejects(service.install(f.admin,server,stale.id),/JOURNAL_REPLACED/u);
+    assert.equal(service.config.targets[0].remoteRunner,previous.remoteRunner);
+    await rm(file);await rename(file+'.saved',file);
+    const next=await preview();
+    const upgraded=await service.install(f.admin,server,next.id);
+    assert.equal(upgraded.id,targetId);assert.equal(service.config.targets.length,1);
+    assert.equal(upgraded.runnerStateDirectory,f.journal);assert.equal(upgraded.runnerGeneration,1);
+    assert.equal(upgraded.resourceMachineId,machine);assert.equal(upgraded.workspaceRoot,f.home);
+    assert.notEqual(upgraded.remoteRunner,previous.remoteRunner);
+    assert.equal((await stat(file)).ino,original.ino);
+});

@@ -414,9 +414,16 @@ export class Orchestrator {
         if (defaults) project = {...project, routes:{...defaults.routes, ...project.routes},
             taskModelPool:{...defaults.taskModelPool, ...project.taskModelPool},
             teamModelGuidance:project.teamModelGuidance ?? true};
-        let routing = intent.service || trash ? undefined : fixedPlanner
-            ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : workspaceWriter
-            ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[] } : smart
+        // A direct API chat can omit the picker policy. A concrete choice of
+        // a fixed account must not inherit automatic rotation from the project.
+        const explicitAccess = input.mode==='chat' && intent.mode==='chat' && !intent.service && !trash &&
+            input.routing===undefined && route && input.routeId===route.id
+            ? this.catalog.accountAccess(this.store.require<Account>('account',route.accountId),user).accessPolicy?.permissions
+            : undefined;
+        const fixedChat = explicitAccess?.interactive && explicitAccess.rotate===false;
+        let routing = intent.service || trash ? undefined : fixedPlanner || workspaceWriter || fixedChat
+            ? { ...resolvedRouting, strategy:'pinned' as const, accountSelection:undefined, intentRouting:false, fallbackRouteIds:[],
+                ...(fixedChat && smart && {intelligent:{...smart,switchModel:false}}) } : smart
             ? { ...resolvedRouting, intentRouting, fallbackRouteIds: !smart.switchModel ? [] :
                 selection ? [...new Set([selection.route.id,...selection.fallbackRouteIds])].filter(key=>key!==routeId).slice(0,32) :
                 intentRouting ? [] : resolvedRouting.fallbackRouteIds }

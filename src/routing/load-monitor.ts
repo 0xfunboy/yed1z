@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { AppError } from '../util.ts';
 import type { LoadProbeTarget, ProviderLoadObservation } from '../load-types.ts';
 import { Scheduler, type SchedulePriority } from '../scheduler.ts';
 import { currentLoad, sampleProviderLoad } from './load-observation.ts';
@@ -104,6 +106,25 @@ export class InferenceLoadMonitor {
     async sampleNow(providers: LoadProbeTarget[], signal: AbortSignal): Promise<void> {
         await Promise.all([...new Map(providers.filter(provider => provider.enabled !== false && provider.loadProbe).map(provider => [provider.id,provider])).values()]
             .map(provider => this.read(provider,signal,'interactive')));
+    }
+
+    /** A cold engine can publish its model list while paging is still in
+     * progress. Wait for fresh admission telemetry before the first POST.
+     * No inference or lifecycle operation is retried here. */
+    async afterColdStart(target: LoadProbeTarget, signal: AbortSignal): Promise<void> {
+        if (target.loadProbe?.pressureProfile !== 'dual-strix-v1') return;
+        const deadline = performance.now() + 30_000;
+        for (;;) {
+            signal.throwIfAborted();
+            const sample = await this.read(target, signal, 'interactive');
+            if (sample.uncertainRequests) throw new AppError(503, 'NODE_QUARANTINED', sample.reason);
+            if (sample.status === 'available' && !sample.protection && !sample.switchProtection) return;
+            if (sample.status === 'unknown' || sample.status === 'stale')
+                throw new AppError(503, 'LOAD_UNAVAILABLE', sample.reason);
+            if (sample.protection !== 'PRESSURE_PSI' || performance.now() + 1000 >= deadline)
+                throw new AppError(503, 'EXTERNAL_BUSY', sample.reason);
+            await delay(1000, undefined, {signal});
+        }
     }
 
     refresh(providers: LoadProbeTarget[], signal: AbortSignal): Promise<ProviderLoadObservation[]> {

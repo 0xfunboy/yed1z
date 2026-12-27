@@ -561,6 +561,8 @@ export interface RunOperation {
     download?: { workspace: string; request: import('./execution/download.ts').DownloadOperation;
         /** Set after local approval, before staging. Only the coordinator writes this file. */
         localParentIdentity?: string;
+        /** Physical SSH parent for a download submitted from a verified root chat. */
+        remoteParentIdentity?: string;
         /** No consent has been sent to an executor yet, even if the user has accepted. */
         queued?: true };
     steps?: import('./execution/types.ts').ExecutionStepReceipt[];

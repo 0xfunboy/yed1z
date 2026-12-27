@@ -1375,11 +1375,11 @@ export class ControlRoom {
   private nativeWorkspaceReason(useEditor = this.usesEditorWorkspace): string {
     const target = this.data?.targets.find(item => item.id === this.project?.targetId);
     if (useEditor && !this.editorProjectMatch) return this.english
-      ? 'Choose an API model to work in the open editor folder.'
-      : 'Scegli un modello via API per lavorare nella cartella aperta in VS Code.';
+      ? 'For the open editor folder, select an authorized isolated CLI profile or an API model.'
+      : 'Per la cartella aperta in VS Code scegli un profilo CLI isolato autorizzato o un modello via API.';
     if (target?.kind === 'ssh') return this.english
-      ? 'This project uses SSH. The CLI runs on the coordinator. For this workspace, choose an API model.'
-      : 'Questo progetto usa SSH. La CLI gira sul coordinator. Per questa cartella scegli un modello via API.';
+      ? 'For SSH, select an authorized isolated CLI profile or an API model. Workspace tools run on the selected server.'
+      : 'Per SSH scegli un profilo CLI isolato autorizzato o un modello via API. Gli strumenti operano sul server selezionato.';
     return this.english ? 'Choose a project with an authorized local workspace to use the CLI.' : 'Per usare la CLI scegli un progetto con una cartella locale autorizzata.';
   }
   private get routingKey(): string { return this.projectId + '/' + (this.conversationId || 'new'); }

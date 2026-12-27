@@ -30,6 +30,7 @@ import type { ProviderLoadObservation } from './load-types.ts';
 import { QuotaCredits } from './quota-credit.ts';
 import { effectiveAccessPolicy, isAccessQuarantined, providerAccessFailure } from './provider-access.ts';
 import { residencyFence } from './residency.ts';
+import { LocalQueryCache } from './local-query-cache.ts';
 import { RouteRouter } from './routing.ts';
 import { ChatActivity } from './chat-activity.ts';
 import { Scheduler } from './scheduler.ts';
@@ -44,6 +45,7 @@ function profileWindow(provider: SeedProvider | undefined, profile: {model:strin
 export class Catalog {
     media?: Pick<import('./media.ts').MediaService, 'models' | 'generate' | 'list' | 'latest' | 'get' | 'file'>;
     readonly chatActivity = new ChatActivity();
+    private readonly queryCache = new LocalQueryCache();
     private readonly codexWindows = new CodexModelWindows();
     private readonly saturatedRoutes = new Map<string, number>();
     markSaturated(routeId: string): void { this.saturatedRoutes.set(routeId, Date.now() + 90_000); }
@@ -70,6 +72,7 @@ export class Catalog {
     readonly shutdown?: AbortSignal;
     constructor(store: Store, config: Config, scheduler: Scheduler, shutdown?: AbortSignal) {
         this.shutdown = shutdown;
+        shutdown?.addEventListener('abort', () => this.queryCache.clear(), { once: true });
         this.store = store; this.credits = new QuotaCredits(store); this.config = config; this.scheduler = scheduler;
         // Scope last-known readings to the configured source, including changes
         // to the SSH destination when a logical node ID is reused.
@@ -953,13 +956,15 @@ export class Catalog {
             this.store.put('account', current);
         }
     }
-    embedder(user: User, routeId: string, localOnly=false): (texts: string[], signal: AbortSignal) => Promise<number[][]> {
-        return async (texts, signal) => {
+    embedder(user: User, routeId: string, localOnly=false): (texts: string[], signal: AbortSignal, queryProjectId?: string) => Promise<number[][]> {
+        return async (texts, signal, queryProjectId) => {
             const lease = await new RouteRouter(this).reserve({ user, preferredRouteId: routeId, purpose: 'embedding', localOnly, strategy: 'pinned', automaticSwitch:true, priority: 'background', maxWaitMs: 5000, signal });
             try {
                 await this.activate(lease.provider.id, signal, undefined, { userId: user.id, automaticSwitch:lease.automaticSwitch });
                 const maxEmbeddingChars = this.config.providers.find(provider => provider.id === lease.provider.id)?.maxEmbeddingChars;
-                const result = await embed({ connection: lease.connection, model: lease.route.model, secret: lease.secret, texts, signal, maxEmbeddingChars, invokeBatch:lease.invoke });
+                const request = { connection: lease.connection, model: lease.route.model, texts, signal, maxEmbeddingChars };
+                const invokeBatch = this.queryCache.wrap(request, lease.invoke, user.id, lease.route.id, queryProjectId);
+                const result = await embed({ ...request, secret: lease.secret, invokeBatch });
                 return result.vectors;
             } finally { lease.release(); }
         };
@@ -1031,6 +1036,10 @@ export class Catalog {
             throw error;
         }
         finally { releaseFence?.(); }
+        // A completed switch stays completed even if a subsequent load
+        // sample is red or the waiting client disconnects.
+        if (spec.nodeProtocol && configured && !signal.aborted)
+            await this.loadMonitor.afterColdStart(configured, signal);
         // The dashboard refreshes even after a disconnect. The inference facade
         // checks its own request after the switch. Abort other callers here so
         // a cancelled chat cannot proceed to generation after a cold launch.
