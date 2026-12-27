@@ -1,4 +1,10 @@
-# YED1Z Control Room 1.0.0-rc.8 team handoff
+# YED1Z Control Room 1.0.0-rc.9 team handoff
+
+## Administrator command consent, 27 December 2026
+
+The [RC9 checks](release/evidence/yed1z-admin-commands-2026-12-27/validation.json) cover source `a3d0e310693e` and runtime `e196251d2878`. In a private administrator chat, choose **Full Access** or **Review access** for an existing grant. Select **Always** for access until revocation. Keep direct execution selected for host commands or choose isolation to restrict the process. The primary interactive agent can execute any command without further YED1Z prompts, including installation and destructive commands. The selected operating system account determines the available permissions.
+
+Existing permissions retain their original scope. A pending operation never inherits a new grant. The coordinator rechecks ownership, private visibility, workspace, execution environment and current authorization before dispatch. Preserve the SSH runner and its journal. The editor must supply a fresh authenticated proof for each turn.
 
 ## Reproducible Explorer release, 27 December 2026
 

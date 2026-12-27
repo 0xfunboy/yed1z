@@ -3655,6 +3655,7 @@
     "Full Access \xE8 scaduto, \xE8 stato revocato o la destinazione \xE8 cambiata. Verifica le approvazioni della chat.": "Full Access expired, was revoked, or the workspace changed. Review chat approvals.",
     "Full Access \xE8 cambiato. Riprendi in Manuale o avvia un nuovo turno.": "Full Access changed. Resume in Manual mode or start a new turn.",
     "Controlla la cartella della chat e riprova.": "Check the chat folder and try again.",
+    "Criterio dei comandi non valido.": "Invalid command policy.",
     "Conferma la destinazione e la durata di Full Access.": "Confirm the workspace and duration for Full Access.",
     "Il rilascio richiede una conferma separata.": "Releases require separate confirmation.",
     "Scrittura approvata in automatico.": "File changes are approved automatically.",
@@ -8289,8 +8290,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Sul Web e sulle altre macchine usa il terminale di YED1Z. Controlla server e percorso. Per partire da una sottocartella usa Apri terminale qui in Esplora file.", "On the web and for other machines, use the YED1Z terminal. Check the server and path. To start in a subfolder, use Open terminal here in Explorer."),
         c("Usa il pulsante + per aggiungere una sessione. Seleziona un riquadro nella barra laterale oppure usa il menu Sessioni quando il pannello \xE8 chiuso. La X chiude la sessione scelta.", "Use the + button to add a session. Select its card in the sidebar, or use the Sessions menu when the sidebar is closed. The X closes that session."),
         c("Il menu con l\u2019icona della tastiera offre Tab, Ctrl+C, Esc e le frecce. Se il collegamento si interrompe, usa Riconnetti prima di riprendere a scrivere.", "The keyboard menu offers Tab, Ctrl+C, Esc and the arrow keys. If the connection drops, use Reconnect before typing again."),
-        c("Se la chat parte dalla cartella principale di un server SSH, YED1Z pu\xF2 eseguire Bash nella sottocartella del progetto verificata dal runner Linux. La chat resta nella cartella iniziale. Il comando vede solo il progetto autorizzato e funziona senza rete. Per PowerShell scegli una cartella attendibile in VS Code su Windows.", "When chat starts at an SSH server root, YED1Z can run Bash in the project subfolder verified by the Linux runner. Chat stays in the original folder. The command can access only the authorized project and runs offline. For PowerShell, select a trusted folder in VS Code on Windows."),
-        c("Su Questo PC la chat pu\xF2 eseguire comandi locali. In Manuale conferma ogni comando nativo in chat e in VS Code. Per automatizzare i comandi ordinari scegli Approvazioni \u2192 Automatica. Leggi l\u2019avviso e premi Attiva. I comandi riconosciuti come installazioni di sistema richiedono conferma. I processi nativi possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.", "On This PC, chat can run local commands. In Manual mode, confirm each native command in chat and in VS Code. To automate ordinary commands, choose Approvals \u2192 Automatic, read the warning and choose Enable. Recognized system installers still require approval. Native processes can access the network and files outside the folder with your permissions."),
+        c("Se la chat parte dalla cartella principale di un server SSH, YED1Z pu\xF2 eseguire Bash nella sottocartella del progetto verificata dal runner Linux. La chat resta nella cartella iniziale. In modalit\xE0 isolata il comando vede solo il progetto autorizzato e funziona senza rete. In Full Access con esecuzione diretta pu\xF2 accedere alla rete e ai file consentiti all\u2019utente del server. Per PowerShell scegli una cartella attendibile in VS Code su Windows.", "When chat starts at an SSH server root, YED1Z can run Bash in the project subfolder verified by the Linux runner. Chat stays in the original folder. In isolated mode, the command can access only the authorized project and runs offline. With direct execution in Full Access, it can use the network and access files available to the server user. For PowerShell, select a trusted folder in VS Code on Windows."),
+        c("Su Questo PC la chat pu\xF2 eseguire comandi locali. In Manuale conferma ogni comando nativo in chat e in VS Code. Per automatizzare i comandi ordinari scegli Approvazioni \u2192 Automatica. Leggi l\u2019avviso e premi Attiva. In Automatica, i comandi riconosciuti come installazioni di sistema richiedono conferma. I processi nativi possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.", "On This PC, chat can run local commands. In Manual mode, confirm each native command in chat and in VS Code. To automate ordinary commands, choose Approvals \u2192 Automatic, read the warning and choose Enable. In Automatic mode, recognized system installers still require approval. Native processes can access the network and files outside the folder with your permissions."),
         c("VS Code ricorda la scelta per te su questo dispositivo, per questa chat e cartella, finch\xE9 non torni a Manuale. Lascia VS Code aperto e connesso. Ogni invio automatico riceve un\u2019autorizzazione distinta. Se modifichi un messaggio in coda, la sua autorizzazione decade.", "VS Code remembers your choice on this device for this chat and folder until you switch back to Manual. Keep VS Code open and connected. Each message you send in Automatic mode gets a separate authorization. Editing a queued message revokes its authorization."),
         c("Su Questo PC il filtro aggiuntivo per le cartelle di sistema \xE8 disattivato di default. Puoi attivarlo nelle impostazioni di VS Code con yed1z.enableFolderGuard. Il filtro si attiva anche se aggiungi percorsi a yed1z.protectedFolders o richiedi comandi isolati con yed1z.requireIsolatedCommands. Queste scelte restano valide dopo l\u2019aggiornamento.", "On This PC the additional system folder filter is off by default. You can enable it in VS Code settings with yed1z.enableFolderGuard. Adding paths to yed1z.protectedFolders or requiring isolated commands with yed1z.requireIsolatedCommands also turns it on. These choices survive updates."),
         c("Il filtro attivo controlla modifiche, cestino e comandi distruttivi riconoscibili in Manuale e Automatica. Uno script pu\xF2 aggirarlo. Controlla il motivo di un blocco in Attivit\xE0 \u2192 Passaggi.", "When enabled, the filter checks edits, moves to trash and recognizable destructive commands in both Manual and Automatic mode. A script can bypass it. See Activity \u2192 Steps to find out why a request was blocked.")
@@ -8743,17 +8744,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       steps: [
         c("Manuale. Controlla la proposta prima di autorizzare modifiche e comandi. Puoi scegliere Manuale in qualsiasi momento dal selettore Approvazioni.", "Manual. Review each proposal before authorizing edits or commands. Choose Manual at any time in the Approvals selector."),
         c("Automatica. Operatori e amministratori possono autorizzare modifiche ai file, ricette configurate e comandi locali ordinari. Verifica macchina e cartella e premi Attiva. La scelta vale per i prossimi invii in questa chat e cartella. Browser ed estensione la ricordano separatamente sul dispositivo.", "Automatic. Operators and administrators can authorize file edits, configured recipes and ordinary local commands. Verify the machine and folder and choose Enable. This applies to future messages in this chat and folder. Your browser and extension remember the choice separately on your device."),
-        c("Full Access. Un amministratore pu\xF2 autorizzare nella propria chat anche download e script di progetto come PowerShell. Verifica server e cartella e conferma la durata. Il valore proposto \xE8 un\u2019ora. Sempre mantiene il permesso anche dopo il riavvio. Il selettore diventa arancione. Passaci sopra per vedere la durata.", "Full Access. Administrators can also authorize downloads and project scripts such as PowerShell in their own chats. Verify the server and folder and confirm the duration. The default is one hour. Always keeps access active across restarts. The selector turns orange. Hover over it to see the duration."),
+        c("Full Access. L\u2019amministratore verifica la chat, la macchina e la cartella, sceglie la durata e conferma. La durata proposta \xE8 un\u2019ora. Sempre mantiene il permesso anche dopo il riavvio. Il selettore diventa arancione e indica la durata nella descrizione.", "Full Access. The administrator checks the chat, machine and folder, chooses a duration and confirms. The default is one hour. Always keeps access active across restarts. The selector turns orange and shows the duration in its description."),
+        c("Nella tua chat privata, se la finestra di conferma indica che YED1Z eseguir\xE0 qualsiasi comando, l\u2019agente principale pu\xF2 avviare comandi e script senza altre conferme. Pu\xF2 eliminare dati in modo irreversibile, installare software o pubblicare modifiche con git push. Questo consenso vale per i turni interattivi ed esclude missioni, lavori in background e agenti delegati.", "In your private chat, if the confirmation dialog says YED1Z will run any command, the main agent can run commands and scripts without further prompts. It can permanently delete data, install software or publish changes with git push. This consent covers interactive turns and excludes missions, background jobs and delegated agents."),
         c("Nelle tue chat private sui server abilitati, Full Access propone di eseguire i comandi direttamente sul server. Con i permessi dell\u2019utente del server, i comandi possono accedere a rete, servizi e file fuori dalla cartella. L\u2019output pu\xF2 essere condiviso con il modello selezionato. Deseleziona la casella per mantenere l\u2019isolamento.", "In your private chats on supported servers, Full Access offers to run commands directly on the server. With the server user\u2019s permissions, commands can access the network, services and files outside the folder. Output may be shared with the selected model. Uncheck the box to keep commands isolated."),
-        c("Le autorizzazioni precedenti mantengono i comandi isolati. Per aggiornarle, scegli \xABRivedi accesso\xBB sopra il messaggio, verifica server e durata e conferma con \xABAggiorna Full Access\xBB. La modifica vale per i prossimi turni.", "Existing permissions keep commands isolated. To update them, choose \u201CReview access\u201D above the composer, check the server and duration, then confirm with \u201CUpdate Full Access\u201D. The change applies to new turns."),
+        c("Le autorizzazioni precedenti mantengono i propri limiti. Se compare \xABRivedi accesso\xBB sopra il messaggio, verifica la destinazione, il tipo di esecuzione e la durata. Conferma con \xABAggiorna Full Access\xBB per applicare il nuovo consenso ai prossimi turni. Le richieste di conferma gi\xE0 aperte restano da decidere.", "Earlier grants retain their limits. If \u201CReview access\u201D appears above the composer, check the destination, execution mode and duration. Select \u201CUpdate Full Access\u201D to apply the new permission to future turns. Pending approvals still need a decision."),
         c("Per revocare Full Access scegli Manuale oppure conferma Automatica. La revoca vale anche per le azioni successive del turno in corso. Alla scadenza si torna in Manuale. Riprendere un turno o cambiare modello conserva al massimo i permessi originali ancora validi.", "Choose Manual or confirm Automatic to revoke Full Access. Revocation applies to upcoming actions in the current turn as well. Expiry restores Manual mode. Resuming a turn or changing models retains at most its original permissions that are still valid."),
-        c("Su Questo PC seleziona la cartella in una finestra attendibile di VS Code. Ogni invio automatico richiede una nuova verifica della cartella. I comandi locali hanno i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella.", "On This PC, select the folder in a trusted VS Code window. Each automatic request requires a fresh folder check. Local commands run with your permissions and can access the network and files outside the folder."),
+        c("Su Questo PC seleziona la cartella in una finestra attendibile di VS Code. Ogni turno richiede una nuova verifica della cartella. I comandi nativi usano i permessi dell\u2019utente dell\u2019editor e possono accedere alla rete e ai file fuori dalla cartella. L\u2019eventuale isolamento resta attivo. In Remote SSH, la cartella di un server registrato segue la modalit\xE0 scelta per quel server.", "On This PC, select the folder in a trusted VS Code window. Each turn requires a fresh folder check. Native commands use the editor user\u2019s permissions and can access the network and files outside the folder. Existing isolation stays in effect. In Remote SSH, a registered server folder uses the mode selected for that server."),
         c("Sui server abilitati puoi chiudere la chat durante un download gi\xE0 autorizzato. In Stato trovi i byte ricevuti e le verifiche di integrit\xE0. Per riprendere dopo un\u2019interruzione, chiedilo nella stessa chat, mantenendo origine, destinazione e SHA-256. I download avviati a mano restano separati.", "On supported servers you can close the chat during an approved download. Status shows received bytes and integrity checks. To resume after an interruption, ask in the same chat with the same source, destination and SHA-256. Manually started downloads stay separate."),
         c("Quando pi\xF9 download dello stesso turno hanno un SHA-256 atteso, scegli \xABRivedi\xBB sopra il messaggio. Controlla server, file e cartelle. Espandi \xABOrigine\xBB per vedere URL e SHA-256. Puoi approvare insieme solo i file elencati o chiudere e decidere per ciascuno in chat. Ogni nuova richiesta resta separata.", "When several downloads in one turn have expected SHA-256 hashes, choose \u201CReview\u201D above the composer. Check the server, files and folders. Expand \u201CSource\u201D to see the URL and SHA-256. Approve only the files listed together or close and decide individually in chat. Each new request stays separate."),
         c("Per la prossima missione apri Autonomia e limiti dai tre puntini della chat e imposta permessi e budget. Le autorizzazioni personalizzate valgono per un solo invio. Poi ritrovi la modalit\xE0 della chat.", "For the next mission, open Autonomy and limits from the three dots in chat and set permissions and budget. Custom permissions apply to one message. The chat then returns to your saved mode."),
         c("Avvia la missione. Se compare una richiesta di approvazione, controlla azione, destinazione e contesto. Approva o rifiuta, poi verifica l\u2019esito in Attivit\xE0.", "Start the mission. If an approval request appears, check the action, destination and context. Approve or deny the request, then check the result in Activity.")
       ],
-      check: c("Il coordinatore verifica i permessi a ogni esecuzione. Sui server in Automatica devi autorizzare i comandi fuori dalle ricette. Installazioni di sistema, privilegi elevati e rilasci restano soggetti a controlli separati anche in Full Access.", "The coordinator checks permissions at each execution. In Automatic mode on servers, you must approve commands outside the registered recipes. System installations, elevated privileges and releases remain subject to separate checks even with Full Access.")
+      check: c("Il coordinatore verifica i permessi a ogni esecuzione. Sui server in Automatica devi autorizzare i comandi fuori dalle ricette. In Full Access restano validi i limiti del sistema operativo e dell\u2019eventuale isolamento. I rilasci gestiti da YED1Z richiedono un\u2019approvazione separata.", "The coordinator checks permissions at each execution. In Automatic mode on servers, you must approve commands outside the registered recipes. Full Access respects operating system limits and any active isolation. Managed releases in YED1Z require separate approval.")
     },
     {
       id: "journey",
@@ -23155,14 +23157,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const workspace = this.fullAccessScope;
       return workspace ? this.data?.fullAccessGrants?.find((grant) => !!grant.id && grant.conversationId === this.conversationId && grant.expectedWorkspace === workspace && fullAccessCurrent(grant.expiresAt)) : void 0;
     }
+    get privateAccessWorkspace() {
+      const chat = this.conversation;
+      return !!this.fullAccessWorkspace && !!chat && chat.ownerId === this.data?.user.id && (chat.visibility ?? "private") === "private";
+    }
     get canChooseServerExecution() {
-      const project2 = this.project, chat = this.conversation;
-      return this.data?.workbenchFeatures?.adminServerExecution === true && !!this.fullAccessWorkspace && !!project2?.serverId && !project2.editorFolder && !this.usesEditorWorkspace && !!chat && !chat.editorChatFolder && chat.ownerId === this.data.user.id && (chat.visibility ?? "private") === "private";
+      const project2 = this.project;
+      return this.data?.workbenchFeatures?.adminServerExecution === true && this.privateAccessWorkspace && !!project2?.serverId && !project2.editorFolder && !this.usesEditorWorkspace && !this.conversation?.editorChatFolder;
+    }
+    get unattendedCommands() {
+      return this.data?.workbenchFeatures?.unattendedCommands === true && this.privateAccessWorkspace;
+    }
+    canReviewAccess(grant) {
+      if (!grant || grant.commandPolicy !== void 0) return false;
+      if (grant.serverExecution !== void 0) return this.canChooseServerExecution && this.unattendedCommands;
+      return this.canChooseServerExecution || this.unattendedCommands;
     }
     confirmFullAccess(review = false) {
       const workspace = this.fullAccessWorkspace, previous = this.fullAccessGrant;
-      const server = this.canChooseServerExecution;
-      if (!workspace || review && (!server || !previous || previous.serverExecution !== void 0)) return;
+      const server = this.canChooseServerExecution, unattended = this.unattendedCommands;
+      if (!workspace || review && !this.canReviewAccess(previous)) return;
       if (previous && !review) {
         this.nextApproval = void 0;
         this.updateComposer();
@@ -23174,31 +23188,32 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         review ? this.english ? "This replaces the current permission for new turns. Existing turns keep their original limits." : "La nuova autorizzazione vale per i prossimi turni. Quelli gi\xE0 avviati mantengono i limiti iniziali." : server ? this.english ? "Maximum permissions for this private chat. You can revoke access at any time." : "Permessi massimi per questa chat privata. Puoi revocarli in qualsiasi momento." : this.english ? "Maximum permissions for this chat and folder. You can revoke access at any time." : "Permessi massimi per questa chat e cartella. Puoi revocarli in qualsiasi momento.",
         "automatic-approval-dialog full-access-dialog"
       );
-      this.approvalDetails(dialog, body, this.english ? "YED1Z can edit files, download assets and run project commands and scripts, including PowerShell, without further prompts." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire comandi e script del progetto, incluso PowerShell, senza altre conferme.");
+      this.approvalDetails(dialog, body, unattended ? this.english ? "In this private chat, the main agent can edit files and download assets. YED1Z runs any command or script it requests without asking again. Commands can permanently delete data, install software or publish changes with git push." : "In questa chat privata l\u2019agente principale pu\xF2 modificare file e scaricare contenuti. YED1Z esegue qualsiasi comando o script richiesto dall\u2019agente senza altre conferme. I comandi possono eliminare dati in modo irreversibile, installare software o pubblicare modifiche con git push." : this.english ? "YED1Z can edit files, download assets and run supported project commands and scripts, including PowerShell. Some commands still require approval." : "YED1Z pu\xF2 modificare file, scaricare contenuti ed eseguire comandi e script di progetto supportati, incluso PowerShell. Alcuni comandi richiedono ancora conferma.");
       const direct = server ? this.input("checkbox") : void 0;
       if (direct) {
         direct.name = "serverExecution";
-        direct.checked = true;
+        direct.checked = previous?.serverExecution !== "isolated-v1";
         const field2 = this.field(
           this.english ? "Run commands directly on the server" : "Esegui i comandi direttamente sul server",
           direct,
-          this.english ? "Commands run with the server user\u2019s permissions. They can access the network, services and sensitive files, even outside the folder. Output may be shared with the selected model." : "I comandi usano i permessi dell\u2019utente del server. Possono accedere alla rete, ai servizi e a file riservati, anche fuori dalla cartella. L\u2019output pu\xF2 essere condiviso con il modello selezionato."
+          this.english ? "With this option, commands run with the server user\u2019s permissions. They can access the network, services and sensitive files, even outside the folder. Output may be shared with the selected model." : "Con questa opzione i comandi usano i permessi dell\u2019utente del server. Possono accedere alla rete, ai servizi e a file riservati, anche fuori dalla cartella. L\u2019output pu\xF2 essere condiviso con il modello selezionato."
         );
         field2.classList.add("server-execution-choice");
-        body.append(field2, this.el("p", "fine-print", this.english ? "Uncheck to keep commands isolated. System installs, elevated privileges and releases still have separate checks." : "Deseleziona per mantenere i comandi isolati. Installazioni di sistema, privilegi elevati e rilasci restano soggetti a controlli separati."));
-      } else body.append(this.el("p", "fine-print", this.english ? "System installations, elevated privileges and releases still require separate approval. Protected files stay protected." : "Installazioni di sistema, privilegi elevati e rilasci richiedono ancora una conferma separata. I file riservati restano protetti."));
-      if (this.usesEditorWorkspace) body.append(this.el("p", "fine-print", this.english ? "Local commands run with your permissions and can access the network and files outside the folder." : "I comandi locali usano i tuoi permessi e possono accedere alla rete e ai file fuori dalla cartella."));
+        body.append(field2, this.el("p", "fine-print", this.english ? "Uncheck to keep commands isolated, without network access or host credentials." : "Deseleziona per mantenere i comandi isolati, senza accesso alla rete o alle credenziali del server."));
+      } else if (this.usesEditorWorkspace) body.append(this.el("p", "fine-print", this.english ? "VS Code verifies the trusted folder on each turn. Native commands run with the editor user\u2019s permissions and can access the network and files outside the folder. Existing isolation stays in effect." : "VS Code verifica la cartella attendibile a ogni turno. I comandi nativi usano i permessi dell\u2019utente dell\u2019editor e possono accedere alla rete e ai file fuori dalla cartella. L\u2019eventuale isolamento resta attivo."));
+      else if (unattended) body.append(this.el("p", "fine-print", this.english ? "Commands stay isolated, without network access or host credentials." : "I comandi restano isolati, senza accesso alla rete o alle credenziali del server."));
+      body.append(this.el("p", "fine-print", unattended ? this.english ? "Operating system limits still apply. Managed releases in YED1Z require separate approval." : "Restano validi i limiti del sistema operativo. I rilasci gestiti da YED1Z richiedono un\u2019approvazione separata." : this.english ? "System installations, elevated privileges and releases still require separate approval." : "Installazioni di sistema, privilegi elevati e rilasci richiedono ancora una conferma separata."));
       const durations = fullAccessMinutes.map((minutes) => ({
         value: String(minutes),
         label: minutes === 15 ? this.english ? "15 minutes" : "15 minuti" : minutes === 60 ? this.english ? "1 hour" : "1 ora" : String(minutes / 60) + (this.english ? " hours" : " ore")
       }));
       if (this.data?.workbenchFeatures?.fullAccessAlways)
         durations.push({ value: "always", label: this.english ? "Always" : "Sempre" });
-      const duration = this.select(durations, "60");
+      const duration = this.select(durations, previous?.expiresAt === null && this.data?.workbenchFeatures?.fullAccessAlways ? "always" : "60");
       duration.name = "durationMinutes";
       const note = this.el("p", "fine-print", this.english ? "No expiry. Access stays active after you restart. Choose Manual or Automatic to turn it off." : "Senza scadenza, anche dopo un riavvio. Per disattivare Full Access scegli Manuale o Automatica.");
       note.id = "full-access-duration-note";
-      note.hidden = true;
+      note.hidden = duration.value !== "always";
       duration.setAttribute("aria-describedby", note.id);
       duration.addEventListener("change", () => {
         note.hidden = duration.value !== "always";
@@ -23208,7 +23223,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.button(this.t("Annulla"), () => dialog.close(), { className: "button subtle" }),
         this.button(review ? this.english ? "Update Full Access" : "Aggiorna Full Access" : this.english ? "Enable Full Access" : "Attiva Full Access", async () => {
           if (!dialog.open || this.disposed || epoch !== this.identityEpoch) return;
-          if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination || server !== this.canChooseServerExecution || previous?.id !== this.fullAccessGrant?.id || this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId)) throw new Error(this.english ? "The chat or its permissions changed. Review the current workspace." : "La chat o i permessi sono cambiati. Verifica la cartella attuale.");
+          const current2 = this.fullAccessGrant;
+          if (key !== this.approvalStorageKey() || workspace !== this.fullAccessWorkspace || destination !== this.approvalDestination || server !== this.canChooseServerExecution || unattended !== this.unattendedCommands || previous?.id !== current2?.id || previous?.expiresAt !== current2?.expiresAt || previous?.serverExecution !== current2?.serverExecution || review && !this.canReviewAccess(current2) || duration.value === "always" && !this.data?.workbenchFeatures?.fullAccessAlways || this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId)) throw new Error(this.english ? "The chat or its permissions changed. Review the current workspace." : "La chat o i permessi sono cambiati. Verifica la cartella attuale.");
           const selected = duration.value === "always" ? "always" : Number(duration.value);
           if (!isFullAccessDuration(selected)) return;
           duration.disabled = true;
@@ -23239,14 +23255,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const result2 = await this.api.request("DELETE", url, { grantId: grant.id });
           if (!result2.ok) throw new Error(this.english ? "Revocation was not confirmed." : "Revoca non confermata.");
         } else {
-          const result2 = await this.api.request(
+          const commandPolicy = this.unattendedCommands ? "unattended-v1" : void 0;
+          const { grant: issued } = await this.api.request(
             "POST",
             url,
-            { expectedWorkspace: scope, durationMinutes, confirm: true, ...serverExecution && { serverExecution }, ...previousGrantId && { previousGrantId } }
+            {
+              expectedWorkspace: scope,
+              durationMinutes,
+              confirm: true,
+              ...serverExecution && { serverExecution },
+              ...commandPolicy && { commandPolicy },
+              ...previousGrantId && { previousGrantId }
+            }
           );
-          if (!result2.grant?.id || result2.grant.conversationId !== id || result2.grant.expectedWorkspace !== scope || result2.grant.id === previousGrantId || result2.grant.serverExecution !== serverExecution || !fullAccessCurrent(result2.grant.expiresAt) || result2.grant.expiresAt === null !== (durationMinutes === "always"))
+          const durationMatches = durationMinutes === "always" ? issued?.expiresAt === null : typeof issued?.expiresAt === "string" && (issued.createdAt === void 0 || Math.round((Date.parse(issued.expiresAt) - Date.parse(issued.createdAt)) / 6e4) === durationMinutes);
+          if (!issued?.id || issued.conversationId !== id || issued.expectedWorkspace !== scope || issued.id === previousGrantId || issued.serverExecution !== serverExecution || issued.commandPolicy !== commandPolicy || !durationMatches || !fullAccessCurrent(issued.expiresAt))
             throw new Error(this.english ? "Activation was not confirmed." : "Attivazione non confermata.");
-          confirmed = result2.grant;
+          confirmed = issued;
         }
         if (!valid3() || !this.data) return;
         this.saveChatApproval(key, automatic ? destination : void 0);
@@ -23271,7 +23296,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const previous = this.accessWatch, grant = this.fullAccessGrant, key = this.approvalStorageKey();
       const status = this.q("#full-access-status");
       const review = this.q("#review-server-execution");
-      const offerReview = !!grant && !paused && grant.serverExecution === void 0 && this.canChooseServerExecution;
+      const offerReview = !paused && this.canReviewAccess(grant);
       review.hidden = !offerReview;
       review.disabled = this.sending || this.changingAccess.has(this.conversationId) || this.changingTurns.has(this.conversationId);
       review.textContent = offerReview ? this.english ? "Review access" : "Rivedi accesso" : "";
@@ -23292,22 +23317,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.accessWatch = { key, id: grant.id, expiresAt: grant.expiresAt, timer };
       }
       const duration = grant.expiresAt === null ? this.english ? "Full Access until revoked" : "Full Access fino a revoca" : (this.english ? "Full Access until " : "Full Access fino al ") + this.dateTime(grant.expiresAt);
-      const text = offerReview ? this.english ? "Server commands are isolated." : "I comandi sul server sono isolati." : !paused ? "" : !this.fullAccessWorkspace ? this.english ? "Full Access paused. Reconnect the original folder." : "Full Access sospeso. Ricollega la cartella originale." : this.english ? "Full Access \xB7 Paused for the next turn" : "Full Access \xB7 Sospeso per il prossimo turno";
+      const text = offerReview && this.unattendedCommands ? this.english ? "Earlier Full Access limits still apply. Some commands require approval." : "Restano i limiti del precedente Full Access. Alcuni comandi richiedono conferma." : offerReview ? this.english ? "Server commands are isolated." : "I comandi sul server sono isolati." : !paused ? "" : !this.fullAccessWorkspace ? this.english ? "Full Access paused. Reconnect the original folder." : "Full Access sospeso. Ricollega la cartella originale." : this.english ? "Full Access \xB7 Paused for the next turn" : "Full Access \xB7 Sospeso per il prossimo turno";
       const label3 = status.querySelector("span");
       if (label3.textContent !== text) label3.textContent = text;
       const revoke = this.q("#revoke-full-access");
       revoke.hidden = !paused;
       revoke.disabled = this.changingAccess.has(this.conversationId);
       revoke.textContent = paused ? this.english ? "Revoke" : "Revoca" : "";
-      const execution = grant.serverExecution === "native-v1" ? this.english ? "Commands run directly on the server. " : "I comandi vengono eseguiti direttamente sul server. " : grant.serverExecution === "isolated-v1" || offerReview ? this.english ? "Server commands are isolated. " : "I comandi sul server sono isolati. " : "";
-      return execution + duration + (this.english ? ". Choose Manual or Automatic to revoke." : ". Scegli Manuale o Automatica per revocare.");
+      const execution = grant.serverExecution === "native-v1" ? this.english ? "Commands run directly on the server. " : "I comandi vengono eseguiti direttamente sul server. " : grant.serverExecution === "isolated-v1" || offerReview && this.canChooseServerExecution ? this.english ? "Server commands are isolated. " : "I comandi sul server sono isolati. " : "";
+      const commands = grant.commandPolicy === "unattended-v1" && !paused ? this.english ? "YED1Z runs commands without further prompts. " : "YED1Z esegue i comandi senza altre conferme. " : "";
+      return execution + commands + duration + (this.english ? ". Choose Manual or Automatic to revoke." : ". Scegli Manuale o Automatica per revocare.");
     }
     get currentApproval() {
       if (!this.canChooseAutomatic) return;
       const choice = this.nextApproval;
       if (choice?.key === this.routingKey && choice.destination === this.approvalDestination) return choice;
       const full = this.fullAccessGrant;
-      if (full && !this.fullAccessWorkspace) return;
+      if (full && (!this.fullAccessWorkspace || full.commandPolicy !== void 0 && (full.commandPolicy !== "unattended-v1" || !this.unattendedCommands))) return;
       if (full || this.chatAutomatic) return {
         key: this.routingKey,
         destination: this.approvalDestination,
@@ -26785,7 +26811,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const signedIn = () => !this.disposed && epoch === this.identityEpoch;
       const editor = this.api.native && !!current2.spec?.editorWorkspace?.sessionId;
       const choice = this.currentApproval;
-      const changed = current2.fullAccess?.grantId !== choice?.fullAccessGrantId || !!current2.fullAccess && (current2.fullAccess.serverExecution !== this.fullAccessGrant?.serverExecution || current2.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt);
+      const changed = current2.fullAccess?.grantId !== choice?.fullAccessGrantId || !!current2.fullAccess && (current2.fullAccess.serverExecution !== this.fullAccessGrant?.serverExecution || current2.fullAccess.commandPolicy !== this.fullAccessGrant?.commandPolicy || current2.fullAccess.expiresAt !== this.fullAccessGrant?.expiresAt);
       const fullAccessGrantId = changed ? void 0 : choice?.fullAccessGrantId;
       const permissions = {
         write: !changed && current2.permissions.write && !!choice?.permissions.write,
