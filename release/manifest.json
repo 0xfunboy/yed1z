@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T18:11:24.656+00:00",
+  "generatedAt": "2026-12-27T18:19:54.727+00:00",
   "revision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
   "qualificationRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
   "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-conversation-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
     "previousLiveDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -122,8 +122,9 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-    "status": "local",
-    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2"
+    "status": "pending",
+    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+    "commit": "3801b55e0d1d3032ab0ce7c2f01e67803fc3d048"
   },
   "ci": {
     "status": "not-run"
