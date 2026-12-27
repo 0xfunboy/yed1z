@@ -7236,7 +7236,7 @@ function codexIncludedUsage(accountRead, limits, extraCreditsAuthorized = false)
 // package.json
 var package_default = {
   name: "yed1z-command",
-  version: "1.0.0-rc.9",
+  version: "1.0.0-rc.10",
   private: true,
   type: "module",
   description: "Distributed agent control room: one coordinator, many inference and execution nodes",
@@ -8966,18 +8966,29 @@ async function executeWorkbenchTrash(request2) {
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root contiene dati riservati.");
   const workspace = new Workspace(root, signal);
   const item = await entryIdentity(workspace, op.path);
-  const journal = request2.target.runnerStateDirectory;
+  const journal = request2.target.runnerStateDirectory ? await realpath9(request2.target.runnerStateDirectory).catch(() => path10.resolve(request2.target.runnerStateDirectory)) : void 0;
   assert(!journal || !(journal === item.path || journal.startsWith(item.path + path10.sep) || item.path.startsWith(journal + path10.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   const unchanged2 = () => ({ ok: false, output: "Il file \xE8 cambiato. Riapri la conferma.", evidence: [] });
+  const parentMatches = async () => !op.boundedPath || await realpath9(root) === root && directoryIdentity(await lstat6(root)) === op.directoryIdentity;
+  if (op.boundedPath) {
+    assert(
+      item.kind === "file" && item.name === op.path && (await lstat6(item.path)).nlink === 1,
+      403,
+      "PROTECTED_PATH",
+      "Seleziona un singolo file regolare."
+    );
+    if (await machineFingerprint() !== op.machineIdentity || !await parentMatches()) return unchanged2();
+  }
   if (item.identity !== op.identity) return unchanged2();
   const approved = await request2.approve({ kind: "write", title: "Sposta nel cestino", detail: item.path, targetId: request2.target.id, workspace: request2.workspace ?? ".", digest: item.identity });
   if (!approved) return { ok: false, denied: true, output: "Operazione annullata.", evidence: [] };
   await request2.assertWritable?.();
   signal.throwIfAborted();
-  if ((await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged2();
+  if (!await parentMatches() || (await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged2();
   const metadata2 = path10.join(root, ".git");
   const git4 = await lstat6(metadata2).catch(() => void 0);
   const trash = path10.join(git4?.isDirectory() && !git4.isSymbolicLink() && await realpath9(metadata2) === metadata2 ? metadata2 : root, WORKBENCH_TRASH);
+  assert(!journal || !(journal === trash || journal.startsWith(trash + path10.sep) || trash.startsWith(journal + path10.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   await mkdir3(trash, { mode: 448 }).catch((error) => {
     if (error?.code !== "EEXIST") throw error;
   });
@@ -8987,6 +8998,11 @@ async function executeWorkbenchTrash(request2) {
   await mkdir3(slot, { mode: 448 });
   const destination = path10.join(slot, item.name);
   try {
+    if (!await parentMatches() || await realpath9(slot) !== slot || (await entryIdentity(workspace, op.path)).identity !== op.identity) {
+      await rmdir(slot).catch(() => {
+      });
+      return unchanged2();
+    }
     signal.throwIfAborted();
     await rename(item.path, destination);
   } catch (error) {
@@ -12054,6 +12070,7 @@ async function executeServerCommand(request2, workspace, op) {
 // src/execution/runner-capabilities.ts
 var adminExplorerCapability = "admin-explorer-read-v1";
 var fileReservationCapability = "file-reservations-v1";
+var fileTrashCapability = "bounded-file-trash-v1";
 var fileInspectionCapability = "inspect-file-sha256-v1";
 var observed = /* @__PURE__ */ new WeakMap();
 function binding(t) {
@@ -12081,8 +12098,16 @@ var MiB2 = 1024 ** 2;
 import path17 from "node:path";
 import { realpath as realpath13 } from "node:fs/promises";
 function boundedWritePath(operation) {
-  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" || operation.boundedPath !== true) return;
+  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" && operation?.kind !== "trash-workbench-entry" || operation.boundedPath !== true) return;
   const value2 = relativePath(operation.path);
+  if (operation.kind === "trash-workbench-entry") {
+    assert(
+      !value2.includes("/") && !!operation.directoryIdentity && !!operation.machineIdentity,
+      403,
+      "WORKSPACE_PATH",
+      "Seleziona un singolo file nella cartella verificata."
+    );
+  }
   assert(
     path17.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
     403,
@@ -14146,6 +14171,8 @@ async function executeRemoteOnce(request2, asset, continuity) {
   const requiredCapabilities = ["durable-receipts", "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", ...gitOperation ? ["remote-git-v1"] : [], ...["browse-directory", "attest-workspace", "inspect-file"].includes(request2.operation.kind) ? ["workbench-read"] : [], ...request2.operation.kind === "scan-workbench" ? ["workbench-scan"] : [], ...["trash-workbench-entry", "inspect-workbench-entry"].includes(request2.operation.kind) ? ["workbench-trash"] : []];
   if (request2.operation.kind === "inspect_process") requiredCapabilities.push("inspect-process-v1");
   if (request2.operation.kind === "create-directory") requiredCapabilities.push("create-directory");
+  if (request2.operation.kind === "trash-workbench-entry" && request2.operation.boundedPath)
+    requiredCapabilities.push(fileTrashCapability);
   const inspection = request2.operation.kind === "hash-file" ? request2.operation : void 0;
   if (inspection) requiredCapabilities.push(fileInspectionCapability);
   const download = request2.operation.kind === "download" ? request2.operation : void 0;

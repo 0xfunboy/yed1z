@@ -1,0 +1,179 @@
+{
+  "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+  "sourceTree": "791ed1b69570e7565bdab780c1168ce699ffba3a",
+  "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+  "vsixSha256": "e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011",
+  "vsixBytes": 2099242,
+  "scope": "chat-continuity-and-file-deletion",
+  "qualifiedAt": "2026-12-27T18:11:24.656+00:00",
+  "declaredLimits": [
+    "Automatic retries apply to interrupted chat index reads. A sustained outage still offers manual refresh. Writes are never replayed by the refresh handler.",
+    "One logical page can span multiple reads when large messages reach the transport limit.",
+    "The server trash action requires a writable regular file and a compatible runner. The native editor manages its own file actions."
+  ],
+  "sourceTests": {
+    "tests": 2701,
+    "pass": 2701,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "runner.mjs",
+    "server.mjs",
+    "update-native-runtimes.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "reproducibleBuild": true,
+  "linkedAndStandaloneDependenciesMatched": true,
+  "syntheticRollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "regressionCoverage": [
+    "Check gzip negotiation, timeout recovery, event coalescing and preservation of action errors in the browser and shared UI.",
+    "Check ten-message pages, split responses, reconnects, changes to history and scroll position.",
+    "Keep public progress prose and actions visible, with short headings available on demand.",
+    "Exercise trash confirmation and receipts, runner compatibility, changed files, quarantine and protected paths."
+  ],
+  "clientVerification": {
+    "scope": "Isolated packaged runtime and model fixture. The narrow browser window uses a 375 px viewport. The desktop check uses the installed VSIX.",
+    "checks": [
+      {
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "stepPresentation": {
+          "proseFirst": true,
+          "collapsedHeadings": 4,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true
+        },
+        "client": "VS Code",
+        "version": "1.146.0",
+        "width": 298,
+        "language": "it",
+        "activation": {
+          "confirmed": true,
+          "method": "POST",
+          "commandPolicy": "unattended-v1",
+          "editorWorkspace": true,
+          "acknowledged": true,
+          "serverRecorded": true
+        },
+        "revoked": true,
+        "review": {
+          "cancelPreserved": true,
+          "atomicReplacement": true,
+          "previousGrantIdMatched": true,
+          "confirmed": true,
+          "commandPolicy": "unattended-v1"
+        },
+        "turnBoundToReviewedGrant": true
+      },
+      {
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "stepPresentation": {
+          "proseFirst": true,
+          "collapsedHeadings": 4,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true
+        },
+        "client": "Chromium",
+        "version": "160.0.8195.19",
+        "width": 1380,
+        "language": "it",
+        "activation": {
+          "confirmed": true,
+          "method": "POST",
+          "commandPolicy": "unattended-v1",
+          "serverExecution": "native-v1",
+          "editorWorkspace": false,
+          "acknowledged": true,
+          "serverRecorded": true
+        },
+        "revoked": true,
+        "review": {
+          "cancelPreserved": true,
+          "atomicReplacement": true,
+          "previousGrantIdMatched": true,
+          "confirmed": true,
+          "commandPolicy": "unattended-v1",
+          "serverExecution": "isolated-v1"
+        },
+        "turnBoundToReviewedGrant": true,
+        "bootstrapRecovery": {
+          "injectedStatus": 504,
+          "recoveredStatus": 200,
+          "automatic": true,
+          "noErrorBanner": true,
+          "retainedMessages": 24,
+          "noRepeatedWrites": true
+        },
+        "explorerTrash": {
+          "cancelPreserved": true,
+          "verifiedIdentity": true,
+          "writeCount": 1,
+          "recoveryMatched": true,
+          "removedFromExplorer": true
+        }
+      },
+      {
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "stepPresentation": {
+          "proseFirst": true,
+          "collapsedHeadings": 4,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true
+        },
+        "client": "Chromium",
+        "version": "160.0.8195.19",
+        "width": 375,
+        "language": "en",
+        "activation": {
+          "confirmed": true,
+          "method": "POST",
+          "commandPolicy": "unattended-v1",
+          "serverExecution": "native-v1",
+          "editorWorkspace": false,
+          "acknowledged": true,
+          "serverRecorded": true
+        },
+        "revoked": true,
+        "review": {
+          "cancelPreserved": true,
+          "atomicReplacement": true,
+          "previousGrantIdMatched": true,
+          "confirmed": true,
+          "commandPolicy": "unattended-v1",
+          "serverExecution": "isolated-v1"
+        },
+        "turnBoundToReviewedGrant": true
+      }
+    ]
+  }
+}

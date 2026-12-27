@@ -2290,6 +2290,7 @@
 
   // web/en.json
   var en_default = {
+    "Aggiornamento della chat non riuscito. I messaggi gi\xE0 caricati restano disponibili.": "Could not refresh the chat. Previously loaded messages are still available.",
     "Stato delle generazioni non disponibile.": "Media generation status unavailable.",
     "Salvataggio completato \xB7 {0}": "Saved \xB7 {0}",
     "Prossimo messaggio \xB7 {0}": "Next message \xB7 {0}",
@@ -7476,6 +7477,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   var LARGE_WINDOW_TOKENS = 128e3;
   var MAX_MESSAGE_CHARS = 1e6;
   var STANDARD_MESSAGE_CHARS = 1e5;
+  var MESSAGE_PAGE_SIZE = 10;
   function qualifiedQwenWindow(route) {
     if (route.providerId !== "cuda-qwen4" || route.model !== "qwen4-35b-a3b-uncensored-gpu") return void 0;
     const window2 = route.contextWindow;
@@ -14724,10 +14726,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
           });
         }
-        if (!desktop && selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId)) {
-          result2.push({ icon: "trash", group: "danger", label: t("Sposta nel cestino\u2026", "Move to trash\u2026"), action: () => {
-            void trashFile(entry);
-          } });
+        const projectTrash = !desktop && selected && !selected.editorFolder && !selected.serverConversationHome && (!server || canCreateFolder(server) && projectPath() === rootPath && selected.targetId === server.targetId && (entry.kind === "directory" || selected.workspace && selected.workspace !== ".") && (!selected.serverId || selected.serverId === server.id)) && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId);
+        const file = entry.kind === "file";
+        if (projectTrash || file && server && canCreateFolder(server)) {
+          const endpoint2 = projectTrash ? "/api/projects/" + encodeURIComponent(selected.id) + "/files/trash" : base + "/trash";
+          result2.push({
+            icon: "trash",
+            group: "danger",
+            label: file ? t("Elimina file\u2026", "Delete file\u2026") : t("Sposta nel cestino\u2026", "Move to trash\u2026"),
+            action: () => {
+              void trashFile(entry, endpoint2, !!projectTrash);
+            }
+          });
         }
         return result2;
       };
@@ -14947,21 +14957,33 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           };
         }, 240);
       });
-      async function trashFile(entry) {
-        const relative = relativePath(entry.path, directory?.rootPath ?? projectPath());
-        const { dialog: modal, body } = dialog(t("Sposta nel cestino", "Move to trash"), entry.path);
-        info(body, t("Il contenuto rimane recuperabile nel cestino del progetto.", "You can recover the content from the project trash."));
+      async function trashFile(entry, endpoint2, projectTrash) {
+        if (!validPane() || entry.restriction || entry.browseOnly) return;
+        const relative = relativePath(entry.path, baseRoot());
+        const path = projectTrash ? relative : entry.path;
+        const { dialog: modal, body } = dialog(entry.kind === "file" ? t("Elimina file", "Delete file") : t("Sposta nel cestino", "Move to trash"), entry.path);
+        const current2 = () => validPane() && modal.open;
+        info(body, t(
+          "Il contenuto verr\xE0 spostato nel cestino. Potrai copiare il percorso per recuperarlo.",
+          "The item will move to the trash. You can copy the recovery path afterwards."
+        ));
+        const cancel = button(t("Annulla", "Cancel"), () => modal.close());
         const action = button(t("Sposta nel cestino", "Move to trash"), () => {
-          if (!verified) return;
-          action.disabled = true;
-          void api.request("POST", base + "/trash", { path: relative, identity: verified.identity }).then((result2) => {
-            if (!validPane() || !modal.isConnected) return;
+          if (!verified || !current2() || action.disabled) return;
+          action.disabled = cancel.disabled = true;
+          void api.request("POST", endpoint2, { path, identity: verified.identity }).then((result2) => {
+            if (!valid3(captured)) return;
+            if (result2.path !== entry.path || !result2.trashPath) throw new Error(t("Aggiorna l\u2019elenco dei file.", "Refresh the file list."));
             ++previewRequest;
             const removed = (name) => name === entry.path || name.startsWith(entry.path + "/");
             for (const name of files.keys()) if (removed(name)) files.delete(name);
-            showFile(currentFile && !removed(currentFile) ? currentFile : void 0);
+            if (fileLocation && removed(fileLocation.path)) fileLocation = void 0;
+            if (selectedEntry === relative || selectedEntry.startsWith(relative + "/")) selectedEntry = "";
             if (folderKey === relative || folderKey.startsWith(relative + "/")) folderKey = relative.split("/").slice(0, -1).join("/");
-            refresh();
+            showFile(currentFile && !removed(currentFile) ? currentFile : void 0);
+            treePages.clear();
+            if (layout.activity === "explorer") void renderProjectFiles();
+            if (!modal.open) return;
             body.replaceChildren(
               el("p", t("Spostato nel cestino", "Moved to trash")),
               el("code", result2.trashPath),
@@ -14970,24 +14992,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               })
             );
           }).catch((reason) => {
-            if (validPane() && modal.isConnected) {
+            if (valid3(captured) && modal.open) {
               error(body, reason);
-              action.disabled = false;
+              cancel.disabled = false;
             }
           });
         });
         action.classList.add("primary");
         action.disabled = true;
-        body.append(action);
+        body.append(cancel, action);
+        cancel.focus();
         let verified;
         try {
-          verified = await api.request("GET", base + "/trash?" + new URLSearchParams({ path: relative }));
-          if (validPane() && modal.isConnected) {
-            action.disabled = false;
-            action.focus();
-          }
+          const item = await api.request("GET", endpoint2 + "?" + new URLSearchParams({ path }));
+          if (!current2()) return;
+          if (item.path !== entry.path || item.kind !== entry.kind || item.name !== entry.name || item.restriction || item.browseOnly || !/^[a-f0-9]{64}$/u.test(item.identity))
+            throw new Error(t("La voce \xE8 cambiata. Aggiorna l\u2019elenco dei file.", "The item changed. Refresh the file list."));
+          verified = item;
+          action.disabled = false;
         } catch (reason) {
-          if (validPane() && modal.isConnected) error(body, reason);
+          if (current2()) error(body, reason);
         }
       }
       await Promise.all([loadBranch(tree, ""), loadGrid()]);
@@ -17239,30 +17263,76 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
   var hasPublicProgress = isPublicSummary;
   function blocks(ui, text) {
-    return Array.from(renderMarkdown(ui.document, text, void 0, ui.links).children).filter((block) => !block.matches("hr") && block.textContent?.trim());
+    const result2 = [];
+    for (const block of renderMarkdown(ui.document, text, void 0, ui.links).children) {
+      if (block.matches("hr") || !block.textContent?.trim()) continue;
+      if (block.matches("p")) {
+        while (block.firstElementChild?.matches("strong") && block.firstChild === block.firstElementChild) {
+          const title = block.firstElementChild;
+          const next = title.nextSibling;
+          if (next && next.nodeName !== "BR" && !(next.nodeType === 3 && /^\s*\n/u.test(next.textContent))) break;
+          if (!briefTitle(title)) break;
+          title.remove();
+          result2.push(title);
+          if (next?.nodeName === "BR") next.remove();
+          else if (next) {
+            next.textContent = next.textContent.trimStart();
+            if (!next.textContent) next.remove();
+          }
+        }
+      }
+      if (block.textContent?.trim()) result2.push(block);
+    }
+    return result2;
   }
-  function standalone(ui, text, append2) {
-    let heading;
+  function briefTitle(block) {
+    const text = block.textContent.trim();
+    return text.length > 0 && text.length <= 160 && !text.includes("\n") && !/[.!?…。！？][”’»"')\]]*$/u.test(text);
+  }
+  function isHeading(block) {
+    return block?.matches("strong,h2,h3,h4,h5,h6") && briefTitle(block);
+  }
+  function headingDetails(ui, titles, key) {
+    const en = ui.document.documentElement.lang === "en";
+    const details = ui.el("details", "progress-headings");
+    details.dataset.traceKey = key;
+    const label3 = en ? "Model headings" : "Titoli del modello";
+    details.append(ui.el("summary", "", label3 + " \xB7 " + titles.length));
+    const body = ui.el("div");
+    for (const title of titles) {
+      if (body.hasChildNodes()) body.append(" \xB7 ");
+      body.append(...Array.from(title.childNodes));
+    }
+    details.append(body);
+    return details;
+  }
+  function standalone(ui, text, key, append2) {
+    let headings = [];
+    let section = 0;
+    function flush(content2) {
+      if (headings.length === 1 && (!content2.length || !headings[0].matches("strong"))) content2.unshift(headings[0]);
+      else if (headings.length) content2.push(headingDetails(ui, headings, key + section++));
+      append2(content2);
+      headings = [];
+    }
     function put(block) {
       if (!block.textContent?.trim()) return;
       const content2 = block.tagName === "LI" ? Array.from(block.childNodes) : [block];
-      if (!heading && block.matches("pre,.message-table-scroll")) {
+      if (!headings.length && block.matches("pre,.message-table-scroll")) {
         const en = ui.document.documentElement.lang === "en";
         const intro = block.matches("pre") ? en ? "The model shared this excerpt." : "Il modello ha condiviso questo estratto." : en ? "The model provided this table." : "Il modello ha fornito questa tabella.";
         content2.unshift(ui.el("p", "", intro));
       }
-      append2(heading ? [heading, ...content2] : content2);
-      heading = void 0;
+      flush(content2);
     }
     for (const block of blocks(ui, text)) {
-      if (block.matches("h2,h3,h4,h5,h6") || block.matches("p") && block.childNodes.length === 1 && block.firstElementChild?.matches("strong")) {
-        if (heading) append2([heading]);
-        heading = block;
+      if (isHeading(block)) {
+        headings.push(block);
       } else if (block.matches("ol,ul")) {
         for (const item of Array.from(block.children)) put(item);
       } else put(block);
     }
-    if (heading) append2([heading]);
+    if (headings.length) flush([]);
   }
   function stepList(ui, progress) {
     const list = ui.el("ol", "trace-summary");
@@ -17297,8 +17367,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     start = 0;
+    const headingKey = (offset2) => JSON.stringify(["headings", progress.runId, progress.taskId, offset2]) + "-";
     const remaining = () => {
-      if (start < text.length) standalone(ui, text.slice(start), (content2) => item("public", content2));
+      if (start < text.length) standalone(ui, text.slice(start), headingKey(start), (content2) => item("public", content2));
       start = text.length;
     };
     const attached = /* @__PURE__ */ new Set();
@@ -17321,6 +17392,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const offset2 = action.progressOffset;
       const end = valid3(offset2) ? offset2 : start;
       const linked = end > start ? blocks(ui, text.slice(start, end)) : [];
+      const from = start;
       start = end;
       const info = describeAction(action, live);
       const update = publicActionUpdate(action.publicUpdate);
@@ -17333,11 +17405,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
       previousUpdate = update;
-      const explained = linked.some((block) => block.matches("p,ol,ul,blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
-      const content2 = [...linked];
+      const headings = [], content2 = [];
+      for (const [index, block] of linked.entries()) {
+        if (isHeading(block) && (block.matches("strong") || isHeading(linked[index - 1]) || isHeading(linked[index + 1])))
+          headings.push(block);
+        else content2.push(block);
+      }
+      const explained = content2.some((block) => block.matches("p,ol,ul,blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
+      const source = content2.length ? "public" : notes.length ? "update" : "explanation";
       for (const note of notes) content2.push(ui.el("p", "", note));
       if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
-      const group = item(linked.length ? "public" : notes.length ? "update" : "explanation", content2);
+      if (headings.length) content2.push(headingDetails(ui, headings, headingKey(from) + "0"));
+      const group = item(source, content2);
       const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
         group.dataset.phase = waitingForSlot ? "pending" : info.state;
@@ -18589,6 +18668,46 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   };
 
   // web/chat/history-window.ts
+  var TranscriptView = class {
+    id;
+    revision;
+    first;
+    loading = false;
+    constructor(chat, focus) {
+      this.id = chat.id;
+      this.revision = chat.historyRevision ?? 0;
+      const offset2 = chat.messageWindow?.before ?? 0;
+      const latest = Math.max(0, offset2 + chat.messages.length - MESSAGE_PAGE_SIZE);
+      this.first = focus === void 0 ? latest : Math.min(latest, offset2 + focus);
+    }
+    matches(chat) {
+      return this.id === chat.id && this.revision === (chat.historyRevision ?? 0);
+    }
+    earlier() {
+      this.first = Math.max(0, this.first - MESSAGE_PAGE_SIZE);
+    }
+    // The byte ceiling can split a single logical page across several reads.
+    async fill(history, chat, active) {
+      if (this.loading) return;
+      this.loading = true;
+      try {
+        while (active() && chat.messageWindow && chat.messageWindow.before > this.first) {
+          const before = chat.messageWindow.before;
+          const next = await history.read(chat);
+          if (!next || !this.matches(next) || !next.messageWindow) return;
+          if (next.messageWindow.before >= before) {
+            this.first = next.messageWindow.before;
+            return;
+          }
+          chat = next;
+        }
+      } catch {
+        this.first = chat.messageWindow?.before ?? this.first;
+      } finally {
+        this.loading = false;
+      }
+    }
+  };
   function mergeWindows(older, current2) {
     if (!older.messageWindow || !current2.messageWindow || !older.messages.length || !current2.messages.length) return;
     const a = older.messageWindow.before, b = current2.messageWindow.before;
@@ -18663,15 +18782,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (page.id !== chat.id || page.ownerId !== chat.ownerId || page.projectId !== chat.projectId || !window2 || !Number.isSafeInteger(window2.before) || window2.before < 0 || window2.before >= before || window2.total < before || window2.before + page.messages.length !== before || new Set(page.messages.map((message) => message.id)).size !== page.messages.length) throw new Error(this.context.invalid());
         if (!current2.messageWindow) return current2;
         let result2;
+        const previous = this.previous.get(chat.id);
         if (!current2.messages.length && current2.messageWindow.before === before) {
           result2 = page;
-          const previous = this.previous.get(chat.id);
-          if (previous?.messageWindow && previous.messageWindow.total <= window2.total) result2 = mergeWindows(previous, page) ?? page;
+        } else if (!current2.messages.length && current2.messageWindow.before > before && previous?.messageWindow) {
+          const prefix = mergeWindows(page, previous);
+          if (prefix) this.previous.set(chat.id, { ...previous, ...prefix });
+          return this.read(current2);
         } else result2 = mergeWindows(page, current2);
         if (!result2) return current2;
+        if (previous?.messageWindow && previous.messageWindow.total <= window2.total && result2.messageWindow && result2.messageWindow.before <= previous.messageWindow.before + previous.messages.length) {
+          result2 = mergeWindows(previous, result2) ?? result2;
+          this.previous.delete(chat.id);
+        }
         current2.messages = result2.messages;
         current2.messageWindow = result2.messageWindow;
-        this.previous.delete(chat.id);
         this.failures.delete(chat.id);
         return current2;
       }).catch((error) => {
@@ -21460,8 +21585,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (previous && steps.tagName === "DETAILS" && previous.hasAttribute("data-live-progress") === live) {
           steps.open = previous.open;
           preserveStepOutputs(previous, steps);
-          const open = new Set([...previous.querySelectorAll(".trace-event[open]")].map((item) => item.dataset.traceKey));
-          for (const event of steps.querySelectorAll(".trace-event")) event.open = open.has(event.dataset.traceKey);
+          const open = new Set([...previous.querySelectorAll("details[data-trace-key][open]")].map((item) => item.dataset.traceKey));
+          for (const detail of steps.querySelectorAll("details[data-trace-key]")) detail.open = open.has(detail.dataset.traceKey);
         }
         target.append(steps);
       }
@@ -22172,6 +22297,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     subscription;
     refreshTimer;
     urgentRefresh = false;
+    refreshFailures = 0;
+    recoveryTimer;
     loading;
     loginDialog;
     disposed = false;
@@ -22240,7 +22367,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     dismissedDeliveryNotices = /* @__PURE__ */ new Set();
     appearanceWrites = 0;
     appearanceQueue = Promise.resolve();
-    messageLimit = 80;
+    transcript;
     modelPickerRender;
     media;
     mediaChoice;
@@ -23957,12 +24084,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async refresh(initial = false, loginUserId, accepted) {
       if (this.disposed) return;
       if (this.loading) return this.loading;
+      this.cancelRecovery();
       const epoch = this.identityEpoch;
       const appearanceRevision = this.appearanceRevision;
       const gitSnapshot = this.gitIdentity.revision;
       this.loading = (async () => {
+        let readingIndex = true;
         try {
           const data = await this.api.request("GET", this.bootstrapPath);
+          readingIndex = false;
           if (this.disposed || epoch !== this.identityEpoch) return;
           if (loginUserId && data.user.id !== loginUserId) throw new Error("La sessione non corrisponde alla chiave inserita. Accedi di nuovo.");
           if (data.user.id === "guest") {
@@ -24141,6 +24271,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           this.loginDialog?.close();
           this.loginDialog = void 0;
+          this.refreshFailures = 0;
           this.clearBanner(true);
           this.render();
           for (const dialog of this.root.querySelectorAll("dialog[data-managed-conversation][open]")) {
@@ -24155,7 +24286,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.connected = connected;
             this.renderConnection();
             if (!connected) this.liveInference.clear();
-            if (reconnected) this.clearBanner(true);
             if (!connected || reconnected) this.scheduleRefresh();
             if (reconnected && this.view === "journey") this.teamJourney?.panel.refresh();
           });
@@ -24176,7 +24306,23 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             this.requireLogin();
           } else if (this.interface.hidden) this.startupError(error);
           else {
-            this.showBanner(this.errorMessage(error), true, "transient-refresh");
+            const interrupted = readingIndex && (error instanceof TypeError || error instanceof ApiError && ([408, 502, 503, 504].includes(error.status) || error.status === 499 && error.code === "host_error"));
+            if (interrupted) {
+              const delay = [1e3, 3e3, 1e4, 3e4][this.refreshFailures++];
+              if (delay !== void 0) {
+                this.recoveryTimer = setTimeout(() => {
+                  this.recoveryTimer = void 0;
+                  if (!this.disposed && epoch === this.identityEpoch) void this.refresh();
+                }, delay);
+              }
+              this.renderConnection();
+              if (this.refreshFailures < 3) return;
+            } else {
+              this.refreshFailures = 0;
+              this.renderConnection();
+            }
+            if (this.bannerKind === "persistent") return;
+            this.showBanner(interrupted ? this.t("Aggiornamento della chat non riuscito. I messaggi gi\xE0 caricati restano disponibili.") : this.errorMessage(error), true, "transient-refresh");
             const retry = this.button(this.t("Riprova"), () => this.refresh(), { className: "button small subtle", icon: "refresh" });
             retry.classList.add("retry-refresh");
             this.q("#banner").append(retry);
@@ -24620,15 +24766,20 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (view === "control") this.setTeamDrawer(run2.mode === "mission");
       else focusJourney();
     }
+    cancelRecovery() {
+      if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = void 0;
+    }
     scheduleRefresh(immediate = false) {
-      if (this.disposed || this.refreshTimer && (!immediate || this.urgentRefresh)) return;
+      if (this.disposed || this.recoveryTimer || this.refreshTimer && (!immediate || this.urgentRefresh)) return;
       if (this.refreshTimer) clearTimeout(this.refreshTimer);
       this.urgentRefresh = immediate;
       const epoch = this.identityEpoch;
-      this.refreshTimer = setTimeout(() => {
-        this.refreshTimer = void 0;
+      const timer = this.refreshTimer = setTimeout(() => {
         void Promise.resolve(this.loading).then(() => {
-          if (!this.disposed && epoch === this.identityEpoch) return this.refresh();
+          if (this.refreshTimer !== timer) return;
+          this.refreshTimer = void 0;
+          if (!this.disposed && epoch === this.identityEpoch && !this.recoveryTimer) return this.refresh();
         });
       }, immediate ? 0 : 250);
     }
@@ -25232,7 +25383,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     renderConnection() {
       const target = this.q("#connection-state");
-      const interrupted = this.data && !this.data.demo && this.connected === false;
+      const interrupted = this.data && !this.data.demo && (this.connected === false || this.refreshFailures > 0);
       target.hidden = !interrupted;
       const label3 = interrupted ? this.t("Riconnessione\u2026") : "";
       if (target.textContent !== label3) target.textContent = label3;
@@ -25980,14 +26131,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     async readPage(chat, latest) {
       const current2 = await this.messageHistory.read(chat, latest);
-      if (current2 && this.conversation === current2) this.messageLimit = Math.max(this.messageLimit, current2.messages.length);
+      const view = this.transcript;
+      if (current2 && view?.matches(current2) && this.conversation === current2 && current2.messages.length)
+        await view.fill(this.messageHistory, current2, () => this.transcript === view && this.conversationId === current2.id);
+    }
+    async fillTranscript(chat, view) {
+      const active = () => !this.disposed && this.transcript === view && this.conversationId === chat.id;
+      if (view.loading || !active()) return;
+      if ((chat.messageWindow?.before ?? 0) > view.first) await view.fill(this.messageHistory, chat, active);
+      if (active() && this.conversation && view.matches(this.conversation)) {
+        if (this.data) this.liveAnswers.reconcile(this.data);
+        this.renderMessages(void 0, true);
+      }
     }
     async expandChat(chat) {
       try {
         const current2 = await this.messageHistory.read(chat);
         if (current2 && this.conversation === current2) {
           if (this.data) this.liveAnswers.reconcile(this.data);
-          this.messageLimit = Math.max(this.messageLimit, current2.messages.length);
           this.renderMessages();
         }
       } catch {
@@ -26038,15 +26199,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (follow) log.scrollTop = log.scrollHeight;
     }
     updateWorkStatus;
-    renderMessages(reply) {
+    renderMessages(reply, prepending = false) {
       this.updateWorkStatus?.();
       this.pendingReply = void 0;
       const messages2 = this.q("#messages");
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
       const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
-      if (changed) this.threadOpening = !!conversation;
+      if (changed) {
+        this.threadOpening = !!conversation;
+        if (!conversation || !this.transcript?.matches(conversation)) this.transcript = void 0;
+      }
       const inspecting = messages2.querySelector("details.model-progress[open] :is(details.trace-tool[open],details.trace-event[open]):focus-within");
-      const scrollAtBottom = changed || this.threadOpening || !inspecting && messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
+      const scrollAtBottom = changed || this.threadOpening || !prepending && !inspecting && messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
       this.renderedConversationId = this.conversationId;
       this.renderedHistoryRevision = historyRevision;
       const previousScrollTop = messages2.scrollTop;
@@ -26062,8 +26226,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (this.threadOpening) this.scrollOpenedThread(messages2);
       else if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
-      else if (anchor?.isConnected && anchorTop !== void 0) messages2.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
-      else messages2.scrollTop = previousScrollTop;
+      else if (anchor && anchorTop !== void 0) {
+        const current2 = anchor.isConnected ? anchor : this.renderedMessages.get(anchor.dataset.messageId)?.element;
+        if (current2) messages2.scrollTop += current2.getBoundingClientRect().top - anchorTop;
+        else messages2.scrollTop = previousScrollTop;
+      } else messages2.scrollTop = previousScrollTop;
     }
     syncTranscript(messages2, conversation, changed) {
       const next = [];
@@ -26129,15 +26296,21 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!this.project) welcome.append(this.button(this.serverConversationMode() ? this.t("Scegli un server") : this.t("Crea il primo progetto"), () => this.projectDialog(), { className: "button primary", icon: "plus", disabled: !this.canWrite }));
         next.push(welcome);
       } else {
-        if (conversation.messageWindow?.before) next.push(this.button(this.english ? "Load earlier messages" : "Carica messaggi precedenti", () => this.expandChat(conversation), { className: "history-more" }));
-        if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => {
-          this.messageLimit += 80;
-          this.renderMessages();
-        }, { className: "history-more" }));
+        const view = this.transcript ??= new TranscriptView(conversation);
+        const offset2 = conversation.messageWindow?.before ?? 0;
+        if (offset2 > view.first && !view.loading) void this.fillTranscript(conversation, view);
+        if (offset2 || view.first) {
+          const label3 = conversation.messageWindow ? this.t("Carica messaggi precedenti") : this.t`Mostra ${Math.min(MESSAGE_PAGE_SIZE, view.first)} messaggi precedenti`;
+          next.push(this.button(label3, () => {
+            if (view.loading || this.transcript !== view) return;
+            view.earlier();
+            return this.fillTranscript(conversation, view);
+          }, { className: "history-more", disabled: view.loading }));
+        }
         const measuresByRun = /* @__PURE__ */ new Map();
         for (const message of conversation.messages)
           if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
-        const visibleMessages = conversation.messages.slice(-this.messageLimit);
+        const visibleMessages = conversation.messages.slice(Math.max(0, view.first - offset2));
         const target = this.chatFileTarget();
         const lastTurnByRun = new Map(visibleMessages.flatMap((message) => message.runId ? [[message.runId, message.id]] : []));
         const reasoningStarts = /* @__PURE__ */ new Map();
@@ -29893,7 +30066,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const index = parent.messages.findIndex((message2) => message2.id === branch.messageId);
       if (index < 0) throw new Error(this.t("Il messaggio di origine non \xE8 pi\xF9 presente nella conversazione."));
-      this.messageLimit = Math.max(80, parent.messages.length - index);
+      this.transcript = new TranscriptView(parent, index);
       this.selectConversation(parent);
       const message = this.renderedMessages.get(branch.messageId)?.element;
       if (message) {
@@ -31794,6 +31967,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.desktopChoice = void 0;
       this.identityEpoch++;
       this.messageHistory.clear();
+      this.transcript = void 0;
       this.liveAnswers.clear();
       this.deliveryState = void 0;
       this.renderedMessages.clear();
@@ -31822,6 +31996,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       this.clearSelectionRequest();
       this.outgoing = void 0;
+      this.cancelRecovery();
+      this.refreshFailures = 0;
       this.loading = void 0;
       this.data = void 0;
       this.serverNameCache = void 0;
@@ -35739,7 +35915,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       setTimeout(() => URL.revokeObjectURL(url), 1e3);
     }
     dispose() {
+      if (this.disposed) return;
       this.disposed = true;
+      this.cancelRecovery();
       this.messageHistory.clear();
       this.liveAnswers.clear();
       this.renderedMessages.clear();

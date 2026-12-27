@@ -1173,18 +1173,29 @@ async function executeWorkbenchTrash(request2) {
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root contiene dati riservati.");
   const workspace = new Workspace(root, signal);
   const item = await entryIdentity(workspace, op.path);
-  const journal = request2.target.runnerStateDirectory;
+  const journal = request2.target.runnerStateDirectory ? await realpath3(request2.target.runnerStateDirectory).catch(() => path4.resolve(request2.target.runnerStateDirectory)) : void 0;
   assert(!journal || !(journal === item.path || journal.startsWith(item.path + path4.sep) || item.path.startsWith(journal + path4.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   const unchanged2 = () => ({ ok: false, output: "Il file \xE8 cambiato. Riapri la conferma.", evidence: [] });
+  const parentMatches = async () => !op.boundedPath || await realpath3(root) === root && directoryIdentity(await lstat4(root)) === op.directoryIdentity;
+  if (op.boundedPath) {
+    assert(
+      item.kind === "file" && item.name === op.path && (await lstat4(item.path)).nlink === 1,
+      403,
+      "PROTECTED_PATH",
+      "Seleziona un singolo file regolare."
+    );
+    if (await machineFingerprint() !== op.machineIdentity || !await parentMatches()) return unchanged2();
+  }
   if (item.identity !== op.identity) return unchanged2();
   const approved = await request2.approve({ kind: "write", title: "Sposta nel cestino", detail: item.path, targetId: request2.target.id, workspace: request2.workspace ?? ".", digest: item.identity });
   if (!approved) return { ok: false, denied: true, output: "Operazione annullata.", evidence: [] };
   await request2.assertWritable?.();
   signal.throwIfAborted();
-  if ((await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged2();
+  if (!await parentMatches() || (await entryIdentity(workspace, op.path)).identity !== op.identity) return unchanged2();
   const metadata = path4.join(root, ".git");
   const git4 = await lstat4(metadata).catch(() => void 0);
   const trash = path4.join(git4?.isDirectory() && !git4.isSymbolicLink() && await realpath3(metadata) === metadata ? metadata : root, WORKBENCH_TRASH);
+  assert(!journal || !(journal === trash || journal.startsWith(trash + path4.sep) || trash.startsWith(journal + path4.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   await mkdir2(trash, { mode: 448 }).catch((error2) => {
     if (error2?.code !== "EEXIST") throw error2;
   });
@@ -1194,6 +1205,11 @@ async function executeWorkbenchTrash(request2) {
   await mkdir2(slot, { mode: 448 });
   const destination = path4.join(slot, item.name);
   try {
+    if (!await parentMatches() || await realpath3(slot) !== slot || (await entryIdentity(workspace, op.path)).identity !== op.identity) {
+      await rmdir(slot).catch(() => {
+      });
+      return unchanged2();
+    }
     signal.throwIfAborted();
     await rename(item.path, destination);
   } catch (error2) {
@@ -2247,6 +2263,7 @@ async function executeServerCommand(request2, workspace, op) {
 // src/execution/runner-capabilities.ts
 var adminExplorerCapability = "admin-explorer-read-v1";
 var fileReservationCapability = "file-reservations-v1";
+var fileTrashCapability = "bounded-file-trash-v1";
 var fileInspectionCapability = "inspect-file-sha256-v1";
 
 // src/execution/approval-window.ts
@@ -4248,8 +4265,16 @@ async function executeRemoteGit(request2) {
 import path14 from "node:path";
 import { realpath as realpath11 } from "node:fs/promises";
 function boundedWritePath(operation) {
-  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" || operation.boundedPath !== true) return;
+  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" && operation?.kind !== "trash-workbench-entry" || operation.boundedPath !== true) return;
   const value2 = relativePath(operation.path);
+  if (operation.kind === "trash-workbench-entry") {
+    assert(
+      !value2.includes("/") && !!operation.directoryIdentity && !!operation.machineIdentity,
+      403,
+      "WORKSPACE_PATH",
+      "Seleziona un singolo file nella cartella verificata."
+    );
+  }
   assert(
     path14.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
     403,
@@ -5300,10 +5325,8 @@ function error(code, message) {
   return Object.assign(new Error(message), { code, effectDispatched: false });
 }
 function runnerReservation(target, resource, operation) {
-  if ((operation.kind === "create-directory" || operation.kind === "write" || operation.kind === "receive-upload") && operation.boundedPath) {
-    const leaf = boundedWritePath(operation);
-    if (leaf) return { ...resource, path: path18.join(resource.path, leaf) };
-  }
+  const leaf = boundedWritePath(operation);
+  if (leaf) return { ...resource, path: path18.join(resource.path, leaf) };
   if (operation.kind !== "download") return resource;
   try {
     checkDownload(target, operation);
@@ -6247,7 +6270,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             }
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [...supportsServerCommand() ? [serverCapability] : [], APPROVAL_CAPABILITY, ASSET_TRANSFER, UPLOAD_CAPABILITY, "durable-receipts", ...durable ? ["workspace-download-resume-v1"] : [], ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", adminExplorerCapability, "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "inspect-process-v1", "workbench-scan-path-v1", "chat-destination-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
+            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [...supportsServerCommand() ? [serverCapability] : [], APPROVAL_CAPABILITY, ASSET_TRANSFER, UPLOAD_CAPABILITY, "durable-receipts", ...durable ? ["workspace-download-resume-v1"] : [], ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", adminExplorerCapability, "workbench-scan", "workbench-trash", fileTrashCapability, "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "inspect-process-v1", "workbench-scan-path-v1", "chat-destination-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
           } catch (error2) {
             fail(error2);
           }
@@ -6353,7 +6376,7 @@ async function startRunner(argv = process.argv.slice(2)) {
                 if (matches?.length !== 1 || !isDeepStrictEqual3(matches[0], configured) || current.stateDirectory !== config.stateDirectory) throw new Error("File inspection target changed.");
               } : void 0,
               assertWritable: negotiated ? async () => {
-                if (operation.kind === "process" && operation.serverExecution || operation.kind === "receive-upload") {
+                if (operation.kind === "process" && operation.serverExecution || operation.kind === "receive-upload" || operation.kind === "trash-workbench-entry" && operation.boundedPath) {
                   const current = await loadConfig();
                   const bindings = current.targets?.filter((item) => item.id === target.id);
                   if (bindings?.length !== 1 || !isDeepStrictEqual3(bindings[0], configured) || config.stateDirectory !== current.stateDirectory)

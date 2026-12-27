@@ -1,4 +1,10 @@
-# YED1Z Control Room 1.0.0-rc.9 team handoff
+# YED1Z Control Room 1.0.0-rc.10 team handoff
+
+## Chat continuity and file deletion, 27 December 2026
+
+The [RC10 checks](release/evidence/yed1z-conversation-2026-12-27/validation.json) cover source `5bde1e50f90d` and runtime `e0ff193738d9`. The web app and VS Code panel show ten messages at a time. A large message may split a page across several reads. Progress keeps public sentences and actions visible. Expand **Model headings** to review short titles.
+
+Chat refreshes negotiate gzip for large indexes and retry interrupted reads in the background. Check the original receipt before repeating an operation. In YED1Z Explorer, right-click a writable file, select **Delete file…**, verify the path and move it to trash. The recovery path is available in the confirmation dialog. Deploy the matching SSH runner and retain the prior generation and journals for recovery.
 
 ## Administrator command consent, 27 December 2026
 

@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "version": "1.0.0-rc.9",
+  "version": "1.0.0-rc.10",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
   "inputVersion": "1.0.0-rc.6",
@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T17:05:39.551+00:00",
-  "revision": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
-  "qualificationRevision": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
-  "sourceRevision": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
-  "sourceTree": "3d48afca6c06029a2f324b009b8b6429c314a13d",
+  "generatedAt": "2026-12-27T18:11:24.656+00:00",
+  "revision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+  "qualificationRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+  "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+  "sourceTree": "791ed1b69570e7565bdab780c1168ce699ffba3a",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+  "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
-  "vsix": "artifacts/yed1z-1.0.0-rc.9.vsix",
-  "vsixSha256": "0616c3fe908610c0b2df8c63493178505291eb0111b65b03f335f72f696e4534",
-  "vsixBytes": 2096337,
+  "vsix": "artifacts/yed1z-1.0.0-rc.10.vsix",
+  "vsixSha256": "e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011",
+  "vsixBytes": 2099242,
   "validation": {
     "tests": {
-      "tests": 2681,
-      "pass": 2681,
+      "tests": 2701,
+      "pass": 2701,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-admin-commands-2026-12-27/validation.json"
+    "detail": "release/evidence/yed1z-conversation-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "18fd1eadfd8f5db48dd10ea30558f99077ac09ad718fec21cb0754202e639f84",
-    "previousLiveDigest": "18fd1eadfd8f5db48dd10ea30558f99077ac09ad718fec21cb0754202e639f84",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "previousLiveDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
+    "head": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-admin-commands-2026-12-27/validation.json"
+    "release/evidence/yed1z-conversation-2026-12-27/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-admin-commands-2026-12-27",
-  "operationalIncrement": "Authorize terminal commands across private administrator chat turns",
+  "evidenceDirectory": "release/evidence/yed1z-conversation-2026-12-27",
+  "operationalIncrement": "Recover chat refreshes, page history by ten, group progress headings and move server files to trash",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-admin-commands-2026-12-27/validation.json",
+  "verification": "release/evidence/yed1z-conversation-2026-12-27/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "bdc70d8683361632e919d849f5eefb630deb17a4",
-    "runtimeArtifactDigest": "18fd1eadfd8f5db48dd10ea30558f99077ac09ad718fec21cb0754202e639f84",
-    "vsixSha256": "69c9c3ec4876ee85d4009629319ae2a6ee957cda4462addd36952a6641495070",
-    "evidence": "release/evidence/yed1z-explorer-release-2026-12-27/validation.json"
+    "sourceRevision": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
+    "runtimeArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "vsixSha256": "0616c3fe908610c0b2df8c63493178505291eb0111b65b03f335f72f696e4534",
+    "evidence": "release/evidence/yed1z-admin-commands-2026-12-27/validation.json"
   },
   "limits": [
-    "The policy applies to the primary interactive agent in a private administrator chat. Review an existing grant once to authorize unattended commands.",
-    "Direct commands can reach files outside the starting directory, the network and services with the selected account permissions. Device controls and isolation remain in force.",
-    "Delegation, protected file tools and managed releases retain their own authorization boundaries."
+    "Automatic retries apply to interrupted chat index reads. A sustained outage still offers manual refresh. Writes are never replayed by the refresh handler.",
+    "One logical page can span multiple reads when large messages reach the transport limit.",
+    "The server trash action requires a writable regular file and a compatible runner. The native editor manages its own file actions."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
-    "status": "qualified",
-    "runtimeArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
-    "commit": "6541e398a75aec3eb09514b3551bf269dd162293"
+    "sourceCommit": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+    "status": "local",
+    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2"
   },
   "ci": {
-    "status": "success",
-    "commit": "6541e398a75aec3eb09514b3551bf269dd162293",
-    "observedAt": "2026-12-27T17:15:28+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52142589981"
+    "status": "not-run"
   },
-  "qualificationScope": "administrator-command-consent",
+  "qualificationScope": "chat-continuity-and-file-deletion",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

@@ -2277,18 +2277,29 @@ async function executeWorkbenchTrash(request2) {
   assert(!workbenchProtectedPath(root), 403, "PROTECTED_PATH", "La root contiene dati riservati.");
   const workspace10 = new Workspace(root, signal);
   const item = await entryIdentity(workspace10, op.path);
-  const journal = request2.target.runnerStateDirectory;
+  const journal = request2.target.runnerStateDirectory ? await (0, import_promises3.realpath)(request2.target.runnerStateDirectory).catch(() => import_node_path3.default.resolve(request2.target.runnerStateDirectory)) : void 0;
   assert(!journal || !(journal === item.path || journal.startsWith(item.path + import_node_path3.default.sep) || item.path.startsWith(journal + import_node_path3.default.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   const unchanged2 = () => ({ ok: false, output: "Il file \xE8 cambiato. Riapri la conferma.", evidence: [] });
+  const parentMatches = async () => !op.boundedPath || await (0, import_promises3.realpath)(root) === root && directoryIdentity(await (0, import_promises3.lstat)(root)) === op.directoryIdentity;
+  if (op.boundedPath) {
+    assert(
+      item.kind === "file" && item.name === op.path && (await (0, import_promises3.lstat)(item.path)).nlink === 1,
+      403,
+      "PROTECTED_PATH",
+      "Seleziona un singolo file regolare."
+    );
+    if (await machineFingerprint() !== op.machineIdentity || !await parentMatches()) return unchanged2();
+  }
   if (item.identity !== op.identity) return unchanged2();
   const approved = await request2.approve({ kind: "write", title: "Sposta nel cestino", detail: item.path, targetId: request2.target.id, workspace: request2.workspace ?? ".", digest: item.identity });
   if (!approved) return { ok: false, denied: true, output: "Operazione annullata.", evidence: [] };
   await request2.assertWritable?.();
   signal.throwIfAborted();
-  if ((await entryIdentity(workspace10, op.path)).identity !== op.identity) return unchanged2();
+  if (!await parentMatches() || (await entryIdentity(workspace10, op.path)).identity !== op.identity) return unchanged2();
   const metadata = import_node_path3.default.join(root, ".git");
   const git4 = await (0, import_promises3.lstat)(metadata).catch(() => void 0);
   const trash = import_node_path3.default.join(git4?.isDirectory() && !git4.isSymbolicLink() && await (0, import_promises3.realpath)(metadata) === metadata ? metadata : root, WORKBENCH_TRASH);
+  assert(!journal || !(journal === trash || journal.startsWith(trash + import_node_path3.default.sep) || trash.startsWith(journal + import_node_path3.default.sep)), 403, "RUNNER_STATE_PROTECTED", "Il journal del nodo \xE8 protetto.");
   await (0, import_promises3.mkdir)(trash, { mode: 448 }).catch((error) => {
     if (error?.code !== "EEXIST") throw error;
   });
@@ -2298,6 +2309,11 @@ async function executeWorkbenchTrash(request2) {
   await (0, import_promises3.mkdir)(slot, { mode: 448 });
   const destination = import_node_path3.default.join(slot, item.name);
   try {
+    if (!await parentMatches() || await (0, import_promises3.realpath)(slot) !== slot || (await entryIdentity(workspace10, op.path)).identity !== op.identity) {
+      await (0, import_promises3.rmdir)(slot).catch(() => {
+      });
+      return unchanged2();
+    }
     signal.throwIfAborted();
     await (0, import_promises3.rename)(item.path, destination);
   } catch (error) {
@@ -2666,7 +2682,7 @@ function gatewayUrl(raw) {
 function apiPath(raw) {
   if (typeof raw !== "string" || raw.length > 8192 || !raw.startsWith("/api/") || /[\\#\s]/.test(raw)) throw new Error("Percorso API non consentito.");
   const pathname = raw.split("?")[0];
-  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|upload|verify|repositories|git|folders|conversations|terminals|terminal-context|files\/find))?$/.test(pathname);
+  const configuredServer = /^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|upload|trash(?:\/trash_[a-f0-9]{32})?|verify|repositories|git|folders|conversations|terminals|terminal-context|files\/find))?$/.test(pathname);
   if (pathname.includes("%") && !configuredServer || pathname.split("/").some((part) => part === "." || part === "..")) throw new Error("Percorso API non consentito.");
   const url = new URL(raw, "https://yed1z.invalid");
   if (url.origin !== "https://yed1z.invalid" || !configuredServer && !isMediaFile(raw) && !isMediaPreview(raw) && !/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname)) throw new Error("Percorso API non consentito.");
@@ -2678,6 +2694,7 @@ function apiPath(raw) {
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
     const uniqueKeys = new Set(fields2).size === fields2.length;
     const params = url.searchParams;
+    if (/^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+\/files)\/trash$/.test(url.pathname) && fields2.length === 1 && validPreviewPath(params.get("path"), url.pathname.startsWith("/api/workbench/servers/"))) return raw;
     const filesPath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
     const filesQuery = filesPath && uniqueKeys && (params.has("previewSha256") ? url.pathname.endsWith("/file") && validPreviewQuery(params, url.pathname.startsWith("/api/workbench/servers/")) : url.pathname.endsWith("/file") && params.has("view") ? fields2.length === 2 && params.get("view") === "explorer" && validPreviewPath(params.get("path"), url.pathname.startsWith("/api/workbench/servers/")) : fields2.every((field) => {
       const value2 = params.get(field);
@@ -3516,8 +3533,16 @@ function workspaceResourcesOverlap(a, b) {
 
 // src/execution/workspace-scope.ts
 function boundedWritePath(operation) {
-  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" || operation.boundedPath !== true) return;
+  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" && operation?.kind !== "trash-workbench-entry" || operation.boundedPath !== true) return;
   const value2 = relativePath(operation.path);
+  if (operation.kind === "trash-workbench-entry") {
+    assert(
+      !value2.includes("/") && !!operation.directoryIdentity && !!operation.machineIdentity,
+      403,
+      "WORKSPACE_PATH",
+      "Seleziona un singolo file nella cartella verificata."
+    );
+  }
   assert(
     import_node_path8.default.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
     403,
