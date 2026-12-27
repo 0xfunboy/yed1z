@@ -122,12 +122,15 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
-    "status": "pending",
+    "status": "qualified",
     "runtimeArtifactDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
-    "commit": "a7c4c2dec65c87df4cd6e4178302f53a70958e41"
+    "commit": "d6922f1e791f3b7ddc7c7d83e2f80bcd89b9ca12"
   },
   "ci": {
-    "status": "not-run"
+    "status": "success",
+    "commit": "d6922f1e791f3b7ddc7c7d83e2f80bcd89b9ca12",
+    "observedAt": "2026-12-27T21:38:31+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52174510719"
   },
   "qualificationScope": "web-search-and-explorer-uploads",
   "historicalOperationalConfiguration": {
