@@ -121,5 +121,40 @@
         "turnBoundToReviewedGrant": true
       }
     ]
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-27T17:05:21.895+00:00",
+    "localHealthDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "localInferenceHealthDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "inferenceHealthDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "preservedAccessGrants": 2,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true,
+    "runnerDeployment": {
+      "machines": 5,
+      "staticTargets": 5,
+      "registeredTargets": 2,
+      "protocol": 2,
+      "sha256": "c9e99e5f2c0cf2ec17f32e8f0053f1c1e54d6ded410475502b28e4346604877f",
+      "existingJournalsPreserved": true,
+      "unchanged": true
+    },
+    "inferenceChecks": {
+      "authorizedCatalogUnchanged": true,
+      "gufoAliasPresent": true,
+      "liveJsonAndSse": "Verified on the resident DeepSeek model. The release checks did not switch models or start a cold Gufo request."
+    },
+    "controlRoomHealthDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d"
   }
 }
