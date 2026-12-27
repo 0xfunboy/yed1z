@@ -1,5 +1,5 @@
 import { runtimeIdentity } from '../src/runtime-identity.ts';
-import { build } from 'esbuild';
+import { build as bundle, type BuildOptions } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,11 @@ import { checkDestination, extensionFiles } from './release-files.ts';
 import { buildRoot as outputRoot, sourceRoot as root } from './build-root.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Keep dependency module names relative to the checkout. Resolving a shared
+// node_modules symlink would embed the build machine's directory layout in
+// the runtime and VSIX, changing both digests for identical sources.
+const build = (options: BuildOptions) => bundle({ ...options, preserveSymlinks: true });
 
 const buildRoot = await mkdtemp(path.join(tmpdir(), 'yed1z-build-'));
 try {
