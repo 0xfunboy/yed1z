@@ -2,7 +2,7 @@
 
 ## Remote sessions and cold engine readiness, 27 December 2026
 
-The [release checks](release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json) cover source `cf3d6bc7d804` and the shared runtime `0304a6653d28`. The VSIX includes remote profile guidance. Keep the runner credentials and the profile store separate. Recheck the selected account and workspace identity on every turn.
+The [release checks](release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json) cover source `cf3d6bc7d804` and the shared runtime `0304a6653d28`. The VSIX includes remote profile guidance. The [deployment checks](release/evidence/yed1z-remote-session-continuity-2026-12-27/extension-rollout.json) confirmed the VSIX installation, registration and gateway digest on all five target servers. Keep the runner credentials and the profile store separate. Recheck the selected account and workspace identity on every turn.
 
 Remote root downloads require a configured durable target, explicit host policy and separate operation journal. Refresh an existing same-machine runner only after verifying its original journal and separate account. An interrupted launch does not authorize inference replay.
 

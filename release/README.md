@@ -14,6 +14,7 @@ For the current release, follow the `verification` field in the [manifest](manif
 | Verification record | Scope |
 |---|---|
 | [Harness continuity extension delivery](evidence/yed1z-harness-continuity-2026-12-26/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |
+| [Remote sessions extension delivery](evidence/yed1z-remote-session-continuity-2026-12-27/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |
 | [Remote sessions](evidence/yed1z-remote-session-continuity-2026-12-27/validation.json) | Fixed profiles, managed downloads, cold engine readiness and private local query caching. |
 | [Harness continuity](evidence/yed1z-harness-continuity-2026-12-26/validation.json) | Scoped Git queries, long tool histories, receipt retrieval, duplicate suppression and context notices on both clients. |
 | [SSH recovery extension delivery](evidence/yed1z-ssh-command-recovery-2026-12-26/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |
