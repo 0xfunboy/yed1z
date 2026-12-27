@@ -532,15 +532,15 @@
     const clean = visibleToolText(text);
     return { output: clean.slice(0, limit2), outputTruncated: partial || clean.length > limit2 };
   }
-  function workspaceToolExcerpt(name, output, observation, limit2 = 2048) {
-    if (!observation && ["list_files", "find_files", "query_typescript"].includes(name) && output.trimStart().startsWith("{")) {
+  function workspaceToolExcerpt(name, output, observation2, limit2 = 2048) {
+    if (!observation2 && ["list_files", "find_files", "query_typescript"].includes(name) && output.trimStart().startsWith("{")) {
       try {
-        observation = JSON.parse(output);
+        observation2 = JSON.parse(output);
       } catch {
         return;
       }
     }
-    const data = observation;
+    const data = observation2;
     const partial = !!(data?.truncated || data?.nextCursor || data?.omitted || data?.complete === false);
     if (name === "list_files" || name === "find_files") {
       const paths2 = Array.isArray(data?.entries) ? data.entries.flatMap((entry) => typeof entry?.path === "string" ? [entry.path + (entry.kind === "directory" ? "/" : "")] : []) : data?.files;
@@ -627,14 +627,14 @@
     switch (tool) {
       case "list_files":
       case "find_files": {
-        let observation = details?.workspaceObservation;
-        if (!observation && proof?.title === tool && proof.output?.trimStart().startsWith("{")) {
+        let observation2 = details?.workspaceObservation;
+        if (!observation2 && proof?.title === tool && proof.output?.trimStart().startsWith("{")) {
           try {
-            observation = JSON.parse(proof.output);
+            observation2 = JSON.parse(proof.output);
           } catch {
           }
         }
-        const page = observation;
+        const page = observation2;
         if (page?.kind === tool) {
           if (typeof page.directory === "string") args.directory = page.directory;
           if (tool === "find_files" && typeof page.query === "string") args.query = page.query;
@@ -1762,8 +1762,8 @@
   function count(value) {
     return value !== void 0 && Number.isSafeInteger(value) && value >= 0;
   }
-  function observedResult(observation, en) {
-    const { alreadyApplied, firstLine, lastLine, totalLines, webSourceCount, matches, entries, fileChange, directoryCreated } = observation;
+  function observedResult(observation2, en) {
+    const { alreadyApplied, firstLine, lastLine, totalLines, webSourceCount, matches, entries, fileChange, directoryCreated } = observation2;
     if (alreadyApplied === true) return en ? "Already applied" : "Gi\xE0 applicata";
     if (fileChange === "created") return en ? "File created" : "File creato";
     if (fileChange === "modified") return en ? "File modified" : "File modificato";
@@ -1781,11 +1781,11 @@
   function actionOutcome(action, live, en, info = describeAction(action, live)) {
     const { state, waiting } = info;
     if (action.kind === "status" || waiting) return;
-    const { terminal, observation } = action;
+    const { terminal, observation: observation2 } = action;
     if (state === "denied" && !terminal) return en ? "Not executed" : "Operazione non eseguita";
-    if (state === "succeeded" && observation && !terminal?.interruption) {
-      const result2 = observedResult(observation, en);
-      if (result2) return observation.partial === true ? result2 + (en ? " \xB7 partial" : " \xB7 parziale") : result2;
+    if (state === "succeeded" && observation2 && !terminal?.interruption) {
+      const result2 = observedResult(observation2, en);
+      if (result2) return observation2.partial === true ? result2 + (en ? " \xB7 partial" : " \xB7 parziale") : result2;
     }
     const parts = [];
     if (terminal?.interruption === "timeout") parts.push(en ? "Timed out" : "Tempo scaduto");
@@ -6397,6 +6397,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function renderWebMarkdown(document2, text) {
     return renderBlocks(document2, text, { web: true });
   }
+  function spaceWebLinks(content2) {
+    const needsSpace = (link, before) => {
+      let edge = link;
+      while (!(before ? edge.previousSibling : edge.nextSibling) && edge.parentElement?.matches("strong,em,del")) {
+        edge = edge.parentElement;
+      }
+      let neighbour = before ? edge.previousSibling : edge.nextSibling;
+      while (neighbour && ["STRONG", "EM", "DEL"].includes(neighbour.nodeName)) {
+        neighbour = before ? neighbour.lastChild : neighbour.firstChild;
+      }
+      if (neighbour?.nodeName === "A") return true;
+      if (neighbour?.nodeName !== "#text" && neighbour?.nodeName !== "CODE") return false;
+      return (before ? /[\p{L}\p{N}\p{M}.,;:!?]$/u : /^[\p{L}\p{N}\p{M}]/u).test(neighbour.textContent ?? "");
+    };
+    for (const link of content2.querySelectorAll("a[href]")) {
+      const label3 = link.textContent ?? "";
+      if (!/^\s/u.test(label3) && needsSpace(link, true)) link.before(" ");
+      if (!/\s$/u.test(label3) && needsSpace(link, false)) link.after(" ");
+    }
+    return content2;
+  }
   var streamingBlocks = /* @__PURE__ */ new WeakMap();
   var singleBlock = /* @__PURE__ */ new Set(["paragraph", "heading", "blockquote", "list", "code", "table", "hr"]);
   function updateStreamingMarkdown(body, text, links) {
@@ -6419,6 +6440,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }
       appendTokens(document2, content2, visible.slice(skip), { web: false, links });
+      spaceWebLinks(content2);
       if (!skip && !content2.childElementCount) return false;
     } catch (error) {
       if (error instanceof RangeError) return false;
@@ -6556,6 +6578,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
           const anchor = externalLink(document2, url);
           appendTokens(document2, anchor, token.tokens, mode.web ? mode : { web: false, inLink: true });
+          if (!anchor.textContent?.trim() && !anchor.childElementCount) anchor.textContent = url.hostname;
           parent.append(anchor);
           break;
         }
@@ -6678,16 +6701,27 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (!delimiterAtEnd) cells.push(value.trim());
     return cells;
   }
+  function messageTables(root) {
+    const counts = /* @__PURE__ */ new Map();
+    const tables = /* @__PURE__ */ new Map();
+    for (const table of root.querySelectorAll(".message-table-scroll")) {
+      const group = table.closest(".message-web-sources")?.dataset.traceKey ?? "";
+      const index = counts.get(group) ?? 0;
+      tables.set(group + ":" + index, table);
+      counts.set(group, index + 1);
+    }
+    return tables;
+  }
   function replaceMessagePreservingTables(current2, replacement, sameWorkspace = true) {
     const positions = [];
-    const nextTables = replacement.querySelectorAll(".message-table-scroll");
+    const nextTables = messageTables(replacement);
     const active = current2.ownerDocument.activeElement;
     const completed = current2.hasAttribute("data-turn-pending") && !replacement.hasAttribute("data-turn-pending");
-    for (const [index, previous] of current2.querySelectorAll(".message-table-scroll").entries()) {
+    for (const [index, previous] of messageTables(current2)) {
       if (completed && previous.closest("details[data-trace-key]")) continue;
       const focused = previous.contains(active);
       if (!previous.scrollLeft && !focused) continue;
-      const viewport = nextTables[index];
+      const viewport = nextTables.get(index);
       if (!viewport || !previous.querySelector("thead")?.isEqualNode(viewport.querySelector("thead"))) continue;
       let focus = focused ? viewport : void 0;
       if (focused && active?.tagName === "A") {
@@ -6730,6 +6764,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           target.dataset.loaded = "true";
         }
         panel.open = true;
+        if (sameWorkspace && panel.classList.contains("message-web-sources") && active?.tagName === "A" && previous.contains(active)) {
+          const index = Array.from(previous.querySelectorAll("a")).findIndex((link2) => link2 === active);
+          const link = panel.querySelectorAll("a")[index];
+          traceFocus = link?.getAttribute("href") === active.getAttribute("href") ? link : panel.querySelector("summary");
+        }
       }
       if (previous?.firstElementChild === active) traceFocus = panel.querySelector("summary");
       if (sameWorkspace && panel.open && active && active.parentElement === previous && active.classList.contains("turn-collapse"))
@@ -9384,9 +9423,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const reported = routeQuotaSignal(account, route, Date.now(), { provider }), quota = account.quota;
         const evidence = reported.source === "observed" ? reported.remaining !== void 0 ? quotaAmount(reported.remaining, reported.unit) : t("In attesa del ripristino", "Waiting for reset") : t("Sconosciuta o scaduta", "Unknown or expired");
         const facts = el("dl", "account-policy-facts");
-        const observation = quota?.observedAt ? el("time", "account-policy-observation", date(quota.observedAt)) : void 0;
-        if (observation && quota?.observedAt) observation.dateTime = quota.observedAt;
-        const amount = fact(t("Quota del provider", "Provider quota"), evidence, observation);
+        const observation2 = quota?.observedAt ? el("time", "account-policy-observation", date(quota.observedAt)) : void 0;
+        if (observation2 && quota?.observedAt) observation2.dateTime = quota.observedAt;
+        const amount = fact(t("Quota del provider", "Provider quota"), evidence, observation2);
         amount.classList.add("account-policy-quota");
         facts.append(
           amount,
@@ -9789,7 +9828,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const chat = options.conversationId !== void 0 || options.chatPath !== void 0 || options.expectedWorkspace !== void 0 || options.scoped !== void 0;
     const path = chat ? "/api/conversations/" + encodeURIComponent(options.conversationId ?? "") + "/git" : "/api/projects/" + encodeURIComponent(project2?.id ?? "") + "/git";
     const post = (action, body = {}) => api.request("POST", path + "/" + action, chat ? { ...body, expectedWorkspace: options.expectedWorkspace } : body);
-    let state, observation;
+    let state, observation2;
     function button(label3, click) {
       const node = el("button", label3, "button subtle");
       node.type = "button";
@@ -9847,9 +9886,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (local) metric(t("Collegamento", "Connection"), "VS Code");
       else if ((target?.kind ?? home?.kind) === "local") metric(t("Collegamento", "Connection"), t("Esecuzione sul coordinator", "Execution on the coordinator"));
       else if ((target?.kind ?? home?.kind) === "ssh") {
-        const observation2 = target && context?.inspection?.targetId === target.id ? context.inspection : void 0;
-        const status = !observation2 ? t("SSH non ancora verificato", "SSH has not been checked yet") : (observation2.issue ? t("Verifica SSH non riuscita", "SSH check failed") : t("Runner SSH raggiunto", "SSH runner reached")) + " \xB7 " + new Date(observation2.checkedAt).toLocaleString(options.language) + " \xB7 " + observation2.durationMs + " ms";
-        metric(observation2 ? t("Ultima verifica", "Last connection check") : t("Collegamento", "Connection"), status);
+        const observation3 = target && context?.inspection?.targetId === target.id ? context.inspection : void 0;
+        const status = !observation3 ? t("SSH non ancora verificato", "SSH has not been checked yet") : (observation3.issue ? t("Verifica SSH non riuscita", "SSH check failed") : t("Runner SSH raggiunto", "SSH runner reached")) + " \xB7 " + new Date(observation3.checkedAt).toLocaleString(options.language) + " \xB7 " + observation3.durationMs + " ms";
+        metric(observation3 ? t("Ultima verifica", "Last connection check") : t("Collegamento", "Connection"), status);
       }
       execution.append(heading, list);
       if (!chat && !home && target?.kind === "ssh") execution.append(message(t(
@@ -9928,7 +9967,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             }
           );
           if (!profile) await post("profile", { profileId: data.id });
-          observation = void 0;
+          observation2 = void 0;
           await load();
           feedback.textContent = t("Profilo Git salvato.", "Git profile saved.");
         } catch (error) {
@@ -9949,7 +9988,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const remove = removalButton(t("Rimuovi questo profilo", "Remove this profile"), () => {
           const confirm = removalButton(t("Conferma rimozione", "Confirm removal"), async () => {
             await api.request("DELETE", "/api/git-profiles/" + profile.id);
-            observation = void 0;
+            observation2 = void 0;
             await load();
           });
           remove.replaceWith(confirm);
@@ -10008,7 +10047,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         render(state);
       } catch (error) {
         state = void 0;
-        observation = void 0;
+        observation2 = void 0;
         info.replaceChildren(repositoryHeading([[button(t("Riprova", "Retry"), load), "refresh"]]));
         throw error;
       }
@@ -10019,7 +10058,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (!options.scoped && (home || c2.state !== "repository") && options.onBrowseRepositories)
         toolbar.push([button(t("Sfoglia repository", "Browse repositories"), options.onBrowseRepositories), "folder"]);
       toolbar.push([button(t("Aggiorna stato", "Refresh status"), async () => {
-        observation = void 0;
+        observation2 = void 0;
         await load();
       }), "refresh"]);
       const heading = repositoryHeading(toolbar);
@@ -10065,7 +10104,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           sel.disabled = true;
           try {
             await post("profile", { profileId: sel.value });
-            observation = void 0;
+            observation2 = void 0;
             await load();
           } catch (e) {
             feedback.textContent = e instanceof Error ? e.message : t("Errore profilo.", "Profile error.");
@@ -10101,7 +10140,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const tools = el("div", void 0, "git-operations");
       const run2 = async (action, body = {}) => {
         const response = await post("sync", { action, profileId: selected?.id, branch: c2.branch, expectedHead: c2.head, repository: c2.repository, ...body });
-        observation = void 0;
+        observation2 = void 0;
         await load();
         feedback.textContent = (response.status === "up-to-date" ? t("Gi\xE0 aggiornato", "Already up to date") : t("Operazione completata", "Operation completed")) + (response.head ? " \xB7 " + response.head.slice(0, 12) : "");
       };
@@ -10116,13 +10155,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       } else if (s.canSync && c2.state === "repository" && !c2.repository) info.append(message(t("Configura un origin HTTPS abilitato nel checkout.", "Configure an allowed HTTPS origin in the checkout.")));
       else if (selected && c2.state === "repository" && c2.repository) {
         const check = button(t("Verifica remoto", "Check remote"), async () => {
-          observation = await post("sync", { action: "inspect", profileId: selected.id });
+          observation2 = await post("sync", { action: "inspect", profileId: selected.id });
           await load();
-          feedback.textContent = t("Remoto osservato", "Remote observed") + " \xB7 " + (observation.remoteHead.slice(0, 12) || t("ramo assente", "branch missing"));
+          feedback.textContent = t("Remoto osservato", "Remote observed") + " \xB7 " + (observation2.remoteHead.slice(0, 12) || t("ramo assente", "branch missing"));
         });
         tools.append(check, button(t("Fetch \xB7 aggiorna riferimenti", "Fetch \xB7 update references"), () => run2("fetch")));
-        if (observation?.profileId === selected.id && observation.head === c2.head && observation.repository === c2.repository) {
-          const remoteHead = observation.remoteHead;
+        if (observation2?.profileId === selected.id && observation2.head === c2.head && observation2.repository === c2.repository) {
+          const remoteHead = observation2.remoteHead;
           const pull = button(t("Ricevi \xB7 fast-forward", "Pull \xB7 fast-forward"), () => run2("pull"));
           const push = button(t("Pubblica commit\u2026", "Push commit\u2026"), () => {
             const box = el("div", void 0, "git-confirm");
@@ -11622,11 +11661,40 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   // src/shared/explorer-upload.ts
   var MAX_EXPLORER_UPLOAD_BYTES = 5 * 1024 * 1024;
 
+  // web/workbench/file-drop.ts
+  function hasDraggedFiles(data) {
+    return !!data && (!!data.files?.length || Array.from(data.types ?? []).some((type) => /^(?:files|application\/x-moz-file)$/i.test(type)) || Array.from(data.items ?? []).some((item) => item.kind === "file"));
+  }
+  function droppedFiles(data) {
+    const items = Array.from(data.items ?? []).filter((item) => item.kind === "file");
+    const files = Array.from(data.files ?? []);
+    try {
+      for (const item of items) {
+        if (item.webkitGetAsEntry?.()?.isDirectory) return;
+      }
+      if (files.length < items.length) {
+        files.length = 0;
+        for (const item of items) {
+          const file = item.getAsFile?.();
+          if (!file) return;
+          files.push(file);
+        }
+      }
+    } catch {
+      return;
+    }
+    if (!files.length || files.some((file) => file.webkitRelativePath)) return;
+    return files;
+  }
+
   // web/workbench/file-upload.ts
   var limit = MAX_EXPLORER_UPLOAD_BYTES / (1024 * 1024) + " MiB";
-  function readFile(doc, file) {
+  function readFile(doc, file, progress) {
     return new Promise((resolve, reject) => {
       const reader = new doc.defaultView.FileReader();
+      reader.onprogress = (event) => {
+        if (event.lengthComputable && event.total) progress(Math.floor(100 * event.loaded / event.total));
+      };
       reader.onerror = reader.onabort = () => reject(new Error());
       reader.onload = () => {
         const content2 = String(reader.result).split(",")[1];
@@ -11635,6 +11703,45 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       reader.readAsDataURL(file.slice());
     });
+  }
+  function uploadProgress(doc, t) {
+    const box = doc.createElement("div");
+    box.className = "wb-upload-progress";
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-atomic", "true");
+    const phase = doc.createElement("span");
+    const count3 = doc.createElement("span");
+    const filename2 = doc.createElement("bdi");
+    const destination = doc.createElement("bdi");
+    const bar = doc.createElement("progress");
+    box.append(phase, count3, bar, filename2, destination);
+    return {
+      box,
+      start(file, path, index, total, confirmed) {
+        count3.textContent = "File " + (index + 1) + "/" + total;
+        filename2.textContent = filename2.title = file.name;
+        destination.textContent = destination.title = "\u2192 " + path;
+        phase.textContent = t("Lettura file", "Reading file");
+        bar.setAttribute("aria-label", t("Caricamento file", "File upload"));
+        bar.max = total;
+        if (total > 1) {
+          bar.value = confirmed;
+          const label3 = t("Confermati", "Confirmed") + " " + confirmed + "/" + total;
+          bar.setAttribute("aria-valuetext", label3);
+          bar.title = label3;
+        } else {
+          bar.removeAttribute("value");
+          bar.removeAttribute("aria-valuetext");
+          bar.removeAttribute("title");
+        }
+      },
+      reading(percent) {
+        phase.textContent = t("Lettura file", "Reading file") + " " + percent + "%";
+      },
+      sending() {
+        phase.textContent = t("Invio \xB7 in attesa di conferma", "Uploading \xB7 awaiting confirmation");
+      }
+    };
   }
   function uploadProblem(code, t) {
     switch (code) {
@@ -11668,42 +11775,52 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   function explorerUploads(page, panel, t, notify) {
     const doc = page.ownerDocument;
     let active, parent;
-    let highlight, busy = false;
+    let highlight, busy = false, revision = 0;
+    const hint = doc.createElement("div");
+    hint.className = "wb-drop-hint";
+    const progress = uploadProgress(doc, t);
     const label3 = () => t("Carica file", "Upload file");
     const button = doc.createElement("button");
     button.type = "button";
     button.className = "wb-button wb-upload";
     const text = doc.createElement("span");
-    text.setAttribute("aria-live", "polite");
     button.append(createIcon(doc, "upload"), text);
     const input = doc.createElement("input");
     input.type = "file";
     input.hidden = true;
     let selection;
     const current2 = (view) => active === view && view.current();
-    const upload = async (view, path, files) => {
+    const upload = async (view, path, files, sidebar = false) => {
       if (busy || !current2(view) || !files.length) return;
       busy = button.disabled = true;
-      const origin = parent;
+      const origin = revision;
+      const valid3 = () => current2(view) && origin === revision;
       let done = 0, problem = "";
       try {
         for (const [index, file] of files.entries()) {
-          if (!current2(view) || origin !== parent) break;
-          text.textContent = t("Caricamento", "Uploading") + " " + (index + 1) + "/" + files.length;
+          if (!valid3()) break;
           const invalid = file.size > MAX_EXPLORER_UPLOAD_BYTES ? "UPLOAD_SIZE" : !validFolderName(file.name) ? "UPLOAD_NAME" : "";
           if (invalid) {
             problem ||= file.name + " \xB7 " + uploadProblem(invalid, t);
             continue;
           }
+          progress.start(file, path, index, files.length, done);
+          if (!progress.box.isConnected) {
+            const listing = sidebar && panel.querySelector(".wb-explorer-list");
+            if (listing) listing.prepend(progress.box);
+            else if (button.closest("[hidden]")) page.prepend(progress.box);
+            else (button.closest(".wb-folder-header") ?? button).after(progress.box);
+          }
           let content2;
           try {
-            content2 = await readFile(doc, file);
+            content2 = await readFile(doc, file, progress.reading);
           } catch {
             problem ||= file.name + " \xB7 " + t("Lettura del file non riuscita.", "Could not read the file.");
             continue;
           }
-          if (!current2(view) || origin !== parent) break;
+          if (!valid3()) break;
           try {
+            progress.sending();
             const result2 = await view.write(path, file.name, content2);
             const separator = /^[a-z]:\\/iu.test(path) ? "\\" : "/";
             const expected = path + (path.endsWith(separator) ? "" : separator) + file.name;
@@ -11717,7 +11834,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       } finally {
         busy = button.disabled = false;
-        text.textContent = label3();
+        progress.box.remove();
       }
       if (!current2(view)) return;
       const summary = files.length > 1 ? t("File caricati", "Files uploaded") + " " + done + "/" + files.length : done ? t("File caricato", "File uploaded") + " \xB7 " + files[0].name : "";
@@ -11725,7 +11842,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (done) view.refresh(path);
     };
     button.addEventListener("click", () => {
-      if (!active || !parent || !current2(active)) return;
+      if (busy || !active || !parent || !current2(active)) return;
       selection = { view: active, path: parent };
       input.value = "";
       input.click();
@@ -11739,43 +11856,64 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function clearHighlight() {
       highlight?.classList.remove("wb-drop-target");
       highlight = void 0;
+      hint.remove();
     }
     function drag(event) {
+      const surface = event.currentTarget;
+      if (event.type === "dragleave") {
+        if (event.relatedTarget instanceof doc.defaultView.Node && surface.contains(event.relatedTarget)) return;
+        if (hint.parentElement === surface) clearHighlight();
+        return;
+      }
       const transfer = event.dataTransfer;
-      if (!transfer || !Array.from(transfer.types).includes("Files")) return;
+      if (!transfer || !hasDraggedFiles(transfer)) return;
       event.preventDefault();
       event.stopPropagation();
-      clearHighlight();
-      if (event.type === "dragleave") return;
       const view = active;
-      const entry = event.target.closest("[data-kind][data-path]");
+      const target = event.target instanceof doc.defaultView.Element ? event.target : surface;
+      const entry = target.closest(".wb-folder-tile,.wb-tree-row");
       const folder = entry?.dataset.kind === "directory" ? entry : void 0;
-      const path = view && current2(view) && parent && !entry?.hasAttribute("data-read-only") ? folder ? folder.dataset.path : parent : void 0;
-      if (busy || !view || !path) {
+      const branch = target.closest(".wb-tree-group,.wb-file-tree");
+      const path = folder ? folder.dataset.path : branch && (entry || branch.matches(".wb-tree-group")) ? branch.dataset.uploadParent : parent;
+      if (busy || !view || !current2(view) || !parent || !path || entry?.hasAttribute("data-read-only") || branch?.dataset.uploadParent === "") {
+        clearHighlight();
         transfer.dropEffect = "none";
+        if (event.type === "drop") notify(busy ? t(
+          "Caricamento in corso. Attendi il completamento.",
+          "An upload is in progress. Wait for it to finish."
+        ) : uploadProblem("FORBIDDEN", t), true);
         return;
       }
       transfer.dropEffect = "copy";
       if (event.type !== "drop") {
-        highlight = folder ?? event.currentTarget;
-        highlight.classList.add("wb-drop-target");
+        const next = entry ?? branch ?? surface;
+        if (highlight !== next) {
+          clearHighlight();
+          highlight = next;
+          highlight.classList.add("wb-drop-target");
+          hint.textContent = t("Rilascia in ", "Drop into ") + path;
+          surface.append(hint);
+        }
         return;
       }
-      const files = Array.from(transfer.files);
-      if (!files.length || files.some((file) => file.webkitRelativePath) || Array.from(transfer.items ?? []).some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-        notify(t("Trascina solo file, senza cartelle.", "Drop files only. Folders are not supported."), true);
+      clearHighlight();
+      const files = droppedFiles(transfer);
+      if (!files) {
+        notify(t("Trascina solo file leggibili, senza cartelle.", "Drop readable files only. Folders are not supported."), true);
         return;
       }
-      void upload(view, path, files);
+      void upload(view, path, files, surface === panel);
     }
     const controller = new doc.defaultView.AbortController();
     for (const surface of [page, panel]) {
-      surface.addEventListener("dragover", drag, { signal: controller.signal });
-      surface.addEventListener("dragleave", drag, { signal: controller.signal });
-      surface.addEventListener("drop", drag, { signal: controller.signal });
+      for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
+        surface.addEventListener(type, drag, { capture: true, signal: controller.signal });
+      }
     }
     function destination(path) {
       if (path && path === parent) return;
+      revision++;
+      progress.box.remove();
       parent = path;
       selection = void 0;
       button.hidden = !path;
@@ -11785,11 +11923,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return {
       button,
       input,
-      dispose: () => controller.abort(),
+      dispose: () => {
+        controller.abort();
+        active = void 0;
+        destination();
+      },
       bind(view) {
         active = view;
         button.setAttribute("aria-label", label3());
-        if (!busy) text.textContent = label3();
+        text.textContent = label3();
         destination();
         return destination;
       }
@@ -14843,6 +14985,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         try {
           await treePages.load(key, fetchPage, current2, (result2, append2, more) => {
             if (!key) directory = result2;
+            container.dataset.uploadParent = result2.browseOnly ? "" : result2.path;
             shown += result2.entries.length;
             renderTree(
               container,
@@ -17358,9 +17501,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // web/chat/turn-activity.ts
   function outcome(progress, en) {
-    const { executionRun: run2, taskId, messageStatus, observation } = progress;
+    const { executionRun: run2, taskId, messageStatus, observation: observation2 } = progress;
     const task = run2?.tasks.find((t) => t.id === taskId);
-    if (observation === "uncertain") return en ? "Outcome uncertain" : "Esito incerto";
+    if (observation2 === "uncertain") return en ? "Outcome uncertain" : "Esito incerto";
     if (run2?.status === "interrupted") return en ? "Turn interrupted" : "Turno interrotto";
     if (run2?.status === "cancelled" || messageStatus === "cancelled" || task?.status === "cancelled")
       return en ? "Cancelled" : "Annullato";
@@ -17370,7 +17513,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return en ? "Action required" : "Intervento richiesto";
     if (run2?.delivery?.status === "partial") return en ? "Partial delivery" : "Consegna parziale";
     if (run2?.status === "failed" || task?.status === "failed" || messageStatus === "error") return en ? "Incomplete reply" : "Risposta incompleta";
-    if (observation === "warning") return en ? "Ended with warnings" : "Concluso con avvisi";
+    if (observation2 === "warning") return en ? "Ended with warnings" : "Concluso con avvisi";
     if (run2?.status === "queued" || task?.status === "queued") return en ? "Queued" : "In coda";
     if (messageStatus === "complete" || task?.status === "succeeded" || run2?.status === "succeeded") return en ? "Completed" : "Completato";
     return en ? "Recorded steps" : "Passaggi registrati";
@@ -17785,6 +17928,45 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return panel;
   }
 
+  // web/chat/search-groups.ts
+  function observation(proof, run2) {
+    if (proof.runId !== run2.id || proof.projectId !== run2.projectId || !proof.ok || proof.kind !== "tool" || !["Ricerca sul web", "search_web", "open_web_source"].includes(proof.title)) return;
+    const research = proof.details?.webResearch;
+    if (!research || typeof research.provider !== "string" || typeof research.observedAt !== "string" || !Number.isFinite(Date.parse(research.observedAt)) || research.query !== void 0 && typeof research.query !== "string" || research.summary !== void 0 && typeof research.summary !== "string" || !Array.isArray(research.sources) || !research.sources.every((source) => typeof source?.url === "string" && typeof source.title === "string" && typeof source.excerpt === "string")) return;
+    return research;
+  }
+  function searchGroups(current2, run2, evidence = []) {
+    const single = current2 ? [{ key: current2.evidenceId ?? "saved", research: current2 }] : [];
+    if (!run2 || !evidence.length || (current2 ? !current2.evidenceId : !run2.webQuery)) return single;
+    const records = /* @__PURE__ */ new Map();
+    for (const proof of evidence) {
+      const research = observation(proof, run2);
+      if (!research) continue;
+      const parent = proof.title === "open_web_source" ? proof.details?.searchEvidenceId ?? proof.details?.sourceEvidenceId : proof.title === "search_web" ? research.evidenceId : void 0;
+      records.set(proof.id, { research, parent: typeof parent === "string" ? parent : void 0, at: proof.createdAt });
+    }
+    if (!records.size) return single;
+    if (current2?.evidenceId && !records.has(current2.evidenceId)) {
+      records.set(current2.evidenceId, { research: current2, at: current2.observedAt });
+    }
+    const groups2 = /* @__PURE__ */ new Map();
+    for (const [id, record] of [...records].sort((a, b) => a[1].at.localeCompare(b[1].at))) {
+      const seen = /* @__PURE__ */ new Set();
+      let key = id, root = record;
+      while (root.parent && !seen.has(root.parent)) {
+        seen.add(key);
+        const parent = records.get(root.parent);
+        if (parent && (parent.research.query !== record.research.query || parent.research.provider !== record.research.provider)) break;
+        key = root.parent;
+        if (!parent) break;
+        root = parent;
+      }
+      const research = { ...record.research, observedAt: root.research.observedAt };
+      groups2.set(key, { key, research });
+    }
+    return [...groups2.values()].sort((a, b) => a.research.observedAt.localeCompare(b.research.observedAt));
+  }
+
   // src/shared/local-tool-answer.ts
   var opening = "<tool_call>";
   var closing = "</tool_call>";
@@ -18064,8 +18246,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       notice.setAttribute("role", "status");
       body.append(notice);
     }
-    if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline, ui.links));
-    else if (live && !progress) body.append(ui.el("p", "", pendingText));
+    if (answer.trim()) {
+      const content2 = renderMarkdown(ui.document, answer, images.inline, ui.links);
+      body.append(assistant ? spaceWebLinks(content2) : content2);
+    } else if (live && !progress) body.append(ui.el("p", "", pendingText));
     if (hadLegacyToolBlocks) body.append(ui.el("p", "fine-print", ui.t("Il modello ha restituito una chiamata in formato testuale.")));
     if (canCopy) addCodeCopy(body, ui);
     if (assistant && !revoked && currentRun?.guidance?.length) {
@@ -18088,10 +18272,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const requestedQuery = ui.run?.webQuery;
       const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : void 0;
       const research = observed2 && (!requestedQuery || observed2.query === requestedQuery) ? observed2 : currentResearch;
-      const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? void 0 : research, ui);
-      if (sources && (ui.run?.mode !== "mission" || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
-        sources.classList.add("message-section");
-        evidencePanel.append(sources);
+      if (!revoked && !(hadLegacyToolBlocks && !research?.query) && (ui.run?.mode !== "mission" || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
+        const groups2 = searchGroups(research, currentRun?.mode === "chat" ? currentRun : void 0, ui.evidence);
+        for (const panel of webSourceDetails(groups2, ui)) {
+          panel.classList.add("message-section");
+          evidencePanel.append(panel);
+        }
       }
       if (!revoked && ui.run?.mode === "chat" && ui.readEvidence && !ui.previousAttempt) {
         const access = { links: ui.links, previewFile: ui.previewFile, readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
@@ -18206,7 +18392,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const count3 = fragment.afterActions;
         const title = english ? "Partial reply" + (count3 ? " after " + count3 + (count3 === 1 ? " action" : " actions") : "") : "Risposta parziale" + (count3 ? " dopo " + count3 + (count3 === 1 ? " azione" : " azioni") : "");
         const body2 = ui.el("div", "partial-answer-text");
-        body2.append(renderMarkdown(ui.document, fragment.text, void 0, ui.links));
+        body2.append(spaceWebLinks(renderMarkdown(ui.document, fragment.text, void 0, ui.links)));
         partial.append(ui.el("summary", "", title + " \xB7 " + ui.time(fragment.at)), body2);
         evidencePanel.append(partial);
       }
@@ -18332,8 +18518,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         section.append(panel);
       }
     }
-    const sources = webSourceDetails(run2.webResearch?.query === run2.webQuery ? run2.webResearch : void 0, ui);
-    if (sources) section.append(sources);
+    const groups2 = searchGroups(run2.webResearch?.query === run2.webQuery ? run2.webResearch : void 0, run2, evidence);
+    section.append(...webSourceDetails(groups2, ui));
     if (run2.operations?.length) {
       const unassigned = modelActivity(ui, { runId: run2.id, executionRun: run2, taskLabel: en ? "Other operations" : "Altre operazioni" });
       if (unassigned) section.append(unassigned);
@@ -18356,11 +18542,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       frame.append(tools, pre);
     }
   }
-  function webSourceDetails(research, ui) {
-    if (!research) return;
+  function webSourceDetails(groups2, ui) {
+    const visible = groups2.filter(({ research }) => isNativeWebProvider(research.provider) || research.summary?.trim() || research.sources.some((source) => publicWebUrl(source.url)));
+    return visible.map(({ key, research }, index) => {
+      const panel = webSourcePanel(research, ui, index + 1, visible.length);
+      panel.dataset.traceKey = "web-sources-" + key;
+      return panel;
+    });
+  }
+  function webSourcePanel(research, ui, position, total) {
+    const en = ui.document.documentElement.lang === "en";
     const textBlock = (text, className = "") => {
       const block = ui.el("div", ("web-result-text " + className).trim());
-      block.append(renderWebMarkdown(ui.document, text));
+      block.append(spaceWebLinks(renderWebMarkdown(ui.document, text)));
       addCodeCopy(block, ui);
       return block;
     };
@@ -18374,22 +18568,32 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       link.rel = "noopener noreferrer";
       const method = source.document?.method === "pdf" ? "PDF" : source.document?.method === "javascript" ? "JavaScript" : void 0;
       const origin = source.retrieval === "page" ? url.hostname + " \xB7 " + ui.t("Pagina consultata") + (method ? " \xB7 " + method : "") + (source.document?.settled === false ? " \xB7 " + ui.t("Pagina ancora in caricamento") : "") : url.hostname;
-      item.append(link, ui.el("small", "web-source-origin", origin));
+      item.append(link, " ", ui.el("small", "web-source-origin", origin));
       if (source.excerpt?.trim()) item.append(textBlock(source.excerpt, "web-source-excerpt"));
       list.append(item);
     }
-    if (!list.childElementCount && !isNativeWebProvider(research.provider) && !research.summary?.trim()) return;
     const panel = ui.el("details", "turn-trace message-web-sources");
-    panel.dataset.traceKey = "web-sources";
-    const summary = ui.el("summary", "", list.childElementCount ? ui.t`Risultati della ricerca web · ${list.childElementCount}` : ui.t("Ricerca sul web"));
-    summary.append(ui.el("span", "web-source-provider", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider));
-    panel.append(summary);
+    const summary = ui.el("summary");
+    const count3 = list.childElementCount;
+    const unit = en ? count3 === 1 ? "source" : "sources" : count3 === 1 ? "fonte" : "fonti";
+    const label3 = total > 1 ? (en ? `Search ${position} of ${total}` : `Ricerca ${position} di ${total}`) + " \xB7 " + count3 : count3 ? ui.t`Risultati della ricerca web · ${count3}` : ui.t("Ricerca sul web") + " \xB7 0";
+    const overview = ui.el("span", "web-source-overview");
+    overview.append(
+      ui.el("span", "web-source-title", label3 + " " + unit),
+      " ",
+      ui.el("span", "web-source-provider", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider)
+    );
     const observed = ui.el("time", "", ui.time(research.observedAt));
     observed.dateTime = research.observedAt;
-    const metadata = ui.el("div", "web-source-heading");
-    if (research.query) metadata.append(ui.el("span", "web-source-query", research.query));
+    const metadata = ui.el("span", "web-source-heading");
+    if (research.query) {
+      const query = ui.el("span", "web-source-query", research.query);
+      query.dir = "auto";
+      metadata.append(query, " ");
+    }
     metadata.append(observed);
-    panel.append(metadata);
+    summary.append(overview, " ", metadata);
+    panel.append(summary);
     if (research.summary?.trim()) {
       const report = ui.el("div", "web-provider-summary");
       report.append(ui.el("div", "web-results-label", ui.t("Sintesi della ricerca del provider")), textBlock(research.summary));
@@ -18397,7 +18601,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     if (list.childElementCount) {
       list.setAttribute("aria-label", ui.t("Fonti web"));
-      if (research.summary?.trim()) panel.append(ui.el("div", "web-results-label", ui.t("Fonti web")));
+      panel.append(ui.el("div", "web-results-label", ui.t("Fonti web")));
       panel.append(list);
     } else panel.append(ui.el("p", "web-source-excerpt", ui.t("Il provider ha completato la ricerca senza restituire collegamenti.")));
     return panel;
@@ -24873,11 +25077,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.view === "knowledge") this.renderPage();
       }
       if ((event.type === "telemetry" || event.type === "routing.updated") && this.data && event.data) {
-        const observation = event.data;
-        if (Array.isArray(observation.telemetry)) this.data.telemetry = observation.telemetry;
-        if (Array.isArray(observation.routeAvailability)) this.data.routeAvailability = observation.routeAvailability;
-        if (Array.isArray(observation.providerLoads)) this.data.providerLoads = observation.providerLoads;
-        if (observation.resourceUsage && typeof observation.resourceUsage === "object" && !Array.isArray(observation.resourceUsage)) this.data.resourceUsage = observation.resourceUsage;
+        const observation2 = event.data;
+        if (Array.isArray(observation2.telemetry)) this.data.telemetry = observation2.telemetry;
+        if (Array.isArray(observation2.routeAvailability)) this.data.routeAvailability = observation2.routeAvailability;
+        if (Array.isArray(observation2.providerLoads)) this.data.providerLoads = observation2.providerLoads;
+        if (observation2.resourceUsage && typeof observation2.resourceUsage === "object" && !Array.isArray(observation2.resourceUsage)) this.data.resourceUsage = observation2.resourceUsage;
         if (event.type === "telemetry") {
           this.recordTelemetry();
           if (this.view === "infrastructure") this.renderPage();
@@ -26809,7 +27013,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.historicRuns.set(run2.id, run2);
       if (!this.data.runs.some((item) => item.id === run2.id)) this.data.runs.push(run2);
       this.renderMessages();
-      if (run2.operations?.some((op) => ["write", "native", "command"].includes(op.kind) && op.state === "succeeded" && !op.fileChanges))
+      if (run2.webQuery && run2.errorCode !== "WORKSPACE_READ_REVOKED" || run2.operations?.some((op) => ["write", "native", "command"].includes(op.kind) && op.state === "succeeded" && !op.fileChanges))
         await this.loadEvidence(run2.id);
       if (stillSelected()) this.renderMessages();
     }

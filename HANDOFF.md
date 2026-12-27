@@ -1,4 +1,10 @@
-# YED1Z Control Room 1.0.0-rc.11 team handoff
+# YED1Z Control Room 1.0.0-rc.12 team handoff
+
+## Web search and Explorer uploads, 27 December 2026
+
+The [RC12 checks](release/evidence/yed1z-search-uploads-2026-12-27/validation.json) cover source `9e83e262eb5f` and runtime `6b1e2f38c4f8`. Expand each numbered search to read its summary and sources. Page reads update their original search. Adjacent citations have separate clickable labels.
+
+Check the highlighted destination in YED1Z Explorer. A drop on a file in the tree selects its containing folder. The upload bar shows the current file, local reading and the wait for write confirmation. Check the destination before retrying an unconfirmed file. The editor upload command still requires a trusted workspace. RC12 retains the RC11 SSH runner, generation and journals.
 
 ## Adaptive progress display, 27 December 2026
 

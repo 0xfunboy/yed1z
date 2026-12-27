@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "version": "1.0.0-rc.11",
+  "version": "1.0.0-rc.12",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
   "inputVersion": "1.0.0-rc.6",
@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T19:51:09.210+00:00",
-  "revision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
-  "qualificationRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
-  "sourceRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
-  "sourceTree": "1b8a1bd529e927c94efa39fb9f05d185d2acfa43",
+  "generatedAt": "2026-12-27T21:29:31.708+00:00",
+  "revision": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
+  "qualificationRevision": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
+  "sourceRevision": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
+  "sourceTree": "ad91254bfb5bf8c5ee458557f4403a645f5ca7cb",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
+  "runtimeArtifactDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
-  "vsix": "artifacts/yed1z-1.0.0-rc.11.vsix",
-  "vsixSha256": "92e36ac3f294ee412201a57f6c49c6cce0c7cdbb51420eda855ef5403995a6b2",
-  "vsixBytes": 2099773,
+  "vsix": "artifacts/yed1z-1.0.0-rc.12.vsix",
+  "vsixSha256": "7df679a4360066927d8058e1aa7a14202cda11a715548dd1f9f1bdb7235f4370",
+  "vsixBytes": 2103870,
   "validation": {
     "tests": {
-      "tests": 2704,
-      "pass": 2704,
+      "tests": 2716,
+      "pass": 2716,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-progress-2026-12-27/validation.json"
+    "detail": "release/evidence/yed1z-search-uploads-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
-    "previousLiveDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
+    "previousLiveDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+    "head": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-progress-2026-12-27/validation.json"
+    "release/evidence/yed1z-search-uploads-2026-12-27/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-progress-2026-12-27",
-  "operationalIncrement": "Group public progress into readable paragraphs and visible lists in the web app and VS Code",
+  "evidenceDirectory": "release/evidence/yed1z-search-uploads-2026-12-27",
+  "operationalIncrement": "Separate recorded web searches and show the destination and upload progress in Explorer",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-progress-2026-12-27/validation.json",
+  "verification": "release/evidence/yed1z-search-uploads-2026-12-27/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
-    "vsixSha256": "e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011",
-    "evidence": "release/evidence/yed1z-conversation-2026-12-27/validation.json"
+    "sourceRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+    "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
+    "vsixSha256": "92e36ac3f294ee412201a57f6c49c6cce0c7cdbb51420eda855ef5403995a6b2",
+    "evidence": "release/evidence/yed1z-progress-2026-12-27/validation.json"
   },
   "limits": [
-    "Formatting applies to public progress in the web app and VS Code. Only the presentation changes. The stored summary and action receipts retain their original content.",
-    "The client preserves the language supplied by the provider. Titles and progress updates can appear in different languages.",
-    "The group of steps and individual tool details remain collapsible. Short headings inside an open step are visible without an extra control."
+    "Individual searches require structured observations from the coordinator. Older messages with one saved search retain that result.",
+    "Upload feedback distinguishes local reading from pending writes. The gateway and editor bridge confirm completed files without reporting network byte percentages.",
+    "Explorer accepts files up to 5 MiB each. Folder uploads are unsupported. Existing files are preserved."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
-    "status": "qualified",
-    "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
-    "commit": "196f62d60384ca07d784a56f543f6c45be0950ab"
+    "sourceCommit": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
+    "status": "local",
+    "runtimeArtifactDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c"
   },
   "ci": {
-    "status": "success",
-    "commit": "196f62d60384ca07d784a56f543f6c45be0950ab",
-    "observedAt": "2026-12-27T20:02:03+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52162528606"
+    "status": "not-run"
   },
-  "qualificationScope": "adaptive-public-progress",
+  "qualificationScope": "web-search-and-explorer-uploads",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

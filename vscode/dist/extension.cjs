@@ -9565,57 +9565,154 @@ async function desktopUpload(root, relative, name, content, current, settings, e
 var vscode9 = __toESM(require("vscode"), 1);
 var import_node_crypto21 = require("node:crypto");
 var import_node_path32 = __toESM(require("node:path"), 1);
-function picker(bridge, en, limit) {
+
+// vscode/src/upload-picker.ts
+function uploadPicker(bridge, en, limit, hasFiles, extract) {
   const input = document.querySelector("input");
   const zone = document.querySelector("main");
   const button = document.querySelector("button");
   const list = document.querySelector("ul");
+  const status = document.getElementById("upload-status");
+  const progress = document.querySelector("progress");
+  const text = (it, english) => en ? english : it;
+  const uncertain = text("Caricamento non confermato. Controlla la cartella.", "Upload not confirmed. Check the folder.");
+  let sequence = 0;
   let waiting;
-  window.addEventListener("message", (event) => waiting?.(event.data));
-  async function send(files) {
-    if (button.disabled || !files.length) return;
-    button.disabled = true;
-    for (const file of files) {
-      const row = list.appendChild(document.createElement("li"));
-      row.textContent = file.name + " \u2026";
+  window.addEventListener("message", (event) => {
+    if (event.data?.id === sequence && typeof event.data?.ok === "boolean") waiting?.(event.data);
+  });
+  function write(file, content) {
+    const id = ++sequence;
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => resolve({ id, ok: false, error: uncertain }), 12e4);
+      waiting = (reply) => {
+        window.clearTimeout(timer);
+        resolve(reply);
+      };
       try {
-        if (file.size > limit) throw Error(en ? "Over 5 MiB" : "Supera 5 MiB");
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        let content = "";
-        for (let offset = 0; offset < bytes.length; offset += 32768)
-          content += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
-        const reply = await new Promise((resolve) => {
-          waiting = resolve;
-          bridge.postMessage({ name: file.name, content: btoa(content) });
-        });
-        if (!reply.ok) throw Error(reply.error);
-        row.textContent = file.name + " \xB7 " + (en ? "Uploaded" : "Caricato") + " \xB7 " + reply.bytes + " B";
+        bridge.postMessage({ id, name: file.name, content });
+      } catch (error) {
+        window.clearTimeout(timer);
+        reject(error);
+      }
+    });
+  }
+  function read(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) progress.value = event.loaded / event.total;
+      };
+      reader.onerror = reader.onabort = () => reject(Error(text("Lettura non riuscita", "Read failed")));
+      reader.onload = () => {
+        const content = String(reader.result).split(",")[1];
+        if (content?.length !== 4 * Math.ceil(file.size / 3)) reject(Error(text("Lettura non riuscita", "Read failed")));
+        else resolve(content);
+      };
+      reader.readAsDataURL(file.slice());
+    });
+  }
+  async function send(files) {
+    if (button.disabled) return;
+    progress.hidden = true;
+    list.replaceChildren();
+    status.classList.remove("error");
+    if (!files?.length) {
+      status.classList.add("error");
+      status.textContent = text("Trascina solo file leggibili, senza cartelle.", "Drop readable files only, without folders.");
+      return;
+    }
+    button.disabled = true;
+    let confirmed = 0;
+    let unconfirmed = false;
+    for (const [index, file] of files.entries()) {
+      const row = list.appendChild(document.createElement("li"));
+      const label = index + 1 + "/" + files.length + " \xB7 " + file.name;
+      row.textContent = file.name + " \u2026";
+      progress.hidden = false;
+      progress.max = 1;
+      progress.value = 0;
+      status.textContent = text("Lettura", "Reading") + " " + label;
+      try {
+        if (file.size > limit) throw Error(text("Supera 5 MiB", "Over 5 MiB"));
+        const content = await read(file);
+        progress.removeAttribute("value");
+        status.textContent = text("Caricamento", "Uploading") + " " + label + " \xB7 " + text("Attendo conferma", "Awaiting confirmation");
+        unconfirmed = true;
+        const reply = await write(file, content);
+        if (reply.conflict) unconfirmed = false;
+        if (!reply.ok || reply.bytes !== file.size) throw Error(reply.error || uncertain);
+        unconfirmed = false;
+        confirmed++;
+        row.textContent = file.name + " \xB7 " + text("Caricato", "Uploaded") + " \xB7 " + reply.bytes + " B";
       } catch (e) {
         row.className = "error";
-        row.textContent = file.name + " \xB7 " + (e instanceof Error ? e.message : en ? "Failed" : "Errore");
+        row.textContent = file.name + " \xB7 " + (e instanceof Error ? e.message : text("Errore", "Failed"));
+        if (unconfirmed) break;
       } finally {
         waiting = void 0;
       }
     }
+    progress.max = files.length;
+    progress.value = confirmed;
+    status.classList.toggle("error", confirmed < files.length);
+    status.textContent = text("File caricati ", "Files uploaded ") + confirmed + "/" + files.length + (unconfirmed ? " \xB7 " + uncertain : "");
     button.disabled = false;
   }
   button.onclick = () => input.click();
   input.onchange = () => {
-    void send(Array.from(input.files || []));
+    const files = Array.from(input.files || []);
     input.value = "";
+    if (files.length) void send(files);
   };
-  window.ondragover = (event) => {
+  function over(event) {
+    if (!hasFiles(event.dataTransfer)) return;
     event.preventDefault();
+    event.stopPropagation();
     if (event.dataTransfer) event.dataTransfer.dropEffect = button.disabled ? "none" : "copy";
     zone.classList.toggle("over", !button.disabled);
-  };
-  window.ondragleave = () => zone.classList.remove("over");
-  window.ondrop = (event) => {
-    event.preventDefault();
+  }
+  window.addEventListener("dragenter", over, true);
+  window.addEventListener("dragover", over, true);
+  window.addEventListener("dragleave", (event) => {
+    if (!event.relatedTarget) zone.classList.remove("over");
+  }, true);
+  window.addEventListener("drop", (event) => {
     zone.classList.remove("over");
-    void send(Array.from(event.dataTransfer?.files || []));
-  };
+    if (!event.dataTransfer || !hasFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void send(extract(event.dataTransfer));
+  }, true);
 }
+
+// web/workbench/file-drop.ts
+function hasDraggedFiles(data) {
+  return !!data && (!!data.files?.length || Array.from(data.types ?? []).some((type) => /^(?:files|application\/x-moz-file)$/i.test(type)) || Array.from(data.items ?? []).some((item) => item.kind === "file"));
+}
+function droppedFiles(data) {
+  const items = Array.from(data.items ?? []).filter((item) => item.kind === "file");
+  const files = Array.from(data.files ?? []);
+  try {
+    for (const item of items) {
+      if (item.webkitGetAsEntry?.()?.isDirectory) return;
+    }
+    if (files.length < items.length) {
+      files.length = 0;
+      for (const item of items) {
+        const file = item.getAsFile?.();
+        if (!file) return;
+        files.push(file);
+      }
+    }
+  } catch {
+    return;
+  }
+  if (!files.length || files.some((file) => file.webkitRelativePath)) return;
+  return files;
+}
+
+// vscode/src/explorer-upload.ts
 async function openUploadPanel(uri, client) {
   const en = !vscode9.env.language.startsWith("it");
   const text = (italian, english) => en ? english : italian;
@@ -9647,18 +9744,21 @@ async function openUploadPanel(uri, client) {
     closed = true;
   });
   panel.webview.onDidReceiveMessage(async (message) => {
-    if (!message || writing || closed) return;
+    if (!Number.isSafeInteger(message?.id) || writing || closed) return;
     writing = true;
+    let reply;
     try {
       if (!current() || await account() !== operator) throw Error(text("Destinazione cambiata.", "Destination changed."));
       const result2 = await desktopUpload(root, relative, message.name, message.content, current, guardSettings, directory.identity);
-      await panel.webview.postMessage({ ok: true, bytes: result2.bytes });
+      reply = { id: message.id, ok: true, bytes: result2.bytes };
     } catch (error) {
-      const problem = error instanceof AppError && error.code === "FILE_EXISTS" ? text("Il file esiste gi\xE0. Scegli un altro nome.", "The file already exists. Choose a different name.") : text("Caricamento non confermato. Controlla la cartella.", "Upload not confirmed. Check the folder.");
-      if (!closed) await panel.webview.postMessage({ ok: false, error: problem });
+      const conflict2 = error instanceof AppError && error.code === "FILE_EXISTS";
+      const problem = conflict2 ? text("Il file esiste gi\xE0. Scegli un altro nome.", "The file already exists. Choose a different name.") : text("Caricamento non confermato. Controlla la cartella.", "Upload not confirmed. Check the folder.");
+      reply = { id: message.id, ok: false, error: problem, conflict: conflict2 };
     } finally {
       writing = false;
     }
+    if (!closed) await panel.webview.postMessage(reply);
   });
   const nonce = (0, import_node_crypto21.randomBytes)(18).toString("hex");
   const location = directory.parent.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -9674,12 +9774,15 @@ p {color:var(--vscode-descriptionForeground)}
 button {cursor:pointer;border:none;border-radius:4px;padding:8px 18px;font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
 button:hover {background:var(--vscode-button-hoverBackground)}
 button:disabled {opacity:.6}
+#upload-status {margin:14px 0 6px;overflow-wrap:anywhere}
+progress {accent-color:var(--vscode-progressBar-background);width:100%;height:8px}
 ul {padding:0;list-style:none}li {padding:7px 0;overflow-wrap:anywhere}.error {color:var(--vscode-errorForeground)}
 </style></head><body><h1>${title}</h1><code>${location}</code>
 <main><strong>${text("Trascina qui i file", "Drop files here")}</strong>
 <p>${text("Fino a 5 MiB per file. I file esistenti vengono conservati.", "Up to 5 MiB per file. Existing files are kept.")}</p>
 <button type="button">${text("Scegli un file", "Choose a file")}</button><input type="file" hidden></main>
-<ul aria-live="polite"></ul><script nonce="${nonce}">(${picker.toString()})(acquireVsCodeApi(),${en},${MAX_EXPLORER_UPLOAD_BYTES})</script></body></html>`;
+<div id="upload-status" role="status" aria-atomic="true"></div>
+<progress aria-labelledby="upload-status" hidden></progress><ul></ul><script nonce="${nonce}">(${uploadPicker.toString()})(acquireVsCodeApi(),${en},${MAX_EXPLORER_UPLOAD_BYTES},${hasDraggedFiles.toString()},${droppedFiles.toString()})</script></body></html>`;
 }
 
 // vscode/src/desktop-git.ts

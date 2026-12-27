@@ -55,7 +55,7 @@ function bindAntigravityProfile(connection, location) {
 // package.json
 var package_default = {
   name: "yed1z-command",
-  version: "1.0.0-rc.11",
+  version: "1.0.0-rc.12",
   private: true,
   type: "module",
   description: "Distributed agent control room: one coordinator, many inference and execution nodes",
