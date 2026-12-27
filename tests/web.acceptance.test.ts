@@ -1044,10 +1044,10 @@ test('la cronologia lunga carica progressivamente i messaggi senza alterare il c
   const { root, buttonText } = await setup(t, api);
   assert.equal(root.querySelectorAll('.message').length, 10); assert.equal(root.querySelector('[data-message-id="long-0"]'), null);
   for (let count = 20; count <= 90; count += 10) {
-    buttonText('Mostra 10 messaggi precedenti').click();
+    buttonText('Carica i 10 messaggi precedenti').click();
     assert.equal(root.querySelectorAll('.message').length, count);
   }
-  buttonText('Mostra 5 messaggi precedenti').click(); assert.equal(root.querySelectorAll('.message').length, 95);
+  buttonText('Carica i 5 messaggi precedenti').click(); assert.equal(root.querySelectorAll('.message').length, 95);
   assert.equal(api.state.conversations[0]!.messages.length, 95);
 });
 
