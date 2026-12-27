@@ -1,0 +1,42 @@
+{
+  "checkedAt": "2026-12-27T19:52:17.077604+00:00",
+  "releaseCommit": "196f62d60384ca07d784a56f543f6c45be0950ab",
+  "sourceRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+  "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
+  "vsix": "artifacts/yed1z-1.0.0-rc.11.vsix",
+  "vsixSha256": "92e36ac3f294ee412201a57f6c49c6cce0c7cdbb51420eda855ef5403995a6b2",
+  "vsixBytes": 2099773,
+  "extensionId": "funboy.haloforge",
+  "version": "1.0.0-rc.11",
+  "delivery": {
+    "targets": 5,
+    "alreadyMatched": 0,
+    "installedByVSCodeServer": 5,
+    "rollbackCopiesVerified": 5,
+    "verifiedAfterInstall": 5,
+    "matchingGatewayResponses": 5,
+    "unrelatedRegistrationsCompared": 5,
+    "emptyRetirementMapsRepaired": 0,
+    "receiptsReconciledAfterCli": 0,
+    "additionalEarlierCopiesRetired": 3
+  },
+  "checks": [
+    "The downloaded VSIX matched the qualified release artifact byte for byte.",
+    "Each server registered exactly one copy. Its 29 packaged files and VSIX manifest matched. Only editor-generated __metadata was removed before comparing canonical package.json content.",
+    "The previous files, registration and qualified rollback VSIX were copied and verified for each of the 5 installations.",
+    "The CLI listed the expected version. Every host retained the extension pin, unrelated registrations and unrelated retirement flags.",
+    "Each server reached a healthy gateway with the expected runtime digest during delivery and final verification.",
+    "New retirement flags for earlier YED1Z copies matched their installed package identities."
+  ],
+  "limits": [
+    "The checks cover the remote installations and gateway reachability. They do not prove activation inside an individual desktop window."
+  ],
+  "focusedTestRerun": {
+    "tests": 496,
+    "pass": 496,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  }
+}

@@ -6,6 +6,8 @@ The [RC11 checks](release/evidence/yed1z-progress-2026-12-27/validation.json) co
 
 Expand a tool card to inspect its operation and result. The progress view keeps the provider’s original language and preserves the recorded summary. RC11 uses the same SSH runner as RC10. Keep the existing installation, generation and journals.
 
+The [delivery report](release/evidence/yed1z-progress-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/196f62d60384ca07d784a56f543f6c45be0950ab/artifacts/yed1z-1.0.0-rc.11.vsix) has SHA-256 `92e36ac3f294ee412201a57f6c49c6cce0c7cdbb51420eda855ef5403995a6b2`. Reload open editor windows to activate the new version.
+
 ## Chat continuity and file deletion, 27 December 2026
 
 The [RC10 checks](release/evidence/yed1z-conversation-2026-12-27/validation.json) cover source `5bde1e50f90d` and runtime `e0ff193738d9`. The web app and VS Code panel show ten messages at a time. A large message may split a page across several reads. Progress keeps public sentences and actions visible. Expand **Model headings** to review short titles.
