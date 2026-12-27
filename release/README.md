@@ -19,6 +19,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 
 | Verification record | Scope |
 |---|---|
+| [RC12 extension delivery](evidence/yed1z-search-uploads-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Web search and Explorer uploads](evidence/yed1z-search-uploads-2026-12-27/validation.json) | Search panels, citation spacing, drop destinations and upload feedback in the browser and VS Code. |
 | [RC11 extension delivery](evidence/yed1z-progress-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Adaptive progress display](evidence/yed1z-progress-2026-12-27/validation.json) | Public headings, narrative paragraphs and action details in the browser and VS Code. |

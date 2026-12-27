@@ -6,6 +6,8 @@ The [RC12 checks](release/evidence/yed1z-search-uploads-2026-12-27/validation.js
 
 Check the highlighted destination in YED1Z Explorer. A drop on a file in the tree selects its containing folder. The upload bar shows the current file, local reading and the wait for write confirmation. Check the destination before retrying an unconfirmed file. The editor upload command still requires a trusted workspace. RC12 retains the RC11 SSH runner, generation and journals.
 
+The [delivery report](release/evidence/yed1z-search-uploads-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/d6922f1e791f3b7ddc7c7d83e2f80bcd89b9ca12/artifacts/yed1z-1.0.0-rc.12.vsix) has SHA-256 `7df679a4360066927d8058e1aa7a14202cda11a715548dd1f9f1bdb7235f4370`. Reload open editor windows to activate the new version.
+
 ## Adaptive progress display, 27 December 2026
 
 The [RC11 checks](release/evidence/yed1z-progress-2026-12-27/validation.json) cover source `b97a673ca0f7` and runtime `80a8e5915428`. Open the steps in the web app or VS Code to read the public updates in order. One short heading appears as plain text. Two or more consecutive headings form a visible list. Adjacent sentences flow together in paragraphs. The view adapts as updates arrive.
