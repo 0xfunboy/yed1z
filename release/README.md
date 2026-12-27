@@ -1,8 +1,12 @@
-# YED1Z RC13 release verification
+# YED1Z RC14 release verification
 
 This release preserves the `0xfunboy/yed1z` monorepo and its `main` history. It integrates the supplied RC6 package and the fixes identified in the [live audit](../docs/AUDIT-RC6-TEAM.md). The [team handoff](../HANDOFF.md) records the deployment history. The [continuity log](../docs/CONTINUITA-QWEN-2026-12-04.md) covers the December checks of the Strix bridge.
 
 For the current release, follow the `verification` field in the [manifest](manifest.json). Compare the runtime digest in that record with `dist/build.json` and the `artifactDigest` returned by `GET /health`. The manifest also identifies the qualified VSIX and its checksum. Each record in the index applies to the revision it names.
+
+## Turn activity in RC14
+
+The [Italian example](evidence/yed1z-activity-2026-12-27/summary-it.png) shows a synthetic turn with 892 steps. The 881 actions comprise 859 successes and 22 failed attempts. One model note and ten timeline events account for the other 11 steps. The query stays inside the collapsed search panel.
 
 ## Reading progress in RC11
 
@@ -19,6 +23,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 
 | Verification record | Scope |
 |---|---|
+| [Turn activity and evidence](evidence/yed1z-activity-2026-12-27/validation.json) | Step totals, outcome badges, failed attempts, search details and file counts in the browser and VS Code. |
 | [RC13 extension delivery](evidence/yed1z-chat-history-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Chat history and opening position](evidence/yed1z-chat-history-2026-12-27/validation.json) | Initial position, explicit paging, reading anchors and bounded history requests in the browser and VS Code. |
 | [RC12 extension delivery](evidence/yed1z-search-uploads-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
@@ -248,7 +253,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 | `release/SHA256SUMS` | Hash dei file distribuiti, esclusa la lista stessa. |
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
-| [YED1Z for VS Code](../artifacts/yed1z-1.0.0-rc.13.vsix) | Installable extension, ID `funboy.haloforge`. |
+| [YED1Z for VS Code](../artifacts/yed1z-1.0.0-rc.14.vsix) | Installable extension, ID `funboy.haloforge`. |
 | `release/source.bundle` nello ZIP del 2 dicembre | Storia completa di `main` fino alla revisione `07df2e2`. Il commit corrente è su `main`. |
 | `release/changes-from-rc5.patch` nello ZIP del 2 dicembre | Diff binario della revisione `07df2e2` rispetto a `b479a3c`. |
 | `release/evidence/search-and-alignment-2026-12-07/` | Ricerca Qwen4, allineamenti Web e VS Code, continuità dell’API Qwen per Copilot. |

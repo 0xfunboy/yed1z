@@ -38,7 +38,7 @@
     {
       "name": "cli.mjs",
       "bytes": 952664,
-      "sha256": "1235bb826226b2a0dc606664e387fa5a50a88c4560a452615f2215b2ce05635f"
+      "sha256": "63e9661dec78d2800c9fb2bc5fa0cb78a69af2d823ba280d0fca3e4a946e780e"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -63,7 +63,7 @@
     {
       "name": "server.mjs",
       "bytes": 3270525,
-      "sha256": "4488d54156dca6d31e6ed03beda977685f5c285e302b4d0c0f603d366298c0bb"
+      "sha256": "0f398f35e01a672466296301a88ed983f7339784c8e8e221960f64dbd20b75b1"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -88,7 +88,7 @@
     {
       "name": "update-native-runtimes.mjs",
       "bytes": 31081,
-      "sha256": "58480ab07e845aaee022e7f91f6e956426b4eb3cd4fae9fc1e392622ce78a0ce"
+      "sha256": "dfdbcf0839520616454c7f8eb5e1e5e055330f56e29e017a463d56c188335fee"
     },
     {
       "name": "vscode-local-models.json",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 2241617,
-      "sha256": "e6d0c2de2b7d7a4e61cbaac190044ea099e67c727f03568307884c8fec5ecf8c"
+      "bytes": 2244083,
+      "sha256": "19340c9ad2950c85d61212cf65ff520cd183fbe52c5393ded472a575477ff2df"
     },
     {
       "name": "web/cockpit.css",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "ea9cca1546d399425169d523d80f122dca7b85a734200637dd04161ef12babdf"
+      "sha256": "0771a63beabea9cd5b1818ce302fdc6e9cf01b92cb593018a22e0bf962d18caa"
     },
     {
       "name": "web/logo.png",
@@ -207,12 +207,12 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 383139,
-      "sha256": "77673e0377295a6219652c1302602d58f1171cfb4016534288a1e23fd9b280d4"
+      "bytes": 384151,
+      "sha256": "8a4cf444c80cd99f3b147c27bcf813c3f59d5866e15bbbda5b750a0c79a3c018"
     }
   ],
-  "artifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
-  "version": "1.0.0-rc.13",
+  "artifactDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+  "version": "1.0.0-rc.14",
   "node": "v24.18.0",
   "language": "TypeScript",
   "entrypoints": [

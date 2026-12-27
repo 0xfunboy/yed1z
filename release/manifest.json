@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "version": "1.0.0-rc.13",
+  "version": "1.0.0-rc.14",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
   "inputVersion": "1.0.0-rc.6",
@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T22:03:42.987+00:00",
-  "revision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
-  "qualificationRevision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
-  "sourceRevision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
-  "sourceTree": "580b668e556ab8d85ae4ad7a9ba09c1327aa4e4e",
+  "generatedAt": "2026-12-27T22:57:25.036+00:00",
+  "revision": "d367b73d286873453be6d991772bce0e2f29dfbc",
+  "qualificationRevision": "d367b73d286873453be6d991772bce0e2f29dfbc",
+  "sourceRevision": "d367b73d286873453be6d991772bce0e2f29dfbc",
+  "sourceTree": "62fbd1bf0721d40a6165bad90943118aeeaface8",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+  "runtimeArtifactDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
-  "vsix": "artifacts/yed1z-1.0.0-rc.13.vsix",
-  "vsixSha256": "1df62f2e7b9e123ac81191c2158d956152c9749549086b2aa5bf9b7776fd74e2",
-  "vsixBytes": 2104699,
+  "vsix": "artifacts/yed1z-1.0.0-rc.14.vsix",
+  "vsixSha256": "db6d18280d99e3f63fcd80cd691ce72ad13dd8bff9e921866f45a99dc919d887",
+  "vsixBytes": 2105719,
   "validation": {
     "tests": {
-      "tests": 2722,
-      "pass": 2722,
+      "tests": 2728,
+      "pass": 2728,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-chat-history-2026-12-27/validation.json"
+    "detail": "release/evidence/yed1z-activity-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
-    "previousLiveDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "previousLiveDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
+    "head": "d367b73d286873453be6d991772bce0e2f29dfbc",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-chat-history-2026-12-27/validation.json"
+    "release/evidence/yed1z-activity-2026-12-27/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-chat-history-2026-12-27",
-  "operationalIncrement": "Start each chat at its newest message and load earlier messages in explicit pages of ten",
+  "evidenceDirectory": "release/evidence/yed1z-activity-2026-12-27",
+  "operationalIncrement": "Separate turn outcomes from steps and group web search details and file counts",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-chat-history-2026-12-27/validation.json",
+  "verification": "release/evidence/yed1z-activity-2026-12-27/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "9e83e262eb5fdb6124d372c225051c16dcc7cb49",
-    "runtimeArtifactDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
-    "vsixSha256": "7df679a4360066927d8058e1aa7a14202cda11a715548dd1f9f1bdb7235f4370",
-    "evidence": "release/evidence/yed1z-search-uploads-2026-12-27/validation.json"
+    "sourceRevision": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
+    "runtimeArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "vsixSha256": "1df62f2e7b9e123ac81191c2158d956152c9749549086b2aa5bf9b7776fd74e2",
+    "evidence": "release/evidence/yed1z-chat-history-2026-12-27/validation.json"
   },
   "limits": [
-    "Each explicit chat selection starts at the latest message. Navigating to a branch origin still focuses the specified message.",
-    "The ten-message limit applies to the opening view and each request for earlier messages. Newly arriving messages do not displace previously visible messages.",
-    "The one MiB response budget can split a page across several reads. The client requests only the missing messages. Legacy snapshots may already include the full history."
+    "Steps count visible action rows and separate updates. An update may be a model note or a timeline event. Text attached to an action does not add a step.",
+    "Outcome badges depend on recorded evidence. An action can be pending, denied or unresolved. The failed-attempt filter covers identifiable attempts.",
+    "Search queries appear inside expanded search panels. Source counts refer to the individual search."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
-    "status": "qualified",
-    "runtimeArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
-    "commit": "3d0ac61fe8e12ba53506dce75eeb44c5c0697373"
+    "sourceCommit": "d367b73d286873453be6d991772bce0e2f29dfbc",
+    "status": "local",
+    "runtimeArtifactDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301"
   },
   "ci": {
-    "status": "success",
-    "commit": "3d0ac61fe8e12ba53506dce75eeb44c5c0697373",
-    "observedAt": "2026-12-27T22:11:09+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52178309623"
+    "status": "not-run"
   },
-  "qualificationScope": "chat-history-and-opening-position",
+  "qualificationScope": "turn-activity-and-evidence",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

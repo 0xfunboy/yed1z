@@ -1,4 +1,12 @@
-# YED1Z Control Room 1.0.0-rc.13 team handoff
+# YED1Z Control Room 1.0.0-rc.14 team handoff
+
+## Turn activity and evidence, 27 December 2026
+
+The [RC14 checks](release/evidence/yed1z-activity-2026-12-27/validation.json) cover source `d367b73d2868` and runtime `9c22e406916c`. The chat lists steps, web searches and affected files before a separate activity summary directly above the answer. Each step is an action or an update. Updates include standalone model notes and timeline events such as waiting for a model.
+
+The green check counts confirmed successes. Select the amber badge to inspect failed attempts and clear the filter from the step list or the badge. The summary names outcomes such as expired approvals and missing receipts. Each web search shows its source count and provider. Expand it to read the query in a separate box.
+
+RC14 retains the RC13 SSH runner, generation and journals.
 
 ## Chat history and opening position, 27 December 2026
 

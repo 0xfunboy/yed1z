@@ -1,0 +1,750 @@
+{
+  "sourceRevision": "d367b73d286873453be6d991772bce0e2f29dfbc",
+  "sourceTree": "62fbd1bf0721d40a6165bad90943118aeeaface8",
+  "runtimeArtifactDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+  "vsixSha256": "db6d18280d99e3f63fcd80cd691ce72ad13dd8bff9e921866f45a99dc919d887",
+  "vsixBytes": 2105719,
+  "scope": "turn-activity-and-evidence",
+  "qualifiedAt": "2026-12-27T22:57:25.036+00:00",
+  "declaredLimits": [
+    "Steps count visible action rows and separate updates. An update may be a model note or a timeline event. Text attached to an action does not add a step.",
+    "Outcome badges depend on recorded evidence. An action can be pending, denied or unresolved. The failed-attempt filter covers identifiable attempts.",
+    "Search queries appear inside expanded search panels. Source counts refer to the individual search."
+  ],
+  "sourceTests": {
+    "tests": 2728,
+    "pass": 2728,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "smokePassed": true,
+  "vsixPackaged": true,
+  "previousArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+  "changedRuntimeFiles": [
+    "cli.mjs",
+    "server.mjs",
+    "update-native-runtimes.mjs",
+    "web/app.js",
+    "web/index.html",
+    "web/style.css"
+  ],
+  "reproducibleBuild": true,
+  "linkedAndStandaloneDependenciesMatched": true,
+  "syntheticRollback": {
+    "kind": "synthetic-cli-sqlite-restore",
+    "previousArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+    "runtimeArtifactDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+    "historyPreserved": true,
+    "uncertainReceiptPreserved": true,
+    "integrityCheck": "ok"
+  },
+  "retainedRunnerSha256": "e1089c2ea05ad1f473d1b5f5fbc906d1bcb6638a893e875692df51340d24f5b4",
+  "regressionCoverage": [
+    "Reconcile 892 steps with 881 actions and 11 updates, including model notes and status changes.",
+    "Show confirmed successes and failed attempts separately and preserve specific unresolved outcomes.",
+    "Filter failed attempts by keyboard, restore all rows and keep the summary below the file list and above the answer.",
+    "Keep search queries inside their own expandable sections and wrap headers at narrow widths.",
+    "Check chat history paging, search links and Explorer uploads in both clients."
+  ],
+  "clientVerification": {
+    "scope": "Isolated loopback fixtures in Chromium at desktop and mobile viewport widths and a real VS Code desktop webview with the packaged extension. Stored synthetic activity and search evidence cover 892 steps and both single and multiple searches. No external providers or production accounts were used. Only Chromium exercised viewport resizing. The mobile cases used simulated viewport sizes.",
+    "checks": [
+      {
+        "client": "VS Code desktop webview",
+        "version": "1.146.0",
+        "width": 298,
+        "language": "it",
+        "realProviderCalls": 0,
+        "fixtureCalls": 1,
+        "activity": {
+          "actions": 881,
+          "updates": 11,
+          "steps": 892,
+          "successes": 859,
+          "failed": 22,
+          "files": 30,
+          "counts": [
+            "892",
+            "881 azioni",
+            "11 aggiornamenti"
+          ],
+          "success": "859 azioni riuscite",
+          "failures": "22 tentativi falliti",
+          "successColor": [
+            167,
+            199,
+            176
+          ],
+          "failureColor": [
+            214,
+            191,
+            148
+          ],
+          "order": [
+            "model-progress",
+            "message-web-sources",
+            "message-web-sources",
+            "turn-files",
+            "message-operation-summary"
+          ],
+          "standaloneNotes": 1,
+          "timelineEvents": 10,
+          "beforeAnswer": true,
+          "iconsVisible": true,
+          "noOverflow": true,
+          "independentBox": true,
+          "pipes": true,
+          "keyboardFilter": true,
+          "filtered": 22,
+          "allRowsRestored": true
+        },
+        "singleSearch": {
+          "label": "Risultati della ricerca web | 8 fonti | Codex",
+          "sourceCount": 8,
+          "provider": "Codex",
+          "linkedPageRead": true,
+          "collapsedQueryHidden": true,
+          "expandedQueryExact": true,
+          "longTokenWrapped": true
+        },
+        "webSearch": {
+          "independent": true,
+          "keyboard": true,
+          "adjacentLinksSpaced": true,
+          "punctuation": true,
+          "codeAndTables": true,
+          "hiddenUntilOpen": true,
+          "borderedQuery": true,
+          "pipes": true,
+          "sourcesBySearch": [
+            2,
+            1
+          ],
+          "titles": [
+            "Ricerca 1 di 2",
+            "Ricerca 2 di 2"
+          ]
+        },
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "transcript": {
+          "anchorDrift": [
+            0.171875,
+            0
+          ],
+          "buttons": [
+            "Carica i 10 messaggi precedenti",
+            "Carica i 4 messaggi precedenti"
+          ],
+          "earlierRequests": [
+            14,
+            4
+          ],
+          "noAdditionalPrependOnScroll": true,
+          "prependPreserved": true,
+          "topAfterRefresh": true,
+          "lastTenVisible": true,
+          "hiddenAtStartOfHistory": true,
+          "reopenedAtBottom": true
+        },
+        "stepPresentation": {
+          "singleHeadingPlain": true,
+          "visibleHeadings": 4,
+          "mergedProse": true,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true,
+          "noHeadingDisclosure": true,
+          "streamedSummaryTransitions": [
+            1,
+            2,
+            4
+          ],
+          "readPositionPreserved": true,
+          "keyboardAccess": true,
+          "toolFocusPreserved": true
+        },
+        "accessReview": {
+          "grantRecorded": true,
+          "atomicReplacement": true,
+          "turnBoundToReviewedGrant": true,
+          "revoked": true
+        },
+        "upload": {
+          "picker": true,
+          "multiDrop": true,
+          "binary": true,
+          "existingFilePreserved": true,
+          "progress": {
+            "reading": true,
+            "awaitingConfirmation": true,
+            "confirmed": 2
+          }
+        },
+        "assetsMatchInstalledVSIX": true,
+        "realDesktopWebview": true,
+        "explorerButton": true
+      },
+      {
+        "client": "Chromium",
+        "version": "160.0.8195.19",
+        "width": 1380,
+        "language": "it",
+        "realProviderCalls": 0,
+        "fixtureCalls": 1,
+        "activity": {
+          "actions": 881,
+          "updates": 11,
+          "steps": 892,
+          "successes": 859,
+          "failed": 22,
+          "files": 30,
+          "counts": [
+            "892",
+            "881 azioni",
+            "11 aggiornamenti"
+          ],
+          "success": "859 azioni riuscite",
+          "failures": "22 tentativi falliti",
+          "successColor": [
+            167,
+            199,
+            176
+          ],
+          "failureColor": [
+            214,
+            191,
+            148
+          ],
+          "order": [
+            "model-progress",
+            "message-web-sources",
+            "message-web-sources",
+            "turn-files",
+            "message-operation-summary"
+          ],
+          "standaloneNotes": 1,
+          "timelineEvents": 10,
+          "beforeAnswer": true,
+          "iconsVisible": true,
+          "noOverflow": true,
+          "independentBox": true,
+          "pipes": true,
+          "keyboardFilter": true,
+          "filtered": 22,
+          "allRowsRestored": true
+        },
+        "singleSearch": {
+          "label": "Risultati della ricerca web | 8 fonti | Codex",
+          "sourceCount": 8,
+          "provider": "Codex",
+          "linkedPageRead": true,
+          "collapsedQueryHidden": true,
+          "expandedQueryExact": true,
+          "longTokenWrapped": true
+        },
+        "webSearch": {
+          "independent": true,
+          "keyboard": true,
+          "adjacentLinksSpaced": true,
+          "punctuation": true,
+          "codeAndTables": true,
+          "hiddenUntilOpen": true,
+          "borderedQuery": true,
+          "pipes": true,
+          "sourcesBySearch": [
+            2,
+            1
+          ],
+          "titles": [
+            "Ricerca 1 di 2",
+            "Ricerca 2 di 2"
+          ]
+        },
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "transcript": {
+          "anchorDrift": [
+            0.15625,
+            0.25
+          ],
+          "buttons": [
+            "Carica i 10 messaggi precedenti",
+            "Carica i 4 messaggi precedenti"
+          ],
+          "earlierRequests": [
+            14,
+            4,
+            14
+          ],
+          "noAdditionalPrependOnScroll": true,
+          "prependPreserved": true,
+          "topAfterRefresh": true,
+          "lastTenVisible": true,
+          "hiddenAtStartOfHistory": true,
+          "reopenedAtBottom": true,
+          "pinnedAfterResize": true,
+          "sameLinkCount": 10
+        },
+        "stepPresentation": {
+          "singleHeadingPlain": true,
+          "visibleHeadings": 4,
+          "mergedProse": true,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true,
+          "noHeadingDisclosure": true,
+          "streamedSummaryTransitions": [
+            1,
+            2,
+            4
+          ],
+          "readPositionPreserved": true,
+          "keyboardAccess": true,
+          "toolFocusPreserved": true
+        },
+        "accessReview": {
+          "grantRecorded": true,
+          "atomicReplacement": true,
+          "turnBoundToReviewedGrant": true,
+          "revoked": true
+        },
+        "upload": {
+          "picker": true,
+          "multiDrop": true,
+          "binary": true,
+          "existingFilePreserved": true,
+          "progress": true
+        },
+        "bootstrapRecovery": {
+          "injectedStatus": 504,
+          "recoveredStatus": 200,
+          "automatic": true,
+          "noErrorBanner": true,
+          "retainedMessages": 24,
+          "noRepeatedWrites": true
+        },
+        "explorerTrash": {
+          "cancelPreserved": true,
+          "verifiedIdentity": true,
+          "writeCount": 1,
+          "recoveryMatched": true,
+          "removedFromExplorer": true
+        }
+      },
+      {
+        "client": "Chromium",
+        "version": "160.0.8195.19",
+        "width": 375,
+        "language": "en",
+        "realProviderCalls": 0,
+        "fixtureCalls": 1,
+        "activity": {
+          "actions": 881,
+          "updates": 11,
+          "steps": 892,
+          "successes": 859,
+          "failed": 22,
+          "files": 30,
+          "counts": [
+            "892",
+            "881 actions",
+            "11 updates"
+          ],
+          "success": "859 successful actions",
+          "failures": "22 failed attempts",
+          "successColor": [
+            70,
+            109,
+            84
+          ],
+          "failureColor": [
+            128,
+            98,
+            46
+          ],
+          "order": [
+            "model-progress",
+            "message-web-sources",
+            "message-web-sources",
+            "turn-files",
+            "message-operation-summary"
+          ],
+          "standaloneNotes": 1,
+          "timelineEvents": 10,
+          "beforeAnswer": true,
+          "iconsVisible": true,
+          "noOverflow": true,
+          "independentBox": true,
+          "pipes": true,
+          "keyboardFilter": true,
+          "filtered": 22,
+          "allRowsRestored": true
+        },
+        "singleSearch": {
+          "label": "Web search results | 8 sources | Codex",
+          "sourceCount": 8,
+          "provider": "Codex",
+          "linkedPageRead": true,
+          "collapsedQueryHidden": true,
+          "expandedQueryExact": true,
+          "longTokenWrapped": true
+        },
+        "webSearch": {
+          "independent": true,
+          "keyboard": true,
+          "adjacentLinksSpaced": true,
+          "punctuation": true,
+          "codeAndTables": true,
+          "hiddenUntilOpen": true,
+          "borderedQuery": true,
+          "pipes": true,
+          "sourcesBySearch": [
+            2,
+            1
+          ],
+          "titles": [
+            "Search 1 of 2",
+            "Search 2 of 2"
+          ]
+        },
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "transcript": {
+          "anchorDrift": [
+            0.15625,
+            0.46875
+          ],
+          "buttons": [
+            "Load 10 earlier messages",
+            "Load 4 earlier messages"
+          ],
+          "earlierRequests": [
+            14,
+            4,
+            14
+          ],
+          "noAdditionalPrependOnScroll": true,
+          "prependPreserved": true,
+          "topAfterRefresh": true,
+          "lastTenVisible": true,
+          "hiddenAtStartOfHistory": true,
+          "reopenedAtBottom": true,
+          "pinnedAfterResize": true,
+          "sameLinkCount": 10
+        },
+        "stepPresentation": {
+          "singleHeadingPlain": true,
+          "visibleHeadings": 4,
+          "mergedProse": true,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true,
+          "noHeadingDisclosure": true,
+          "streamedSummaryTransitions": [
+            1,
+            2,
+            4
+          ],
+          "readPositionPreserved": true,
+          "keyboardAccess": true,
+          "toolFocusPreserved": true
+        },
+        "accessReview": {
+          "grantRecorded": true,
+          "atomicReplacement": true,
+          "turnBoundToReviewedGrant": true,
+          "revoked": true
+        },
+        "upload": {
+          "picker": true,
+          "multiDrop": true,
+          "binary": true,
+          "existingFilePreserved": true,
+          "progress": true
+        }
+      },
+      {
+        "client": "Chromium",
+        "version": "160.0.8195.19",
+        "width": 1380,
+        "language": "en",
+        "realProviderCalls": 0,
+        "fixtureCalls": 1,
+        "activity": {
+          "actions": 881,
+          "updates": 11,
+          "steps": 892,
+          "successes": 859,
+          "failed": 22,
+          "files": 30,
+          "counts": [
+            "892",
+            "881 actions",
+            "11 updates"
+          ],
+          "success": "859 successful actions",
+          "failures": "22 failed attempts",
+          "successColor": [
+            167,
+            199,
+            176
+          ],
+          "failureColor": [
+            214,
+            191,
+            148
+          ],
+          "order": [
+            "model-progress",
+            "message-web-sources",
+            "message-web-sources",
+            "turn-files",
+            "message-operation-summary"
+          ],
+          "standaloneNotes": 1,
+          "timelineEvents": 10,
+          "beforeAnswer": true,
+          "iconsVisible": true,
+          "noOverflow": true,
+          "independentBox": true,
+          "pipes": true,
+          "keyboardFilter": true,
+          "filtered": 22,
+          "allRowsRestored": true
+        },
+        "singleSearch": {
+          "label": "Web search results | 8 sources | Codex",
+          "sourceCount": 8,
+          "provider": "Codex",
+          "linkedPageRead": true,
+          "collapsedQueryHidden": true,
+          "expandedQueryExact": true,
+          "longTokenWrapped": true
+        },
+        "webSearch": {
+          "independent": true,
+          "keyboard": true,
+          "adjacentLinksSpaced": true,
+          "punctuation": true,
+          "codeAndTables": true,
+          "hiddenUntilOpen": true,
+          "borderedQuery": true,
+          "pipes": true,
+          "sourcesBySearch": [
+            2,
+            1
+          ],
+          "titles": [
+            "Search 1 of 2",
+            "Search 2 of 2"
+          ]
+        },
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "transcript": {
+          "anchorDrift": [
+            0.15625,
+            0.25
+          ],
+          "buttons": [
+            "Load 10 earlier messages",
+            "Load 4 earlier messages"
+          ],
+          "earlierRequests": [
+            14,
+            4,
+            14
+          ],
+          "noAdditionalPrependOnScroll": true,
+          "prependPreserved": true,
+          "topAfterRefresh": true,
+          "lastTenVisible": true,
+          "hiddenAtStartOfHistory": true,
+          "reopenedAtBottom": true,
+          "pinnedAfterResize": true,
+          "sameLinkCount": 10
+        },
+        "stepPresentation": {
+          "singleHeadingPlain": true,
+          "visibleHeadings": 4,
+          "mergedProse": true,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true,
+          "noHeadingDisclosure": true,
+          "streamedSummaryTransitions": [
+            1,
+            2,
+            4
+          ],
+          "readPositionPreserved": true,
+          "keyboardAccess": true,
+          "toolFocusPreserved": true
+        },
+        "accessReview": {
+          "grantRecorded": true,
+          "atomicReplacement": true,
+          "turnBoundToReviewedGrant": true,
+          "revoked": true
+        },
+        "upload": {
+          "picker": true,
+          "multiDrop": true,
+          "binary": true,
+          "existingFilePreserved": true,
+          "progress": true
+        }
+      },
+      {
+        "client": "Chromium",
+        "version": "160.0.8195.19",
+        "width": 375,
+        "language": "it",
+        "realProviderCalls": 0,
+        "fixtureCalls": 1,
+        "activity": {
+          "actions": 881,
+          "updates": 11,
+          "steps": 892,
+          "successes": 859,
+          "failed": 22,
+          "files": 30,
+          "counts": [
+            "892",
+            "881 azioni",
+            "11 aggiornamenti"
+          ],
+          "success": "859 azioni riuscite",
+          "failures": "22 tentativi falliti",
+          "successColor": [
+            70,
+            109,
+            84
+          ],
+          "failureColor": [
+            128,
+            98,
+            46
+          ],
+          "order": [
+            "model-progress",
+            "message-web-sources",
+            "message-web-sources",
+            "turn-files",
+            "message-operation-summary"
+          ],
+          "standaloneNotes": 1,
+          "timelineEvents": 10,
+          "beforeAnswer": true,
+          "iconsVisible": true,
+          "noOverflow": true,
+          "independentBox": true,
+          "pipes": true,
+          "keyboardFilter": true,
+          "filtered": 22,
+          "allRowsRestored": true
+        },
+        "singleSearch": {
+          "label": "Risultati della ricerca web | 8 fonti | Codex",
+          "sourceCount": 8,
+          "provider": "Codex",
+          "linkedPageRead": true,
+          "collapsedQueryHidden": true,
+          "expandedQueryExact": true,
+          "longTokenWrapped": true
+        },
+        "webSearch": {
+          "independent": true,
+          "keyboard": true,
+          "adjacentLinksSpaced": true,
+          "punctuation": true,
+          "codeAndTables": true,
+          "hiddenUntilOpen": true,
+          "borderedQuery": true,
+          "pipes": true,
+          "sourcesBySearch": [
+            2,
+            1
+          ],
+          "titles": [
+            "Ricerca 1 di 2",
+            "Ricerca 2 di 2"
+          ]
+        },
+        "historyPageSizes": [
+          10,
+          20,
+          24
+        ],
+        "transcript": {
+          "anchorDrift": [
+            0.15625,
+            0.46875
+          ],
+          "buttons": [
+            "Carica i 10 messaggi precedenti",
+            "Carica i 4 messaggi precedenti"
+          ],
+          "earlierRequests": [
+            14,
+            4,
+            14
+          ],
+          "noAdditionalPrependOnScroll": true,
+          "prependPreserved": true,
+          "topAfterRefresh": true,
+          "lastTenVisible": true,
+          "hiddenAtStartOfHistory": true,
+          "reopenedAtBottom": true,
+          "pinnedAfterResize": true,
+          "sameLinkCount": 10
+        },
+        "stepPresentation": {
+          "singleHeadingPlain": true,
+          "visibleHeadings": 4,
+          "mergedProse": true,
+          "actionVisible": true,
+          "detailsExpandable": true,
+          "noOverflow": true,
+          "noHeadingDisclosure": true,
+          "streamedSummaryTransitions": [
+            1,
+            2,
+            4
+          ],
+          "readPositionPreserved": true,
+          "keyboardAccess": true,
+          "toolFocusPreserved": true
+        },
+        "accessReview": {
+          "grantRecorded": true,
+          "atomicReplacement": true,
+          "turnBoundToReviewedGrant": true,
+          "revoked": true
+        },
+        "upload": {
+          "picker": true,
+          "multiDrop": true,
+          "binary": true,
+          "existingFilePreserved": true,
+          "progress": true
+        }
+      }
+    ]
+  }
+}

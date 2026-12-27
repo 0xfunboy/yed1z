@@ -1124,6 +1124,7 @@
     const match = operationMatcher(operations);
     const steps = [];
     const failures = /* @__PURE__ */ new Set();
+    const unconfirmed = /* @__PURE__ */ new Set();
     const shown = /* @__PURE__ */ new Set();
     let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
     const expiredIds = /* @__PURE__ */ new Set();
@@ -1133,6 +1134,7 @@
     function observe(status, evidenceId, key, terminal) {
       hasActivity = true;
       const proof = evidenceId ? proofs.get(evidenceId) : void 0;
+      const receipt = evidenceId ?? key;
       if (status === "uncertain") uncertain = true;
       else if (status === "reconciled") reconciled = true;
       else if (status === "awaiting_approval") waiting = true;
@@ -1142,15 +1144,16 @@
       else if (status === "expired") expired = true;
       else if (status === "cancelled") cancelled = true;
       else if (proof?.details?.actionRejected) rejected = true;
-      else if (status === "failed" || proof?.ok === false || terminal?.exitCode !== void 0 && terminal.exitCode !== null && terminal.exitCode !== 0) {
-        failures.add(evidenceId ?? key);
+      else if (status === "failed" || proof?.ok === false || terminal?.interruption || terminal?.exitCode !== void 0 && terminal.exitCode !== null && terminal.exitCode !== 0) {
+        failures.add(receipt);
         return "failed";
       } else if (status === "succeeded" || status === "completed") {
         if (evidenceId || terminal?.exitCode === 0) {
-          recorded.add(evidenceId ?? key);
+          recorded.add(receipt);
           return "recorded";
         } else unreceipted = true;
       } else unreceipted = true;
+      unconfirmed.add(receipt);
     }
     actions.forEach((action, index) => {
       if (action.kind === "status") return;
@@ -1180,6 +1183,7 @@
       hasActivity = true;
     }
     for (const id of failures) recorded.delete(id);
+    for (const id of unconfirmed) recorded.delete(id);
     const timeline = run2?.mode === "chat" ? run2.tasks.at(-1)?.timeline : void 0;
     const attempts = failures.size ? failedAttempts(steps, timeline) : /* @__PURE__ */ new Map();
     const recovered = [...attempts.values()].filter((item) => item.recoveredBy !== void 0).length;
@@ -1198,7 +1202,6 @@
     else if (turnCancelled) parts.push(english ? "Turn cancelled" : "Turno annullato");
     else if (complete && !uncertain) {
       if (run2?.delivery?.status === "partial" || run2?.delivery?.status === "blocked") parts.push(english ? "Turn ended" : "Turno concluso");
-      else if (warnings) parts.push(english ? "Turn completed with warnings" : "Turno completato con avvisi");
       else parts.push(english ? "Turn completed" : "Turno completato");
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? "In progress" : "In corso");
     if (reconciled && !uncertain) parts.push(english ? "Outcome verified" : "Esito verificato");
@@ -1215,13 +1218,13 @@
     if (waiting) parts.push(english ? "Awaiting approval" : "In attesa di approvazione");
     if (running && !waiting) parts.push(english ? "Action in progress" : "Azione in corso");
     if (queued && !running && !waiting) parts.push(english ? "Action queued" : "Azione in attesa");
-    if (recorded.size && attempts.size) parts.push(english ? `${recorded.size} successful ${recorded.size === 1 ? "action" : "actions"}` : `${recorded.size} ${recorded.size === 1 ? "azione riuscita" : "azioni riuscite"}`);
-    else if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? "action" : "actions"} with receipts` : `${recorded.size} ${recorded.size === 1 ? "azione con ricevuta" : "azioni con ricevuta"}`);
+    const successLabel = !recorded.size ? void 0 : english ? `${recorded.size} successful ${recorded.size === 1 ? "action" : "actions"}` : `${recorded.size} ${recorded.size === 1 ? "azione riuscita" : "azioni riuscite"}`;
     if (unreceipted) parts.push(english ? "Activity without a receipt" : "Attivit\xE0 senza ricevuta");
     const unavailable = !run2 && message.actions === void 0;
     if (!hasActivity) parts.push(unavailable ? english ? "Turn activity not loaded" : "Attivit\xE0 del turno non caricata" : message.status === "streaming" ? english ? "No tools executed yet" : "Nessuno strumento eseguito finora" : english ? "No tools executed" : "Nessuno strumento eseguito");
     return {
-      text: parts.join(" \xB7 "),
+      text: parts.join(" | "),
+      successLabel,
       hasActivity,
       attempts,
       recovered,
@@ -3685,7 +3688,6 @@
     "Ricerca sul web\u2026": "Searching the web\u2026",
     "Ricerca sul web": "Web search",
     "Lettura della fonte web": "Read web source",
-    "Risultati della ricerca web \xB7 {0}": "Web search results \xB7 {0}",
     "Sintesi della ricerca del provider": "Provider search summary",
     "Il provider ha completato la ricerca senza restituire collegamenti.": "The provider completed the search without returning links.",
     "Attivit\xE0 degli strumenti \xB7 {0}": "Tool activity \xB7 {0}",
@@ -4380,16 +4382,38 @@
   }
 
   // web/chat/activity-filter.ts
+  function showSteps(panel) {
+    const heading = panel.querySelector(":scope > summary");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }
   function filterSteps(panel, button, pressed) {
     button.setAttribute("aria-pressed", String(pressed));
     button.title = pressed ? button.dataset.all : button.dataset.filter;
+    button.setAttribute("aria-label", pressed ? button.title : button.querySelector(".attempt-count").textContent);
     for (const step of panel.querySelectorAll(":scope > .trace-summary > .progress-item")) {
       step.hidden = pressed && !step.dataset.attempt;
       if (step.hidden) {
         for (const video of step.querySelectorAll("video")) if (!video.paused) video.pause();
       }
     }
-    if (pressed) panel.open = true;
+    const reset = panel.querySelector(":scope > .activity-show-all");
+    if (!pressed) {
+      reset?.remove();
+      return;
+    }
+    panel.open = true;
+    if (!reset) {
+      const clear = panel.ownerDocument.createElement("button");
+      clear.type = "button";
+      clear.className = "message-footer-action activity-show-all";
+      clear.textContent = button.dataset.all;
+      clear.addEventListener("click", () => {
+        filterSteps(panel, button, false);
+        showSteps(panel);
+      });
+      panel.querySelector(":scope > summary")?.after(clear);
+    }
   }
   function failureFilter(ui, panel, observed) {
     const en = ui.document.documentElement.lang === "en";
@@ -4397,14 +4421,15 @@
     const { recovered } = observed;
     const failed = en ? `${count3} failed ${count3 === 1 ? "attempt" : "attempts"}` : `${count3} ${count3 === 1 ? "tentativo fallito" : "tentativi falliti"}`;
     const recoveredText = en ? `${recovered} recovered` : `${recovered} ${recovered === 1 ? "recuperato" : "recuperati"}`;
+    const countLabel = recovered ? failed + " | " + recoveredText : failed;
     const title = en ? "Show only failed attempts" : "Mostra solo i tentativi falliti";
     const all = en ? "Show all steps" : "Mostra tutti i passaggi";
-    const button = ui.button("", () => filterSteps(panel, button, button.getAttribute("aria-pressed") !== "true"), {
-      className: "message-footer-action activity-failures",
-      icon: "sliders",
-      title
-    });
-    button.append(ui.el("span", "attempt-count", recovered ? failed + " \xB7 " + recoveredText : failed), ui.el("span", "attempt-all", all));
+    const button = ui.button("", () => {
+      filterSteps(panel, button, button.getAttribute("aria-pressed") !== "true");
+      showSteps(panel);
+    }, { className: "message-footer-action activity-failures", icon: "sliders", title });
+    button.append(ui.el("span", "attempt-count", countLabel), ui.el("span", "attempt-all", all));
+    button.setAttribute("aria-label", countLabel);
     button.dataset.all = all;
     button.dataset.filter = title;
     button.setAttribute("aria-pressed", "false");
@@ -4434,7 +4459,10 @@
     const button = replacement.querySelector(".activity-failures");
     const panel = replacement.querySelector("details.model-progress");
     if (button && panel?.open && old?.getAttribute("aria-pressed") === "true") filterSteps(panel, button, true);
-    if (old && old === current2.ownerDocument.activeElement) return button;
+    const focused = current2.ownerDocument.activeElement;
+    if (old && old === focused) return button;
+    if (focused?.matches(".activity-show-all") && current2.contains(focused))
+      return panel?.querySelector(":scope > .activity-show-all");
   }
 
   // src/shared/attachment-formats.ts
@@ -8318,7 +8346,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Solo un amministratore pu\xF2 richiedere il riavvio di un servizio abilitato su un server SSH. La chat deve consentire azioni. Se l\u2019alias \xE8 gateway, invia \xABriavvia servizio gateway\xBB come messaggio a s\xE9.", "Only an administrator can request a restart for an eligible service on an SSH server. The chat must allow actions. If the alias is gateway, send \u201Crestart service gateway\u201D as a separate message."),
         c("In Manuale verifica server e servizio prima di approvare. In Automatica il riavvio pu\xF2 partire senza conferma solo se il servizio lo consente e il turno autorizza i comandi.", "In Manual mode, check the server and service before approving. In Automatic mode, a restart can proceed without confirmation only if the service allows it and the turn permits commands.")
       ],
-      check: c("In Attivit\xE0 \u2192 Passaggi apri ogni controllo per vedere i dati disponibili. Se l\u2019esito di un riavvio \xE8 incerto, verifica lo stato del servizio prima di riprovare.", "Open each check in Activity \u2192 Steps to see the available data. If a restart has an uncertain outcome, check the service status before trying again.")
+      check: c("In Passaggi apri ogni controllo per vedere i dati disponibili. Se l\u2019esito di un riavvio \xE8 incerto, verifica lo stato del servizio prima di riprovare.", "Open each check in Steps to see the available data. If a restart has an uncertain outcome, check the service status before trying again.")
     },
     {
       id: "terminal",
@@ -8337,9 +8365,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Su Questo PC la chat pu\xF2 eseguire comandi locali. In Manuale conferma ogni comando nativo in chat e in VS Code. Per automatizzare i comandi ordinari scegli Approvazioni \u2192 Automatica. Leggi l\u2019avviso e premi Attiva. In Automatica, i comandi riconosciuti come installazioni di sistema richiedono conferma. I processi nativi possono usare la rete e accedere ai file fuori dalla cartella con i tuoi permessi.", "On This PC, chat can run local commands. In Manual mode, confirm each native command in chat and in VS Code. To automate ordinary commands, choose Approvals \u2192 Automatic, read the warning and choose Enable. In Automatic mode, recognized system installers still require approval. Native processes can access the network and files outside the folder with your permissions."),
         c("VS Code ricorda la scelta per te su questo dispositivo, per questa chat e cartella, finch\xE9 non torni a Manuale. Lascia VS Code aperto e connesso. Ogni invio automatico riceve un\u2019autorizzazione distinta. Se modifichi un messaggio in coda, la sua autorizzazione decade.", "VS Code remembers your choice on this device for this chat and folder until you switch back to Manual. Keep VS Code open and connected. Each message you send in Automatic mode gets a separate authorization. Editing a queued message revokes its authorization."),
         c("Su Questo PC il filtro aggiuntivo per le cartelle di sistema \xE8 disattivato di default. Puoi attivarlo nelle impostazioni di VS Code con yed1z.enableFolderGuard. Il filtro si attiva anche se aggiungi percorsi a yed1z.protectedFolders o richiedi comandi isolati con yed1z.requireIsolatedCommands. Queste scelte restano valide dopo l\u2019aggiornamento.", "On This PC the additional system folder filter is off by default. You can enable it in VS Code settings with yed1z.enableFolderGuard. Adding paths to yed1z.protectedFolders or requiring isolated commands with yed1z.requireIsolatedCommands also turns it on. These choices survive updates."),
-        c("Il filtro attivo controlla modifiche, cestino e comandi distruttivi riconoscibili in Manuale e Automatica. Uno script pu\xF2 aggirarlo. Controlla il motivo di un blocco in Attivit\xE0 \u2192 Passaggi.", "When enabled, the filter checks edits, moves to trash and recognizable destructive commands in both Manual and Automatic mode. A script can bypass it. See Activity \u2192 Steps to find out why a request was blocked.")
+        c("Il filtro attivo controlla modifiche, cestino e comandi distruttivi riconoscibili in Manuale e Automatica. Uno script pu\xF2 aggirarlo. Controlla il motivo di un blocco in Passaggi.", "When enabled, the filter checks edits, moves to trash and recognizable destructive commands in both Manual and Automatic mode. A script can bypass it. See Steps to find out why a request was blocked.")
       ],
-      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout, se il runner SSH o VS Code conferma l\u2019arresto del comando, trovi l\u2019output parziale in Attivit\xE0 \u2192 Passaggi. YED1Z prosegue con i controlli indipendenti senza rilanciare il comando. Sul disco possono restare modifiche parziali.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. Check the start folder and executable separately. After a timeout, if the SSH runner or VS Code confirms the command stopped, look for partial output in Activity \u2192 Steps. YED1Z continues with independent checks without rerunning the command. Partial changes may remain on disk.")
+      check: c("Su Questo PC apri una cartella attendibile in VS Code e chiedi \xABEsegui git --version\xBB. La chat rileva PowerShell, zsh o Bash. Controlla la cartella di avvio e il programma separatamente. Dopo un timeout, se il runner SSH o VS Code conferma l\u2019arresto del comando, trovi l\u2019output parziale in Passaggi. YED1Z prosegue con i controlli indipendenti senza rilanciare il comando. Sul disco possono restare modifiche parziali.", "On This PC, open a trusted folder in VS Code and ask \u201CRun git --version\u201D. Chat detects PowerShell, zsh or Bash. Check the start folder and executable separately. After a timeout, if the SSH runner or VS Code confirms the command stopped, look for partial output in Steps. YED1Z continues with independent checks without rerunning the command. Partial changes may remain on disk.")
     },
     {
       id: "ssh-alias-import",
@@ -8660,11 +8688,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         c("Digita /status e premi Invio per consultare le quote, le chat in corso e le code. Scegli Cloud o Locali. I nomi sono visibili solo per le tue chat. Il pannello si aggiorna ogni cinque secondi finch\xE9 \xE8 visibile.", "Type /status and press Enter to inspect quotas, active chats and queues. Choose Cloud or Local. Only your own chats show names. The panel refreshes every five seconds while visible."),
         c("Apri la matita su un tuo messaggio. Puoi togliere allegati o aggiungerne con la graffetta, anche lasciando il testo invariato. \xABSalva e reinvia\xBB sostituisce la parte successiva della conversazione. Le operazioni gi\xE0 eseguite restano valide.", "Use the pencil on your message. Remove attachments or add them with the paperclip, even with no change to the text. \u201CSave and resend\u201D replaces the rest of the conversation. Completed actions remain in effect."),
         c("Premi \xABCrea ramo\xBB e scegli l\u2019ultimo messaggio da copiare. Controlla la conversazione di origine, il numero del messaggio e l\u2019anteprima. \xABCrea e apri ramo\xBB apre la nuova chat con lo storico fino a quel messaggio incluso. Il collegamento sopra la chat riporta al punto di partenza.", "Choose \u201CCreate branch\u201D and select the last message to copy. Check the source conversation, message number and preview. \u201CCreate and open branch\u201D opens a new chat with the history up to and including that message. Use the link above the chat to return to the starting point."),
-        c("\xABTurno completato con avvisi\xBB distingue il risultato dai singoli errori. Seleziona il numero di tentativi falliti per filtrarli. \xABRecuperato\xBB porta alla stessa operazione riuscita. \xABFile aggiornato\xBB indica una modifica successiva. Scegli \xABMostra tutti i passaggi\xBB per tornare alla scaletta.", "\u201CTurn completed with warnings\u201D separates the outcome from individual errors. Select the failed attempt count to filter the steps. \u201CRecovered\u201D links to a successful retry of the same operation. \u201CFile updated\u201D links to a later change. Choose \u201CShow all steps\u201D to return to the full list."),
+        c("Passaggi conta azioni e aggiornamenti. Gli aggiornamenti sono note del modello o eventi del turno, come un\u2019attesa o un cambio di modello. Sotto i file, Attivit\xE0 mostra le azioni riuscite in verde e i tentativi falliti in giallo. Seleziona i tentativi falliti per filtrarli. \xABRecuperato\xBB porta alla stessa operazione riuscita. \xABFile aggiornato\xBB indica una modifica successiva. Scegli \xABMostra tutti i passaggi\xBB per tornare alla scaletta.", "Steps counts actions and updates. Updates are model notes or turn events such as waiting or switching models. Below the files, Activity shows successful actions in green and failed attempts in amber. Select the failed attempts to filter the list. \u201CRecovered\u201D links to a successful retry of the same operation. \u201CFile updated\u201D links to a later change. Choose \u201CShow all steps\u201D to return to the full list."),
         c("Passaggi si espande nella chat mentre YED1Z lavora. Apri le azioni che vuoi esaminare. Alla fine le righe si chiudono e la risposta resta visibile. Per rivedere un comando o il risultato, riapri Passaggi e scegli la riga. Per chiudere un riquadro lungo usa la freccia Comprimi in fondo. Token e tempi sono in Misure.", "Steps grows with the chat while YED1Z works. Open the actions you want to inspect. When work ends, the rows close and the reply stays visible. To revisit a command or its output, reopen Steps and choose the row. Use the Collapse arrow at the bottom of a long section to close it. Token counts and timings are in Measurements."),
         c("Seleziona la miniatura di un\u2019immagine per ingrandirla e vedere dimensioni e peso. Usa Scarica per salvarla. I collegamenti esterni restano collegamenti.", "Select an image preview to enlarge it and see its dimensions and file size. Use Download to save it. External links remain links."),
-        c("Scrivi \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri Risultati della ricerca web per leggere la sintesi, se disponibile, e gli estratti delle fonti. La dicitura Pagina consultata indica quali pagine sono state aperte.", "Ask \u201CSearch the web for the Node.js documentation\u201D. With a local model, YED1Z retrieves public sources for the model. Open Web search results to read the summary, when available, and source excerpts. The Page read label identifies the pages that were opened."),
-        c("Se il modello invia due volte parametri non validi allo stesso strumento web, YED1Z lo disattiva per il resto del turno. Una diagnosi locale pu\xF2 proseguire con i dati verificati del server. Se hai richiesto la lettura di una pagina, controlla che sia riuscita in Attivit\xE0 \u2192 Passaggi.", "If the model sends invalid arguments to the same web tool twice, YED1Z disables it for the rest of the turn. Local diagnostics can continue using verified server data. If you asked to read a page, check Activity \u2192 Steps for a successful read.")
+        c("Scrivi \xABCerca sul web la documentazione di Node.js\xBB. Con un modello locale YED1Z cerca le fonti pubbliche per il modello. Apri Risultati della ricerca web per leggere il testo della ricerca, la sintesi, se disponibile, e gli estratti delle fonti. La dicitura Pagina consultata indica quali pagine sono state aperte.", "Ask \u201CSearch the web for the Node.js documentation\u201D. With a local model, YED1Z retrieves public sources for the model. Open Web search results to read the query, the summary when available and source excerpts. The Page read label identifies the pages that were opened."),
+        c("Se il modello invia due volte parametri non validi allo stesso strumento web, YED1Z lo disattiva per il resto del turno. Una diagnosi locale pu\xF2 proseguire con i dati verificati del server. Se hai richiesto la lettura di una pagina, controlla che sia riuscita in Passaggi.", "If the model sends invalid arguments to the same web tool twice, YED1Z disables it for the rest of the turn. Local diagnostics can continue using verified server data. If you asked to read a page, check Steps for a successful read.")
       ],
       check: c("Per un documento o un programma cerca i file nella consegna del thread e controlla le prove della missione.", "For a document or program, find the files in the thread delivery and review the mission evidence.")
     },
@@ -17158,8 +17186,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       heading.focus({ preventScroll: true });
       heading.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }, { className: "turn-collapse", icon: "down" });
-    const title = (heading.querySelector(".model-progress-title") ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
-    if (title) button.setAttribute("aria-label", label3 + " \xB7 " + title);
+    const title = heading.querySelector(".web-source-title")?.textContent || (heading.querySelector(".model-progress-title") ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
+    const task = heading.querySelector(".model-progress-task")?.textContent;
+    if (title) button.setAttribute("aria-label", [label3, title, task].filter(Boolean).join(" \xB7 "));
     return button;
   }
   function positionReading(status) {
@@ -17215,6 +17244,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const notes = journal.split(/\r?\n\r?\n/u).filter((block) => /^(?:Progress|Aggiornamento):[ \t]+\S/imu.test(block));
     if (notes.length < 2) return;
     return answer;
+  }
+
+  // web/chat/section-heading.ts
+  function appendField(parent, field2) {
+    const group = parent.ownerDocument.createElement("span");
+    group.className = "section-field";
+    const separator = parent.ownerDocument.createElement("span");
+    separator.className = "section-separator";
+    separator.setAttribute("aria-hidden", "true");
+    separator.textContent = " | ";
+    group.append(separator, field2);
+    parent.append(group);
   }
 
   // src/shared/preview-media.ts
@@ -17515,7 +17556,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       return en ? "Action required" : "Intervento richiesto";
     if (run2?.delivery?.status === "partial") return en ? "Partial delivery" : "Consegna parziale";
     if (run2?.status === "failed" || task?.status === "failed" || messageStatus === "error") return en ? "Incomplete reply" : "Risposta incompleta";
-    if (observation2 === "warning") return en ? "Ended with warnings" : "Concluso con avvisi";
+    if (observation2 === "warning") return en ? "Review the activity summary" : "Controlla il riepilogo delle attivit\xE0";
     if (run2?.status === "queued" || task?.status === "queued") return en ? "Queued" : "In coda";
     if (messageStatus === "complete" || task?.status === "succeeded" || run2?.status === "succeeded") return en ? "Completed" : "Completato";
     return en ? "Recorded steps" : "Passaggi registrati";
@@ -17557,8 +17598,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       group.value = list.childElementCount + 1;
       group.dataset.step = String(group.value);
       list.append(group);
-      const step = ui.el("div", "progress-step progress-" + source);
-      step.title = source === "explanation" ? en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z" : en ? "Model update" : "Aggiornamento del modello";
+      const step = ui.el("div", "progress-step progress-" + (source === "event" ? "explanation" : source));
+      step.title = source === "event" ? en ? "Turn event" : "Evento del turno" : source === "explanation" ? en ? "Action described by YED1Z" : "Descrizione dell\u2019azione di YED1Z" : en ? "Model update" : "Aggiornamento del modello";
       step.setAttribute("role", "group");
       step.setAttribute("aria-label", step.title);
       step.append(...content2);
@@ -17585,7 +17626,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     function insertEvents(before) {
       while (cursor < events.length && events[cursor].afterActions <= before) {
         const event = events[cursor++];
-        const group = item("explanation", [ui.el("p", "", eventExplanation(event, en, live))]);
+        const group = item("event", [ui.el("p", "", eventExplanation(event, en, live))]);
         taskEvent(ui, group, event, progress.taskId, live);
         if (event.kind === "recover") recovery.set(event.id, group);
       }
@@ -17659,21 +17700,33 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const target = index !== void 0 ? groups2.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
       if (target) group.append(stepReference(ui, target, recovered, attempt.retrying));
     }
-    return { list, actions: calls.length + additional };
+    return { list, actions: calls.length + additional, events: events.length };
   }
   function modelActivity(ui, progress) {
     const { summary, liveStatus, taskLabel } = progress;
     const en = ui.document.documentElement.lang === "en";
-    const { list, actions } = stepList(ui, progress);
+    const { list, actions, events } = stepList(ui, progress);
     const count3 = list.childElementCount;
     if (!count3 && !liveStatus) return;
     const title = en ? "Steps" : "Passaggi";
     const row = ui.el("span", "model-progress-heading");
-    const label3 = ui.el("span", "model-progress-title", taskLabel ? title + " \xB7 " + taskLabel : title);
-    if (count3) label3.append(" ", ui.el("span", "progress-count", String(count3)));
-    if (actions && count3 !== actions) {
+    const label3 = ui.el("span", "model-progress-title", title);
+    if (taskLabel) appendField(label3, ui.el("span", "model-progress-task", taskLabel));
+    if (count3) appendField(label3, ui.el("span", "progress-count", String(count3)));
+    if (actions) {
       const unit = en ? actions === 1 ? "action" : "actions" : actions === 1 ? "azione" : "azioni";
-      label3.append(ui.el("span", "progress-count", "\xB7 " + actions + " " + unit));
+      appendField(label3, ui.el("span", "progress-count", actions + " " + unit));
+    }
+    const updates = count3 - actions;
+    const notes = updates - events;
+    const breakdown = [];
+    if (updates) {
+      const unit = en ? updates === 1 ? "update" : "updates" : updates === 1 ? "aggiornamento" : "aggiornamenti";
+      const field2 = ui.el("span", "progress-count", updates + " " + unit);
+      if (notes) breakdown.push(en ? `${notes} model ${notes === 1 ? "note" : "notes"}` : `${notes} ${notes === 1 ? "nota" : "note"} del modello`);
+      if (events) breakdown.push(en ? `${events} turn ${events === 1 ? "event" : "events"}` : `${events} ${events === 1 ? "evento" : "eventi"} del turno`);
+      field2.title = breakdown.join(", ");
+      appendField(label3, field2);
     }
     row.append(label3);
     if (liveStatus) {
@@ -17713,6 +17766,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const panel = ui.el("details", "turn-trace model-progress");
     panel.dataset.traceKey = hasPublicProgress(summary) ? "summary-" : "processing";
     const heading = ui.el("summary");
+    if (updates) heading.setAttribute("aria-description", breakdown.join(", "));
     heading.append(row);
     list.setAttribute("aria-label", en ? "Updates and actions" : "Aggiornamenti e azioni");
     panel.append(heading, list);
@@ -17879,7 +17933,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     panel.dataset.traceKey = "files";
     pauseOnClose(panel);
     const heading = ui.el("summary", "", en ? "Changed files" : "File interessati");
-    if (paths2.size) heading.append(ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
+    if (paths2.size) appendField(heading, ui.el("span", "turn-file-count", `${paths2.size}${truncated ? "+" : ""}`));
     panel.append(heading);
     const labels4 = en ? { created: "Created", modified: "Modified", deleted: "Deleted", candidate: "Git diff" } : { created: "Creato", modified: "Modificato", deleted: "Eliminato", candidate: "Diff Git" };
     function file(change) {
@@ -18203,8 +18257,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       header.append(route);
     }
     article2.append(header);
-    const evidencePanel = ui.el("div", "message-evidence");
-    const activity = ui.el("section", "message-section message-activity-panel");
+    const activity = ui.el("section", "message-evidence message-activity-panel");
     const activityLabel = english ? "Activity" : "Attivit\xE0";
     activity.setAttribute("aria-label", activityLabel);
     const observed = assistant && !service && !revoked && (ui.workspaceConversation || recorded?.length && ui.run?.mode !== "mission") ? operationSummary(message, currentRun, ui.evidence ?? [], english, recorded ?? []) : void 0;
@@ -18269,6 +18322,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const item of unlinked) panel.append(item.render());
       activity.append(panel);
     }
+    const hasSteps = activity.childElementCount > 0;
     if (assistant) {
       const observed2 = message.webResearch;
       const requestedQuery = ui.run?.webQuery;
@@ -18276,70 +18330,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const research = observed2 && (!requestedQuery || observed2.query === requestedQuery) ? observed2 : currentResearch;
       if (!revoked && !(hadLegacyToolBlocks && !research?.query) && (ui.run?.mode !== "mission" || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
         const groups2 = searchGroups(research, currentRun?.mode === "chat" ? currentRun : void 0, ui.evidence);
-        for (const panel of webSourceDetails(groups2, ui)) {
-          panel.classList.add("message-section");
-          evidencePanel.append(panel);
-        }
+        activity.append(...webSourceDetails(groups2, ui));
       }
       if (!revoked && ui.run?.mode === "chat" && ui.readEvidence && !ui.previousAttempt) {
         const access = { links: ui.links, previewFile: ui.previewFile, readEvidence: ui.readEvidence, openArtifact: ui.openArtifact, askAboutDiff: ui.askAboutDiff, targetName: ui.targetName };
         const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
-        if (files) {
-          files.classList.add("message-section");
-          evidencePanel.append(files);
-        }
+        if (files) activity.append(files);
       }
-    }
-    if (observed || ui.loadActivity || activity.childElementCount || failed || message.status === "error" || message.status === "cancelled") {
-      const heading = ui.el("div", "message-operation-summary");
-      if (observed) heading.dataset.state = observed.state;
-      if (observed?.tone) heading.dataset.tone = observed.tone;
-      const description = ui.el("div", "operation-summary-copy record-fields");
-      description.append(ui.el("strong", "operation-summary-label", activityLabel));
-      if (observed && !(progress && live && !observed.hasActivity)) {
-        const status = ui.el("span", "operation-summary-status", observed.text);
-        status.setAttribute("role", "status");
-        description.append(status);
-      }
-      if (message.status === "error" || message.status === "cancelled") {
-        description.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
-      }
-      const delivery = currentRun && !revoked ? deliveryLabel(currentRun, english) : void 0;
-      if (delivery) {
-        description.append(ui.el("strong", "work-verdict", delivery));
-        if (currentRun?.delivery?.status === "partial" || currentRun?.delivery?.status === "blocked") heading.dataset.tone = "warning";
-      }
-      heading.append(description);
-      if ((live || delivery) && currentRun && !revoked && ui.workStatus)
-        heading.append(ui.button(
-          english ? "Status" : "Stato",
-          () => ui.workStatus(currentRun),
-          { className: "message-footer-action operation-summary-details work-status", icon: "activity" }
-        ));
-      if (observed?.attempts.size && progress?.matches("details")) {
-        heading.append(failureFilter(ui, progress, observed));
-      }
-      const run2 = ui.run;
-      if (ui.loadActivity) {
-        heading.append(ui.button(
-          english ? "Load activity" : "Carica attivit\xE0",
-          ui.loadActivity,
-          { className: "message-footer-action operation-summary-details load-turn-activity", icon: "activity" }
-        ));
-      } else if (observed?.hasActivity && run2 && !activity.querySelector(".message-tool-activity") && !evidencePanel.childElementCount) {
-        heading.append(ui.button(
-          english ? "Details" : "Dettagli",
-          () => ui.openRun(run2),
-          { className: "message-footer-action operation-summary-details", icon: "activity" }
-        ));
-      }
-      if (message.status === "complete" && progress?.matches("details") && !heading.querySelector("button") && (!observed || observed.state === "recorded" || observed.state === "empty") && !failed) {
-        if (observed?.tone === "success") {
-          progress.querySelector(".model-progress-heading")?.append(ui.el("span", "model-progress-complete", english ? "Completed" : "Completato"));
-        }
-        if (observed) progress.querySelector("summary").after(heading);
-      } else activity.prepend(heading);
-      evidencePanel.prepend(activity);
     }
     if (failed) {
       const capacity = ui.run?.errorCode === "MODEL_CAPACITY" || /model is currently experiencing high demand/i.test(ui.run?.error ?? "");
@@ -18396,12 +18393,63 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const body2 = ui.el("div", "partial-answer-text");
         body2.append(spaceWebLinks(renderMarkdown(ui.document, fragment.text, void 0, ui.links)));
         partial.append(ui.el("summary", "", title + " \xB7 " + ui.time(fragment.at)), body2);
-        evidencePanel.append(partial);
+        activity.append(partial);
       }
     }
-    if (evidencePanel.childElementCount) {
-      addTurnCollapse(ui, activity, evidencePanel);
-      article2.append(evidencePanel);
+    if (observed || ui.loadActivity || hasSteps || failed || message.status === "error" || message.status === "cancelled") {
+      const heading = ui.el("div", "message-operation-summary");
+      if (observed) heading.dataset.state = observed.state;
+      if (observed?.tone) heading.dataset.tone = observed.tone;
+      const description = ui.el("div", "operation-summary-copy record-fields");
+      description.append(ui.el("strong", "operation-summary-label", activityLabel));
+      if (observed?.text && !(progress && live && !observed.hasActivity)) {
+        const status = ui.el("span", "operation-summary-status", observed.text);
+        status.setAttribute("role", "status");
+        description.append(status);
+      }
+      if (message.status === "error" || message.status === "cancelled") {
+        description.append(ui.pill(message.status, message.status === "error" ? ui.t("Risposta incompleta") : ui.t("Risposta interrotta")));
+      }
+      const delivery = currentRun && !revoked ? deliveryLabel(currentRun, english) : void 0;
+      if (delivery) {
+        description.append(ui.el("strong", "work-verdict", delivery));
+        if (currentRun?.delivery?.status === "partial" || currentRun?.delivery?.status === "blocked") heading.dataset.tone = "warning";
+      }
+      heading.append(description);
+      if ((live || delivery) && currentRun && !revoked && ui.workStatus)
+        heading.append(ui.button(
+          english ? "Status" : "Stato",
+          () => ui.workStatus(currentRun),
+          { className: "message-footer-action operation-summary-details work-status", icon: "activity" }
+        ));
+      if (observed?.successLabel) {
+        const success = ui.el("span", "activity-successes");
+        success.append(ui.icon("check"), ui.el("span", "", observed.successLabel));
+        heading.append(success);
+      }
+      if (observed?.attempts.size && progress?.matches("details")) {
+        heading.append(failureFilter(ui, progress, observed));
+      }
+      const run2 = ui.run;
+      if (ui.loadActivity) {
+        heading.append(ui.button(
+          english ? "Load activity" : "Carica attivit\xE0",
+          ui.loadActivity,
+          { className: "message-footer-action operation-summary-details load-turn-activity", icon: "activity" }
+        ));
+      } else if (observed?.hasActivity && run2 && !activity.querySelector(".message-tool-activity") && !activity.querySelector(":scope > .turn-files, :scope > .message-web-sources")) {
+        heading.append(ui.button(
+          english ? "Details" : "Dettagli",
+          () => ui.openRun(run2),
+          { className: "message-footer-action operation-summary-details", icon: "activity" }
+        ));
+      }
+      if (observed || ui.loadActivity || delivery || failed || live || message.status === "error" || message.status === "cancelled") activity.append(heading);
+    }
+    if (activity.childElementCount) {
+      for (const section of activity.children) section.classList.add("message-section");
+      addTurnCollapse(ui, activity);
+      article2.append(activity);
     }
     if (body.childElementCount) article2.append(body);
     if (message.attachmentIds?.length) {
@@ -18578,24 +18626,22 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const summary = ui.el("summary");
     const count3 = list.childElementCount;
     const unit = en ? count3 === 1 ? "source" : "sources" : count3 === 1 ? "fonte" : "fonti";
-    const label3 = total > 1 ? (en ? `Search ${position} of ${total}` : `Ricerca ${position} di ${total}`) + " \xB7 " + count3 : count3 ? ui.t`Risultati della ricerca web · ${count3}` : ui.t("Ricerca sul web") + " \xB7 0";
+    const label3 = total > 1 ? en ? `Search ${position} of ${total}` : `Ricerca ${position} di ${total}` : en ? "Web search results" : "Risultati della ricerca web";
     const overview = ui.el("span", "web-source-overview");
-    overview.append(
-      ui.el("span", "web-source-title", label3 + " " + unit),
-      " ",
-      ui.el("span", "web-source-provider", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider)
-    );
-    const observed = ui.el("time", "", ui.time(research.observedAt));
+    overview.append(ui.el("span", "web-source-title", label3));
+    appendField(overview, ui.el("span", "web-source-count", `${count3} ${unit}`));
+    appendField(overview, ui.el("span", "web-source-provider", research.provider === "Documentation" ? ui.t("Documentazione ufficiale") : research.provider));
+    const observed = ui.el("time", "web-source-time", ui.time(research.observedAt));
     observed.dateTime = research.observedAt;
-    const metadata = ui.el("span", "web-source-heading");
-    if (research.query) {
+    summary.append(overview, " ", observed);
+    panel.append(summary);
+    if (research.query?.trim()) {
+      const box = ui.el("div", "web-source-query-box");
       const query = ui.el("span", "web-source-query", research.query);
       query.dir = "auto";
-      metadata.append(query, " ");
+      box.append(ui.el("span", "web-results-label", en ? "Query" : "Testo della ricerca"), query);
+      panel.append(box);
     }
-    metadata.append(observed);
-    summary.append(overview, " ", metadata);
-    panel.append(summary);
     if (research.summary?.trim()) {
       const report = ui.el("div", "web-provider-summary");
       report.append(ui.el("div", "web-results-label", ui.t("Sintesi della ricerca del provider")), textBlock(research.summary));
