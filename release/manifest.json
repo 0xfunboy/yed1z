@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T19:48:57.506+00:00",
+  "generatedAt": "2026-12-27T19:51:09.210+00:00",
   "revision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
   "qualificationRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
   "sourceRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-progress-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
     "previousLiveDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -122,8 +122,9 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
-    "status": "local",
-    "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523"
+    "status": "pending",
+    "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
+    "commit": "8a81bb4b5d6c755563c720b7589d0dc1719f3c34"
   },
   "ci": {
     "status": "not-run"

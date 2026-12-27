@@ -4,6 +4,10 @@ This release preserves the `0xfunboy/yed1z` monorepo and its `main` history. It 
 
 For the current release, follow the `verification` field in the [manifest](manifest.json). Compare the runtime digest in that record with `dist/build.json` and the `artifactDigest` returned by `GET /health`. The manifest also identifies the qualified VSIX and its checksum. Each record in the index applies to the revision it names.
 
+## Reading progress in RC11
+
+The [Italian web example](evidence/yed1z-progress-2026-12-27/progress-it.png) shows a simulated update with two opening sentences, four headings and a follow-up sentence above the recorded file operation. The browser test uses synthetic data.
+
 ## Web and VS Code delivery
 
 1. Test the affected flow in the web app and the workspace extension. Qualify the runtime and VSIX independently, even when the version label stays the same.
