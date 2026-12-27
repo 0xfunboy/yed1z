@@ -1,0 +1,37 @@
+{
+  "checkedAt": "2026-12-27T16:04:35.259631+00:00",
+  "releaseCommit": "0e6fffd2797a331071fb56e68e6e9e9a8505286b",
+  "sourceRevision": "31b8575279e47c80034b669ae84a426d94d025ba",
+  "runtimeArtifactDigest": "fc1cfe026203308b569cd581c5dd50f32057ad244933f8ed1ee6328ceb744d6e",
+  "vsix": "artifacts/yed1z-1.0.0-rc.7.vsix",
+  "vsixSha256": "60e3322ad5730ea4d5e3f663e8f02c9393be4bb1826adc9f2c61ffc1808dcf8b",
+  "vsixBytes": 2094811,
+  "extensionId": "funboy.haloforge",
+  "version": "1.0.0-rc.7",
+  "delivery": {
+    "targets": 5,
+    "alreadyMatched": 0,
+    "installedByVSCodeServer": 5,
+    "rollbackCopiesVerified": 5,
+    "verifiedAfterInstall": 5,
+    "matchingGatewayResponses": 5
+  },
+  "checks": [
+    "The downloaded VSIX matched the qualified release artifact byte for byte.",
+    "Each server registered exactly one copy. Its 29 packaged files and VSIX manifest matched. Only editor-generated __metadata was removed before comparing canonical package.json content.",
+    "Before each update the previous files, registration and qualified rollback VSIX were copied and verified.",
+    "The CLI listed the expected version. Pin settings and unrelated extension registrations were preserved.",
+    "Each server reached a healthy gateway with the expected runtime digest after the update and during final verification."
+  ],
+  "limits": [
+    "The checks cover the remote installations and gateway reachability. They do not prove activation inside an individual desktop window."
+  ],
+  "focusedTestRerun": {
+    "tests": 150,
+    "pass": 150,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  }
+}

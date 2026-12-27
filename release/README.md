@@ -15,6 +15,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 
 | Verification record | Scope |
 |---|---|
+| [Explorer extension delivery](evidence/yed1z-explorer-uploads-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Explorer uploads](evidence/yed1z-explorer-uploads-2026-12-27/validation.json) | Browser, editor and SSH upload handling, scoped Git queries and rollback. |
 | [Harness continuity extension delivery](evidence/yed1z-harness-continuity-2026-12-26/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |
 | [Remote sessions extension delivery](evidence/yed1z-remote-session-continuity-2026-12-27/extension-rollout.json) | Package verification, VS Code Server registration and gateway reachability after the update. |

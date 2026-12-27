@@ -7,6 +7,8 @@ The [qualification record](release/evidence/yed1z-explorer-uploads-2026-12-27/va
 Deploy the matching runner on each target before enabling uploads. Preserve its journal and generation. If a response is lost, check the operation receipt before any further write. Full Access recognizes project searches such as `git grep --untracked -n -E` for newly submitted commands with a valid grant. Pending decisions keep their original authorization requirements.
 
 
+The [delivery report](release/evidence/yed1z-explorer-uploads-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/0e6fffd2797a331071fb56e68e6e9e9a8505286b/artifacts/yed1z-1.0.0-rc.7.vsix) has SHA-256 `60e3322ad5730ea4d5e3f663e8f02c9393be4bb1826adc9f2c61ffc1808dcf8b`. Reload open editor windows to activate the new version.
+
 ## Remote sessions and cold engine readiness, 27 December 2026
 
 The [release checks](release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json) cover source `cf3d6bc7d804` and the shared runtime `0304a6653d28`. The VSIX includes remote profile guidance. The [deployment checks](release/evidence/yed1z-remote-session-continuity-2026-12-27/extension-rollout.json) confirmed the VSIX installation, registration and gateway digest on all five target servers. Keep the runner credentials and the profile store separate. Recheck the selected account and workspace identity on every turn.
