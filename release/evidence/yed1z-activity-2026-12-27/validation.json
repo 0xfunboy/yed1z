@@ -746,5 +746,40 @@
         }
       }
     ]
+  },
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-27T23:12:10.142+00:00",
+    "localHealthDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+    "localInferenceHealthDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+    "inferenceHealthDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "preservedAccessGrants": 2,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true,
+    "runnerDeployment": {
+      "machines": 5,
+      "staticTargets": 5,
+      "registeredTargets": 2,
+      "protocol": 2,
+      "sha256": "e1089c2ea05ad1f473d1b5f5fbc906d1bcb6638a893e875692df51340d24f5b4",
+      "existingJournalsPreserved": true,
+      "unchanged": true
+    },
+    "inferenceChecks": {
+      "authorizedCatalogUnchanged": true,
+      "gufoAliasPresent": true,
+      "liveJsonAndSse": "Verified on the resident cuda-qwen4 model. The release checks did not switch models or start a cold Gufo request."
+    },
+    "controlRoomHealthDigest": "9c22e406916c743eb51e46407cf1dbbffa1bff26fc579f089af4aeeebd95c301"
   }
 }
