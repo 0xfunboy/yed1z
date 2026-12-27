@@ -336,3 +336,10 @@ Una chat su Windows può richiamare tutti i modelli locali Linux autorizzati. La
 - Authorize managed root downloads per SSH target with `workspaceRootDownloads`. Preserve the workspace identity, approval and durable receipt checks. A server refresh on the coordinator host requires the previously registered journal, an independently authenticated non-root account and matching runner identity.
 - After a cold dual-node start, wait for a fresh load observation before sending inference. Persistent pressure, an uncertain operation or unavailable telemetry prevents dispatch. The wait never repeats a model request.
 - Reuse small local query embeddings only in the same user, project, route and account scope. Expire volatile entries after 30 seconds. Keep authorization and accounting checks on every request.
+
+
+## Explorer uploads and Full Access on 27 December 2026
+
+A file chosen or dropped in Explorer is a direct user action. Upload it only into the selected writable folder on the verified machine. The picker accepts one local file. A drop can contain several files. Verify their bytes independently and leave every existing entry intact. Keep the native editor command scoped to the current trusted workspace. A change of user, machine or folder invalidates a pending selection. The same action in the composer continues to create chat attachments.
+
+With an active Full Access grant, ordinary project searches include untracked files, relative path filters and grouped Git flags without another prompt. Preserve the selected execution mode, approval expiry, revocation and host boundaries. A parser change never converts an existing pending approval into permission to execute.

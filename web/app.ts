@@ -387,6 +387,7 @@ export class ControlRoom {
       },
       refresh: () => this.refresh(),
       onExplorerError: error => this.toast(this.errorMessage(error),true),
+      onUploadMessage: (message,failed) => this.toast(message,failed),
       onFilePreviewChange: previewing => {
         this.previewingFile = previewing;
         this.updateNewConversationButtons();

@@ -82,6 +82,7 @@ export interface WorkspaceRevision {
 export type Operation =
   | import('./download.ts').DownloadOperation
   | import('./asset-export.ts').AssetTransfer
+  | import('./explorer-upload.ts').UploadTransfer
   | InfrastructureOperation
   | WorktreeOperation
   | RemoteGitOperation
@@ -210,7 +211,7 @@ export interface ToolCall { name: string; arguments: string | Record<string, unk
 export interface ToolDefinition { name: string; description: string; parameters: Record<string, unknown>; }
 
 export function isWorkspaceMutation(kind: Operation['kind']): boolean {
-  return ['prepare','download','create-directory','write','receive-asset','command','process','verify','deploy','git-sync','trash-workbench-entry','restart-service',
+  return ['prepare','download','create-directory','write','receive-asset','receive-upload','command','process','verify','deploy','git-sync','trash-workbench-entry','restart-service',
     'worktree-prepare','worktree-promote','worktree-remove','worktree-candidate','worktree-prepare-writer','worktree-capture-writer','worktree-integrate-writer'].includes(kind);
 }
 export function isInfrastructureOperation(operation: Operation): operation is InfrastructureOperation {

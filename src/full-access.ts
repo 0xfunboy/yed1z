@@ -137,31 +137,70 @@ export function approvalWorkspace(run:Run,task:AgentTask):string {
 // wildcards to validate the path, never to rewrite the arguments sent to Git.
 function searchPathspec(value:string):boolean {
     if (value.includes('\\') || value.length>4096) return false;
-    const folded=value.replace(/\[([a-z])\1\]/giu,'$1');
+    // Only relative path filters. Never permit top-level or attribute magic.
+    const magic=/^:(?:[!^]|\((?:exclude|icase|glob)(?:,(?:exclude|icase|glob))*\))/u.exec(value)?.[0]??'';
+    const excluding=magic===':!' || magic===':^' || magic.includes('exclude');
+    let folded=value.slice(magic.length).replace(/\[([a-z])\1\]/giu,'$1');
+    // An exclusion may narrow a search by omitting generated directories.
+    if(excluding)folded=folded.split('/').map(part=>
+        ['build','dist','node_modules','.next','.venv','venv'].includes(part)?'x':part).join('/');
     if (folded.split('/').some(part=>part.startsWith('.') && /[*?]/u.test(part))) return false;
     return relativeProjectFolder(folded.replace(/[*?]/gu,'x'));
 }
 
+// Search flags operate on the selected worktree or its index. Keep separate
+// treatment for flags that consume data, so a pattern is never mistaken for
+// a path, a helper, or another option. Do not follow submodules, override
+// ignores, load pattern files, start pagers or enable text conversion.
+const grepSwitches=new Set([
+    '--exclude-standard','--cached','--no-textconv','--no-recurse-submodules',
+    '--invert-match','--ignore-case','--word-regexp','--text','--recursive','--no-recursive',
+    '--extended-regexp','--basic-regexp','--fixed-strings','--perl-regexp','--line-number','--column',
+    '--full-name','--files-with-matches','--name-only','--files-without-match','--null','--only-matching',
+    '--count','--no-color','--break','--heading','--show-function','--function-context','--quiet','--all-match',
+    '--and','--or','--not','(',')'
+]);
 function projectGitGrep(args:readonly string[]):boolean {
-    let pattern=false;
+    let explicit=false, untracked=false;
+    const operands=(start:number)=>{
+        if(start===args.length)return true;
+        if(args[start]==='--')return args.slice(start+1).every(searchPathspec);
+        // Git forbids revisions with --untracked. In other modes require
+        // an explicit path separator so a ref cannot replace the worktree.
+        return untracked && args.slice(start).every(searchPathspec);
+    };
     for(let i=0;i<args.length;i++) {
         const arg=args[i]!;
-        if(arg==='--')return pattern && args.slice(i+1).every(searchPathspec);
-        if(pattern && arg!=='-e')return false;
-        if(arg==='-e') {
+        if(arg==='--') {
+            if(explicit)return operands(i);
             if(!args[++i])return false;
-        } else if(/^-[niIwvFGEahlLcoHqz]+$/u.test(arg) ||
-            /^--(?:line-number|ignore-case|fixed-strings|extended-regexp|word-regexp|no-color|files-with-matches|count|cached|column|heading|break|full-name)$/u.test(arg)) {
+            return operands(i+1);
+        }
+        if(arg==='--untracked' || arg==='--no-untracked') {
+            untracked=arg==='--untracked';
             continue;
-        } else if(/^(?:-[ABCm]|--(?:after-context|before-context|context|max-count)=)\d{1,4}$/u.test(arg)) {
+        }
+        if(grepSwitches.has(arg) || /^--color(?:=(?:always|never|auto))?$/u.test(arg) || /^-\d{1,4}$/u.test(arg))continue;
+        const numeric=/^--(?:after-context|before-context|context|max-count|max-depth)(?:=(\d{1,4}))?$/u.exec(arg);
+        if(numeric) {
+            if(!numeric[1] && !/^\d{1,4}$/u.test(args[++i]??''))return false;
             continue;
-        } else if(/^-[ABCm]$/u.test(arg)) {
-            if(!/^\d{1,4}$/u.test(args[++i]??''))return false;
+        }
+        if(arg.startsWith('-')) {
+            // In a short option group, the first value-taking flag consumes
+            // the rest of the token, or the next argument when detached.
+            const group=/^-[niIwvFGEPahlLcoHqzrpW]*(?:([eABCm])([\s\S]*))?$/u.exec(arg);
+            if(!group || arg==='-')return false;
+            if(!group[1])continue;
+            const value=group[2] || args[++i];
+            if(!value)return false;
+            if(group[1]==='e')explicit=true;
+            else if(!/^\d{1,4}$/u.test(value))return false;
             continue;
-        } else if(!arg || arg.startsWith('-'))return false;
-        pattern=true;
+        }
+        return !!arg && operands(explicit ? i : i+1);
     }
-    return pattern;
+    return explicit;
 }
 
 // check-ignore takes literal paths. Keep the whole input in the approved argv,
@@ -179,24 +218,35 @@ function projectGitCheckIgnore(args:readonly string[]):boolean {
 // These additional forms are only for a live Full Access turn. They never
 // select a new working directory, output file, external diff driver or pager.
 function gitReadArgument(verb:string,arg:string):boolean {
-    if(verb==='status')return /^--ignored=(?:no|traditional|matching)$/u.test(arg) ||
+    if(verb==='status')return /^-[vbsz]+(?:u(?:all|normal|no)?)?$/u.test(arg) ||
+        /^--ignored=(?:no|traditional|matching)$/u.test(arg) ||
         /^--ignore-submodules(?:=(?:all|none|dirty|untracked))?$/u.test(arg) ||
         ['--untracked-files','--untracked-files=normal','-unormal','--show-stash','--ahead-behind','--no-ahead-behind',
-            '--no-renames','--no-column','--long','--null'].includes(arg);
-    if(verb==='ls-files')return ['--stage','-s','--full-name','--deduplicate','--others','-o','--exclude-standard',
-        '--ignored','-i','--modified','-m','--deleted','-d','--unmerged','-u','--error-unmatch','--eol'].includes(arg);
+            '--verbose','--renames','--no-renames','--no-column','--long','--null'].includes(arg);
+    if(verb==='ls-files')return /^-[ztvfcdmoisku]+$/u.test(arg) ||
+        ['--stage','--full-name','--deduplicate','--others','--exclude-standard','--directory','--no-empty-directory',
+            '--ignored','--modified','--deleted','--unmerged','--killed','--error-unmatch','--eol'].includes(arg);
     if(verb==='rev-parse')return /^--short=\d{1,2}$/u.test(arg) ||
         ['--is-inside-work-tree','--is-bare-repository','--show-toplevel','--show-prefix','--abbrev-ref','--short','--verify',
-            '--quiet','--symbolic-full-name'].includes(arg);
-    if(!['log','show','diff'].includes(verb))return false;
+            '--quiet','--symbolic-full-name','--is-shallow-repository','--is-inside-git-dir'].includes(arg);
+    if(!['log','show','diff','ls-tree','rev-list'].includes(verb))return false;
     if(/^(?:HEAD|[a-fA-F0-9]{4,64})(?:[~^]\d{0,6})+$/u.test(arg))return true;
-    if(['--no-textconv','--no-renames','--no-patch','--patch','-p','--compact-summary','--summary','--minimal',
-        '--ignore-space-change','--ignore-all-space','--ignore-space-at-eol','--ignore-blank-lines','-w','-b'].includes(arg) ||
-        /^(?:-U|--unified=)\d{1,4}$|^--diff-filter=[ACDMRTUXBacdmrtuxb]+$/u.test(arg))return true;
+    if(/^--abbrev(?:=\d{1,2})?$/u.test(arg))return true;
+    if(verb==='ls-tree')return /^-[drtzl]+$/u.test(arg) || ['--long','--object-only','--full-name'].includes(arg);
+    if(verb==='rev-list')return ['--count','--all','--branches','--tags','--remotes','--first-parent','--no-merges',
+        '--left-right','--parents','--reverse','--topo-order','--date-order'].includes(arg) || /^--max-count=\d{1,4}$/u.test(arg);
+    if(['--no-textconv','--no-renames','--no-patch','--patch','-p','--compact-summary','--summary','--minimal','--raw',
+        '--ignore-space-change','--ignore-all-space','--ignore-space-at-eol','--ignore-blank-lines','--ignore-cr-at-eol',
+        '-w','-b','-W','--function-context','--patience','--histogram','--no-prefix','--full-index'].includes(arg) ||
+        /^(?:-U|--unified=)\d{1,4}$|^--diff-filter=[ACDMRTUXBacdmrtuxb]+$/u.test(arg) ||
+        /^(?:-M|--find-renames)(?:=?\d{1,3}%?)?$|^--word-diff(?:=(?:plain|color|porcelain|none))?$/u.test(arg))return true;
     if(verb==='diff')return false;
-    if(['--decorate','--no-decorate','--graph','--all','--first-parent','--no-merges','--reverse','--date=short',
-        '--date=iso','--date=iso-strict','--pretty=oneline','--pretty=short','--pretty=full','--pretty=fuller'].includes(arg))return true;
-    if(/^--(?:format=|pretty=(?:format:|tformat:)?)(?:%[hHstTpdD]|[ ,|()-])*$/u.test(arg))return true;
+    if(['--decorate','--no-decorate','--graph','--all','--first-parent','--no-merges','--reverse','--follow',
+        '--branches','--tags','--remotes','--merges','--topo-order','--date-order','--abbrev-commit','--no-abbrev-commit',
+        '--pretty=oneline','--pretty=short','--pretty=full','--pretty=fuller'].includes(arg) ||
+        /^--date=(?:short|iso|iso-strict|relative|local|unix|default|human)$/u.test(arg) ||
+        /^--(?:decorate=(?:short|full|auto|no)|(?:skip|max-count)=\d{1,4})$/u.test(arg))return true;
+    if(/^--(?:format=|pretty=(?:format:|tformat:)?)(?:%(?:[hHstTpPdDn%]|[ac][ndDrtiIs])|[ ,|()-])*$/u.test(arg))return true;
     if(verb!=='show')return false;
     const colon=arg.indexOf(':');
     return colon>0 && /^[\w][\w./-]*(?:[~^]\d*)*$/u.test(arg.slice(0,colon)) &&
@@ -235,8 +285,15 @@ export function projectCommand(input:Record<string,unknown>, gitDirectoryVerifie
     if(['sudo','su','runas','doas','systemctl','shutdown','reboot','rm','rmdir','del','erase'].includes(exe))return false;
     if(fullAccess && exe==='npm' && ['list','ls','root','prefix'].includes(args[0]) &&
         args.slice(1).every(arg=>/^(?:-g|--global|--json|--parseable|--depth=\d{1,2})$/u.test(arg)))return true;
-    if(['npm','pnpm','yarn','bun'].includes(exe) &&
-        args.some(arg=>['-g','--global','deploy','publish'].includes(arg)))return false;
+    if(['npm','pnpm','yarn','bun'].includes(exe)) {
+        // A test filter after the script separator belongs to the project,
+        // while a package manager's own -g still targets the host.
+        const script=['run','run-script'].includes(args[0]) ? args[1] : args[0];
+        const separator=fullAccess && /^(?:test|build|check|lint|typecheck|verify)(?::[\w.-]+)?$/u.test(script)
+            ? args.indexOf('--') : -1;
+        if(args.some((arg,i)=>['deploy','publish'].includes(arg) ||
+            (separator<0 || i<separator) && ['-g','--global'].includes(arg)))return false;
+    }
     if(directServer && exe!=='git')return !['pkexec','poweroff','halt','init','loginctl'].includes(exe);
     if(['cat','head','tail','ls','wc','rg'].includes(exe) &&
         args.some(arg=>/^(?:[\\/]|[a-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/iu.test(arg)))return false;
@@ -254,9 +311,10 @@ export function projectCommand(input:Record<string,unknown>, gitDirectoryVerifie
         return tail.slice(1).every(arg=>searchPathspec(arg) || verb==='branch' && ['-a','--all','-r','--remotes','-v','-vv'].includes(arg));
     if(verb==='branch')return tail.every(arg=>['--show-current','--list','-a','--all','-r','--remotes','-v','-vv'].includes(arg));
     if(verb==='commit')return tail.length===2 && tail[0]==='-m' && !!tail[1].trim();
-    if(!['status','log','diff','show','ls-files','rev-parse','add'].includes(verb))return false;
+    const read=fullAccess && ['ls-files','status','log','show','diff','ls-tree','rev-list'].includes(verb);
+    if(!read && !['status','log','diff','show','ls-files','rev-parse','add'].includes(verb))return false;
     if(verb==='add' && !tail.length)return false;
-    const separator=fullAccess && ['ls-files','status','log','show','diff'].includes(verb) ? tail.indexOf('--') : -1;
+    const separator=read ? tail.indexOf('--') : -1;
     return tail.every((arg,index)=>separator>=0 && index>separator ? searchPathspec(arg) : relativeProjectFolder(arg) ||
         (verb==='add' ? ['--','-A','--all','-u','--update'].includes(arg) :
             ['--','--short','-s','--stat','--staged','--cached','--name-only','--name-status','--numstat','--shortstat','--oneline','--show-toplevel','--abbrev-ref','--porcelain','--branch','--no-color','--no-pager','--check','--color=never','--quiet','--exit-code','--no-ext-diff','-z'].includes(arg) ||

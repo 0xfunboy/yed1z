@@ -101,7 +101,6 @@ export function folderView(host: HTMLElement, options: FolderViewOptions) {
     for (const entry of result.entries) {
       const tile = options.entry(entry);
       tile.classList.add('wb-folder-tile');
-      tile.dataset.kind = entry.kind;
       tile.tabIndex = shown++ === 0 ? 0 : -1;
       if (entry.name === focusOnReturn) returnTarget = tile;
       if (searchMode) {
@@ -161,5 +160,5 @@ export function folderView(host: HTMLElement, options: FolderViewOptions) {
       tile.scrollIntoView?.({block:'nearest'});
     });
   };
-  return { start, show, search, message, content, reveal };
+  return { start, show, search, message, content, reveal, refresh };
 }

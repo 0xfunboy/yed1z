@@ -3,7 +3,7 @@ import type { FileReference } from './chat/file-links.ts';
 import { binaryFile, buildDirectory } from '../src/shared/chat-destination.ts';
 import { editorOwnsServer } from './workbench/explorer-target.ts';
 import { visitChatDestination } from './workbench/chat-destination.ts';
-import { ApiError, type ChatFileTarget, type ClientApi, type DesktopTerminalTarget, type HostContext } from './api.ts';
+import { ApiError, type ChatFileTarget, type ClientApi, type DesktopTerminalTarget, type ExplorerUploadReceipt, type HostContext } from './api.ts';
 import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
@@ -15,6 +15,7 @@ import { groupRegisteredServers, serverNames } from '../src/shared/server-groups
 import { conversationDestination } from '../src/shared/conversation-destination.ts';
 import type { DesktopGitView } from './local-git.ts';
 import { RepositoryScan } from './repository-pages.ts';
+import { explorerUploads } from './workbench/file-upload.ts';
 import { folderView } from './workbench/folder-view.ts';
 import { filePreview } from './workbench/file-preview.ts';
 import { explorerImageMime } from '../src/shared/explorer-image.ts';
@@ -38,6 +39,7 @@ export interface WorkbenchOptions {
   navigate(view: string): boolean;
   refresh(): void | Promise<void>;
   onExplorerError?(error: unknown): void;
+  onUploadMessage?(message: string, failed: boolean): void;
   onFilePreviewChange?(previewing: boolean): void;
   setPanelOpen?(panel: 'sidebar' | 'team', open: boolean, trigger?: HTMLElement): void;
   hasMission?(): boolean;
@@ -136,7 +138,9 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
   const explorerView = el('section',undefined,'wb-explorer-page');
   const folders = el('section',undefined,'wb-folder-view');
   explorerView.append(folders);
+  const uploads = explorerUploads(explorerView,panel,t,(message,failed)=>options.onUploadMessage?.(message,failed));
   const dialogs = new Set<HTMLDialogElement>(), cleanups: Array<() => void> = [];
+  cleanups.push(uploads.dispose);
   let contextMenuState: { anchor: HTMLElement; close(): void } | undefined;
   const closeSidebarContext = () => {
     if (contextMenuState?.anchor.closest('.sidebar')) contextMenuState.close();
@@ -159,6 +163,14 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     const open = button(t('Apri Explorer di VS Code','Open VS Code Explorer'),openNativeExplorer,'explorer');
     open.classList.add('primary');
     card.append(svg('folder'),title,description,open);
+    const source = explorerSource();
+    const captured = epoch;
+    const destination = source && bindUpload(source,()=>valid(captured) && nativeExplorer && card.isConnected,()=>treePages.clear());
+    const path = source?.rootPath ?? projectExecution()?.directory;
+    if (destination && path) {
+      destination(path);
+      card.append(el('p',t('Trascina qui i file da caricare in ','Drop files here to upload to ')+path),uploads.button,uploads.input);
+    }
     explorerView.replaceChildren(card);
   }
   const layout: Layout = { sidebar: 260, inspector: 300, activity: 'conversations' };
@@ -821,6 +833,19 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     };
     return {selected, server, desktop, target, rootPath, base, fetchPage, find};
   }
+  function bindUpload(source: NonNullable<ReturnType<typeof explorerSource>>, current: ()=>boolean, refresh: (parent:string)=>void) {
+    const { server, desktop, selected, base } = source;
+    const allowed = server ? canCreateFolder(server) : desktop ? !!api.desktopUpload :
+      !!selected && !selected.editorFolder && (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId));
+    if (!allowed) { uploads.bind(); return; }
+    return uploads.bind({
+      current: () => current() && layout.activity === 'explorer',
+      write: (parent,name,content) => desktop
+        ? api.desktopUpload!(desktop,relativePath(parent,desktop.path),name,content)
+        : api.request<ExplorerUploadReceipt>('POST',base+'/upload',{parent,name,content}),
+      refresh,
+    });
+  }
   function preloadExplorer(): Promise<void> {
     if (nativeExplorer) return Promise.resolve();
     const source = explorerSource();
@@ -951,6 +976,13 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     });
     const baseRoot = () => directory?.rootPath ?? rootPath ?? projectPath();
     let browseOnly = true;
+    const destination = bindUpload(source,validPane,path=>{
+      const key = relativePath(path,baseRoot());
+      treePages.invalidate(key);
+      if (key) expandedFolders.add(treeKey(key));
+      void renderProjectFiles();
+    });
+    if (destination) grid.refresh.before(uploads.button,uploads.input);
     if (target) grid.content.addEventListener('contextmenu',event=>{
       if (!validPane() || event.defaultPrevented || search.value.trim().length>=2 ||
           (event.target as Element).closest('button')) return;
@@ -996,10 +1028,12 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const currentFolder = ++folderRevision;
       const current = () => validPane() && currentFolder===folderRevision;
       browseOnly = true;
+      destination?.();
       grid.start(folderKey,baseRoot());
       try {
         await treePages.load(folderKey,fetchPage,current,(result,_,more)=>{
           browseOnly = result.browseOnly === true;
+          destination?.(browseOnly ? undefined : result.path);
           grid.show(result,false,more);
           if (fileLocation && (!more || result.entries.some(item=>item.name === fileLocation?.name))) {
             const {name,notice,path} = fileLocation;
@@ -1077,6 +1111,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       searching=query.length>=2;
       ++folderRevision;
       if(!searching){void loadBranch(tree,'');void loadGrid();grid.search.value=search.value;return;}
+      destination?.();
       tree.replaceChildren(); info(tree,t('Ricerca dei file…','Searching files…'));
       grid.start('',baseRoot(),search.value);
       const current = () => validPane() && searchId === searchRevision;
@@ -1271,6 +1306,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       const image = !folder && explorerImageMime(entry.name);
       const row = button(entry.name, () => { if (!restriction) open(entry); }, folder ? 'folder' : image ? 'image' : 'file');
       row.dataset.path = entry.path;
+      row.dataset.kind = entry.kind;
+      if (entry.restriction || entry.browseOnly) row.dataset.readOnly = 'true';
       let description = folder ? t('cartella', 'folder') : image ? t('immagine','image') : 'file';
       if (restriction) {
         const marker = svg(restriction === 'protected' && !adminExplorer() ? 'lock' : restriction === 'symlink' ? 'link' : 'info');
@@ -2192,6 +2229,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     dialogs.clear();
     data = undefined; project = undefined; fileServer = undefined; serverRoot = undefined;
     nativeExplorer = false;
+    uploads.bind();
+    explorerView.querySelector('.wb-native-explorer')?.remove();
     selectedDesktopRoot = undefined; desktopTerminal = undefined; desktopGit = undefined;
     resolvedLinks.clear(); closeFileChoices?.();
     directory = undefined; fileLocation = undefined; expandedFolders.clear(); selectedEntry = folderKey = folderScope = '';

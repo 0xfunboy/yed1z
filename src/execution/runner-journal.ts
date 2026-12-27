@@ -47,7 +47,7 @@ function error(code: string, message: string): Error { return Object.assign(new 
 /** Downloads and bounded file/directory changes each have one publication
  * point. Every unbounded mutation still conflicts with all child paths. */
 export function runnerReservation(target:ExecutionTarget, resource:WorkspaceResource, operation:Operation):WorkspaceResource {
-  if ((operation.kind === 'create-directory' || operation.kind==='write') && operation.boundedPath) {
+  if ((operation.kind === 'create-directory' || operation.kind==='write' || operation.kind==='receive-upload') && operation.boundedPath) {
     const leaf=boundedWritePath(operation);
     if (leaf) return {...resource,path:path.join(resource.path,leaf)};
   }
@@ -131,6 +131,8 @@ export class RunnerJournal {
    * including explicitly broad browsing namespaces. The journal is never a
    * project and cannot be moved inside one by selecting a parent or alias. */
   assertWorkspaceScope(target: ExecutionTarget, workspaceResource: WorkspaceResource, operation?: Operation): void {
+    if (operation?.kind==='receive-upload' && (operation.workspaceRoot!==target.workspaceRoot || operation.boundedPath!==true))
+      throw error('WORKSPACE_SCOPE','Upload destination does not match the configured target.');
     if (operation?.kind === 'receive-asset') {
       if (operation.workspaceRoot !== target.workspaceRoot)
         throw error('WORKSPACE_SCOPE','Asset destination does not match the configured target.');

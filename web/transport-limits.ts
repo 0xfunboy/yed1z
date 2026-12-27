@@ -6,6 +6,12 @@ export function isConversationTransfer(method: unknown, path: unknown): boolean 
     || method === 'POST' && /^\/api\/conversations\/[a-zA-Z0-9_-]+\/(?:messages|rewrite)$/.test(path);
 }
 
+/** Base64 file bodies are accepted only on create-only Explorer routes. */
+export function isExplorerUpload(method: unknown, path: unknown): boolean {
+  return method === 'POST' && typeof path === 'string' &&
+    /^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+\/files)\/upload$/.test(path);
+}
+
 export function gatewayTimeoutMs(method: unknown, path: unknown): number {
   if (method === 'GET' && typeof path === 'string' && /^\/api\/bootstrap(?:\?|$)/u.test(path)) return 20_000;
   return isConversationTransfer(method, path) ? 300_000 : 120_000;

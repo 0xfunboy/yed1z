@@ -106,7 +106,7 @@ export class WorkbenchFileOperations {
     async receipt(user: User, projectId: string, key: string, signal: AbortSignal): Promise<Receipt> {
         const {target,project,validate}=this.context(user,projectId);
         const entry=this.store.require<Receipt>('file-operation',key);
-        assert(entry.projectId===projectId && entry.targetId===target.id && entry.workspace===project.workspace,404,'NOT_FOUND','Ricevuta cestino non disponibile.');
+        assert(/^trash_[a-f0-9]{32}$/u.test(entry.id) && entry.projectId===projectId && entry.targetId===target.id && entry.workspace===project.workspace,404,'NOT_FOUND','Ricevuta cestino non disponibile.');
         if (target.kind!=='ssh' || !['uncertain','running'].includes(entry.status) || entry.generation!==(target.runnerGeneration??1)) return entry;
         const observed=await execute({target,workspace:project.workspace,operation:{kind:'receipt',operationId:entry.id},signal,approve:async()=>false});
         validate();

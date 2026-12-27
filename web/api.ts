@@ -14,6 +14,8 @@ export class ApiError extends Error {
 
 export type ClaudeHostStatus = 'signed-in' | 'sign-in-required' | 'not-installed' | 'workspace-untrusted' | 'unknown';
 
+export interface ExplorerUploadReceipt { path: string; bytes: number; sha256: string; }
+
 export type DesktopTerminalTarget = { userId: string; path: string } & (
   { choiceId: string; conversationId?: never } | { conversationId: string; choiceId?: never }
 );
@@ -80,6 +82,7 @@ export interface ClientApi {
   desktopRepositories?(target: DesktopTerminalTarget, cursor?: string): Promise<DesktopRepositories>;
   openDesktopRepository?(target: DesktopTerminalTarget, id: string, action: DesktopRepository['action'], relativePath: string): Promise<void>;
   desktopFiles?(target: DesktopTerminalTarget, action: 'list'|'file'|'directory'|'open'|'find'|'locate'|'locatePath'|'locateOutput', relativePath: string, cursor?: string): Promise<DirectoryListing | undefined>;
+  desktopUpload?(target: DesktopTerminalTarget, relativePath: string, name: string, content: string): Promise<ExplorerUploadReceipt>;
   desktopText?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
   desktopImage?(target: DesktopTerminalTarget, relativePath: string): Promise<WorkspaceFile>;
   desktopPreview?(target: DesktopTerminalTarget, relativePath: string, sha256: string): Promise<WorkspaceFile>;
@@ -319,6 +322,7 @@ export function createNativeApi(win: Window, host: VsCodeHandle): ClientApi {
     desktopRepositories: (target,cursor) => hostRequest<DesktopRepositories>({type:'desktopGit', target, action:'scan',cursor}),
     openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest<void>({type:'desktopGit', target, repositoryId, action, relativePath}),
     desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type:'desktopFiles', target, action, relativePath, cursor }),
+    desktopUpload: (target, relativePath, name, content) => hostRequest({ type:'desktopFiles', target, action:'upload', relativePath, name, content }),
     desktopText: (target, relativePath) => hostRequest({ type:'desktopFiles', target, action:'text', relativePath }),
     desktopImage: (target, relativePath) => hostRequest({ type:'desktopFiles', target, action:'image', relativePath }),
     desktopPreview: (target, relativePath, sha256) => hostRequest({ type:'desktopFiles', target, action:'preview', relativePath, sha256 }),

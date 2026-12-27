@@ -35,7 +35,7 @@ type DesktopScope = {
 };
 type DesktopChoice = {id:string; endpoint:string; scope:DesktopScope; folder:EditorChatFolder};
 
-function guardSettings(): EditorGuardSettings {
+export function guardSettings(): EditorGuardSettings {
     // Machine scope only. Files in an opened repository must not set or relax these rules.
     const config = vscode.workspace.getConfiguration('yed1z');
     const enabled = config.inspect<unknown>('enableFolderGuard')?.globalValue;

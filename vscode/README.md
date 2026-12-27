@@ -2,6 +2,14 @@
 
 Installa il VSIX, apri **YED1Z** e scegli **Accedi a yed1z.ai**. Anche in Remote SSH l’indirizzo è già impostato. VS Code ti chiede la chiave personale del portale solo quando manca o non è più valida. Puoi usare anche il comando **YED1Z: Collega il gateway**.
 
+## Explorer uploads in 1.0.0-rc.7
+
+In a trusted workspace, select the upload icon in the VS Code Explorer toolbar or right-click a folder and choose **YED1Z: Carica file nella cartella**. Check the destination shown in the panel. Select one file or drop several files into the panel. In Remote SSH, the destination is on the editor host. To upload to another registered server, open its Explorer in YED1Z and select the destination folder there.
+
+Uploads support binary and empty files up to 5 MiB each. Existing entries are preserved. If the connection drops before you see a receipt, check the destination before trying again. Workspace files and chat attachments are separate.
+
+Full Access now handles Git searches that include untracked files, combined search flags and common project filters. Existing pending decisions keep their original approval requirements.
+
 ## Aggiornamenti
 
 Nelle finestre desktop attendibili YED1Z controlla gli aggiornamenti all’avvio e ogni quattro ore.

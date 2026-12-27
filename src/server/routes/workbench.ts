@@ -34,6 +34,23 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         assert(method === 'GET' && (server || project) && parts.at(-1) === 'file' && validPreviewQuery(url.searchParams,server),
             400,'PREVIEW_QUERY','Richiesta di anteprima non valida.');
     }
+    if (method==='POST' && parts.length===5 && parts[4]==='upload' &&
+        (parts[1]==='projects' && parts[3]==='files' || parts[1]==='workbench' && parts[2]==='servers')) {
+        assert(!url.search,400,'UPLOAD_DATA','Upload parameters belong in the JSON body.');
+        const input=await body(req);
+        const selection=parts[1]==='projects' ? {projectId:parts[2]} : {serverId:parts[3]};
+        const cancel=new AbortController();
+        const disconnect=()=>cancel.abort();
+        res.once('close',disconnect);
+        try {
+            if (res.destroyed) return true;
+            const result=await context.serializeWorkspaceEdit(()=>context.workbench.uploadFile(user,selection,input,
+                AbortSignal.any([signal,cancel.signal])));
+            json(res,201,result);
+            context.changed(user,selection.projectId);
+        } finally { res.off('close',disconnect); }
+        return true;
+    }
     if (parts[1]==='conversations' && parts.length===4 && parts[3]==='full-access' && (method==='POST' || method==='DELETE')) {
         const input=await body(req);
         const result=await context.serializeWorkspaceEdit(async()=>changeFullAccess(context.workbench,user,parts[2],method==='DELETE',input));

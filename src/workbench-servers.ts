@@ -2,6 +2,8 @@ import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { buildDirectory } from './shared/chat-destination.ts';
 import { locateFile, locationParts } from './execution/locate-file.ts';
+import { uploadToWorkspace } from './workbench-upload.ts';
+import { parseUpload } from './execution/upload-file.ts';
 import { workspaceRoot } from './execution/workspace.ts';
 import type { Config } from './config.ts';
 import type { Conversation, Project, Run, User } from './contracts.ts';
@@ -657,6 +659,67 @@ export class WorkbenchServers {
         this.assertVisibleFolder(actor, target, cwd, false, record);
         return { serverId: record.id, label: record.label, target, cwd };
     }
+    async uploadFile(user:User,selection:{serverId:string}|{projectId:string},input:Record<string,unknown>,signal:AbortSignal) {
+        const actor=this.actor(user);
+        operator(actor);
+        const project='projectId' in selection ? this.projectOwner(actor,selection.projectId) : undefined;
+        const serverId='serverId' in selection ? selection.serverId : project?.serverId;
+        const record=serverId ? this.record(actor,serverId) : undefined;
+        const target=record ? this.target(record) : this.config.targets.find(t=>t.id===project?.targetId);
+        assert(target && (target.kind==='local' || target.kind==='ssh') && !project?.editorFolder,
+            409,'WORKSPACE_CHANGED','Select an available server or project folder.');
+        const binding=hash(JSON.stringify(target));
+        const file=parseUpload(input);
+        const root=record?.observation?.rootPath ?? target.workspaceRoot;
+        const workspace=relative(root,file.parent),destination=path.posix.join(file.parent,file.name);
+        const check=()=>{
+            const currentActor=this.actor(actor);
+            operator(currentActor);
+            assert(this.config.targets.find(t=>t.id===target.id)===target && hash(JSON.stringify(target))===binding,
+                409,'SERVER_CHANGED','The upload target changed.');
+            if (record) {
+                const current=this.record(currentActor,record.id);
+                assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','The server changed.');
+                this.assertDestination(currentActor,record.id,target.id,destination);
+            }
+            if (project) {
+                const current=this.projectOwner(currentActor,project.id);
+                assert(current.targetId===target.id && current.workspace===project.workspace && current.serverId===serverId &&
+                    !current.editorFolder && JSON.stringify(current.serverDirectory)===JSON.stringify(project.serverDirectory),
+                    409,'WORKSPACE_CHANGED','The project changed.');
+                relative(path.posix.resolve(root,current.workspace ?? '.'),file.parent);
+                if (!current.serverConversationHome) this.assertProjectFiles(currentActor,current,true);
+                else assert(record && current.serverDirectory,409,'WORKSPACE_CHANGED','The conversation folder changed.');
+            }
+            this.assertVisibleFolder(currentActor,target,destination,true,record);
+            return currentActor;
+        };
+        check();
+        const validate=async()=>{
+            const current=check(),team=this.config.workspaceTeamUserIds ?? [];
+            const audience=project ? this.store.projectFor(current,project.id) : {
+                id:'',ownerId:current.id,memberIds:team.filter(key=>key!==current.id && this.store.get<User>('user',key)),
+                visibility:team.includes(current.id) ? 'team' as const : undefined
+            };
+            await assertWorkspaceCompatibility(this.store,this.config,
+                {...audience,targetId:target.id,workspace:path.posix.join(workspace,file.name)},current,serverId);
+            check();
+        };
+        const attest=async()=>{
+            const proof=record ? await this.verify(actor,record.id,file.parent,signal)
+                : await this.run<ServerAttestation>(target,workspace,{kind:'attest-workspace'},check,signal);
+            const expected=project?.serverDirectory;
+            if (expected && record) {
+                const bound=expected.path===file.parent ? proof : await this.verify(actor,record.id,expected.path,signal);
+                assert(bound.path===expected.path && bound.directoryIdentity===expected.directoryIdentity &&
+                    proof.machineIdentity===expected.machineIdentity && bound.machineIdentity===expected.machineIdentity,
+                    409,'WORKSPACE_CHANGED','The project folder changed.');
+            }
+            return proof;
+        };
+        return uploadToWorkspace(this,{ownerId:actor.id,projectId:project?.id,serverId,target,workspace,signal,validate,attest},file);
+    }
+
     createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal) {
         return this.createEntry(user,serverId,input,signal,'folder');
     }

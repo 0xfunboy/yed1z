@@ -19,6 +19,7 @@ import { inspectDownload } from './download-receipt.ts';
 import { RunnerJournal, validOperationId, runnerReservation } from './runner-journal.ts';
 import type { ExecutionTarget, Operation, ExecutionApproval, ExecutionRequest, ExecutionResult } from './types.ts';
 import { ASSET_TRANSFER, AssetReceiver } from './asset-transfer.ts';
+import { publishUpload, UPLOAD_CAPABILITY } from './explorer-upload.ts';
 import { publishAsset } from './asset-export.ts';
 
 /** One-shot SSH entry point with protocol negotiation and durable node receipts.
@@ -104,7 +105,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [...(supportsServerCommand() ? [serverCapability] : []), APPROVAL_CAPABILITY, ASSET_TRANSFER, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', adminExplorerCapability, 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','inspect-process-v1','workbench-scan-path-v1','chat-destination-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [...(supportsServerCommand() ? [serverCapability] : []), APPROVAL_CAPABILITY, ASSET_TRANSFER, UPLOAD_CAPABILITY, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', adminExplorerCapability, 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','inspect-process-v1','workbench-scan-path-v1','chat-destination-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -181,7 +182,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                     current.stateDirectory!==config.stateDirectory) throw new Error('File inspection target changed.');
               } : undefined,
               assertWritable: negotiated ? async () => {
-                if(operation.kind==='process' && operation.serverExecution) {
+                if(operation.kind==='process' && operation.serverExecution || operation.kind==='receive-upload') {
                   const current=await loadConfig();
                   const bindings=current.targets?.filter(item=>item.id===target.id);
                   if(bindings?.length!==1 || !isDeepStrictEqual(bindings[0],configured) || config.stateDirectory!==current.stateDirectory)
@@ -222,7 +223,11 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               recordProcess: admitted ? event => { getJournal().process(operationId!, event); } : undefined,
               onEvent: event => send({ type: 'event', event }),
             };
-            const result = operation.kind==='receive-asset'
+            const result = operation.kind==='receive-upload'
+              ? await publishUpload({...request,operation},
+                identity=>assets.receive(operation,target,workspace,operationId!,identity,controller.signal,send),
+                ()=>{publishingAsset=true;})
+              : operation.kind==='receive-asset'
               ? await publishAsset({...request,operation},
                 identity=>assets.receive(operation,target,workspace,operationId!,identity,controller.signal,send),
                 ()=>{publishingAsset=true;})
@@ -261,7 +266,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                 complete(result);
                 return;
               }
-              if (operation.kind==='receive-asset' && !publishingAsset) {
+              if ((operation.kind==='receive-asset' || operation.kind==='receive-upload') && !publishingAsset) {
                 const result={ok:false,evidence:[],output:error instanceof Error?error.message:'Asset transfer failed.'};
                 getJournal().finish(operationId!,result);
                 complete(result);

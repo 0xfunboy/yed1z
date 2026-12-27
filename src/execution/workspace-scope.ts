@@ -6,10 +6,10 @@ import { relativePath } from './workspace.ts';
 import { workbenchProtectedPath } from './workbench-fs.ts';
 import { assert } from '../util.ts';
 
-/** Only these two operations mutate a single validated path. A process, Git
+/** Only these operations mutate a single validated path. A process, Git
  * operation or recursive trash move must still admit its whole workspace. */
 export function boundedWritePath(operation?: Operation): string | undefined {
-    if ((operation?.kind !== 'write' && operation?.kind !== 'create-directory') || operation.boundedPath !== true) return;
+    if ((operation?.kind !== 'write' && operation?.kind !== 'create-directory' && operation?.kind !== 'receive-upload') || operation.boundedPath !== true) return;
     const value = relativePath(operation.path);
     assert(path.posix.normalize(value) === value && value !== '.' && !workbenchProtectedPath(value),
         403,'WORKSPACE_PATH','Scegli un file o una sottocartella nel workspace autorizzato.');

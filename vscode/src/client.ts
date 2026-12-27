@@ -1,4 +1,4 @@
-import { isConversationTransfer } from '../../web/transport-limits.ts';
+import { isConversationTransfer, isExplorerUpload } from '../../web/transport-limits.ts';
 import { isDeliveryDownload, isMediaFile, isMediaPreview } from '../../web/download.ts';
 import { MAX_ATTACHMENT_REQUEST_BYTES } from '../../src/shared/attachment-formats.ts';
 import type { ChatFileContext } from '../../src/contracts.ts';
@@ -14,7 +14,7 @@ export function gatewayUrl(raw:string):string{
 export function apiPath(raw:unknown):string{
   if(typeof raw!=='string'||raw.length>8192||!raw.startsWith('/api/')||/[\\#\s]/.test(raw))throw new Error('Percorso API non consentito.');
   const pathname=raw.split('?')[0];
-  const configuredServer=/^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|verify|repositories|git|folders|conversations|terminals|terminal-context|files\/find))?$/.test(pathname);
+  const configuredServer=/^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|upload|verify|repositories|git|folders|conversations|terminals|terminal-context|files\/find))?$/.test(pathname);
   if(pathname.includes('%')&&!configuredServer||pathname.split('/').some(part=>part==='.'||part==='..'))throw new Error('Percorso API non consentito.');
   const url=new URL(raw,'https://yed1z.invalid');
   if(url.origin!=='https://yed1z.invalid'||!configuredServer&&!isMediaFile(raw)&&!isMediaPreview(raw)&&!/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname))throw new Error('Percorso API non consentito.');
@@ -202,7 +202,7 @@ export class GatewayClient{
     if(!scopedPut&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
     const text = method === 'GET' ? undefined : JSON.stringify(body ?? {});
     const limit = method === 'POST' && target === '/api/artifacts' ? MAX_ATTACHMENT_REQUEST_BYTES
-      : isConversationTransfer(method, target) ? 7 * 1024 * 1024 : 3_000_000;
+      : isConversationTransfer(method, target) || isExplorerUpload(method, target) ? 7 * 1024 * 1024 : 3_000_000;
     if(text&&Buffer.byteLength(text)>limit)throw new Error('Richiesta troppo grande.');
     return await fetch(this.endpoint+target,{method,signal,redirect:'error',headers:{Authorization:'Bearer '+this.token,'Content-Type':'application/json','X-Client-App':'yed1z-vscode'},...(text===undefined?{}:{body:text})});
   }

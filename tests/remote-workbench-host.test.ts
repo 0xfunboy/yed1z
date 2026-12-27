@@ -537,3 +537,28 @@ test('This PC uses the native terminal for the selected Windows chat folder with
   assert.equal(embedded,0);
   assert.equal(api.calls.some(c=>c.path.includes('/terminals')),false);
 });
+
+for (const id of ['near','far']) test('Explorer upload uses the selected SSH registration on the '+id+' surface',async t=>{
+  const api = new ExplorerApi(remote,id);
+  const base = api.request.bind(api);
+  const writes:unknown[] = [];
+  api.request = async <T>(method:string,path:string,body?:unknown)=>{
+    if (!path.endsWith('/upload')) return base<T>(method,path,body);
+    writes.push({method,path,body});
+    return {path:'/home/dev/report.txt',bytes:2,sha256:'f'.repeat(64)} as T;
+  };
+  const f = await setup(t,api,undefined,'');
+  f.click('#native-start [data-start-server="'+id+'"]');
+  await f.flush();
+  f.click(explorer); await f.flush();
+  const surface = id === 'near' ? '.wb-native-explorer' : '.wb-folder-content';
+  assert.ok(f.root.querySelector('.wb-upload:not([hidden])'));
+  const event = new f.dom.window.Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'dataTransfer',{value:{types:['Files'],files:[new f.dom.window.File(['ok'],'report.txt')]}});
+  f.root.querySelector(surface)!.dispatchEvent(event);
+  await f.flush();
+  assert.deepEqual(writes,[{method:'POST',path:'/api/workbench/servers/'+id+'/upload',
+    body:{parent:'/home/dev',name:'report.txt',content:'b2s='}}]);
+  assert.match(f.root.querySelector('#toasts')!.textContent!,/report\.txt/);
+  if (id === 'near') assert.equal(api.calls.some(call=>call.path.includes('/tree?')),false);
+});

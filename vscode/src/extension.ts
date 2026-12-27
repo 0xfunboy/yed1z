@@ -1,3 +1,4 @@
+import { AppError } from '../../src/util.ts';
 import { NativeTerminals } from './native-terminal.ts';
 import { gatewayTimeoutMs } from '../../web/transport-limits.ts';
 import * as vscode from 'vscode';
@@ -10,11 +11,13 @@ import { GatewayClient, apiPath, boundedJson, consumeEvents, gatewayUrl } from '
 import { chooseEditorFolder, chooseLocalProjectFolder, currentEditorFolder, editorFolder, editorMachineIdentity, importSshConfig, openLocalProjectFolder, openVerifiedProjectFolder, runsOnEditorHost, supportsLocalProjectFolders } from './workbench-host.ts';
 import { IdeHandoffError, ideSurfaces, openControlRoom, openIdeSurface } from './ide-handoff.ts';
 import { claudeHostStatus, openClaudeSignIn, openPersonalCli } from './personal-cli.ts';
-import { EditorSessions, observeRegisteredDirectory } from './editor-session.ts';
+import { EditorSessions, guardSettings, observeRegisteredDirectory } from './editor-session.ts';
 import { editorGitHubIdentity } from './github-identity.ts';
 import { DesktopTerminals } from './desktop-terminal.ts';
 import { desktopFiles, desktopImage, desktopPreview, desktopText } from './desktop-files.ts';
 import { ChatFiles, chatFileFailure } from './chat-file.ts';
+import { desktopUpload } from './desktop-upload.ts';
+import { openUploadPanel } from './explorer-upload.ts';
 import { desktopGit } from './desktop-git.ts';
 import { saveMedia } from './media.ts';
 import { registerUpdates } from './updates.ts';
@@ -269,6 +272,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
           if (message.type === 'desktopGit') {
             data = await desktopGit(vscode,root,message.action,message.repositoryId,current,
               message.action === 'scan' ? message.cursor : message.relativePath);
+          } else if (message.type === 'desktopFiles' && message.action === 'upload') {
+            data = await desktopUpload(root, message.relativePath, message.name, message.content,
+              () => current() && client.endpoint === this.endpoint(), guardSettings);
           } else if (message.action === 'image' || message.action === 'preview' || message.action === 'text') {
             data = message.action === 'text' ? await desktopText(root,message.relativePath)
               : message.action === 'image' ? await desktopImage(root,message.relativePath)
@@ -286,8 +292,9 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
             data:chatFileFailure(error)});
           return;
         }
-        if (this.view === view) await reply({type:'api.result',id:message.id,ok:false,status:400,
-          data:{code:'desktop_workspace',error:error instanceof Error ? error.message : 'Operazione locale non riuscita.'}});
+        const upload = message.type === 'desktopFiles' && message.action === 'upload' && error instanceof AppError ? error : undefined;
+        if (this.view === view) await reply({type:'api.result',id:message.id,ok:false,status:upload?.status ?? 400,
+          data:{code:upload?.code ?? 'desktop_workspace',error:error instanceof Error ? error.message : 'Operazione locale non riuscita.'}});
       }
       return;
     }
@@ -655,6 +662,13 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
     await this.post({type:'configured'});
     if (!this.view) await vscode.commands.executeCommand('haloforge.chat.focus');
   }
+  async uploadFile(uri?: vscode.Uri) {
+    try {
+      await openUploadPanel(uri, () => this.client());
+    } catch (error) {
+      void vscode.window.showErrorMessage(error instanceof Error ? error.message : 'Caricamento non disponibile.');
+    }
+  }
   async addSelection(requestId?: string){
     const lifetime=this.panelLifetime.signal;
     const missing = async () => {
@@ -675,6 +689,7 @@ export class CommandView implements vscode.WebviewViewProvider,vscode.Disposable
 export function activate(context:vscode.ExtensionContext){
   const view=new CommandView(context);context.subscriptions.push(view,vscode.window.registerWebviewViewProvider('haloforge.chat',view,{webviewOptions:{retainContextWhenHidden:true}}),
     vscode.commands.registerCommand('haloforge.open',()=>vscode.commands.executeCommand('haloforge.chat.focus')),
+    vscode.commands.registerCommand('yed1z.uploadFile',uri=>view.uploadFile(uri)),
     vscode.commands.registerCommand('yed1z.configure',()=>view.configure()),
     vscode.commands.registerCommand('yed1z.customGateway',()=>view.configure('custom')),
     vscode.commands.registerCommand('haloforge.addSelection',()=>view.addSelection()),vscode.commands.registerCommand('yed1z.openPortal',()=>view.openPortal()));

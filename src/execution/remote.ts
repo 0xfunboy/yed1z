@@ -10,6 +10,7 @@ import { APPROVAL_CAPABILITY, CHAT_APPROVAL_MS, LEGACY_REMOTE_APPROVAL_MS, RUNNE
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { ASSET_TRANSFER, AssetSender, observeAssetSupport } from './asset-transfer.ts';
+import { UPLOAD_CAPABILITY, type UploadRequest } from './explorer-upload.ts';
 import type { AssetExportRequest, ResolvedAsset } from './asset-export.ts';
 import { infrastructureAgreement, restartApproval, validateInfrastructureResult } from './infrastructure.ts';
 import { rememberPrerequisites } from './infra-prerequisites.ts';
@@ -42,7 +43,7 @@ export function sshArguments(target: ExecutionTarget): string[] {
   const remote = [target.remoteNode ?? 'node',target.remoteRunner ?? '/opt/yed1z/dist/runner.mjs','--config',target.remoteConfig ?? '/etc/yed1z/node.json','--target',target.id].map(quoteRemote).join(' ');
   argv.push('--',host,remote);return argv;
 }
-export function executeRemoteAsset(request:AssetExportRequest, read:ResolvedAsset['read']):Promise<ExecutionResult> {
+export function executeRemoteAsset(request:AssetExportRequest|UploadRequest, read:ResolvedAsset['read']):Promise<ExecutionResult> {
   const asset=new AssetSender(request,read);
   return executeRemote({...request,operation:asset.intent},asset);
 }
@@ -108,7 +109,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
   if(continuity?.resume && continuity.intent!==intent())throw new Error('Download assignment changed.');
   request.signal.throwIfAborted(); const args=sshArguments(request.target),operationId=request.operationId??`op_${randomUUID().replaceAll('-','')}`,generation=request.target.runnerGeneration??1;
   const gitOperation = isRemoteGit(request.operation.kind);
-  if ((request.operation.kind==='receive-asset' || asset) &&
+  if ((request.operation.kind==='receive-asset' || request.operation.kind==='receive-upload' || asset) &&
       (!asset || asset.intent!==request.operation || !validOperationId(request.operationId) || !request.assertWritable))
     throw new Error('Missing authorized asset transfer.');
   let infrastructure:InfrastructureOperation|undefined, infrastructureBinding:string|undefined;
@@ -136,7 +137,7 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
     checkDownload(request.target,request.operation.download);
     requiredCapabilities.push('inspect-download-v1');
   }
-  if (asset) requiredCapabilities.push(ASSET_TRANSFER);
+  if (asset) requiredCapabilities.push(request.operation.kind==='receive-upload' ? UPLOAD_CAPABILITY : ASSET_TRANSFER);
   if (request.operation.kind==='process' && request.operation.serverExecution || request.operation.kind==='command-capability' && request.operation.direct)requiredCapabilities.push(serverCapability);
   if (request.operation.kind === 'process') requiredCapabilities.push('controlled-process-v1');
   if (request.operation.kind === 'command-capability') requiredCapabilities.push('command-capability-v1');

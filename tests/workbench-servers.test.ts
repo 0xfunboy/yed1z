@@ -232,6 +232,7 @@ test('a changed runner identity cannot replace the registered machine or create 
     record.observation.machineIdentity=pinned;f.store.put('workbench-server',record);
     assert.equal((await f.api(f.admin.token,server+'/verify','POST',{})).data.code,'SERVER_CHANGED');
     assert.equal((await f.api(f.admin.token,server+'/folders','POST',{parent:f.root,name:'wrong-machine'})).data.code,'SERVER_CHANGED');
+    assert.equal((await f.api(f.admin.token,server+'/upload','POST',{parent:f.root,name:'wrong-machine',content:''})).data.code,'SERVER_CHANGED');
     await assert.rejects(stat(path.join(f.root,'wrong-machine')),{code:'ENOENT'});
     assert.equal(f.store.require<typeof record>('workbench-server',record.id).observation.machineIdentity,pinned);
 });
@@ -880,4 +881,96 @@ test('native terminal context checks the same grants and protected paths as the 
     for(const target of [f.directory,path.join(f.root,'.ssh')])
         assert.equal((await f.api(f.owner.token,route,'POST',{path:target})).status,403);
     assert.equal((await f.api(f.owner.token,route,'POST',{path:cwd,command:'test'})).status,400);
+});
+
+test('Explorer server and project POST upload arbitrary bytes including empty and 5 MiB files, without replacing an entry',async t=>{
+    const f=await fixture(t),route='/api/workbench/servers/configured%3Alocal/upload';
+    f.config.targets[0].workspaceSubdirectoriesOnly=true;
+    await f.grant({memberIds:[f.other.user.id]});
+    const post=(body:unknown,token=f.owner.token)=>f.api(token,route,'POST',body);
+    const parent=path.join(f.root,'repo'),name='test à.bin',bytes=Buffer.from([255,0,1,13,10,128,195,181]);
+    const input={parent,name,content:bytes.toString('base64')};
+    assert.equal((await post(input,f.viewer.token)).status,403);
+    assert.equal((await post(input,f.other.token)).status,403);
+    const success=await post(input);
+    assert.equal(success.status,201,JSON.stringify(success.data));
+    assert.deepEqual(success.data,{path:path.join(parent,name),bytes:bytes.length,sha256:hash(bytes)});
+    const collision=await post({...input,content:''});
+    assert.equal(collision.status,409);
+    assert.equal(collision.data.code,'FILE_EXISTS');
+    assert.deepEqual(await readFile(path.join(parent,name)),bytes);
+    assert.equal((await post({parent:f.root,name:'zero',content:''})).status,201);
+    assert.equal((await stat(path.join(f.root,'zero'))).size,0);
+    const project={...f.project(),targetId:'local',workspace:'repo'};
+    f.store.put('project',project);
+    const url='/api/projects/'+project.id+'/files/upload';
+    const upload=(body:unknown,token=f.owner.token)=>f.api(token,url,'POST',body);
+    await mkdir(path.join(parent,'nested'));
+    const large=Buffer.alloc(5*1024*1024,252),file=path.join(parent,'nested',name);
+    const data={parent:path.dirname(file),name,content:large.toString('base64')};
+    assert.equal((await upload({...data,content:'',parent:f.root})).status,403);
+    assert.equal((await upload({...data,content:''},f.viewer.token)).status,403);
+    const result=await upload(data);
+    assert.equal(result.status,201,JSON.stringify(result.data));
+    assert.deepEqual(result.data,{path:file,bytes:large.length,sha256:hash(large)});
+    assert.deepEqual(await readFile(file),large);
+    const tooBig=await upload({...data,name:'large',content:Buffer.alloc(5*1024*1024+1).toString('base64')});
+    assert.equal(tooBig.status,413);
+    assert.equal(tooBig.data.code,'UPLOAD_SIZE');
+    assert.ok(!JSON.stringify(f.store.all('file-operation')).includes(input.content));
+});
+
+test('Explorer upload rejects unsafe names, symlinks, altered payloads, private folders and uncertain resources',async t=>{
+    const f=await fixture(t),url='/api/workbench/servers/configured%3Alocal/upload';
+    await f.grant();
+    const parent=path.join(f.root,'empty'),name='file';
+    const post=(body:unknown)=>f.api(f.owner.token,url,'POST',{parent,name,content:'YWJj',...body as object});
+    for (const invalid of ['','.', '..', 'a/b','a\\b','../escape','C:ads','\ud800','CON.txt','a.','x\0y','ü'.repeat(90)+'Ω'.repeat(50)])
+        assert.equal((await post({name:invalid})).data.code,'UPLOAD_NAME');
+    for (const invalid of ['.ssh','.git','api_keys.json','.env','key.pem'])
+        assert.equal((await post({name:invalid})).data.code,'PROTECTED_PATH');
+    for (const content of ['a','/x==','YWI','YQ==\n','-_==',false,null])
+        assert.equal((await post({content})).data.code,'UPLOAD_DATA');
+    assert.equal((await post({overwrite:true})).data.code,'UPLOAD_DATA');
+    assert.equal((await post({parent:f.root+'/empty/../repo'})).data.code,'UPLOAD_NAME');
+    assert.equal((await post({parent:f.directory})).status,403);
+    assert.equal((await post({parent:path.join(f.root,'innocent')})).status,403);
+    await symlink(path.join(f.root,'repo','main.ts'),path.join(parent,'link'));
+    assert.equal((await post({name:'link'})).data.code,'FILE_EXISTS');
+    assert.equal(await readFile(path.join(f.root,'repo','main.ts'),'utf8'),'export const answer = 42;\n');
+    f.store.put('project',{...f.project(f.other.user),targetId:'local',workspace:'repo'});
+    assert.equal((await post({parent:path.join(f.root,'repo')})).status,404);
+    f.store.put('file-operation',{id:'op',projectId:'other',status:'uncertain',
+        resource:{machineId:'local:'+os.hostname(),path:path.join(parent,name)}});
+    assert.equal((await post({})).data.code,'RESOURCE_QUARANTINED');
+    assert.equal((await post({name:'sibling'})).status,201);
+    await assert.rejects(stat(path.join(parent,name)),{code:'ENOENT'});
+});
+
+test('Explorer upload rechecks developer access after attestation and rejects a replaced project directory',async t=>{
+    const f=await fixture(t),server='configured:local',parent=path.join(f.root,'repo');
+    await f.grant({developerIds:[f.other.user.id]});
+    const route='/api/workbench/servers/configured%3Alocal/upload',input={parent,name:'new',content:'AQ=='};
+    const proof=await f.workbench.verify(f.owner.user,server,parent);
+    const project={...f.project(),targetId:'local',serverId:server,workspace:'repo',serverDirectory:{
+        path:parent,machineIdentity:proof.machineIdentity,directoryIdentity:proof.directoryIdentity
+    }};
+    const verify=f.workbench.verify.bind(f.workbench);
+    const mock=t.mock.method(f.workbench,'verify',async (...args:Parameters<typeof verify>)=>{
+        const current=await verify(...args);
+        const entry=f.store.require<{id:string;developerIds:string[]}>('workbench-server',server);
+        f.store.put('workbench-server',{...entry,developerIds:[]});
+        return current;
+    });
+    const lost=await f.api(f.other.token,route,'POST',input);
+    assert.ok([403,404,409].includes(lost.status));
+    assert.equal(mock.mock.callCount(),1);
+    mock.mock.restore();
+    await assert.rejects(stat(path.join(parent,input.name)),{code:'ENOENT'});
+    f.store.put('project',project);
+    await rename(parent,parent+'-moved');
+    await mkdir(parent);
+    const replaced=await f.api(f.owner.token,'/api/projects/'+project.id+'/files/upload','POST',input);
+    assert.equal(replaced.data.code,'WORKSPACE_CHANGED');
+    await assert.rejects(stat(path.join(parent,input.name)),{code:'ENOENT'});
 });

@@ -22,12 +22,13 @@ const localDownloads=${localDownloads};
 const preload=localDownloads?['--import',${JSON.stringify(path.join(import.meta.dirname,'fixtures/download-local.ts'))}]:[];
 process.env.RELEASE_DOWNLOADS=log+'.release';
 const child=cp.spawn(process.execPath,[...preload,${JSON.stringify(runner)},'--config',${JSON.stringify(config)},'--target','gpu'],{stdio:['pipe','pipe','inherit']});
-let allowed=false,download,lease;
+let allowed=false,download,lease,upload;
 rl.createInterface({input:process.stdin}).on('line',line=>{
     const f=JSON.parse(line);
     // Only fixtures with the offline transport can accept downloads.
     if(f.type==='start') allowed=f.operation.kind==='create-directory' || localDownloads && f.operation.kind==='download';
     if(f.type==='start' && f.operation.kind==='download') download=f.operation.path;
+    if(f.type==='start' && f.operation.kind==='receive-upload') upload=true;
     if(f.type==='approval' && f.approved===true && !allowed) process.exit(19);
     if(f.type==='start' && (line.includes('Private prompt') || line.includes('base64')))process.exit(17);
     if(f.type==='asset-chunk' && f.offset===0 && fs.existsSync(log+'.corrupt')) f.base64='AAAA'+f.base64.slice(4);
@@ -40,12 +41,14 @@ rl.createInterface({input:child.stdout}).on('line',line=>{
     if(f.type==='approval' && localDownloads && download && fs.existsSync(log+'.drop') &&
         download===fs.readFileSync(log+'.drop','utf8'))process.exit(19);
     if(f.type==='hello' && fs.existsSync(log+'.legacy'))f.capabilities=f.capabilities.filter(c=>c!=='asset-export-v1');
+    if(f.type==='hello' && fs.existsSync(log+'.legacyUpload'))f.capabilities=f.capabilities.filter(c=>c!=='workbench-upload-v1');
     if(f.type==='hello' && fs.existsSync(log+'.legacyHash'))f.capabilities=f.capabilities.filter(c=>c!=='inspect-file-sha256-v1');
     if(localDownloads && download && ['event','result'].includes(f.type) && fs.existsSync(log+'.dropOnce-'+f.type)){
         fs.unlinkSync(log+'.dropOnce-'+f.type);
         process.exit(19);
     }
     if(f.type==='result' && localDownloads && download && fs.existsSync(log+'.dropAfter'))process.exit(19);
+    if(f.type==='result' && upload && fs.existsSync(log+'.dropUpload'))process.exit(19);
     if(f.type==='result' && fs.existsSync(log+'.badHash'))f.result.data.content='unexpected payload';
     if(f.type==='hello' && fs.existsSync(log+'.legacyApproval'))f.capabilities=f.capabilities.filter(c=>c!=='approval-window-v1');
     process.stdout.write(JSON.stringify(f)+'\\n');

@@ -195,9 +195,10 @@ for (const mode of [undefined,'isolated-v1'] as const) test('a model cannot opt 
 
 for(const args of [
     ['grep','-n','-I','-i','-E','fixture|alternate','--','*.txt'],
+    ['grep','--untracked','-n','-E','fixture|alternate','--','*.txt'],
     ['status','--short','--ignored=matching','--','proof.txt','sample/*'],
     ['check-ignore','-v','--','sample/output.tmp']
-])test('isolated Full Access submits git '+args[0]+' without a prompt and keeps the repository metadata masked',
+])test('isolated Full Access submits git '+args.join(' ')+' without a prompt and keeps the repository metadata masked',
     {timeout:30_000},async t=>{
     if(!await commandSandboxAvailable(AbortSignal.timeout(8000)))return t.skip('Requires the Linux runner sandbox');
     const {app,grant,send,child}=await fixture(t,'ssh',[{executable:'git',args}]);
@@ -231,6 +232,9 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
         {executable:'git',args:['ls-files','--','*[Tt]racked*.txt']},
         {executable:'git',args:['grep','-n','-I','-i','-E','searchTarget|alternateTarget','--','*.txt']},
         {executable:'git',args:['grep','-nF','npm install -g','--','tracked.txt']},
+        {executable:'git',args:['grep','--untracked','-n','-E','compileWidget|WidgetCompiled']},
+        {executable:'git',args:['ls-files','-co','--exclude-standard','--','*.js']},
+        {executable:'npm',args:['run','build']},
         {executable:'bash',args:['-c','test -f .env && test -f .npmrc && cat ../marker.txt && pwd']}
     ];
     const {app,api,grant,send,child,access}=await fixture(t,kind,commands);
@@ -238,10 +242,16 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
     await writeFile(path.join(child,'.gitignore'),'*.tmp\n');
     await writeFile(path.join(child,'sample','output.tmp'),'ignored');
     await writeFile(path.join(child,'tracked.txt'),'header\nSearchTarget\nnpm install -g example\n');
+    await writeFile(path.join(child,'untracked.js'),'function compileWidget() {}\n');
+    await writeFile(path.join(child,'.npmrc'),'offline=true\nupdate-notifier=false\n');
+    await writeFile(path.join(child,'package.json'),JSON.stringify({scripts:{build:'node --check untracked.js'}}));
     execFileSync('git',['add','--','tracked.txt'],{cwd:child,env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_CONFIG_NOSYSTEM:'1'}});
     const issued=await grant('native-v1');
+    const prompted=new Promise<void>(resolve=>{
+        app.store.events.on('event',event=>{if(event.type==='approval.created')resolve();});
+    });
     const accepted=await send(issued.id);
-    await app.orchestrator.idle(accepted.id);
+    await Promise.race([app.orchestrator.idle(accepted.id),prompted]);
     const run=app.store.require<Run>('run',accepted.id);
     assert.equal(run.fullAccess?.serverExecution,'native-v1');
     assert.deepEqual(app.store.all<Approval>('approval').filter(a=>a.runId===run.id),[]);
@@ -256,6 +266,9 @@ for(const kind of ['local','ssh'] as const) test('HTTP admin server chat runs gi
     assert.ok(receipts.some(item=>item.output.trim()==='tracked.txt'),output);
     assert.match(output,/tracked\.txt:2:SearchTarget/);
     assert.match(output,/tracked\.txt:3:npm install -g example/);
+    assert.match(output,/untracked\.js:1:function compileWidget/);
+    assert.ok(receipts.some(item=>item.output.trim()==='untracked.js'),output);
+    assert.match(output,/node --check untracked\.js/);
     assert.ok(output.includes('fixture-only'+child),output);
     assert.doesNotMatch(JSON.stringify({receipts,run}),/sensitive-test-value/);
     assert.ok(run.operations?.every(op=>op.fullAccessApproved));
@@ -483,6 +496,15 @@ test('native Full Access distinguishes Git search data from options and project 
         ['status','--short','--branch','--untracked-files=normal'],
         ['ls-files','--','**/README.md','src/*[Aa][Pp][Ii]*'],
         ['grep','-n','-I','-i','-E','foo\\(|bar','--','src/*.test.ts','lib'],
+        ['grep','--untracked','-n','-E','compileWidget|WidgetCompiled'],
+        ['grep','--untracked','-niE','search|test','src','lib'],
+        ['grep','--untracked','-nE','data','--','.',':!node_modules/**',':(exclude,glob)**/dist/**'],
+        ['grep','--untracked','-e','data',':(icase,glob)**/*.tsx'],
+        ['grep','--','-literal','--','src/*.ts'],
+        ['grep','--untracked','--exclude-standard','-nIE','-e','one','--or','-e','two','--','src/*.ts'],
+        ['grep','-neone','--and','--not','-etwo','--no-textconv','--','lib'],
+        ['grep','--max-depth','2','--context=3','-inC4','--','-literal','--','src/*.ts'],
+        ['grep','-W','--name-only','--basic-regexp','--only-matching','--quiet','term'],
         ['grep','-inF','-e','--textconv','-e','../literal'],
         ['grep','-C','3','--line-number','some value']
     ]) {
@@ -492,13 +514,18 @@ test('native Full Access distinguishes Git search data from options and project 
         assert.equal(git(['-C','repo',...args],true),true);
     }
     for (const option of ['-O','-Otool','--open-files-in-pager=tool','-f','--file=patterns','--textconv',
-        '--no-index','--untracked','--recurse-submodules','--unknown','-nOtool']) {
+        '--no-index','--no-exclude-standard','--recurse-submodules','--unknown','-nOtool','-nIfpatterns']) {
         assert.equal(git(['grep',option,'pattern']),false,option);
+        assert.equal(git(['grep','--untracked','-e','x',option,'--','src']),false,option);
     }
-    for(const spec of ['../outside','/etc','dir/../x','C:\\work',':(top)*','*.key','.env','.[Ee]nv','.git/*','src/*.pem'])
-        for(const command of [['grep','x'],['ls-files']])
+    for(const spec of ['../outside','/etc','dir/../x','C:\\work',':(top)*','*.key','.env','.[Ee]nv','.git/*','src/*.pem',
+        ':(glob,top)*',':(glob)node_modules/*',':(icase).env',':(exclude)../file',':!/etc',':(attr:secret)*'])
+        for(const command of [['grep','x'],['grep','--untracked','x'],['ls-files']])
             assert.equal(git([...command,'--',spec]),false,spec);
-    for(const args of [['grep'],['grep','-e'],['grep','--','x'],['grep','x','HEAD'],['grep','x','--textconv'],
+    for(const args of [['grep'],['grep','-e'],['grep','--'],['grep','x','HEAD'],['grep','x','--textconv'],
+        ['grep','--untracked','--','x','../private'],['grep','--untracked','-nE','x','--','.env'],
+        ['grep','--untracked','x','../private'],['grep','--untracked','--no-untracked','x','HEAD'],
+        ['grep','--untracked','--context','-Otool','x'],['grep','--untracked','-nC2Otool','x'],
         ['grep','-C','-O','x'],['-c','core.pager=tool','grep','x'],['ls-files','*.ts'],['add','--','*.ts']])
         assert.equal(git(args,true),false,args.join(' '));
 });
@@ -508,8 +535,15 @@ test('Full Access permits routine project queries on verified terminals and keep
         const git=(args:string[],verified=false)=>projectCommand({executable:'git',args},verified,direct,true);
         for(const args of [
             ['grep','-niE','-C3','one|two','--','src/*.ts'],
+            ['grep','--untracked','-n','-E','compileWidget|WidgetCompiled','--','.'],
             ['grep','--max-count=20','npm install -g','--','README.md'],
             ['log','-1','--decorate','--format=%h %s','--','src/*.ts'],
+            ['log','--follow','--date=relative','--format=%h %ad %s','--','src/app.ts'],
+            ['ls-tree','-r','--name-only','HEAD','--','src'],
+            ['rev-list','--count','--first-parent','HEAD'],
+            ['ls-files','-co','--exclude-standard','--','src/*.ts'],
+            ['status','-sbuall','--','src/*.ts'],
+            ['diff','-M','--word-diff=plain','--ignore-cr-at-eol','--','src/*.ts'],
             ['show','--no-patch','--format=%H','HEAD'],['show','HEAD~2:src/index.ts'],
             ['diff','--cached','--stat','--','*.ts'],['diff','--no-ext-diff','--no-textconv','-U3','HEAD~1'],
             ['status','--short','--branch','--untracked-files=normal','--','test/*.ts'],
@@ -531,6 +565,9 @@ test('Full Access permits routine project queries on verified terminals and keep
         }
         for(const args of [
             ['diff','--output=target'],['diff','--textconv'],['diff','--','../*.ts'],['log','--','*.pem'],
+            ['ls-tree','HEAD','--','.git'],['rev-list','--stdin'],['rev-list','--output=target','HEAD'],
+            ['ls-files','-coXfile'],['ls-files','--exclude-from=/outside'],['ls-files','--recurse-submodules'],
+            ['diff','--ext-diff'],['log','--exec=command'],['show','--output=target'],
             ['log','--format=%x00'],['show','HEAD:.env'],['show','HEAD:../../secret'],['show','HEAD:/root'],
             ['grep','-O','script'],['ls-files','--','/etc/passwd'],['branch','new'],['tag','new'],['tag','--list','-a'],
             ['status','--ignored=other'],['status','--ignored=matching','--','../*.ts'],
@@ -541,9 +578,12 @@ test('Full Access permits routine project queries on verified terminals and keep
             ['-c','core.excludesFile=/outside','check-ignore','file'],['diff','--no-index','file','other'],
             ['push'],['pull'],['reset','--hard'],['-c','alias.x=push','x'],['add','--','*.ts']
         ])assert.equal(git(args,true),false,args.join(' '));
-        for(const args of [['ls','-g','--depth=0'],['root','--global']])
+        for(const args of [['ls','-g','--depth=0'],['root','--global'],['run','build'],['test','--','-g','example']])
             assert.ok(projectCommand({executable:'npm',args},false,direct,true));
-        for(const args of [['install','-g','tool'],['publish'],['run','deploy']])
+        assert.equal(projectCommand({executable:'npm',args:['test','--','-g','example']}),false);
+        for(const [executable,...args] of [['node','--check','src/index.js'],['python','-m','pytest'],['rg','-n','-g','*.ts','query','src']])
+            assert.ok(projectCommand({executable,args},false,direct,true));
+        for(const args of [['install','-g','tool'],['install','--','-g','tool'],['test','-g','example'],['publish'],['run','deploy']])
             assert.equal(projectCommand({executable:'npm',args},false,direct,true),false);
     }
 });

@@ -6,6 +6,7 @@ import { assert } from '../util.ts';
 import { RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { assetApproval, type AssetDelivery, type AssetExportRequest, type AssetTransfer, type ResolvedAsset } from './asset-export.ts';
 import type { ExecutionTarget } from './types.ts';
+import { uploadApproval, type UploadRequest, type UploadTransfer } from './explorer-upload.ts';
 import { sha256 } from './workspace.ts';
 
 export const ASSET_TRANSFER = 'asset-export-v1';
@@ -26,17 +27,18 @@ export function supportsAssetExport(target:ExecutionTarget):boolean {
     return target.kind==='local' || (target.kind==='editor' ? target.editorAssetExport===true : negotiated.get(target)===binding(target));
 }
 
-/** The one-shot runner receives the approved file over stdin. No path for
- * arbitrary uploads, no base64 in argv, the journal, or the initial request. */
+/** Each intent has a separate capability and approval. The one-shot runner
+ * receives bytes over stdin, never in argv, the journal or the initial request. */
 export class AssetSender {
-    readonly intent:AssetTransfer;
-    private readonly request:AssetExportRequest;
+    readonly intent:AssetTransfer|UploadTransfer;
+    private readonly request:AssetExportRequest|UploadRequest;
     private readonly read:ResolvedAsset['read'];
     private requested=false;
     confirmed=false;
-    constructor(request:AssetExportRequest,read:ResolvedAsset['read']) {
+    constructor(request:AssetExportRequest|UploadRequest,read:ResolvedAsset['read']) {
         this.request=request;
         this.read=read;
+        if (request.operation.kind==='receive-upload') { this.intent=request.operation; return; }
         const {jobId,file,path,manifest}=request.operation;
         this.intent={kind:'receive-asset',workspaceRoot:request.target.workspaceRoot,jobId,file,path,
             ...(manifest && {manifestSha256:sha256(manifest)})};
@@ -49,7 +51,9 @@ export class AssetSender {
             frame.workspace===(workspace ?? '.') && frame.targetId===target.id && frame.workspaceRoot===this.intent.workspaceRoot,
             409,'MEDIA_TARGET','Richiesta di esportazione non valida.');
         this.requested=true;
-        const approval=assetApproval(operation,target.id,workspace ?? '.',frame.identity);
+        const approval=operation.kind==='receive-upload'
+            ? uploadApproval(operation,target.id,workspace ?? '.',frame.identity)
+            : assetApproval(operation,target.id,workspace ?? '.',frame.identity);
         const withdrawn=()=>{
             signal.throwIfAborted();
             input.write(JSON.stringify({type:'asset-decision',id,approved:false,withdrawn:true})+'\n');
@@ -72,7 +76,8 @@ export class AssetSender {
         let bytes:Buffer;
         try {
             bytes=await this.read();
-            if (!isDeepStrictEqual(describeFile(operation.file.name,bytes,false),operation.file)) return withdrawn();
+            if (operation.kind==='receive-upload' ? bytes.length!==operation.file.bytes || sha256(bytes)!==operation.file.sha256
+                : !isDeepStrictEqual(describeFile(operation.file.name,bytes,false),operation.file)) return withdrawn();
         } catch { return withdrawn(); }
         if (!await authorized()) return withdrawn();
         for (let offset=0;offset<bytes.length;offset+=chunkSize) {
@@ -84,7 +89,7 @@ export class AssetSender {
         }
         if (!await authorized()) return withdrawn();
         this.confirmed=true;
-        input.write(JSON.stringify({type:'asset-decision',id,approved:true,digest:approval.digest,manifest:operation.manifest})+'\n');
+        input.write(JSON.stringify({type:'asset-decision',id,approved:true,digest:approval.digest,manifest:operation.kind==='receive-upload' ? undefined : operation.manifest})+'\n');
     }
 }
 
@@ -95,14 +100,14 @@ export class AssetReceiver {
         this.handler(frame);
     }
 
-    // Only called after publishAsset has validated the file size (64 MiB),
-    // both destination paths and the identity of the nearest existing parent.
-    receive(operation:AssetTransfer,target:ExecutionTarget,workspace:string,operationId:string,identity:string,
+    // Both publishers validate their own size limit and destination before
+    // accepting any bytes. Only Explorer can create an empty file.
+    receive(operation:AssetTransfer|UploadTransfer,target:ExecutionTarget,workspace:string,operationId:string,identity:string,
         signal:AbortSignal,send:(frame:Frame)=>void):Promise<AssetDelivery|undefined> {
         signal.throwIfAborted();
         return new Promise((resolve,reject)=>{
             const id=randomUUID(),size=operation.file.bytes;
-            let bytes:Buffer|undefined, offset=0;
+            let bytes=operation.kind==='receive-upload' && size===0 ? Buffer.alloc(0) : undefined, offset=0;
             const cleanup=()=>{
                 clearTimeout(timer);
                 signal.removeEventListener('abort',cancel);
@@ -133,8 +138,9 @@ export class AssetReceiver {
                     const manifest=frame.manifest;
                     if (frame.approved!==true || !bytes || offset!==size || (manifest!==undefined && typeof manifest!=='string'))
                         throw new Error('Incomplete asset transfer.');
-                    const {file,path,jobId}=operation;
-                    const approved=assetApproval({kind:'export-asset',file,path,jobId,manifest},target.id,workspace,identity);
+                    if(operation.kind==='receive-upload' && manifest!==undefined) throw new Error('Unexpected upload manifest.');
+                    const approved=operation.kind==='receive-upload' ? uploadApproval(operation,target.id,workspace,identity)
+                        : assetApproval({kind:'export-asset',file:operation.file,path:operation.path,jobId:operation.jobId,manifest},target.id,workspace,identity);
                     if (approved.digest!==frame.digest) throw new Error('Asset approval mismatch.');
                     cleanup();
                     resolve({bytes,manifest});
