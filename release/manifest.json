@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "version": "1.0.0-rc.10",
+  "version": "1.0.0-rc.11",
   "branch": "main",
   "repository": "https://github.com/0xfunboy/yed1z",
   "inputVersion": "1.0.0-rc.6",
@@ -17,23 +17,23 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T18:19:54.727+00:00",
-  "revision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-  "qualificationRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-  "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-  "sourceTree": "791ed1b69570e7565bdab780c1168ce699ffba3a",
+  "generatedAt": "2026-12-27T19:48:57.506+00:00",
+  "revision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+  "qualificationRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+  "sourceRevision": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+  "sourceTree": "1b8a1bd529e927c94efa39fb9f05d185d2acfa43",
   "revisionMeaning": "Qualified source commit. The release commit records the corresponding runtime and evidence.",
   "node": "v24.18.0",
-  "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+  "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523",
   "buildManifest": "dist/build.json",
   "runtimeFiles": 42,
-  "vsix": "artifacts/yed1z-1.0.0-rc.10.vsix",
-  "vsixSha256": "e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011",
-  "vsixBytes": 2099242,
+  "vsix": "artifacts/yed1z-1.0.0-rc.11.vsix",
+  "vsixSha256": "92e36ac3f294ee412201a57f6c49c6cce0c7cdbb51420eda855ef5403995a6b2",
+  "vsixBytes": 2099773,
   "validation": {
     "tests": {
-      "tests": 2701,
-      "pass": 2701,
+      "tests": 2704,
+      "pass": 2704,
       "fail": 0,
       "cancelled": 0,
       "skipped": 0,
@@ -41,41 +41,41 @@
     },
     "smokePassed": true,
     "vsixPackaged": true,
-    "detail": "release/evidence/yed1z-conversation-2026-12-27/validation.json"
+    "detail": "release/evidence/yed1z-progress-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified-live",
-    "previousDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
-    "previousLiveDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
-    "verificationRecordedAfterPublication": true
+    "status": "qualified",
+    "previousDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+    "previousLiveDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+    "verificationRecordedAfterPublication": false
   },
   "sourceHistory": {
     "kind": "git",
-    "head": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+    "head": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
     "branch": "main",
     "qualifiedBranch": "main",
     "repository": "https://github.com/0xfunboy/yed1z"
   },
   "evidence": [
-    "release/evidence/yed1z-conversation-2026-12-27/validation.json"
+    "release/evidence/yed1z-progress-2026-12-27/validation.json"
   ],
-  "evidenceDirectory": "release/evidence/yed1z-conversation-2026-12-27",
-  "operationalIncrement": "Recover chat refreshes, page history by ten, group progress headings and move server files to trash",
+  "evidenceDirectory": "release/evidence/yed1z-progress-2026-12-27",
+  "operationalIncrement": "Group public progress into readable paragraphs and visible lists in the web app and VS Code",
   "handoff": "HANDOFF.md",
-  "verification": "release/evidence/yed1z-conversation-2026-12-27/validation.json",
+  "verification": "release/evidence/yed1z-progress-2026-12-27/validation.json",
   "requirements": "docs/PRODUCT-INVARIANTS.md",
   "architecture": "docs/ARCHITETTURA.md",
   "completeHashes": "release/SHA256SUMS",
   "previousQualification": {
-    "sourceRevision": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
-    "runtimeArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
-    "vsixSha256": "0616c3fe908610c0b2df8c63493178505291eb0111b65b03f335f72f696e4534",
-    "evidence": "release/evidence/yed1z-admin-commands-2026-12-27/validation.json"
+    "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+    "vsixSha256": "e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011",
+    "evidence": "release/evidence/yed1z-conversation-2026-12-27/validation.json"
   },
   "limits": [
-    "Automatic retries apply to interrupted chat index reads. A sustained outage still offers manual refresh. Writes are never replayed by the refresh handler.",
-    "One logical page can span multiple reads when large messages reach the transport limit.",
-    "The server trash action requires a writable regular file and a compatible runner. The native editor manages its own file actions."
+    "Formatting applies to public progress in the web app and VS Code. Only the presentation changes. The stored summary and action receipts retain their original content.",
+    "The client preserves the language supplied by the provider. Titles and progress updates can appear in different languages.",
+    "The group of steps and individual tool details remain collapsible. Short headings inside an open step are visible without an extra control."
   ],
   "priorArchive": {
     "historical": true,
@@ -121,18 +121,14 @@
   "product": "YED1Z",
   "editorProduct": "YED1Z",
   "artifactPublication": {
-    "sourceCommit": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-    "status": "qualified",
-    "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
-    "commit": "44275fa6e3eacc109364958afb1c125d50694b9c"
+    "sourceCommit": "b97a673ca0f7954cacd0e60a1b2f695fe414ff28",
+    "status": "local",
+    "runtimeArtifactDigest": "80a8e59154283bc8232ea9ed68fc115c09e9148c9f5a3c70665a6997b3662523"
   },
   "ci": {
-    "status": "success",
-    "commit": "44275fa6e3eacc109364958afb1c125d50694b9c",
-    "observedAt": "2026-12-27T18:27:16+00:00",
-    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52151461796"
+    "status": "not-run"
   },
-  "qualificationScope": "chat-continuity-and-file-deletion",
+  "qualificationScope": "adaptive-public-progress",
   "historicalOperationalConfiguration": {
     "updatedAt": "2026-12-09T14:57:12.241761+01:00",
     "configSha256": "e439a2efe1c689936c9747af121c4914fcfbe770b1e44c480f4af2cf02aba1cd",

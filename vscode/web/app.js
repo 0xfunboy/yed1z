@@ -524,9 +524,9 @@
     if (typeof value !== "string" || value.length > publicUpdateLimit) return;
     const text = value.replace(/\r\n/g, "\n").trim().replace(/\x60([\p{L}\p{N}_-][\p{L}\p{N}_./-]{0,255}(?:\(\))?)\x60/gu, "$1");
     if (!text || visibleToolText(text) !== text || /https?:\/\/|\[redacted\]/iu.test(text)) return;
-    const lines = text.split(/\n+/u).map((line) => line.trim()).filter(Boolean);
-    if (lines.length > 8 || lines.some((line) => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s|^~~~/u.test(line))) return;
-    return lines.join("\n");
+    const lines2 = text.split(/\n+/u).map((line) => line.trim()).filter(Boolean);
+    if (lines2.length > 8 || lines2.some((line) => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s|^~~~/u.test(line))) return;
+    return lines2.join("\n");
   }
   function toolExcerpt(text, partial = false, limit2 = 2048) {
     const clean = visibleToolText(text);
@@ -548,8 +548,8 @@
         if (output.trimStart().startsWith("{")) return;
         return toolExcerpt(output.replace(/\nNext page cursor: [^\n]+$/u, ""), partial || output.includes("\nNext page cursor: "), limit2);
       }
-      const lines = paths2.filter((path) => typeof path === "string").map((path) => /[\p{Cc}\p{Cf}]/u.test(path) ? JSON.stringify(path) : path);
-      return toolExcerpt(lines.join("\n"), partial, limit2);
+      const lines2 = paths2.filter((path) => typeof path === "string").map((path) => /[\p{Cc}\p{Cf}]/u.test(path) ? JSON.stringify(path) : path);
+      return toolExcerpt(lines2.join("\n"), partial, limit2);
     }
     if (name === "query_typescript") {
       if (!Array.isArray(data?.matches)) return;
@@ -921,9 +921,9 @@
         return ["Verifico dimensione e SHA-256 del file", "verificare dimensione e SHA-256 del file", "check file size and SHA-256"];
       case "read_file": {
         const range = start && end && end >= start ? start === end ? "la riga " + start : "le righe " + start + "\u2013" + end : "";
-        const lines = range ? start === end ? "line " + start : "lines " + start + "\u2013" + end : "";
+        const lines2 = range ? start === end ? "line " + start : "lines " + start + "\u2013" + end : "";
         const it2 = range ? range + (file ? " di " + itFile : " del file") : itFile + (start ? " dalla riga " + start : end ? " fino alla riga " + end : "");
-        const en = lines ? lines + " of " + enFile : enFile + (start ? " from line " + start : end ? " through line " + end : "");
+        const en = lines2 ? lines2 + " of " + enFile : enFile + (start ? " from line " + start : end ? " through line " + end : "");
         return ["Leggo " + it2, "leggere " + it2, "read " + en];
       }
       case "list_files": {
@@ -1929,8 +1929,8 @@
       try {
         const data = JSON.parse(raw);
         const sources = Array.isArray(data.sources) ? data.sources : [data];
-        const lines = [data.error, data.summary, ...sources.flatMap((source) => [source?.title, source?.url, source?.excerpt])].filter((item) => typeof item === "string" && item);
-        return workspaceToolExcerpt(name, lines.join("\n"), void 0, limit2);
+        const lines2 = [data.error, data.summary, ...sources.flatMap((source) => [source?.title, source?.url, source?.excerpt])].filter((item) => typeof item === "string" && item);
+        return workspaceToolExcerpt(name, lines2.join("\n"), void 0, limit2);
       } catch {
         return;
       }
@@ -2142,9 +2142,9 @@
   }
 
   // src/shared/diff-lines.ts
-  function* parseDiffLines(lines) {
+  function* parseDiffLines(lines2) {
     let old = 0, next = 0, oldLeft = 0, newLeft = 0;
-    for (const text of lines) {
+    for (const text of lines2) {
       const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
       if (hunk) {
         old = Number(hunk[1]);
@@ -2184,9 +2184,9 @@
     viewport.tabIndex = 0;
     viewport.setAttribute("role", "region");
     viewport.setAttribute("aria-label", en ? "Unified diff, old and new line numbers" : "Diff unificato, numeri di riga prima e dopo");
-    const lines = patch.split("\n");
-    if (lines.at(-1) === "") lines.pop();
-    const reader = parseDiffLines(lines);
+    const lines2 = patch.split("\n");
+    if (lines2.at(-1) === "") lines2.pop();
+    const reader = parseDiffLines(lines2);
     const more = document2.createElement("button");
     more.type = "button";
     more.className = "button small subtle";
@@ -2214,7 +2214,7 @@
       }
     }
     function page() {
-      const batch = document2.createDocumentFragment(), end = Math.min(lines.length, index + 350);
+      const batch = document2.createDocumentFragment(), end = Math.min(lines2.length, index + 350);
       for (; index < end; index++) {
         const { text, kind, old, next } = reader.next().value;
         const row = document2.createElement("div");
@@ -2238,8 +2238,8 @@
         batch.append(row);
       }
       viewport.append(batch);
-      more.hidden = index === lines.length;
-      more.textContent = en ? `Show more lines (${index}/${lines.length})` : `Altre righe (${index}/${lines.length})`;
+      more.hidden = index === lines2.length;
+      more.textContent = en ? `Show more lines (${index}/${lines2.length})` : `Altre righe (${index}/${lines2.length})`;
     }
     more.addEventListener("click", page);
     if (ask) {
@@ -4258,11 +4258,11 @@
     const records = /* @__PURE__ */ new Map();
     const siblings = /* @__PURE__ */ new Map();
     const localFiles = /* @__PURE__ */ new Set();
-    const prose = "p,h1,h2,h3,h4,h5,h6";
-    const blockSelector = prose + ",li,th,td";
+    const prose2 = "p,h1,h2,h3,h4,h5,h6";
+    const blockSelector = prose2 + ",li,th,td";
     const block = button.closest(blockSelector);
     const intro = button.closest("ul,ol")?.previousElementSibling;
-    const listHeading = intro?.matches(prose) ? intro : void 0;
+    const listHeading = intro?.matches(prose2) ? intro : void 0;
     let before = true, folder;
     for (const other of section.querySelectorAll(".chat-file-link")) {
       if (other === button) {
@@ -6404,15 +6404,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const content2 = document2.createDocumentFragment();
     const previous = streamingBlocks.get(body);
     let current2 = body.firstChild;
-    let blocks2;
+    let blocks;
     try {
       const parsed = w.lex(text, { gfm: true, tokenizer: new ChatTokenizer() });
       const visible = parsed.filter((token) => token.type !== "space" && token.type !== "def");
       let skip = 0;
       if (!Object.keys(parsed.links).length && visible.every((token) => singleBlock.has(token.type))) {
-        blocks2 = visible.map(({ type, raw }) => ({ type, raw }));
+        blocks = visible.map(({ type, raw }) => ({ type, raw }));
         if (previous && previous.length === body.childNodes.length) {
-          while (current2 && skip < blocks2.length && previous[skip]?.type === blocks2[skip].type && previous[skip].raw === blocks2[skip].raw) {
+          while (current2 && skip < blocks.length && previous[skip]?.type === blocks[skip].type && previous[skip].raw === blocks[skip].raw) {
             current2 = current2.nextSibling;
             skip++;
           }
@@ -6433,7 +6433,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const element = node;
       if (element.classList.contains("message-table-scroll") || element.querySelector(".message-table-scroll")) return false;
     }
-    if (blocks2) streamingBlocks.set(body, blocks2);
+    if (blocks) streamingBlocks.set(body, blocks);
     else streamingBlocks.delete(body);
     while (current2) {
       const next = current2.nextSibling;
@@ -7685,7 +7685,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const normalized2 = text.normalize("NFKC");
     if (selected === false || selected === void 0 && noWeb.test(normalized2.replace(/\s+/gu, " "))) return;
     if (selected === void 0 && /\brpc\b/iu.test(normalized2) && /(?:\b(?:is|sia|e')|è)\s+online\b/iu.test(normalized2) && !/\b(?:web|internet|cerca|search|google|bing|duckduckgo|https?|documentazione|documentation)\b/iu.test(normalized2)) return;
-    const paragraphs = searchParagraphs(normalized2).map((lines) => lines.join("\n"));
+    const paragraphs = searchParagraphs(normalized2).map((lines2) => lines2.join("\n"));
     for (const paragraph of paragraphs) {
       const request = lookupRequest(paragraph, history);
       if (request) return request;
@@ -10600,9 +10600,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
   }
   function requestTitle(text) {
     const sample = redactSensitiveText(text.slice(0, 4096).replace(/[\uD800-\uDFFF]/gu, ""));
-    const prose = sample.replace(/```[\s\S]*?(?:```|$)/gu, "\n");
+    const prose2 = sample.replace(/```[\s\S]*?(?:```|$)/gu, "\n");
     let fallback = "";
-    for (const line of prose.split(/\r?\n/u)) {
+    for (const line of prose2.split(/\r?\n/u)) {
       const plain = line.trim().replace(/^(?:[-*#>\s]+|\d+[.)]\s+)/u, "").replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1").replace(/https?:\/\/\S+/giu, (link) => {
         try {
           return new URL(link).hostname;
@@ -12011,9 +12011,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     text.className = "wb-code";
     text.tabIndex = 0;
     text.setAttribute("aria-label", t("Contenuto del file", "File content"));
-    const lines = doc.createElement("span");
-    lines.className = "wb-reader-lines";
-    text.append(lines);
+    const lines2 = doc.createElement("span");
+    lines2.className = "wb-reader-lines";
+    text.append(lines2);
     text.addEventListener("copy", (event) => {
       const selection = doc.getSelection();
       if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
@@ -12093,7 +12093,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         span.append(body);
         fragment.append(span);
       }
-      lines.replaceChildren(fragment);
+      lines2.replaceChildren(fragment);
       if (marker) doc.defaultView?.requestAnimationFrame?.(() => {
         if (!marker.isConnected || text.hidden) return;
         const rect = marker.getBoundingClientRect(), box = text.getBoundingClientRect();
@@ -17242,6 +17242,120 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     group.append(card);
   }
 
+  // web/chat/progress-text.ts
+  function lines(document2, paragraph) {
+    const result2 = [];
+    let line = document2.createElement("p");
+    function next() {
+      if (line.textContent?.trim()) result2.push(line);
+      line = document2.createElement("p");
+    }
+    for (const child of Array.from(paragraph.childNodes)) {
+      if (child.nodeName === "BR") next();
+      else if (child.nodeType === 3 && child.textContent.includes("\n")) {
+        for (const [i, text] of child.textContent.split("\n").entries()) {
+          if (i) next();
+          if (text) line.append(text);
+        }
+      } else line.append(child);
+    }
+    next();
+    return result2;
+  }
+  function classify(node) {
+    const text = node.textContent.trim();
+    const paragraph = node.matches("p");
+    const heading = node.matches("h2,h3,h4,h5,h6");
+    if (!paragraph && !heading) return { node, kind: "block" };
+    if (text.length <= 160 && !/[.!?…。！？][”’»"')\]]*$/u.test(text)) {
+      if (heading) return { node, kind: "heading" };
+      const bold = node.firstElementChild;
+      if (bold?.matches("strong") && node.childElementCount === 1 && bold.textContent.trim() === text)
+        return { node: bold, kind: "heading" };
+      if (!bold && /^\p{Lu}/u.test(text) && !/[,;:、，：]$/u.test(text) && text.length <= 90 && text.split(/\s+/u).length <= 9) return { node, kind: "short" };
+    }
+    return { node, kind: paragraph ? "prose" : "block" };
+  }
+  function progressBlocks(document2, text, links) {
+    const result2 = [];
+    for (const block of renderMarkdown(document2, text, void 0, links).children) {
+      if (block.matches("hr") || !block.textContent?.trim()) continue;
+      if (block.matches("p")) result2.push(...lines(document2, block));
+      else result2.push(block);
+    }
+    return result2;
+  }
+  var paragraphLength = 320;
+  var sentences = new Intl.Segmenter(void 0, { granularity: "sentence" });
+  function prose(document2, parts) {
+    const result2 = [];
+    let paragraph = document2.createElement("p");
+    let length = 0;
+    function flush() {
+      if (length) result2.push(paragraph);
+      paragraph = document2.createElement("p");
+      length = 0;
+    }
+    for (const part of parts) {
+      const size2 = part.textContent.length;
+      if (length && length + 1 + size2 > paragraphLength) flush();
+      if (length) {
+        paragraph.append(" ");
+        length++;
+      }
+      for (const child of Array.from(part.childNodes)) {
+        const text = child.textContent;
+        if (size2 <= paragraphLength || child.nodeType !== 3) {
+          paragraph.append(child);
+          length += text.length;
+          continue;
+        }
+        for (const { segment, index } of sentences.segment(text)) {
+          if (index && length + segment.length > paragraphLength) flush();
+          paragraph.append(segment);
+          length += segment.length;
+        }
+      }
+    }
+    if (length) result2.push(paragraph);
+    return result2;
+  }
+  function formatProgress(document2, blocks) {
+    const parts = blocks.map(classify);
+    const title = (part) => part?.kind === "heading" || part?.kind === "short";
+    for (const [i, part] of parts.entries()) {
+      if (part.kind === "short" && !title(parts[i - 1]) && !title(parts[i + 1])) part.kind = "prose";
+    }
+    const result2 = [];
+    for (let i = 0; i < parts.length; ) {
+      const first = parts[i++];
+      if (first.kind === "block") {
+        result2.push(first.node);
+        continue;
+      }
+      const group = [first.node];
+      if (first.kind === "prose") {
+        while (parts[i]?.kind === "prose") group.push(parts[i++].node);
+        result2.push(...prose(document2, group));
+        continue;
+      }
+      while (title(parts[i])) {
+        const node = parts[i++].node;
+        if (!node.isEqualNode(group.at(-1))) group.push(node);
+      }
+      const single = group.length === 1;
+      const body = document2.createElement(single ? "p" : "ul");
+      body.className = single ? "progress-heading" : "progress-headings";
+      for (const node of group) {
+        const target = single ? body : document2.createElement("li");
+        target.append(...Array.from(node.childNodes));
+        if (!single) body.append(target);
+      }
+      result2.push(body);
+    }
+    return result2;
+  }
+
   // web/chat/turn-activity.ts
   function outcome(progress, en) {
     const { executionRun: run2, taskId, messageStatus, observation } = progress;
@@ -17262,77 +17376,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return en ? "Recorded steps" : "Passaggi registrati";
   }
   var hasPublicProgress = isPublicSummary;
-  function blocks(ui, text) {
-    const result2 = [];
-    for (const block of renderMarkdown(ui.document, text, void 0, ui.links).children) {
-      if (block.matches("hr") || !block.textContent?.trim()) continue;
-      if (block.matches("p")) {
-        while (block.firstElementChild?.matches("strong") && block.firstChild === block.firstElementChild) {
-          const title = block.firstElementChild;
-          const next = title.nextSibling;
-          if (next && next.nodeName !== "BR" && !(next.nodeType === 3 && /^\s*\n/u.test(next.textContent))) break;
-          if (!briefTitle(title)) break;
-          title.remove();
-          result2.push(title);
-          if (next?.nodeName === "BR") next.remove();
-          else if (next) {
-            next.textContent = next.textContent.trimStart();
-            if (!next.textContent) next.remove();
-          }
-        }
-      }
-      if (block.textContent?.trim()) result2.push(block);
-    }
-    return result2;
-  }
-  function briefTitle(block) {
-    const text = block.textContent.trim();
-    return text.length > 0 && text.length <= 160 && !text.includes("\n") && !/[.!?…。！？][”’»"')\]]*$/u.test(text);
-  }
-  function isHeading(block) {
-    return block?.matches("strong,h2,h3,h4,h5,h6") && briefTitle(block);
-  }
-  function headingDetails(ui, titles, key) {
+  function standalone(ui, text, append2) {
     const en = ui.document.documentElement.lang === "en";
-    const details = ui.el("details", "progress-headings");
-    details.dataset.traceKey = key;
-    const label3 = en ? "Model headings" : "Titoli del modello";
-    details.append(ui.el("summary", "", label3 + " \xB7 " + titles.length));
-    const body = ui.el("div");
-    for (const title of titles) {
-      if (body.hasChildNodes()) body.append(" \xB7 ");
-      body.append(...Array.from(title.childNodes));
+    const blocks = progressBlocks(ui.document, text, ui.links);
+    let update = [];
+    function flush() {
+      if (update.length) append2(update);
+      update = [];
     }
-    details.append(body);
-    return details;
-  }
-  function standalone(ui, text, key, append2) {
-    let headings = [];
-    let section = 0;
-    function flush(content2) {
-      if (headings.length === 1 && (!content2.length || !headings[0].matches("strong"))) content2.unshift(headings[0]);
-      else if (headings.length) content2.push(headingDetails(ui, headings, key + section++));
-      append2(content2);
-      headings = [];
-    }
-    function put(block) {
-      if (!block.textContent?.trim()) return;
-      const content2 = block.tagName === "LI" ? Array.from(block.childNodes) : [block];
-      if (!headings.length && block.matches("pre,.message-table-scroll")) {
-        const en = ui.document.documentElement.lang === "en";
+    for (const block of formatProgress(ui.document, blocks)) {
+      if (block.matches("ol,ul:not(.progress-headings)")) {
+        flush();
+        for (const item of block.children) append2(Array.from(item.childNodes));
+      } else if (block.matches("pre,.message-table-scroll")) {
+        flush();
         const intro = block.matches("pre") ? en ? "The model shared this excerpt." : "Il modello ha condiviso questo estratto." : en ? "The model provided this table." : "Il modello ha fornito questa tabella.";
-        content2.unshift(ui.el("p", "", intro));
-      }
-      flush(content2);
+        append2([ui.el("p", "", intro), block]);
+      } else update.push(block);
     }
-    for (const block of blocks(ui, text)) {
-      if (isHeading(block)) {
-        headings.push(block);
-      } else if (block.matches("ol,ul")) {
-        for (const item of Array.from(block.children)) put(item);
-      } else put(block);
-    }
-    if (headings.length) flush([]);
+    flush();
   }
   function stepList(ui, progress) {
     const list = ui.el("ol", "trace-summary");
@@ -17367,9 +17429,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
     }
     start = 0;
-    const headingKey = (offset2) => JSON.stringify(["headings", progress.runId, progress.taskId, offset2]) + "-";
     const remaining = () => {
-      if (start < text.length) standalone(ui, text.slice(start), headingKey(start), (content2) => item("public", content2));
+      if (start < text.length) standalone(ui, text.slice(start), (content2) => item("public", content2));
       start = text.length;
     };
     const attached = /* @__PURE__ */ new Set();
@@ -17391,31 +17452,24 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (ordinal > lastPosition) remaining();
       const offset2 = action.progressOffset;
       const end = valid3(offset2) ? offset2 : start;
-      const linked = end > start ? blocks(ui, text.slice(start, end)) : [];
-      const from = start;
+      const linked = end > start ? progressBlocks(ui.document, text.slice(start, end), ui.links) : [];
       start = end;
       const info = describeAction(action, live);
       const update = publicActionUpdate(action.publicUpdate);
       const notes = [];
       if (update && update !== previousUpdate) {
-        const lines = new Set(linked.flatMap((el) => (el.textContent ?? "").split("\n").map((line) => line.trim())));
+        const lines2 = new Set(linked.flatMap((el) => (el.textContent ?? "").split("\n").map((line) => line.trim())));
         for (const line of update.split("\n")) {
-          if (!lines.has(line)) notes.push(line);
-          lines.add(line);
+          if (!lines2.has(line)) notes.push(line);
+          lines2.add(line);
         }
       }
       previousUpdate = update;
-      const headings = [], content2 = [];
-      for (const [index, block] of linked.entries()) {
-        if (isHeading(block) && (block.matches("strong") || isHeading(linked[index - 1]) || isHeading(linked[index + 1])))
-          headings.push(block);
-        else content2.push(block);
-      }
-      const explained = content2.some((block) => block.matches("p,ol,ul,blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
-      const source = content2.length ? "public" : notes.length ? "update" : "explanation";
-      for (const note of notes) content2.push(ui.el("p", "", note));
-      if (!notes.length && !explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
-      if (headings.length) content2.push(headingDetails(ui, headings, headingKey(from) + "0"));
+      const source = linked.length ? "public" : notes.length ? "update" : "explanation";
+      for (const note of notes) linked.push(ui.el("p", "", note));
+      const content2 = formatProgress(ui.document, linked);
+      const explained = content2.some((block) => block.matches("p:not(.progress-heading),ol,ul:not(.progress-headings),blockquote") && block.textContent !== block.querySelector(":scope > code")?.textContent);
+      if (!explained) content2.push(ui.el("p", "", actionExplanation(action, info, en)));
       const group = item(source, content2);
       const waitingForSlot = info.waiting && info.tool === "download_file" && action.output?.endsWith(" \xB7 in attesa di uno spazio libero");
       if (info.waiting) {
@@ -17742,8 +17796,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     let tail = "", block = "";
     let inline = 0, backticks = 0, escaped = false;
     let truncated = false;
-    const blocks2 = [];
-    function prose(part) {
+    const blocks = [];
+    function prose2(part) {
       for (const character of part) {
         if (character === "`" && !escaped) {
           backticks++;
@@ -17769,7 +17823,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           else truncated = true;
           chunk = chunk.slice(used);
           if (end < 0) continue;
-          if (!truncated && blocks2.length < maxBlocks) blocks2.push(block.slice(0, -closing.length));
+          if (!truncated && blocks.length < maxBlocks) blocks.push(block.slice(0, -closing.length));
           else truncated = true;
           tail = block = "";
           mode = "prefix";
@@ -17780,7 +17834,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const used = end < 0 ? chunk.length : end + 1;
           const part = chunk.slice(0, used);
           if (fence || mode === "fence") deliver(part);
-          else prose(part);
+          else prose2(part);
           chunk = chunk.slice(used);
           if (mode === "fence") {
             if (fenceLine.length <= 512) fenceLine += part.slice(0, 513);
@@ -17798,7 +17852,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         prefix += first;
         if (first === "\n") {
           if (fence) deliver(prefix);
-          else prose(prefix);
+          else prose2(prefix);
           prefix = "";
           continue;
         }
@@ -17822,7 +17876,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           continue;
         }
         if (fence) deliver(prefix);
-        else prose(prefix);
+        else prose2(prefix);
         prefix = "";
         mode = "line";
       }
@@ -17831,7 +17885,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (mode === "tool" || !fence && !inline && prefix.trimStart().startsWith("<tool") && opening.startsWith(prefix.trimStart())) truncated = true;
       else if (prefix) deliver(prefix);
       prefix = "";
-      return { blocks: blocks2, truncated };
+      return { blocks, truncated };
     }
     return { write, finish };
   }

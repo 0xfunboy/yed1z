@@ -1,4 +1,10 @@
-# YED1Z Control Room 1.0.0-rc.10 team handoff
+# YED1Z Control Room 1.0.0-rc.11 team handoff
+
+## Adaptive progress display, 27 December 2026
+
+The [RC11 checks](release/evidence/yed1z-progress-2026-12-27/validation.json) cover source `b97a673ca0f7` and runtime `80a8e5915428`. Open the steps in the web app or VS Code to read the public updates in order. One short heading appears as plain text. Two or more consecutive headings form a visible list. Adjacent sentences flow together in paragraphs. The view adapts as updates arrive.
+
+Expand a tool card to inspect its operation and result. The progress view keeps the provider’s original language and preserves the recorded summary. RC11 uses the same SSH runner as RC10. Keep the existing installation, generation and journals.
 
 ## Chat continuity and file deletion, 27 December 2026
 
