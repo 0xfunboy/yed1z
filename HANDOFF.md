@@ -8,6 +8,8 @@ Scroll to the top and choose **Load 10 earlier messages**. The button shows the 
 
 RC13 retains the RC12 SSH runner, generation and journals.
 
+The [delivery report](release/evidence/yed1z-chat-history-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/3d0ac61fe8e12ba53506dce75eeb44c5c0697373/artifacts/yed1z-1.0.0-rc.13.vsix) has SHA-256 `1df62f2e7b9e123ac81191c2158d956152c9749549086b2aa5bf9b7776fd74e2`. Reload open editor windows to activate the new version.
+
 ## Web search and Explorer uploads, 27 December 2026
 
 The [RC12 checks](release/evidence/yed1z-search-uploads-2026-12-27/validation.json) cover source `9e83e262eb5f` and runtime `6b1e2f38c4f8`. Expand each numbered search to read its summary and sources. Page reads update their original search. Adjacent citations have separate clickable labels.
