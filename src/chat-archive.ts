@@ -3,6 +3,7 @@ import type { Store } from './store.ts';
 import { notifyProjectMembers } from './project-developers.ts';
 import { administratorProjectAccess } from './project-access.ts';
 import { presentChatActions } from './run-presentation.ts';
+import { MESSAGE_PAGE_SIZE } from './shared/message-limits.ts';
 import { AppError, assert, hash } from './util.ts';
 
 // Keep grants separate from the transcript. A finishing run can hold an earlier
@@ -180,7 +181,7 @@ export function messagePage(store: Store, user: User, id: string, cursor: string
     assert(row,404,'NOT_FOUND','Conversazione non disponibile.');
     const chat = metadata(row, user), total = chat.messageWindow!.total;
     const end = cursor === null ? total : Math.min(Number(cursor), total);
-    const start = Math.max(0,end-40);
+    const start = Math.max(0,end-MESSAGE_PAGE_SIZE);
     const query = store.db.prepare(`SELECT m.value AS message FROM entities c, json_each(c.data,'$.messages') m
         WHERE c.id=? AND m.key>=? AND m.key<? ORDER BY m.key DESC`);
     let bytes = 0;

@@ -462,6 +462,8 @@ test('late creation of a conversation does not steal a newer thread selection', 
 
 class WindowApi extends FixtureApi {
   windowedHistory = true;
+  pageSize = 10;
+  cursors: number[] = [];
   gate?: { before: number; value: ReturnType<typeof deferred> };
   started = false;
   constructor() {
@@ -479,7 +481,8 @@ class WindowApi extends FixtureApi {
     const match = /^\/api\/conversations\/c1\/window(?:\?before=(\d+))?$/.exec(path);
     if (match) {
       const chat = structuredClone(this.state.conversations[0]!);
-      const before = Number(match[1] ?? chat.messages.length), start = Math.max(0, before - 40), total = chat.messages.length;
+      const before = Number(match[1] ?? chat.messages.length), start = Math.max(0, before - this.pageSize), total = chat.messages.length;
+      this.cursors.push(before);
       chat.messages = chat.messages.slice(start, before); chat.messageWindow = { total, before: start };
       if (this.gate?.before === before) { this.started = true; await this.gate.value.promise; }
       return chat as T;
@@ -487,6 +490,56 @@ class WindowApi extends FixtureApi {
     return super.request<T>(method, path, body);
   }
 }
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} opens ten messages, prepends ten without a jump and starts fresh on return`, async t => {
+  const api = new WindowApi(); api.native = native;
+  secondThread(api);
+  const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1');
+  const log = root.querySelector<HTMLElement>('#messages')!;
+  const ids = () => Array.from(log.querySelectorAll<HTMLElement>('[data-message-id]'), el => el.dataset.messageId);
+  assert.deepEqual(ids(), Array.from({length:10}, (_,i) => 'm'+(110+i)));
+  Object.defineProperties(log, {
+    clientHeight: {value:350},
+    scrollHeight: {get: () => ids().length * 40},
+  });
+  await app.refresh();
+  log.scrollTop = 0;
+  const anchor = log.querySelector<HTMLElement>('[data-message-id=m110]')!;
+  anchor.getBoundingClientRect = () => {
+    const top = ids().indexOf('m110') * 40 - log.scrollTop;
+    return { top, bottom: top+40 } as DOMRect;
+  };
+  click('.history-more');
+  await until(() => ids().length === 20, 'The previous ten messages did not arrive');
+  assert.equal(anchor.getBoundingClientRect().top, 0);
+  assert.deepEqual(api.cursors, [120,110]);
+  click('.history-more');
+  await until(() => ids().length === 30, 'The third page did not arrive');
+  assert.equal(ids()[0], 'm90');
+  await app.refresh(); assert.equal(ids().length, 30);
+  click('[data-conversation-id="other"]'); click('[data-conversation-id="c1"]');
+  assert.equal(ids().length, 10);
+  assert.equal(ids()[0], 'm110');
+  click('.history-more');
+  assert.equal(ids().length, 20);
+  assert.deepEqual(api.cursors, [120,110,100], 'Cached earlier turns should not be requested again');
+});
+
+test('byte-limited single-message responses fill only the requested ten rows, with a shorter final page', async t => {
+  const api = new WindowApi(); api.pageSize = 1;
+  api.state.conversations[0]!.messages.length = 23;
+  const { root, click, app } = await setup(t, api);
+  const count = () => root.querySelectorAll('#messages [data-message-id]').length;
+  await until(() => count() === 10, 'The first page stopped at the byte ceiling');
+  assert.equal(api.cursors.length,10);
+  click('.history-more');
+  await until(() => count() === 20, 'The second page did not fill');
+  await app.refresh(); assert.equal(count(),20);
+  click('.history-more');
+  await until(() => count() === 23, 'The final page did not arrive');
+  assert.deepEqual(api.cursors,Array.from({length:23},(_,i) => 23-i));
+  assert.equal(root.querySelector('.history-more'),null);
+});
 
 for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} reconciles early frames, preview withdrawal and the verified answer`, async t => {
   const api = new WindowApi(); api.native = native;
@@ -672,10 +725,12 @@ test('branch selection can page back to the first message and keeps the selected
   assert.equal(select.querySelector('option[value=m119]'),null);
   assert.match(root.querySelector('.branch-preview')!.textContent!,/da 1 a 119/);
   click('.branch-earlier');
-  await until(() => !!select.querySelector('option[value=m40]'),'Second page did not reach the branch picker');
+  await until(() => !!select.querySelector('option[value=m100]'),'Second page did not reach the branch picker');
   assert.equal(select.value,'m118');
-  click('.branch-earlier');
-  await until(() => !!select.querySelector('option[value=m0]'),'First turn is missing');
+  for (let cursor = 90; cursor >= 0; cursor -= 10) {
+    click('.branch-earlier');
+    await until(() => !!select.querySelector('option[value=m'+cursor+']'),'Missing turn at '+cursor);
+  }
   select.value='m0'; select.dispatchEvent(new dom.window.Event('change'));
   assert.match(root.querySelector('.branch-preview')!.textContent!, /primo messaggio.*Message 0/);
   assert.equal(root.querySelector<HTMLElement>('.branch-earlier')!.hidden,true);
@@ -734,22 +789,58 @@ test('branch origin resolves an authorized off-page parent and focuses the speci
 
 test('an earlier-message page is applied when a bootstrap replaces the conversation object in flight', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
-  api.gate = { before: 80, value: deferred() };
+  api.gate = { before: 110, value: deferred() };
   buttonText('Carica messaggi precedenti').click(); await until(() => api.started, 'Earlier page was not requested');
   await app.refresh(); api.gate.value.resolve();
-  await until(() => !!root.querySelector('[data-message-id="m40"]'), 'The page was lost after concurrent bootstrap');
+  await until(() => !!root.querySelector('[data-message-id="m100"]'), 'The page was lost after concurrent bootstrap');
   assert.ok(root.querySelector('[data-message-id="m119"]'));
 });
 
 test('new canonical messages preserve the already expanded contiguous history', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
   buttonText('Carica messaggi precedenti').click();
-  await until(() => !!root.querySelector('[data-message-id="m40"]'), 'History did not expand');
+  await until(() => !!root.querySelector('[data-message-id="m100"]'), 'History did not expand');
   const chat = api.state.conversations[0]!; chat.updatedAt = new Date(Date.now() + 1000).toISOString();
   chat.messages.push({ id: 'm120', role: 'assistant', text: 'New canonical response', createdAt: chat.updatedAt });
   await app.refresh();
-  assert.ok(root.querySelector('[data-message-id="m40"]'), 'A new response reset history to its last page');
+  assert.ok(root.querySelector('[data-message-id="m100"]'), 'A new response reset history to its last page');
   assert.ok(root.querySelector('[data-message-id="m120"]'));
+});
+
+test('a reconnect bridges missed windows without dropping expanded history or leaking the old revision', async t => {
+  const api = new WindowApi(), { root, app, click } = await setup(t, api);
+  const ids = () => Array.from(root.querySelectorAll<HTMLElement>('#messages [data-message-id]'), el => el.dataset.messageId);
+  click('.history-more');
+  await until(() => ids().length === 20, 'History did not expand');
+  const chat = api.state.conversations[0]!;
+  for (let i=120; i<142; i++) chat.messages.push({ id:'m'+i, role:'user', text:'Message '+i, createdAt:now });
+  await app.refresh();
+  assert.deepEqual(ids(), Array.from({length:42},(_,i) => 'm'+(100+i)));
+  assert.deepEqual(api.cursors,[120,110,142,132,122]);
+  chat.historyRevision = 1;
+  chat.messages.length = 18;
+  await app.refresh();
+  assert.deepEqual(ids(), Array.from({length:10},(_,i) => 'm'+(8+i)));
+});
+
+test('an earlier page arriving during a new tail request joins the refreshed transcript exactly once', async t => {
+  const api = new WindowApi(), { root, app, click } = await setup(t, api);
+  const earlier = deferred(), latest = deferred();
+  t.after(earlier.resolve); t.after(latest.resolve);
+  api.gate = { before:110, value:earlier };
+  click('.history-more');
+  await until(() => api.started,'Earlier read did not start');
+  api.started = false;
+  api.gate = { before:121, value:latest };
+  api.state.conversations[0]!.messages.push({ id:'m120', role:'assistant', text:'New answer', createdAt:now });
+  const refreshing = app.refresh();
+  await until(() => api.started,'Tail read did not start');
+  earlier.resolve(); await new Promise(resolve => setImmediate(resolve));
+  latest.resolve(); await refreshing;
+  const ids = () => Array.from(root.querySelectorAll<HTMLElement>('#messages [data-message-id]'), el => el.dataset.messageId);
+  await until(() => ids().length === 21, 'Earlier turns were lost during a tail refresh');
+  assert.deepEqual(ids(),Array.from({length:21},(_,i) => 'm'+(100+i)));
+  assert.deepEqual(api.cursors,[120,110,121]);
 });
 
 test('chat reconnect refreshes canonical messages even if no replayed event follows', async t => {
@@ -804,27 +895,27 @@ test('an artifact response authorized before logout cannot reopen its private do
 test('a changed canonical overlap replaces its old content while preserving compatible earlier history', async t => {
   const api = new WindowApi(), { root, app, buttonText } = await setup(t, api);
   buttonText('Carica messaggi precedenti').click();
-  await until(() => !!root.querySelector('[data-message-id="m40"]'), 'History did not expand');
+  await until(() => !!root.querySelector('[data-message-id="m100"]'), 'History did not expand');
   const chat = api.state.conversations[0]!; chat.updatedAt = new Date(Date.now() + 1000).toISOString();
-  chat.messages[90]!.text = 'Canonical corrected text';
+  chat.messages[115]!.text = 'Canonical corrected text';
   await app.refresh();
-  assert.ok(root.querySelector('[data-message-id="m40"]'));
-  assert.match(root.querySelector('[data-message-id="m90"]')!.textContent!, /Canonical corrected text/);
+  assert.ok(root.querySelector('[data-message-id="m100"]'));
+  assert.match(root.querySelector('[data-message-id="m115"]')!.textContent!, /Canonical corrected text/);
 });
 
 test('a malformed history cursor cannot prepend another conversation to the transcript', async t => {
   class CorruptWindowApi extends WindowApi {
     override async request<T>(method: string, path: string, body?: any): Promise<T> {
       const result = await super.request<any>(method, path, body);
-      if (path.endsWith('/window?before=80')) result.id = 'different-thread';
+      if (path.endsWith('/window?before=110')) result.id = 'different-thread';
       return result as T;
     }
   }
   const api = new CorruptWindowApi(), { root, buttonText } = await setup(t, api);
   buttonText('Carica messaggi precedenti').click();
   await until(() => root.querySelector('#banner')!.textContent!.includes('Cursore storico non valido'), 'Invalid page was not rejected');
-  assert.equal(root.querySelectorAll('[data-message-id]').length, 40);
-  assert.equal(root.querySelector('[data-message-id="m40"]'), null);
+  assert.equal(root.querySelectorAll('[data-message-id]').length, 10);
+  assert.equal(root.querySelector('[data-message-id="m100"]'), null);
 });
 
 test('a remotely saved model-only draft conflicts with a different local selection during initial loading', async () => {
@@ -1115,4 +1206,64 @@ test('a local echo survives refresh only in the sending conversation and never o
   gate.resolve();
   await until(()=>!root.querySelector('#send[aria-busy]'),'Send did not settle');
   assert.equal(input.value,'Verifica');
+});
+
+for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} repairs a stalled chat read automatically and coalesces events`, async t => {
+  const api = new FixtureApi();
+  api.native = native;
+  api.state.demo = false;
+  const { root, app } = await setup(t, api);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const banner = root.querySelector<HTMLElement>('#banner')!;
+  const transcript = root.querySelector('#messages')!.textContent;
+  let reads = 0;
+  api.fault = (method, path) => {
+    if (path !== '/api/bootstrap') return;
+    assert.equal(method, 'GET');
+    if (++reads === 1) return new ApiError('timeout', native ? 499 : 504, native ? 'host_error' : 'timeout');
+  };
+  await app.refresh();
+  for (let i = 0; i < 50; i++) api.emit({ type: 'state.changed' });
+  assert.equal(root.querySelector('#messages')!.textContent, transcript);
+  assert.equal(banner.hidden, true);
+  t.mock.timers.tick(999);
+  await app.ready;
+  assert.equal(reads, 1);
+  t.mock.timers.tick(1);
+  await app.ready;
+  assert.equal(reads, 2);
+  assert.equal(root.querySelector<HTMLElement>('#connection-state')!.hidden, true);
+  assert.equal(banner.hidden, true);
+  t.mock.timers.tick(60_000);
+  await app.ready;
+  assert.equal(reads, 2);
+});
+
+test('prolonged refresh outages expose a retry, bound retries and stop on disposal', async t => {
+  const api = new FixtureApi();
+  api.state.demo = false;
+  const { root, app, click } = await setup(t, api);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0;
+  api.fault = (_, path) => {
+    if (path === '/api/bootstrap') { attempts++; return new ApiError('timeout', 504, 'timeout'); }
+  };
+  await app.refresh();
+  for (const delay of [1000, 3000, 10_000, 30_000, 60_000]) {
+    t.mock.timers.tick(delay);
+    await app.ready;
+  }
+  assert.equal(attempts, 5);
+  assert.match(root.querySelector('#banner')!.textContent!, /Aggiornamento della chat/);
+  api.fault = undefined;
+  click('.retry-refresh');
+  await app.ready;
+  assert.equal(root.querySelector<HTMLElement>('#banner')!.hidden, true);
+  api.fault = (_, path) => {
+    if (path === '/api/bootstrap') { attempts++; return new ApiError('offline', 503); }
+  };
+  await app.refresh();
+  app.dispose();
+  t.mock.timers.tick(60_000);
+  assert.equal(attempts, 6);
 });

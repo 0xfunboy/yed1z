@@ -345,3 +345,10 @@ Una chat su Windows può richiamare tutti i modelli locali Linux autorizzati. La
 A file chosen or dropped in Explorer is a direct user action. Upload it only into the selected writable folder on the verified machine. The picker accepts one local file. A drop can contain several files. Verify their bytes independently and leave every existing entry intact. Keep the native editor command scoped to the current trusted workspace. A change of user, machine or folder invalidates a pending selection. The same action in the composer continues to create chat attachments.
 
 With an active Full Access grant, ordinary project searches include untracked files, relative path filters and grouped Git flags without another prompt. Preserve the selected execution mode, approval expiry, revocation and host boundaries. A parser change never converts an existing pending approval into permission to execute.
+
+## Chat continuity and Explorer deletion
+
+- On opening a conversation, show the latest ten messages, or all messages in a shorter history. Expand by ten at a time. If the transport splits a page, display the first response promptly and finish the page in the background. Preserve the reader's place and expanded history when new messages arrive. Discard cached pages after a history rewrite or loss of access.
+- Keep the current chat visible when a background index request times out. Coalesce live updates and retry the read with bounded backoff. Preserve action errors and surface sustained refresh failures. Never infer that a command failed from a missed refresh or resubmit a write during recovery.
+- Prefer public progress sentences. Keep repeated headings in expandable details beside their action. Preserve tool output, receipts and the original public summary.
+- In YED1Z Explorer, offer **Delete file** for a writable regular file, including at the server browsing root. Confirm the path, recheck permissions and file identity, and move the file to recoverable trash. Return the recovery path. Preserve workspace restrictions, machine checks, quarantine and execution receipts.

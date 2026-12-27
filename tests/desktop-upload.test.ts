@@ -11,6 +11,23 @@ import { isExplorerUpload } from '../web/transport-limits.ts';
 const settings = () => ({enableFolderGuard:false,protectedFolders:[],requireIsolatedCommands:false});
 const active = () => true;
 
+test('the extension bridge accepts exact Explorer trash paths for project and server menus',()=>{
+    for (const [route,file] of [
+        ['/api/workbench/servers/configured%3Ahost-1/trash','/home/user/Report à #1.bin'],
+        ['/api/workbench/servers/ssh_1/trash','/home/user/root.md'],
+        ['/api/projects/demo/files/trash','docs/Read me.md'],
+    ]) {
+        const query=route+'?'+new URLSearchParams({path:file});
+        assert.equal(apiPath(route),route);
+        assert.equal(apiPath(query),query);
+        assert.throws(()=>apiPath(query+'&path=other'));
+        assert.throws(()=>apiPath(query+'&view=explorer'));
+        assert.throws(()=>apiPath(query+'%2F..%2Fother'));
+        assert.throws(()=>apiPath(route+'?path='+(file.startsWith('/')?'relative':'%2Fabsolute')));
+    }
+    assert.throws(()=>apiPath('/api/workbench/servers/configured%3Ahost-1/trash%2Fmore'));
+});
+
 test('desktop Explorer publishes a binary file once and verifies its receipt', async t => {
     const dir = await realpath(await mkdtemp(path.join(tmpdir(),'editor-upload-')));
     t.after(() => rm(dir,{recursive:true,force:true}));

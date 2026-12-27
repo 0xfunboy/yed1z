@@ -139,3 +139,23 @@ test('editor file context verifies only the current personal scope without rebui
     assert.equal((await read(owner.token)).status,404);
     assert.equal(bootstrap.mock.callCount(),0);
 });
+
+test('large chat refreshes negotiate gzip without changing access, data or cache policy', async t => {
+    const {app, owner, other, base} = await fixture(t);
+    const createdAt = now();
+    const description = 'Example text with accents èàö. '.repeat(1300);
+    app.store.put<Project>('project', {id:'private', ownerId: owner.user.id, createdAt, updatedAt:createdAt,
+        name:'Example', description, memberIds:[], verifyRecipeIds:[], routes:{}});
+    for (const [encoding, expected] of [['gzip, deflate', 'gzip'], ['gzip;q=0.5', 'gzip'], ['gzip;q=0.000, br', null], ['identity', null]] as const) {
+        const response = await fetch(base+'/api/bootstrap?threads=index', {
+            headers:{Authorization:'Bearer '+owner.token, 'Accept-Encoding':encoding}
+        });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('content-encoding'), expected);
+        assert.match(response.headers.get('vary')!, /Accept-Encoding/iu);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.equal((await response.json() as Bootstrap).projects.find(p=>p.id==='private')?.description, description);
+    }
+    const limited = await fetch(base+'/api/bootstrap?threads=index',{headers:{Authorization:'Bearer '+other.token}});
+    assert.equal((await limited.json() as Bootstrap).projects.some(p=>p.id==='private'), false);
+});

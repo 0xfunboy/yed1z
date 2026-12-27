@@ -883,6 +883,58 @@ test('native terminal context checks the same grants and protected paths as the 
     assert.equal((await f.api(f.owner.token,route,'POST',{path:cwd,command:'test'})).status,400);
 });
 
+test('Explorer trashes a single server file even at a browsing root without a project, using a fresh identity and receipt',async t=>{
+    const f=await fixture(t),route='/api/workbench/servers/configured%3Alocal/trash';
+    const file=path.join(f.root,'Report à #1.bin'),data=Buffer.from([255,0,9,10]);
+    f.config.targets[0].workspaceSubdirectoriesOnly=true;
+    await f.grant({memberIds:[f.other.user.id]});
+    await writeFile(file,'old');
+    const inspect=(token=f.owner.token)=>f.api<WorkbenchEntryIdentity>(token,route+'?path='+encodeURIComponent(file));
+    const post=(identity:string,token=f.owner.token)=>f.api<WorkbenchTrashResult>(token,route,'POST',{path:file,identity});
+    const stale=await inspect();
+    assert.equal(stale.status,200,JSON.stringify(stale.data));
+    assert.equal((await inspect(f.viewer.token)).status,403);
+    assert.equal((await post(stale.data.identity,f.other.token)).status,403);
+    await writeFile(file,data);
+    assert.equal((await post(stale.data.identity)).status,409);
+    assert.deepEqual(await readFile(file),data);
+    const item=await inspect();
+    const moved=await post(item.data.identity);
+    assert.equal(moved.status,200,JSON.stringify(moved.data));
+    assert.equal(moved.data.path,file);
+    assert.deepEqual(await readFile(moved.data.trashPath),data);
+    await assert.rejects(stat(file),{code:'ENOENT'});
+    const [receipt]=f.store.all<{id:string;resource:{path:string};status:string}>('file-operation');
+    assert.equal(receipt.resource.path,file);
+    assert.equal(receipt.status,'succeeded');
+    assert.equal((await f.api(f.owner.token,route+'/'+receipt.id)).status,200);
+    assert.equal((await f.api(f.other.token,route+'/'+receipt.id)).status,404);
+    assert.equal((await f.api(f.owner.token,route+'?path='+encodeURIComponent(moved.data.trashPath))).status,403);
+});
+
+test('server trash refuses directories, protected files, links, private projects, traversal and quarantined paths',async t=>{
+    const f=await fixture(t),route='/api/workbench/servers/configured%3Alocal/trash';
+    await f.grant();
+    const inspect=(name:string)=>f.api<WorkbenchEntryIdentity>(f.owner.token,route+'?path='+encodeURIComponent(name));
+    const post=(name:string,identity='a'.repeat(64))=>f.api(f.owner.token,route,'POST',{path:name,identity});
+    const file=path.join(f.root,'repo','main.ts'),link=path.join(f.root,'link');
+    await symlink(file,link);
+    for (const name of [f.root,path.join(f.root,'repo'),path.join(f.root,'.ssh/config'),link,path.join(f.directory,'other'),f.root+'/../bad']) {
+        assert.ok([400,403].includes((await inspect(name)).status),name);
+    }
+    assert.equal((await post(path.join(f.root,'repo'))).status,403);
+    assert.equal((await post(path.join(f.root,'.ssh/config'))).status,403);
+    assert.equal((await post(f.root+'/../bad')).status,400);
+    const fresh=await inspect(file);
+    f.store.put('file-operation',{id:'op',projectId:'other',status:'uncertain',
+        resource:{machineId:'local:'+os.hostname(),path:file}});
+    assert.equal((await post(file,fresh.data.identity)).data.code,'RESOURCE_QUARANTINED');
+    f.store.put('project',{...f.project(f.other.user),targetId:'local',workspace:'repo'});
+    assert.equal((await inspect(file)).status,404);
+    assert.equal((await post(file,fresh.data.identity)).status,404);
+    assert.equal(await readFile(file,'utf8'),'export const answer = 42;\n');
+});
+
 test('Explorer server and project POST upload arbitrary bytes including empty and 5 MiB files, without replacing an entry',async t=>{
     const f=await fixture(t),route='/api/workbench/servers/configured%3Alocal/upload';
     f.config.targets[0].workspaceSubdirectoriesOnly=true;

@@ -6,6 +6,7 @@ import { sshAssetHost } from './ssh-asset-fixture.ts';
 import { Store } from '../src/store.ts';
 import { defaultConfig } from '../src/config.ts';
 import { WorkbenchServers } from '../src/workbench-servers.ts';
+import { WorkbenchFileOperations } from '../src/workbench-file-operations.ts';
 import { hash, now } from '../src/util.ts';
 import { executeRemote } from '../src/execution/remote.ts';
 
@@ -20,6 +21,26 @@ async function fixture(t:test.TestContext) {
         {parent,name,content:bytes.toString('base64')},signal);
     return {root,log,target,store,user,servers,signal,upload};
 }
+
+test('SSH Explorer trash requires a capable runner and reserves the individual file at a browsing root',async t=>{
+    const f=await fixture(t),files=new WorkbenchFileOperations(f.servers),selection={serverId:'configured:gpu'};
+    const filename=path.join(f.root,'report.txt');
+    await writeFile(filename,'recoverable');
+    const entry=await files.inspect(f.user,selection,filename,f.signal);
+    const trash=()=>files.trash(f.user,selection,{path:filename,identity:entry.identity},f.signal);
+    await writeFile(f.log+'.trash','');
+    await writeFile(f.log+'.legacyTrash','');
+    await assert.rejects(trash(),{code:'RUNNER_TRASH_REQUIRED'});
+    assert.equal(await readFile(filename,'utf8'),'recoverable');
+    await rm(f.log+'.legacyTrash');
+    const moved=await trash();
+    assert.equal(await readFile(moved.trashPath,'utf8'),'recoverable');
+    const [receipt]=f.store.all<{id:string}>('file-operation');
+    const result=await executeRemote({target:f.target,workspace:'.',operation:{kind:'receipt',operationId:receipt.id},
+        signal:f.signal,approve:async()=>false});
+    assert.equal((result.data as any).resource.path,filename);
+    assert.equal((result.data as any).state,'succeeded');
+});
 
 test('SSH uploads use chunked, bounded transfers and durable receipts for server and project destinations',async t=>{
     const f=await fixture(t),bytes=Buffer.alloc(5*1024*1024,0xa5),name='server.bin';

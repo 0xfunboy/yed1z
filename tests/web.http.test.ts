@@ -751,12 +751,10 @@ test('transient refresh banner clears on successful refresh while persistent act
     return originalFetch(relative, options);
   };
   await f.client.refresh();
-  assert.equal(banner.hidden, false);
-  assert.equal(banner.classList.contains('error'), true);
-  assert.match(banner.textContent ?? '', /Failed to fetch/u);
-
+  assert.equal(banner.hidden, true);
+  assert.equal(f.root.querySelector<HTMLElement>('#connection-state')!.hidden, false);
   f.dom.window.fetch = originalFetch;
-  await f.client.refresh();
+  await eventually(() => f.root.querySelector<HTMLElement>('#connection-state')!.hidden, 'Snapshot did not recover automatically');
   assert.equal(banner.hidden, true);
 
   // A persistent action error (failed message send) must survive a subsequent refresh.
@@ -772,6 +770,13 @@ test('transient refresh banner clears on successful refresh while persistent act
   f.submit(f.root.querySelector<HTMLFormElement>('#composer')!);
   await eventually(() => !banner.hidden && /Errore esplicito di invio/u.test(banner.textContent ?? ''), 'Persistent send banner did not appear');
 
+  f.dom.window.fetch = async (relative: string, options?: RequestInit) => {
+    if (String(relative).startsWith('/api/bootstrap')) return Response.json({}, {status: 504});
+    return originalFetch(relative, options);
+  };
+  for (let attempt = 0; attempt < 3; attempt++) await f.client.refresh();
+  assert.match(banner.textContent ?? '', /Errore esplicito di invio/u);
+  assert.equal(banner.querySelector('.retry-refresh'), null);
   f.dom.window.fetch = originalFetch;
   await f.client.refresh();
   assert.equal(banner.hidden, false);

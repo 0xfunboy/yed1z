@@ -4,7 +4,7 @@ import { confirmedProcessStop } from './process-outcome.ts';
 import { canonicalWorkspaceResource } from '../resource-quarantine.ts';
 import { INSPECTION_DURATION_MS, validateFileInspection } from './file-inspection.ts';
 import { workbenchProtectedPath } from './workbench-protection.ts';
-import { adminExplorerCapability, fileInspectionCapability, fileReservationCapability, observeRunnerFileCapabilities, supportsFileReservations } from './runner-capabilities.ts';
+import { adminExplorerCapability, fileInspectionCapability, fileReservationCapability, fileTrashCapability, observeRunnerFileCapabilities, supportsFileReservations } from './runner-capabilities.ts';
 import { checkDownload, downloadApproval, DOWNLOAD_DURATION_MS } from './download.ts';
 import { APPROVAL_CAPABILITY, CHAT_APPROVAL_MS, LEGACY_REMOTE_APPROVAL_MS, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation, validOperationId } from './types.ts';
@@ -123,6 +123,8 @@ async function executeRemoteOnce(request:ExecutionRequest,asset?:AssetSender,con
   const requiredCapabilities = ['durable-receipts','workspace-admission','artifact-snapshot','version-health','step-receipts', ...(gitOperation ? ['remote-git-v1'] : []), ...(['browse-directory','attest-workspace','inspect-file'].includes(request.operation.kind) ? ['workbench-read'] : []), ...(request.operation.kind === 'scan-workbench' ? ['workbench-scan'] : []), ...(['trash-workbench-entry','inspect-workbench-entry'].includes(request.operation.kind) ? ['workbench-trash'] : [])];
   if (request.operation.kind === 'inspect_process') requiredCapabilities.push('inspect-process-v1');
   if (request.operation.kind === 'create-directory') requiredCapabilities.push('create-directory');
+  if (request.operation.kind === 'trash-workbench-entry' && request.operation.boundedPath)
+    requiredCapabilities.push(fileTrashCapability);
   const inspection=request.operation.kind==='hash-file' ? request.operation : undefined;
   if (inspection) requiredCapabilities.push(fileInspectionCapability);
   const download=request.operation.kind==='download' ? request.operation : undefined;

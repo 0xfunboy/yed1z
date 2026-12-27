@@ -317,6 +317,80 @@ test('Explorer shows restricted names and keeps copy and keyboard navigation wit
   assert.equal(f.calls.length,reads);
   assert.equal(f.root.querySelector('.wb-file-tree .wb-help'),null);
 });
+for(const serverMode of [true,false]) test('Explorer file menu confirms a recoverable move, cancels and refreshes the tree and grid in '+(serverMode?'server':'project')+' mode',async t=>{
+  const server = {...servers.servers[0]!,rootPath:listing.path,defaultPath:listing.path,kind:'ssh',state:'verified',source:'manual'} as const;
+  const entry=listing.entries[1],identity='a'.repeat(64),trashPath=listing.path+'/.yed1z-trash/receipt/'+entry.name;
+  const endpoint=serverMode?'/api/workbench/servers/srv/trash':'/api/projects/p1/files/trash';
+  const expected=serverMode?entry.path:entry.name;
+  let moved=false;
+  const f=setup(t,(method,path,body)=>{
+    if(path.startsWith(endpoint+'?')) {
+      assert.equal(method,'GET');
+      assert.equal(new URL(path,'http://fixture').searchParams.get('path'),expected);
+      return {...entry,identity};
+    }
+    if(path===endpoint) {
+      assert.equal(method,'POST');
+      assert.deepEqual(body,{path:expected,identity});
+      moved=true;
+      return {path:entry.path,trashPath};
+    }
+    return {...listing,serverId:'srv',entries:moved?[]:[entry]};
+  },true);
+  f.state.workbenchFeatures!.serverConversations=serverMode;
+  f.root.querySelector('#page-view')!.replaceChildren(f.view.explorerView);
+  f.view.update(f.state,serverMode?undefined:f.state.projects[0],'explorer',undefined,serverMode?server:undefined);
+  await tick();
+  const tree=()=>f.root.querySelector('.wb-file-tree')!,grid=()=>f.root.querySelector('.wb-folder-grid')!;
+  const menu=()=>f.root.querySelector('.wb-context-menu')!;
+  const modal=()=>f.root.querySelector('dialog.wb-dialog[open]')!;
+  f.button(entry.name,tree()).dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  f.button('Elimina file…',menu()).click();
+  assert.ok(f.button('Sposta nel cestino',modal()).disabled);
+  await tick();
+  assert.match(modal().textContent!,/\/home\/dev\/app\/README.md/);
+  assert.equal(f.dom.window.document.activeElement,f.button('Annulla',modal()));
+  f.button('Annulla',modal()).click();
+  assert.equal(moved,false);
+  f.button(entry.name,grid()).dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}));
+  f.button('Elimina file…',menu()).click();
+  await tick();
+  const submit=f.button('Sposta nel cestino',modal());
+  submit.click();
+  submit.click();
+  await tick();
+  assert.equal(f.calls.filter(call=>call.path===endpoint && call.method==='POST').length,1);
+  assert.equal(moved,true);
+  assert.equal(tree().textContent?.includes(entry.name),false);
+  assert.equal(grid().textContent?.includes(entry.name),false);
+  f.button('Copia percorso di recupero',modal()).click();
+  assert.equal(f.copied.at(-1),trashPath);
+});
+
+test('server Explorer does not offer delete to viewers and refuses a changed file during verification',async t=>{
+  const server={...servers.servers[0]!,rootPath:listing.path,defaultPath:listing.path,kind:'ssh',state:'verified',source:'manual'} as const;
+  const f=setup(t,(_method,path)=>path.includes('/trash?') ? {...listing.entries[1],kind:'directory',identity:'a'.repeat(64)} : {...listing,serverId:'srv'},true);
+  f.state.workbenchFeatures!.serverConversations=true;
+  f.root.querySelector('#page-view')!.replaceChildren(f.view.explorerView);
+  for(const role of ['viewer','admin'] as const) {
+    f.state.user.role=role;
+    f.view.update(f.state,undefined,'explorer',undefined,server);
+    await tick();
+    f.button('README.md',f.root.querySelector('.wb-file-tree')!).dispatchEvent(new f.dom.window.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+    const menu=f.root.querySelector('.wb-context-menu')!;
+    if(role==='viewer') {
+      assert.equal(menu.querySelector('[data-danger]'),null);
+      f.button('Copia percorso',menu).click();
+    } else {
+      f.button('Elimina file…',menu).click();
+      await tick();
+      assert.ok(f.button('Sposta nel cestino').disabled);
+      assert.match(f.root.querySelector('.wb-error')!.textContent!,/cambiata/);
+    }
+  }
+  assert.equal(f.calls.filter(call=>call.method==='POST').length,0);
+});
+
 test('admin Explorer browses read-only paths, never offers mutations and clears previews on a role change', async t => {
   const server = {...servers.servers[0]!,rootPath:listing.path,defaultPath:listing.path,kind:'ssh',state:'verified',source:'manual'} as const;
   const folder = {name:'build',kind:'directory',path:listing.path+'/build'};

@@ -14,7 +14,7 @@ export function gatewayUrl(raw:string):string{
 export function apiPath(raw:unknown):string{
   if(typeof raw!=='string'||raw.length>8192||!raw.startsWith('/api/')||/[\\#\s]/.test(raw))throw new Error('Percorso API non consentito.');
   const pathname=raw.split('?')[0];
-  const configuredServer=/^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|upload|verify|repositories|git|folders|conversations|terminals|terminal-context|files\/find))?$/.test(pathname);
+  const configuredServer=/^\/api\/workbench\/servers\/configured(?:%3[aA]|:)[a-zA-Z0-9_-]+(?:\/(?:tree|file|upload|trash(?:\/trash_[a-f0-9]{32})?|verify|repositories|git|folders|conversations|terminals|terminal-context|files\/find))?$/.test(pathname);
   if(pathname.includes('%')&&!configuredServer||pathname.split('/').some(part=>part==='.'||part==='..'))throw new Error('Percorso API non consentito.');
   const url=new URL(raw,'https://yed1z.invalid');
   if(url.origin!=='https://yed1z.invalid'||!configuredServer&&!isMediaFile(raw)&&!isMediaPreview(raw)&&!/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname))throw new Error('Percorso API non consentito.');
@@ -26,6 +26,8 @@ export function apiPath(raw:unknown):string{
     const sourcePath = /^\/api\/projects\/[a-zA-Z0-9_-]+\/knowledge\/sources\/[a-zA-Z0-9_-]+$/.test(url.pathname);
     const uniqueKeys = new Set(fields).size === fields.length;
     const params = url.searchParams;
+    if (/^\/api\/(?:workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+|projects\/[a-zA-Z0-9_-]+\/files)\/trash$/.test(url.pathname)
+        && fields.length===1 && validPreviewPath(params.get('path'),url.pathname.startsWith('/api/workbench/servers/'))) return raw;
     const filesPath=/^\/api\/projects\/[a-zA-Z0-9_-]+\/(?:files|file)$/.test(url.pathname) || /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/(?:tree|file)$/.test(url.pathname);
     const filesQuery=filesPath&&uniqueKeys&&(params.has('previewSha256')
       ? url.pathname.endsWith('/file') && validPreviewQuery(params,url.pathname.startsWith('/api/workbench/servers/'))

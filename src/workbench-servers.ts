@@ -660,6 +660,13 @@ export class WorkbenchServers {
         return { serverId: record.id, label: record.label, target, cwd };
     }
     async uploadFile(user:User,selection:{serverId:string}|{projectId:string},input:Record<string,unknown>,signal:AbortSignal) {
+        operator(this.actor(user));
+        const file=parseUpload(input);
+        return uploadToWorkspace(this,this.explorerFileDestination(user,selection,file,signal),file);
+    }
+    /** Upload and recoverable file removal share the same registration,
+     * developer grant, private workspace and host checks. */
+    explorerFileDestination(user:User,selection:{serverId:string}|{projectId:string},file:{parent:string;name:string},signal:AbortSignal) {
         const actor=this.actor(user);
         operator(actor);
         const project='projectId' in selection ? this.projectOwner(actor,selection.projectId) : undefined;
@@ -669,14 +676,13 @@ export class WorkbenchServers {
         assert(target && (target.kind==='local' || target.kind==='ssh') && !project?.editorFolder,
             409,'WORKSPACE_CHANGED','Select an available server or project folder.');
         const binding=hash(JSON.stringify(target));
-        const file=parseUpload(input);
         const root=record?.observation?.rootPath ?? target.workspaceRoot;
         const workspace=relative(root,file.parent),destination=path.posix.join(file.parent,file.name);
         const check=()=>{
             const currentActor=this.actor(actor);
             operator(currentActor);
             assert(this.config.targets.find(t=>t.id===target.id)===target && hash(JSON.stringify(target))===binding,
-                409,'SERVER_CHANGED','The upload target changed.');
+                409,'SERVER_CHANGED','The file destination changed.');
             if (record) {
                 const current=this.record(currentActor,record.id);
                 assert(current.version===record.version && this.target(current)===target,409,'SERVER_CHANGED','The server changed.');
@@ -717,7 +723,7 @@ export class WorkbenchServers {
             }
             return proof;
         };
-        return uploadToWorkspace(this,{ownerId:actor.id,projectId:project?.id,serverId,target,workspace,signal,validate,attest},file);
+        return {ownerId:actor.id,projectId:project?.id,serverId,target,workspace,signal,validate,attest};
     }
 
     createFolder(user: User, serverId: string, input: Record<string, unknown>, signal: AbortSignal) {

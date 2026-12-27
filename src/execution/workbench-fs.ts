@@ -37,25 +37,39 @@ export async function executeWorkbenchTrash(request: ExecutionRequest): Promise<
     assert(!workbenchProtectedPath(root),403,'PROTECTED_PATH','La root contiene dati riservati.');
     const workspace=new Workspace(root,signal);
     const item=await entryIdentity(workspace,op.path);
-    const journal=request.target.runnerStateDirectory;
+    const journal=request.target.runnerStateDirectory ? await realpath(request.target.runnerStateDirectory).catch(()=>path.resolve(request.target.runnerStateDirectory!)) : undefined;
     assert(!journal || !(journal===item.path || journal.startsWith(item.path+path.sep) || item.path.startsWith(journal+path.sep)),403,'RUNNER_STATE_PROTECTED','Il journal del nodo è protetto.');
     const unchanged=()=>({ok:false,output:'Il file è cambiato. Riapri la conferma.',evidence:[]});
+    const parentMatches=async()=>!op.boundedPath || (await realpath(root)===root && directoryIdentity(await lstat(root))===op.directoryIdentity);
+    if(op.boundedPath) {
+        assert(item.kind==='file' && item.name===op.path && (await lstat(item.path)).nlink===1,
+            403,'PROTECTED_PATH','Seleziona un singolo file regolare.');
+        if(await machineFingerprint()!==op.machineIdentity || !await parentMatches())return unchanged();
+    }
     if(item.identity!==op.identity)return unchanged();
     const approved=await request.approve({kind:'write',title:'Sposta nel cestino',detail:item.path,targetId:request.target.id,workspace:request.workspace??'.',digest:item.identity});
     if(!approved)return {ok:false,denied:true,output:'Operazione annullata.',evidence:[]};
     await request.assertWritable?.();
     signal.throwIfAborted();
-    if((await entryIdentity(workspace,op.path)).identity!==op.identity)return unchanged();
+    if(!await parentMatches() || (await entryIdentity(workspace,op.path)).identity!==op.identity)return unchanged();
     const metadata=path.join(root,'.git');
     const git=await lstat(metadata).catch(()=>undefined);
     const trash=path.join(git?.isDirectory() && !git.isSymbolicLink() && await realpath(metadata)===metadata ? metadata : root,WORKBENCH_TRASH);
+    assert(!journal || !(journal===trash || journal.startsWith(trash+path.sep) || trash.startsWith(journal+path.sep)),403,'RUNNER_STATE_PROTECTED','Il journal del nodo è protetto.');
     await mkdir(trash,{mode:0o700}).catch(error=>{if(error?.code!=='EEXIST')throw error;});
     const location=await lstat(trash);
     assert(location.isDirectory() && !location.isSymbolicLink() && await realpath(trash)===trash,403,'PROTECTED_PATH','Il cestino del progetto deve essere una directory reale.');
     const slot=path.join(trash,operationId);
     await mkdir(slot,{mode:0o700});
     const destination=path.join(slot,item.name);
-    try { signal.throwIfAborted(); await rename(item.path,destination); }
+    try {
+        if(!await parentMatches() || await realpath(slot)!==slot || (await entryIdentity(workspace,op.path)).identity!==op.identity) {
+            await rmdir(slot).catch(()=>{});
+            return unchanged();
+        }
+        signal.throwIfAborted();
+        await rename(item.path,destination);
+    }
     catch(error) { await rmdir(slot).catch(()=>{}); throw error; }
     const data={path:item.path,trashPath:destination};
     return {ok:true,output:'Spostato nel cestino.',data,evidence:[{kind:op.kind,targetId:request.target.id,workspace:request.workspace??'.',operationId,startedAt,finishedAt:new Date().toISOString()}]};

@@ -235,8 +235,17 @@ test('canonical chat visibility follows membership on every read and a running w
         assert.equal(legacy.messages.length,64); assert.doesNotMatch(JSON.stringify(legacy),/PRIVATE-/);
         const search=(await api(token,'/api/conversations?q=Turn%2022')).data;
         assert.equal(search.total,1); assert.doesNotMatch(JSON.stringify(search),/PRIVATE-/);
-        const page=(await api(token,url+'/window')).data, previous=(await api(token,url+'/window?before='+page.messageWindow.before)).data;
-        assert.deepEqual([...previous.messages,...page.messages],full.data.messages);
+        let page=(await api(token,url+'/window')).data;
+        const messages = [...page.messages];
+        assert.equal(messages.length,10);
+        while (page.messageWindow.before) {
+            const before=page.messageWindow.before;
+            page=(await api(token,url+'/window?before='+before)).data;
+            assert.equal(page.messages.length,Math.min(10,before));
+            assert.equal(page.messageWindow.before,before-page.messages.length);
+            messages.unshift(...page.messages);
+        }
+        assert.deepEqual(messages,full.data.messages);
         assert.equal((await api(token,'/api/me/position','PATCH',{view:'control',projectId:project.id,conversationId:thread.id})).status,200);
         assert.equal((await api(token,'/api/projects/'+project.id+'/drafts/'+thread.id)).status,404);
         assert.equal((await api(token,url+'/checkpoint')).status,404);

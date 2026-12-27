@@ -91,7 +91,7 @@ export type Operation =
   | { kind: 'inspect-file'; path: string; adminBrowse?: true }
   | { kind: 'inspect-workbench-entry'; path: string }
   | { kind: 'scan-workbench'; repositories: true; path?: string; cursor?: string } | { kind: 'scan-workbench'; adminBrowse?: true; query: string; path?: string; view?: 'explorer'; destination?: 'exact'|'suffix' }
-  | { kind: 'trash-workbench-entry'; path: string; identity: string }
+  | { kind: 'trash-workbench-entry'; path: string; identity: string; boundedPath?: true; directoryIdentity?: string; machineIdentity?: string }
   | { kind: 'prepare'; parentIdentity?: string }
   | { kind: 'snapshot' }
   | { kind: 'read-output'; path: string; raw?: boolean }

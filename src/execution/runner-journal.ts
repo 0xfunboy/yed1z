@@ -47,10 +47,8 @@ function error(code: string, message: string): Error { return Object.assign(new 
 /** Downloads and bounded file/directory changes each have one publication
  * point. Every unbounded mutation still conflicts with all child paths. */
 export function runnerReservation(target:ExecutionTarget, resource:WorkspaceResource, operation:Operation):WorkspaceResource {
-  if ((operation.kind === 'create-directory' || operation.kind==='write' || operation.kind==='receive-upload') && operation.boundedPath) {
-    const leaf=boundedWritePath(operation);
-    if (leaf) return {...resource,path:path.join(resource.path,leaf)};
-  }
+  const leaf=boundedWritePath(operation);
+  if (leaf) return {...resource,path:path.join(resource.path,leaf)};
   if (operation.kind !== 'download') return resource;
   try { checkDownload(target,operation); }
   catch { throw error('RUNNER_REQUEST','Download origin, path or policy does not match the authorized target.'); }

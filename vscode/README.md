@@ -2,6 +2,14 @@
 
 Installa il VSIX, apri **YED1Z** e scegli **Accedi a yed1z.ai**. Anche in Remote SSH l’indirizzo è già impostato. VS Code ti chiede la chiave personale del portale solo quando manca o non è più valida. Puoi usare anche il comando **YED1Z: Collega il gateway**.
 
+## Chat and file management in 1.0.0-rc.10
+
+Open a chat to see its ten most recent messages. Load ten earlier messages at a time without losing your place. Expand **Model headings** to see short progress titles alongside the original actions and results.
+
+The panel retries interrupted background refreshes automatically. A persistent connection problem offers a manual refresh. Check the original operation's receipt before resubmitting a command or upload.
+
+In YED1Z Explorer, right-click a writable file and choose **Delete file…**. Check the path, select **Move to trash** and copy the recovery path from the receipt if needed. The native VS Code Explorer uses the editor's own file actions.
+
 ## Explorer uploads in 1.0.0-rc.7
 
 In a trusted workspace, select the upload icon in the VS Code Explorer toolbar or right-click a folder and choose **YED1Z: Carica file nella cartella**. Check the destination shown in the panel. Select one file or drop several files into the panel. In Remote SSH, the destination is on the editor host. To upload to another registered server, open its Explorer in YED1Z and select the destination folder there.

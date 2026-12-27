@@ -1,5 +1,5 @@
 import { serverCapability,supportsServerCommand } from './server-command.ts';
-import { adminExplorerCapability, fileReservationCapability, fileInspectionCapability } from './runner-capabilities.ts';
+import { adminExplorerCapability, fileReservationCapability, fileInspectionCapability, fileTrashCapability } from './runner-capabilities.ts';
 import { APPROVAL_CAPABILITY, RUNNER_APPROVAL_MS } from './approval-window.ts';
 import { isInfrastructureOperation, isWorkspaceMutation } from './types.ts';
 import { infrastructureAgreement } from './infrastructure.ts';
@@ -105,7 +105,7 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
               assertBinding(config);
             }
             getJournal().fence(generation); negotiated = true;
-            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [...(supportsServerCommand() ? [serverCapability] : []), APPROVAL_CAPABILITY, ASSET_TRANSFER, UPLOAD_CAPABILITY, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', adminExplorerCapability, 'workbench-scan', 'workbench-trash', 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','inspect-process-v1','workbench-scan-path-v1','chat-destination-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
+            send({ type: 'hello', protocol: 2, generation, infrastructureBinding, capabilities: [...(supportsServerCommand() ? [serverCapability] : []), APPROVAL_CAPABILITY, ASSET_TRANSFER, UPLOAD_CAPABILITY, 'durable-receipts', ...(durable ? ['workspace-download-resume-v1'] : []), ...(target.workspaceDownloadHosts?.length ? ['workspace-download-v1','inspect-download-v1'] : []), 'workspace-admission', 'artifact-snapshot', 'version-health', 'step-receipts', 'remote-git-v1', 'workbench-read', adminExplorerCapability, 'workbench-scan', 'workbench-trash', fileTrashCapability, 'create-directory','managed-worktrees-v1','workbench-folder-create','terminal-inspection-v1','bounded-workbench-write-v1',fileReservationCapability,fileInspectionCapability,'controlled-process-v1','inspect-process-v1','workbench-scan-path-v1','chat-destination-v1','command-capability-v1', 'infrastructure-inventory-v1', ...(infrastructureBinding ? ['infrastructure-v1'] : [])] });
           } catch (error) { fail(error); }
           return;
         }
@@ -182,7 +182,8 @@ export async function startRunner(argv = process.argv.slice(2)): Promise<void> {
                     current.stateDirectory!==config.stateDirectory) throw new Error('File inspection target changed.');
               } : undefined,
               assertWritable: negotiated ? async () => {
-                if(operation.kind==='process' && operation.serverExecution || operation.kind==='receive-upload') {
+                if(operation.kind==='process' && operation.serverExecution || operation.kind==='receive-upload' ||
+                    operation.kind==='trash-workbench-entry' && operation.boundedPath) {
                   const current=await loadConfig();
                   const bindings=current.targets?.filter(item=>item.id===target.id);
                   if(bindings?.length!==1 || !isDeepStrictEqual(bindings[0],configured) || config.stateDirectory!==current.stateDirectory)

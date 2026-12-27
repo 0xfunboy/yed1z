@@ -34,9 +34,23 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         assert(method === 'GET' && (server || project) && parts.at(-1) === 'file' && validPreviewQuery(url.searchParams,server),
             400,'PREVIEW_QUERY','Richiesta di anteprima non valida.');
     }
-    if (method==='POST' && parts.length===5 && parts[4]==='upload' &&
+    if (parts[4]==='trash' && method==='GET' && (parts.length===5 || parts.length===6) &&
         (parts[1]==='projects' && parts[3]==='files' || parts[1]==='workbench' && parts[2]==='servers')) {
-        assert(!url.search,400,'UPLOAD_DATA','Upload parameters belong in the JSON body.');
+        const files=new WorkbenchFileOperations(context.workbench);
+        const selection=parts[1]==='projects' ? {projectId:parts[2]} : {serverId:parts[3]};
+        if(parts.length===5) {
+            assert(url.searchParams.size===1,400,'WORKSPACE_PATH','Seleziona un solo percorso.');
+            json(res,200,await files.inspect(user,selection,str(url.searchParams.get('path'),'Percorso',4096),signal));
+            return true;
+        }
+        assert(!url.search,400,'WORKSPACE_PATH','Parametri del cestino non validi.');
+        json(res,200,await files.receipt(user,selection,parts[5],signal));
+        return true;
+    }
+    if (method==='POST' && parts.length===5 && (parts[4]==='upload' || parts[4]==='trash') &&
+        (parts[1]==='projects' && parts[3]==='files' || parts[1]==='workbench' && parts[2]==='servers')) {
+        const upload=parts[4]==='upload';
+        assert(!url.search,400,upload?'UPLOAD_DATA':'WORKSPACE_PATH','File parameters belong in the JSON body.');
         const input=await body(req);
         const selection=parts[1]==='projects' ? {projectId:parts[2]} : {serverId:parts[3]};
         const cancel=new AbortController();
@@ -44,9 +58,11 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
         res.once('close',disconnect);
         try {
             if (res.destroyed) return true;
-            const result=await context.serializeWorkspaceEdit(()=>context.workbench.uploadFile(user,selection,input,
-                AbortSignal.any([signal,cancel.signal])));
-            json(res,201,result);
+            const deadline=AbortSignal.any([signal,cancel.signal]);
+            const result=await context.serializeWorkspaceEdit(async()=>upload
+                ? context.workbench.uploadFile(user,selection,input,deadline)
+                : new WorkbenchFileOperations(context.workbench).trash(user,selection,input,deadline));
+            json(res,upload?201:200,result);
             context.changed(user,selection.projectId);
         } finally { res.off('close',disconnect); }
         return true;
@@ -75,12 +91,6 @@ export async function workbenchRoutes(context:WorkbenchRoutes,req:IncomingMessag
             const project = context.workbench.store.get<Project>('project',projectId);
             assert(project && canSeeProject(actor,project),404,'NOT_FOUND','Progetto non trovato.');
             json(res,200,{userId:actor.id,canChoose:actor.role!=='viewer' && !project.targetId && !project.serverId && !project.editorFolder});return true;
-        }
-        if(parts[3]==='files' && parts[4]==='trash') {
-            const files=new WorkbenchFileOperations(context.workbench);
-            if(method==='GET' && parts.length===5) {json(res,200,await files.inspect(user,projectId,str(url.searchParams.get('path'),'Percorso',4096),signal));return true;}
-            if(method==='GET' && parts.length===6) {json(res,200,await files.receipt(user,projectId,parts[5],signal));return true;}
-            if(method==='POST' && parts.length===5) {json(res,200,await files.trash(user,projectId,await body(req),signal));context.changed(user,projectId);return true;}
         }
         if(method==='GET' && parts.length===5 && parts[3]==='files' && parts[4]==='find') {
             json(res,200,await context.workbench.findFiles(user,projectId,str(url.searchParams.get('q'),'Nome file',locate === 'exact' ? 4096 : locate ? 500 : 120),signal,view,locate));return true;

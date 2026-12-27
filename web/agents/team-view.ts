@@ -210,8 +210,8 @@ export function renderAgentDetail(target: HTMLElement, ui: AgentViewControls, op
       if (previous && steps.tagName === 'DETAILS' && previous.hasAttribute('data-live-progress') === live) {
         (steps as HTMLDetailsElement).open = previous.open;
         preserveStepOutputs(previous,steps);
-        const open = new Set([...previous.querySelectorAll<HTMLDetailsElement>('.trace-event[open]')].map(item=>item.dataset.traceKey));
-        for (const event of steps.querySelectorAll<HTMLDetailsElement>('.trace-event')) event.open = open.has(event.dataset.traceKey);
+        const open = new Set([...previous.querySelectorAll<HTMLDetailsElement>('details[data-trace-key][open]')].map(item=>item.dataset.traceKey));
+        for (const detail of steps.querySelectorAll<HTMLDetailsElement>('details[data-trace-key]')) detail.open = open.has(detail.dataset.traceKey);
       }
       target.append(steps);
     }

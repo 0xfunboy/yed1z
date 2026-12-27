@@ -1,6 +1,7 @@
 export const LARGE_WINDOW_TOKENS = 128_000;
 export const MAX_MESSAGE_CHARS = 1_000_000;
 export const STANDARD_MESSAGE_CHARS = 100_000;
+export const MESSAGE_PAGE_SIZE = 10;
 
 type MessageRoute = { providerId: string; model: string; contextWindow?: number };
 

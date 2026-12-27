@@ -553,6 +553,22 @@ test('coordinator recovery preserves deployment step provenance and makes unfini
     assert.equal(f.app.store.recover(), 0, 'Repeated recovery must not generate a new event for the same uncertain step.');
 });
 
+test('message windows keep whole turns at the byte ceiling and resume at the exact cursor', async t => {
+    const f = await fixture(t);
+    const messages = Array.from({length:3},(_,i) => ({
+        ...f.conversation.messages[0]!, id:'heavy-'+i, text:'界'.repeat(180_000)
+    }));
+    f.app.store.put('conversation',{...f.conversation,messages});
+    for (let before = messages.length; before > 0; before--) {
+        const reply = await f.request('GET','/api/conversations/c/window?before='+before);
+        assert.equal(reply.status,200);
+        assert.equal(reply.data.messageWindow.before,before-1);
+        assert.equal(reply.data.messages.length,1);
+        assert.equal(reply.data.messages[0].id,messages[before-1]!.id);
+        assert.equal(reply.data.messages[0].text,messages[before-1]!.text);
+    }
+});
+
 test('private chat index and cursor traverse 121 messages exactly once and immediately enforce membership', async t => {
     const f=await fixture(t);
     const messages=Array.from({length:121},(_,i)=>({...f.conversation.messages[0]!,id:'message-'+i,text:'record '+i+' '+ 'x'.repeat(1600)}));
@@ -566,7 +582,8 @@ test('private chat index and cursor traverse 121 messages exactly once and immed
     while(before>0) {
         const reply=await f.request('GET','/api/conversations/c/window?before='+before);
         assert.equal(reply.status,200);
-        assert.ok(reply.data.messages.length<=40 && reply.data.messageWindow.before<before);
+        assert.equal(reply.data.messages.length, Math.min(10,before));
+        assert.equal(reply.data.messageWindow.before,before-reply.data.messages.length);
         before=reply.data.messageWindow.before; ids=[...reply.data.messages.map((m:{id:string})=>m.id),...ids];
     }
     assert.deepEqual(ids,messages.map(m=>m.id));

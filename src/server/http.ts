@@ -1,15 +1,37 @@
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AppError, assert, object, safeError } from '../util.ts';
 import { MAX_HTTP_BODY_BYTES } from './ingress.ts';
 
 export function json(res: ServerResponse, status: number, data: unknown): void {
     if (res.writableEnded) return;
+    sendJson(res, status, JSON.stringify(data));
+}
+
+const compress = promisify(gzip);
+
+/** Compress large refreshes off the event loop. Keep the decoded response
+ * identical across clients and leave mutation, login and event streams alone. */
+export async function chatIndex(req: IncomingMessage, res: ServerResponse, data: unknown): Promise<void> {
+    const body = JSON.stringify(data);
+    const acceptsGzip = req.headers['accept-encoding']?.split(',').some(value =>
+        /^gzip(?:\s*;\s*q=(?:1(?:\.0{0,3})?|0\.(?=\d*[1-9])\d{1,3}))?$/iu.test(value.trim()));
+    res.appendHeader('Vary', 'Accept-Encoding');
+    if (!acceptsGzip || body.length < 16_384) return sendJson(res, 200, body);
+    const compressed = await compress(body, { level: 1 });
+    if (res.destroyed || res.writableEnded) return;
+    res.setHeader('Content-Encoding', 'gzip');
+    sendJson(res, 200, compressed);
+}
+
+function sendJson(res: ServerResponse, status: number, body: string | Buffer): void {
     res.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff'
     });
-    res.end(JSON.stringify(data));
+    res.end(body);
 }
 
 export function sendHttpError(res: ServerResponse, error: unknown, inference = false): void {

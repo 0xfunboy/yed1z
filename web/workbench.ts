@@ -955,8 +955,16 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           action: () => { void terminal.openSession(server.id, termPath, server.label); },
         });
       }
-      if (!desktop && selected && (!server || projectPath() === rootPath && selected.targetId === server.targetId) && (data?.user.role==='admin' || (data?.user.role==='operator' && data.user.id===selected.ownerId))) {
-        result.push({icon: 'trash', group: 'danger', label: t('Sposta nel cestino…','Move to trash…'),action:()=>{void trashFile(entry);}});
+      const projectTrash = !desktop && selected && !selected.editorFolder && !selected.serverConversationHome &&
+        (!server || canCreateFolder(server) && projectPath()===rootPath && selected.targetId===server.targetId &&
+          (entry.kind==='directory' || selected.workspace && selected.workspace!=='.') &&
+          (!selected.serverId || selected.serverId===server.id)) &&
+        (data?.user.role==='admin' || data?.user.role==='operator' && data.user.id===selected.ownerId);
+      const file = entry.kind==='file';
+      if (projectTrash || file && server && canCreateFolder(server)) {
+        const endpoint = projectTrash ? '/api/projects/'+encodeURIComponent(selected.id)+'/files/trash' : base+'/trash';
+        result.push({icon:'trash',group:'danger',label:file ? t('Elimina file…','Delete file…') : t('Sposta nel cestino…','Move to trash…'),
+          action:()=>{void trashFile(entry,endpoint,!!projectTrash);}});
       }
       return result;
     };
@@ -1147,31 +1155,46 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         else resumeExplorerSearch = () => { void searchFiles(); };
       }, 240);
     });
-    async function trashFile(entry: WorkbenchDirectoryEntry) {
-      const relative=relativePath(entry.path,directory?.rootPath??projectPath());
-      const {dialog:modal,body}=dialog(t('Sposta nel cestino','Move to trash'),entry.path);
-      info(body,t('Il contenuto rimane recuperabile nel cestino del progetto.','You can recover the content from the project trash.'));
+    async function trashFile(entry: WorkbenchDirectoryEntry, endpoint:string, projectTrash:boolean) {
+      if (!validPane() || entry.restriction || entry.browseOnly) return;
+      const relative=relativePath(entry.path,baseRoot());
+      const path=projectTrash ? relative : entry.path;
+      const {dialog:modal,body}=dialog(entry.kind==='file' ? t('Elimina file','Delete file') : t('Sposta nel cestino','Move to trash'),entry.path);
+      const current=()=>validPane() && modal.open;
+      info(body,t('Il contenuto verrà spostato nel cestino. Potrai copiare il percorso per recuperarlo.',
+        'The item will move to the trash. You can copy the recovery path afterwards.'));
+      const cancel=button(t('Annulla','Cancel'),()=>modal.close());
       const action=button(t('Sposta nel cestino','Move to trash'),()=>{
-        if (!verified) return;
-        action.disabled=true;
-        void api.request<WorkbenchTrashResult>('POST',base+'/trash',{path:relative,identity:verified.identity}).then(result=>{
-          if(!validPane() || !modal.isConnected)return;
+        if (!verified || !current() || action.disabled) return;
+        action.disabled=cancel.disabled=true;
+        void api.request<WorkbenchTrashResult>('POST',endpoint,{path,identity:verified.identity}).then(result=>{
+          if(!valid(captured))return;
+          if (result.path!==entry.path || !result.trashPath) throw new Error(t('Aggiorna l’elenco dei file.','Refresh the file list.'));
           ++previewRequest;
           const removed=(name:string)=>name===entry.path || name.startsWith(entry.path+'/');
           for(const name of files.keys()) if (removed(name)) files.delete(name);
-          showFile(currentFile && !removed(currentFile) ? currentFile : undefined);
+          if (fileLocation && removed(fileLocation.path)) fileLocation=undefined;
+          if (selectedEntry===relative || selectedEntry.startsWith(relative+'/')) selectedEntry='';
           if (folderKey===relative || folderKey.startsWith(relative+'/')) folderKey=relative.split('/').slice(0,-1).join('/');
-          refresh();
+          showFile(currentFile && !removed(currentFile) ? currentFile : undefined);
+          treePages.clear();
+          if (layout.activity==='explorer') void renderProjectFiles();
+          if (!modal.open) return;
           body.replaceChildren(el('p',t('Spostato nel cestino','Moved to trash')),el('code',result.trashPath),
             button(t('Copia percorso di recupero','Copy recovery path'),()=>{void copy(result.trashPath);}));
-        }).catch(reason=>{if(validPane() && modal.isConnected){error(body,reason);action.disabled=false;}});
+        }).catch(reason=>{if(valid(captured) && modal.open){error(body,reason);cancel.disabled=false;}});
       });
-      action.classList.add('primary'); action.disabled=true; body.append(action);
+      action.classList.add('primary'); action.disabled=true; body.append(cancel,action);
+      cancel.focus();
       let verified: WorkbenchEntryIdentity | undefined;
       try {
-        verified=await api.request('GET',base+'/trash?'+new URLSearchParams({path:relative}));
-        if(validPane() && modal.isConnected){action.disabled=false;action.focus();}
-      } catch(reason){if(validPane() && modal.isConnected)error(body,reason);}
+        const item=await api.request<WorkbenchEntryIdentity>('GET',endpoint+'?'+new URLSearchParams({path}));
+        if (!current()) return;
+        if (item.path!==entry.path || item.kind!==entry.kind || item.name!==entry.name || item.restriction || item.browseOnly || !/^[a-f0-9]{64}$/u.test(item.identity))
+          throw new Error(t('La voce è cambiata. Aggiorna l’elenco dei file.','The item changed. Refresh the file list.'));
+        verified=item;
+        action.disabled=false;
+      } catch(reason){if(current())error(body,reason);}
     }
     await Promise.all([loadBranch(tree,''),loadGrid()]);
   }

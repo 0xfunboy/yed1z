@@ -25,7 +25,7 @@ import { canEditInferenceAccount, connectionInventory, connectionLabel, mountCon
 import { bindShellLanguage, LANGUAGE_KEY, readLanguage, translator, type Language } from './language.ts';
 import { activeRegistrationChoices, groupServerChoices, serverNames, serversByName, type ServerRootChoice } from '../src/shared/server-groups.ts';
 import { createAppearance } from './appearance.ts';
-import { conversationMessageChars, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
+import { conversationMessageChars, MESSAGE_PAGE_SIZE, STANDARD_MESSAGE_CHARS } from '../src/message-limits.ts';
 import { canVerifyWorkspacePaths, classifyRequest, type RequestIntent } from '../src/intent.ts';
 import { localInferenceSource } from '../src/shared/inference-sources.ts';
 import { webSearchQuery } from '../src/shared/web-research.ts';
@@ -77,7 +77,7 @@ import { missionActivity, reachedChatLimit, recoverInComposer, renderMessage, re
 import { OutgoingTurn } from './chat/outgoing-turn.ts';
 import { LiveAnswers } from './chat/live-answer.ts';
 import { LiveInference } from './chat/inference-progress.ts';
-import { MessageHistory } from './chat/history-window.ts';
+import { MessageHistory, TranscriptView } from './chat/history-window.ts';
 import { ComposerShortcuts, type ComposerCommand } from './chat/composer-shortcuts.ts';
 import { renderSettingsTools } from './settings-tools.ts';
 import { catalogHeading } from './catalog-heading.ts';
@@ -210,6 +210,8 @@ export class ControlRoom {
   private subscription?: () => void;
   private refreshTimer?: ReturnType<typeof setTimeout>;
   private urgentRefresh = false;
+  private refreshFailures = 0;
+  private recoveryTimer?: ReturnType<typeof setTimeout>;
   private loading?: Promise<void>;
   private loginDialog?: HTMLDialogElement;
   private disposed = false;
@@ -278,7 +280,7 @@ export class ControlRoom {
   private readonly dismissedDeliveryNotices = new Set<string>();
   private appearanceWrites = 0;
   private appearanceQueue = Promise.resolve();
-  private messageLimit = 80;
+  private transcript?: TranscriptView;
   private modelPickerRender?: () => void;
   private readonly media: MediaThread;
   private mediaChoice?: { key:string; id:string };
@@ -1867,12 +1869,15 @@ export class ControlRoom {
   async refresh(initial = false, loginUserId?: string, accepted?: { id: string; latest: Promise<Conversation | undefined> }): Promise<void> {
     if (this.disposed) return;
     if (this.loading) return this.loading;
+    this.cancelRecovery();
     const epoch = this.identityEpoch;
     const appearanceRevision = this.appearanceRevision;
     const gitSnapshot = this.gitIdentity.revision;
     this.loading = (async () => {
+      let readingIndex = true;
       try {
         const data = await this.api.request<Bootstrap>('GET', this.bootstrapPath);
+        readingIndex = false;
         if (this.disposed || epoch !== this.identityEpoch) return;
         if (loginUserId && data.user.id !== loginUserId) throw new Error('La sessione non corrisponde alla chiave inserita. Accedi di nuovo.');
         if (data.user.id === 'guest') { this.requireLogin(); return; }
@@ -2042,6 +2047,7 @@ export class ControlRoom {
           this.routeId = suggested || data.models.find(item => this.usableRoute(item))?.id || '';
         }
         this.loginDialog?.close(); this.loginDialog = undefined;
+        this.refreshFailures = 0;
         this.clearBanner(true);
         this.render();
         for (const dialog of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-managed-conversation][open]')) {
@@ -2050,7 +2056,7 @@ export class ControlRoom {
         this.loadJournalIfVisible();
         if (!this.subscription) this.subscription = this.api.subscribe(event => { if (epoch === this.identityEpoch && !this.disposed) this.onEvent(event); }, connected => { if (epoch !== this.identityEpoch || this.disposed) return; const reconnected=connected&&!this.connected;this.connected = connected; this.renderConnection();
           if (!connected) this.liveInference.clear();
-          if (reconnected) this.clearBanner(true);
+          // SSE may recover before the last snapshot. Only a fresh read clears its error.
           if(!connected || reconnected) this.scheduleRefresh(); if(reconnected && this.view==='journey') this.teamJourney?.panel.refresh(); });
         if (previousUser !== data.user.id) this.applyShortcut();
         if (initial && data.demo) this.showBanner(this.t('MODALITÀ DEMO · Dati di esempio dichiarati. Nessuna connessione ai nodi reali.'));
@@ -2066,7 +2072,26 @@ export class ControlRoom {
           this.requireLogin();
         } else if (this.interface.hidden) this.startupError(error);
         else {
-          this.showBanner(this.errorMessage(error), true, 'transient-refresh');
+          // A missed index read has no uncertain write to repeat. Keep the
+          // current transcript live and recover only the read, never its caller.
+          const interrupted = readingIndex && (error instanceof TypeError || (error instanceof ApiError &&
+            ([408, 502, 503, 504].includes(error.status) || (error.status === 499 && error.code === 'host_error'))));
+          if (interrupted) {
+            const delay = [1_000, 3_000, 10_000, 30_000][this.refreshFailures++];
+            if (delay !== undefined) {
+              this.recoveryTimer = setTimeout(() => {
+                this.recoveryTimer = undefined;
+                if (!this.disposed && epoch === this.identityEpoch) void this.refresh();
+              }, delay);
+            }
+            this.renderConnection();
+            if (this.refreshFailures < 3) return;
+          } else {
+            this.refreshFailures = 0;
+            this.renderConnection();
+          }
+          if (this.bannerKind === 'persistent') return;
+          this.showBanner(interrupted ? this.t('Aggiornamento della chat non riuscito. I messaggi già caricati restano disponibili.') : this.errorMessage(error), true, 'transient-refresh');
           const retry=this.button(this.t('Riprova'),()=>this.refresh(),{className:'button small subtle',icon:'refresh'});
           retry.classList.add('retry-refresh'); this.q('#banner').append(retry);
         }
@@ -2423,17 +2448,23 @@ export class ControlRoom {
     else focusJourney();
   }
 
+  private cancelRecovery(): void {
+    if (this.recoveryTimer) clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = undefined;
+  }
+
   private scheduleRefresh(immediate = false): void {
-    if (this.disposed || (this.refreshTimer && (!immediate || this.urgentRefresh))) return;
+    if (this.disposed || this.recoveryTimer || (this.refreshTimer && (!immediate || this.urgentRefresh))) return;
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.urgentRefresh = immediate;
     const epoch = this.identityEpoch;
-    this.refreshTimer = setTimeout(() => {
-      this.refreshTimer = undefined;
-      // An event can arrive while an older snapshot is still in flight. Run
-      // the reconciliation after it, instead of coalescing into stale work.
+    // Keep a single queued read even when events arrive throughout a slow
+    // snapshot. A scheduled recovery already includes all intervening events.
+    const timer = this.refreshTimer = setTimeout(() => {
       void Promise.resolve(this.loading).then(() => {
-        if (!this.disposed && epoch === this.identityEpoch) return this.refresh();
+        if (this.refreshTimer !== timer) return;
+        this.refreshTimer = undefined;
+        if (!this.disposed && epoch === this.identityEpoch && !this.recoveryTimer) return this.refresh();
       });
     }, immediate ? 0 : 250);
   }
@@ -2971,7 +3002,7 @@ export class ControlRoom {
 
   private renderConnection(): void {
     const target = this.q('#connection-state');
-    const interrupted = this.data && !this.data.demo && this.connected === false;
+    const interrupted = this.data && !this.data.demo && (this.connected === false || this.refreshFailures > 0);
     target.hidden = !interrupted;
     const label = interrupted ? this.t('Riconnessione…') : '';
     if (target.textContent !== label) target.textContent = label;
@@ -3676,14 +3707,27 @@ export class ControlRoom {
 
   private async readPage(chat: Conversation, latest?: Promise<Conversation | undefined>): Promise<void> {
     const current = await this.messageHistory.read(chat, latest);
-    if (current && this.conversation === current) this.messageLimit = Math.max(this.messageLimit, current.messages.length);
+    // On reconnect, bridge missed turns before replacing a transcript already
+    // being read. Initial loading paints the first response immediately.
+    const view = this.transcript;
+    if (current && view?.matches(current) && this.conversation === current && current.messages.length)
+      await view.fill(this.messageHistory, current, () => this.transcript === view && this.conversationId === current.id);
+  }
+
+  private async fillTranscript(chat: Conversation, view: TranscriptView): Promise<void> {
+    const active = () => !this.disposed && this.transcript === view && this.conversationId === chat.id;
+    if (view.loading || !active()) return;
+    if ((chat.messageWindow?.before ?? 0) > view.first) await view.fill(this.messageHistory, chat, active);
+    if (active() && this.conversation && view.matches(this.conversation)) {
+      if (this.data) this.liveAnswers.reconcile(this.data);
+      this.renderMessages(undefined, true);
+    }
   }
   private async expandChat(chat: Conversation): Promise<void> {
     try {
       const current = await this.messageHistory.read(chat);
       if (current && this.conversation === current) {
         if (this.data) this.liveAnswers.reconcile(this.data);
-        this.messageLimit = Math.max(this.messageLimit, current.messages.length);
         this.renderMessages();
       }
     } catch { /* The banner and retry button remain available. */ }
@@ -3737,15 +3781,18 @@ export class ControlRoom {
   }
 
   private updateWorkStatus?: ()=>void;
-  private renderMessages(reply?: ChatMessage): void {
+  private renderMessages(reply?: ChatMessage, prepending = false): void {
     this.updateWorkStatus?.();
     this.pendingReply = undefined;
     const messages = this.q('#messages');
     const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
     const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
-    if (changed) this.threadOpening = !!conversation;
+    if (changed) {
+      this.threadOpening = !!conversation;
+      if (!conversation || !this.transcript?.matches(conversation)) this.transcript = undefined;
+    }
     const inspecting = messages.querySelector('details.model-progress[open] :is(details.trace-tool[open],details.trace-event[open]):focus-within');
-    const scrollAtBottom = changed || this.threadOpening || (!inspecting && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100);
+    const scrollAtBottom = changed || this.threadOpening || (!prepending && !inspecting && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 100);
     this.renderedConversationId = this.conversationId;
     this.renderedHistoryRevision = historyRevision;
     const previousScrollTop = messages.scrollTop;
@@ -3763,7 +3810,11 @@ export class ControlRoom {
     }
     if (this.threadOpening) this.scrollOpenedThread(messages);
     else if (scrollAtBottom) messages.scrollTop = messages.scrollHeight;
-    else if (anchor?.isConnected && anchorTop !== undefined) messages.scrollTop = previousScrollTop + anchor.getBoundingClientRect().top - anchorTop;
+    else if (anchor && anchorTop !== undefined) {
+      const current = anchor.isConnected ? anchor : this.renderedMessages.get(anchor.dataset.messageId!)?.element;
+      if (current) messages.scrollTop += current.getBoundingClientRect().top - anchorTop;
+      else messages.scrollTop = previousScrollTop;
+    }
     else messages.scrollTop = previousScrollTop;
   }
 
@@ -3811,12 +3862,22 @@ export class ControlRoom {
       }
       welcome.append(starters); if (!this.project) welcome.append(this.button(this.serverConversationMode() ? this.t('Scegli un server') : this.t('Crea il primo progetto'), () => this.projectDialog(), { className: 'button primary', icon: 'plus', disabled: !this.canWrite })); next.push(welcome);
     } else {
-      if (conversation.messageWindow?.before) next.push(this.button(this.english?'Load earlier messages':'Carica messaggi precedenti',()=>this.expandChat(conversation),{className:'history-more'}));
-      if (conversation.messages.length > this.messageLimit) next.push(this.button(this.t`Mostra ${Math.min(80, conversation.messages.length - this.messageLimit)} messaggi precedenti`, () => { this.messageLimit += 80; this.renderMessages(); }, { className: 'history-more' }));
+      const view = this.transcript ??= new TranscriptView(conversation);
+      const offset = conversation.messageWindow?.before ?? 0;
+      if (offset > view.first && !view.loading) void this.fillTranscript(conversation, view);
+      if (offset || view.first) {
+        const label = conversation.messageWindow ? this.t('Carica messaggi precedenti')
+          : this.t`Mostra ${Math.min(MESSAGE_PAGE_SIZE, view.first)} messaggi precedenti`;
+        next.push(this.button(label, () => {
+          if (view.loading || this.transcript !== view) return;
+          view.earlier();
+          return this.fillTranscript(conversation, view);
+        }, { className: 'history-more', disabled: view.loading }));
+      }
       const measuresByRun = new Map<string, NonNullable<ChatMessage['metrics']>>();
       for (const message of conversation.messages)
         if (message.role === 'assistant' && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
-      const visibleMessages = conversation.messages.slice(-this.messageLimit);
+      const visibleMessages = conversation.messages.slice(Math.max(0, view.first - offset));
       const target = this.chatFileTarget();
       const lastTurnByRun = new Map(visibleMessages.flatMap(message => message.runId ? [[message.runId, message.id] as const] : []));
       const reasoningStarts = new Map<string,string>();
@@ -7140,7 +7201,7 @@ export class ControlRoom {
     }
     const index = parent.messages.findIndex(message => message.id === branch.messageId);
     if (index < 0) throw new Error(this.t('Il messaggio di origine non è più presente nella conversazione.'));
-    this.messageLimit = Math.max(80, parent.messages.length - index);
+    this.transcript = new TranscriptView(parent, index);
     this.selectConversation(parent);
     const message = this.renderedMessages.get(branch.messageId)?.element;
     if (message) { message.tabIndex = -1; message.focus(); message.scrollIntoView?.({ block: 'center' }); }
@@ -8729,7 +8790,7 @@ export class ControlRoom {
     clearTimeout(this.approvalExpiry); this.approvalList=undefined;
     this.approvalAlerts.update(undefined,[],false);
     this.q('#approval-inbox').hidden=true; this.q('#approval-inbox').replaceChildren();
-    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
+    this.homeServerId = ''; this.desktopChoice = undefined; this.identityEpoch++; this.messageHistory.clear(); this.transcript = undefined; this.liveAnswers.clear(); this.deliveryState = undefined; this.renderedMessages.clear(); this.pendingReply = undefined; this.threadOpening = false;
     this.editorLookup = undefined;
     this.remoteRootChoice = undefined;
     this.remoteBinding = undefined;
@@ -8742,6 +8803,8 @@ export class ControlRoom {
     if (this.refreshTimer) { clearTimeout(this.refreshTimer); this.refreshTimer = undefined; }
     this.clearSelectionRequest();
     this.outgoing = undefined;
+    this.cancelRecovery();
+    this.refreshFailures = 0;
     this.loading = undefined; this.data = undefined; this.serverNameCache = undefined; this.connected = undefined; this.sending = false; this.creatingConversation = false;
     this.projectId = ''; this.conversationId = ''; this.runId = ''; this.taskId = ''; this.routeId = ''; this.shortcutProvider = ''; this.shortcutModel = ''; this.renderedConversationId = '';
     this.view = 'control'; this.events = []; this.restoreAttachments([]); this.attachmentRenderKey = ''; this.concurrentUploads.clear(); this.journeyEventId = undefined;
@@ -12012,7 +12075,7 @@ export class ControlRoom {
   }
   private async downloadJson(name: string, value: unknown): Promise<void> { await this.downloadText(name, JSON.stringify(value, null, 2), 'application/json'); }
   private async downloadText(name: string, text: string, mime: string): Promise<void> { if (this.api.native && this.api.saveFile) { await this.api.saveFile(name, text, mime); this.toast(this.t('Esportazione salvata.')); return; } const url = URL.createObjectURL(new Blob([text], { type: mime })); const link = this.el('a'); link.href = url; link.download = safeFilename(name); this.root.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  dispose(): void { this.disposed = true; this.messageHistory.clear(); this.liveAnswers.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.clear(); this.homeHistory?.clear(); clearTimeout(this.threadSearchTimer); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
+  dispose(): void { if (this.disposed) return; this.disposed = true; this.cancelRecovery(); this.messageHistory.clear(); this.liveAnswers.clear(); this.renderedMessages.clear(); this.clearTeamJourney(); this.conversationHistory.clear(); this.homeHistory?.clear(); clearTimeout(this.threadSearchTimer); this.draftSync?.dispose(); if (this.draftTimer) clearTimeout(this.draftTimer); this.subscription?.(); if (this.refreshTimer) clearTimeout(this.refreshTimer); if (this.packetTimer) clearTimeout(this.packetTimer); if (this.loginTimer) clearTimeout(this.loginTimer); if (this.streamFrame !== undefined) this.win.cancelAnimationFrame(this.streamFrame); for (const dispose of this.disposers) dispose(); this.api.dispose?.(); this.root.replaceChildren(); }
 }
 
 function initials(name: string): string { return name.split('·')[0].match(/[\p{L}\p{N}]+/gu)?.slice(0, 2).map(item => item.charAt(0).toUpperCase()).join('') || 'Y'; }

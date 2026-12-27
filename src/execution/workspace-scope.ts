@@ -9,8 +9,13 @@ import { assert } from '../util.ts';
 /** Only these operations mutate a single validated path. A process, Git
  * operation or recursive trash move must still admit its whole workspace. */
 export function boundedWritePath(operation?: Operation): string | undefined {
-    if ((operation?.kind !== 'write' && operation?.kind !== 'create-directory' && operation?.kind !== 'receive-upload') || operation.boundedPath !== true) return;
+    if ((operation?.kind !== 'write' && operation?.kind !== 'create-directory' && operation?.kind !== 'receive-upload' &&
+        operation?.kind !== 'trash-workbench-entry') || operation.boundedPath !== true) return;
     const value = relativePath(operation.path);
+    if (operation.kind === 'trash-workbench-entry') {
+        assert(!value.includes('/') && !!operation.directoryIdentity && !!operation.machineIdentity,
+            403,'WORKSPACE_PATH','Seleziona un singolo file nella cartella verificata.');
+    }
     assert(path.posix.normalize(value) === value && value !== '.' && !workbenchProtectedPath(value),
         403,'WORKSPACE_PATH','Scegli un file o una sottocartella nel workspace autorizzato.');
     return value;

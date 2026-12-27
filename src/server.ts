@@ -52,7 +52,7 @@ import { verifyRuntime } from './runtime-identity.ts';
 import { Scheduler } from './scheduler.ts';
 import { cookie,inferenceKey,operator,rejectCredentialQuery } from './server/auth.ts';
 import { openEventStream } from './server/event-stream.ts';
-import { body,hasJsonBody,json,sendHttpError } from './server/http.ts';
+import { body,chatIndex,hasJsonBody,json,sendHttpError } from './server/http.ts';
 import { HttpIngress } from './server/ingress.ts';
 import { apiFacade } from './server/inference-facade.ts';
 import { connectionRoutes } from './server/routes/connections.ts';
@@ -767,6 +767,7 @@ export class Application {
                 state.registeredServers?.some(server => server.kind === 'local' && server.canBrowse)) {
                 state.coordinatorMachineIdentity = await machineFingerprint().catch(() => undefined);
             }
+            if (!isGuest && url.searchParams.get('threads') === 'index') return chatIndex(req, res, state);
             json(res, 200, state);
             return;
         }
