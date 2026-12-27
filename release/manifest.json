@@ -17,7 +17,7 @@
     "credentials",
     "private failed-canary state"
   ],
-  "generatedAt": "2026-12-27T13:04:30.712+00:00",
+  "generatedAt": "2026-12-27T13:15:09.326+00:00",
   "revision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
   "qualificationRevision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
   "sourceRevision": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
@@ -44,10 +44,10 @@
     "detail": "release/evidence/yed1z-remote-session-continuity-2026-12-27/validation.json"
   },
   "deployment": {
-    "status": "qualified",
+    "status": "qualified-live",
     "previousDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
     "previousLiveDigest": "2920f2d942475a6fe952d3252a8286976317617017ddb46cb9dbe466427521ac",
-    "verificationRecordedAfterPublication": false
+    "verificationRecordedAfterPublication": true
   },
   "sourceHistory": {
     "kind": "git",
@@ -123,7 +123,8 @@
   "artifactPublication": {
     "sourceCommit": "cf3d6bc7d8043fa7f80cf9f38d9e4d9986173a41",
     "status": "local",
-    "runtimeArtifactDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739"
+    "runtimeArtifactDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
+    "commit": "e5697c4654686f846d45660421aeba6df87d1936"
   },
   "ci": {
     "status": "not-run"

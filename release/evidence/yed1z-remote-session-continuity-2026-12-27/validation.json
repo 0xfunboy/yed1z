@@ -43,5 +43,45 @@
     "Permit the existing same-machine SSH runner refresh under a different account only after attestation of the registered journal.",
     "Wait for transient paging pressure after a cold launch. Keep hard vetoes and uncertain receipts authoritative.",
     "Keep short local query vectors isolated by tenant and route and expire volatile entries."
-  ]
+  ],
+  "liveProductionVerification": {
+    "serviceActive": true,
+    "observedAt": "2026-12-27T13:14:30.230+00:00",
+    "localHealthDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
+    "localInferenceHealthDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
+    "runtimeFiles": 42,
+    "publicHealthDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
+    "apiHealthDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
+    "inferenceHealthDigest": "0304a6653d2872ae6fd8cf95c98605d22272a35d2442f6221b9d35aaa741b739",
+    "assetsMatchedOnLocalAndPublic": [
+      "app.js",
+      "style.css",
+      "index.html"
+    ],
+    "bridgeGeneration": 29,
+    "preservedKeyBindings": 6,
+    "preservedProjectBindings": 10,
+    "preservedAccessGrants": 2,
+    "strixRuntimeDigest": "985eaf57e6e2774620e26c2c4cec4b6b339935169273ac09895152b3f821bc48",
+    "legacyLabHealthy": true,
+    "clientVerification": {
+      "candidateChecks": 7,
+      "priorBuildReproduced": true,
+      "clients": [
+        "Chromium desktop IT and EN",
+        "Chromium mobile",
+        "Isolated VS Code webview"
+      ],
+      "scope": "Isolated fixed-account chat over a local provider fixture and the packaged SSH runner. The live provider test is separate."
+    },
+    "providerSessionVerification": {
+      "scope": "One synthetic, read-only SSH workspace conversation. The selected providers recovered the same file marker from prior conversation history after the deployment.",
+      "providers": [
+        "Codex",
+        "Claude",
+        "Antigravity"
+      ],
+      "success": true
+    }
+  }
 }
