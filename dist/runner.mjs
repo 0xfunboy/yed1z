@@ -978,8 +978,8 @@ var formats = {
   ico: "image/x-icon",
   avif: "image/avif"
 };
-function explorerImageMime(path22) {
-  const ext = attachmentExtension(path22);
+function explorerImageMime(path23) {
+  const ext = attachmentExtension(path23);
   return Object.hasOwn(formats, ext) ? formats[ext] : void 0;
 }
 var MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
@@ -995,9 +995,9 @@ function explorerImageBytes(content, mime) {
 }
 
 // src/workbench-image.ts
-function workspaceImage(path22, bytes) {
-  const imageMime = explorerImageMime(path22);
-  if (!bytes.length) return { path: path22, content: "", bytes: 0, sha256: hash(bytes) };
+function workspaceImage(path23, bytes) {
+  const imageMime = explorerImageMime(path23);
+  if (!bytes.length) return { path: path23, content: "", bytes: 0, sha256: hash(bytes) };
   const content = bytes.toString("base64");
   assert(
     imageMime && explorerImageBytes(content, imageMime) === bytes.length,
@@ -1005,7 +1005,7 @@ function workspaceImage(path22, bytes) {
     "IMAGE_FORMAT",
     "Il contenuto non corrisponde al formato dell\u2019immagine."
   );
-  return { path: path22, imageMime, content, bytes: bytes.length, sha256: hash(bytes) };
+  return { path: path23, imageMime, content, bytes: bytes.length, sha256: hash(bytes) };
 }
 
 // src/execution/locate-file.ts
@@ -1519,10 +1519,10 @@ function changedRanges(old, next) {
   }
   return changes;
 }
-function writePatch(path22, before, after) {
+function writePatch(path23, before, after) {
   const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines(before ?? ""), next = lines(after ?? ""), changes = changedRanges(old, next);
-  const name = (prefix) => /[\s"\\]/.test(path22) ? JSON.stringify(prefix + path22) : prefix + path22;
+  const name = (prefix) => /[\s"\\]/.test(path23) ? JSON.stringify(prefix + path23) : prefix + path23;
   let patch = `--- ${before === void 0 ? "/dev/null" : name("a/")}
 +++ ${after === void 0 ? "/dev/null" : name("b/")}
 `;
@@ -1557,7 +1557,7 @@ function writePatch(path22, before, after) {
     }
     add(" ", old, cursor, oldEnd);
   }
-  return { text: patch, truncated, path: path22 };
+  return { text: patch, truncated, path: path23 };
 }
 
 // src/execution/file-changes.ts
@@ -1569,12 +1569,12 @@ function isFileObservation(value2) {
 }
 function compareFileSnapshots(before, after) {
   const changes = [];
-  for (const [path22, sha2562] of after) {
-    const previous = before.get(path22);
-    if (previous !== sha2562) changes.push({ path: path22, beforeSha256: previous ?? null, sha256: sha2562 });
+  for (const [path23, sha2562] of after) {
+    const previous = before.get(path23);
+    if (previous !== sha2562) changes.push({ path: path23, beforeSha256: previous ?? null, sha256: sha2562 });
   }
-  for (const [path22, beforeSha256] of before) {
-    if (!after.has(path22)) changes.push({ path: path22, beforeSha256, sha256: null });
+  for (const [path23, beforeSha256] of before) {
+    if (!after.has(path23)) changes.push({ path: path23, beforeSha256, sha256: null });
   }
   return changes;
 }
@@ -1583,12 +1583,12 @@ function previousTextSnapshot() {
   let bytes = 0;
   return {
     texts,
-    canRememberText: (path22, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path22),
-    rememberText: (path22, content) => {
+    canRememberText: (path23, size) => texts.size < 256 && size <= 128e3 && bytes + size <= 2e6 && !workbenchProtectedPath(path23),
+    rememberText: (path23, content) => {
       if (content.includes(0)) return;
       try {
         const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-        texts.set(path22, text);
+        texts.set(path23, text);
         bytes += content.length;
       } catch {
       }
@@ -2263,6 +2263,7 @@ function isWorkspaceMutation(kind) {
     "create-directory",
     "write",
     "receive-asset",
+    "receive-upload",
     "command",
     "process",
     "verify",
@@ -2534,8 +2535,8 @@ function localMounts(table) {
   }
   return mounts;
 }
-async function usage(path22) {
-  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path22);
+async function usage(path23) {
+  const { blocks, bsize, bfree, bavail } = await fs.promises.statfs(path23);
   return { totalBytes: blocks * bsize, usedBytes: (blocks - bfree) * bsize, availableBytes: bavail * bsize };
 }
 async function diskUsage(root, signal) {
@@ -2876,10 +2877,10 @@ function missingPrerequisites() {
 
 // src/execution/runner.ts
 import { readFile as readFile3 } from "node:fs/promises";
-import { randomUUID as randomUUID8 } from "node:crypto";
+import { randomUUID as randomUUID9 } from "node:crypto";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 import { createInterface } from "node:readline";
-import path21 from "node:path";
+import path22 from "node:path";
 import os5 from "node:os";
 
 // src/execution/text-matches.ts
@@ -3090,9 +3091,9 @@ function pinnedFetch(input, init2 = {}, transport = {}) {
 import { BlockList, isIP as isIP2 } from "node:net";
 
 // src/shared/web-source.ts
-function publicWebUrl(link3) {
+function publicWebUrl(link4) {
   try {
-    const url = new URL(link3);
+    const url = new URL(link4);
     if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.href.length > 2e3) return;
     if (!url.hostname.includes(".") || /^\d[\d.]*$/u.test(url.hostname) || /\.(?:local|localhost|internal|lan)$/iu.test(url.hostname)) return;
     return url;
@@ -3881,13 +3882,13 @@ async function integrateTaskCandidate(target, common, task, taskId, signal) {
   const commit = await output(checkout, ["commit-tree", tree, "-p", head, "-p", task.candidateCommit, "-m", `yed1z integrate ${taskId}`], signal);
   assert(objectId.test(commit), 409, "TASK_CANDIDATE", "Identit\xE0 del candidato integrato non valida.");
   assert(await output(checkout, ["rev-parse", "--verify", "HEAD"], signal) === head, 409, "TASK_BASE_CHANGED", "La base \xE8 avanzata durante la preparazione dell\u2019integrazione.");
-  let changed = false;
+  let changed2 = false;
   try {
-    changed = true;
+    changed2 = true;
     await output(checkout, ["read-tree", "-u", "-m", head, commit], signal);
     await output(checkout, ["update-ref", "--no-deref", "HEAD", commit, head], signal);
   } catch (error2) {
-    if (changed) throw new AppError(409, "EXECUTION_UNCERTAIN", "Integrazione interrotta: riconcilia il candidato comune prima di continuare. " + String(error2));
+    if (changed2) throw new AppError(409, "EXECUTION_UNCERTAIN", "Integrazione interrotta: riconcilia il candidato comune prima di continuare. " + String(error2));
     throw error2;
   }
   return { ...receipt2, state: "integrated", integratedCommit: commit, detail: `Integrato ${task.candidateCommit} in ${commit}; revisione e test comuni ancora necessari.` };
@@ -4247,7 +4248,7 @@ async function executeRemoteGit(request2) {
 import path14 from "node:path";
 import { realpath as realpath11 } from "node:fs/promises";
 function boundedWritePath(operation) {
-  if (operation?.kind !== "write" && operation?.kind !== "create-directory" || operation.boundedPath !== true) return;
+  if (operation?.kind !== "write" && operation?.kind !== "create-directory" && operation?.kind !== "receive-upload" || operation.boundedPath !== true) return;
   const value2 = relativePath(operation.path);
   assert(
     path14.posix.normalize(value2) === value2 && value2 !== "." && !workbenchProtectedPath(value2),
@@ -4506,8 +4507,8 @@ async function executeLocal(request2) {
       const parent = await guard2.resolve(path16.dirname(relative)).then((folder) => lstat12(folder)).catch(() => void 0);
       return !!parent?.isDirectory() && directoryIdentity(parent) === op.parentIdentity;
     };
-    const changed = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
-    if (!await sameParent()) return changed();
+    const changed2 = () => ({ ok: false, output: "The parent folder changed. Reload the folder picker.", evidence: [] });
+    if (!await sameParent()) return changed2();
     let exists = false;
     try {
       const entry = await lstat12(destination);
@@ -4521,7 +4522,7 @@ async function executeLocal(request2) {
 Create project workspace: ${relative}
 The operator-configured parent must already exist.`;
     if (!await approval(request2, "write", `Prepare workspace ${relative}`, detail)) return denied();
-    if (!await sameParent()) return changed();
+    if (!await sameParent()) return changed2();
     await guard2.resolve(relative, true);
     await mkdir5(destination, { recursive: op.parentIdentity === void 0, mode: 448 });
     await guard2.resolve(relative);
@@ -5299,7 +5300,7 @@ function error(code, message) {
   return Object.assign(new Error(message), { code, effectDispatched: false });
 }
 function runnerReservation(target, resource, operation) {
-  if ((operation.kind === "create-directory" || operation.kind === "write") && operation.boundedPath) {
+  if ((operation.kind === "create-directory" || operation.kind === "write" || operation.kind === "receive-upload") && operation.boundedPath) {
     const leaf = boundedWritePath(operation);
     if (leaf) return { ...resource, path: path18.join(resource.path, leaf) };
   }
@@ -5375,6 +5376,8 @@ var RunnerJournal = class {
    * including explicitly broad browsing namespaces. The journal is never a
    * project and cannot be moved inside one by selecting a parent or alias. */
   assertWorkspaceScope(target, workspaceResource, operation) {
+    if (operation?.kind === "receive-upload" && (operation.workspaceRoot !== target.workspaceRoot || operation.boundedPath !== true))
+      throw error("WORKSPACE_SCOPE", "Upload destination does not match the configured target.");
     if (operation?.kind === "receive-asset") {
       if (operation.workspaceRoot !== target.workspaceRoot)
         throw error("WORKSPACE_SCOPE", "Asset destination does not match the configured target.");
@@ -5690,7 +5693,7 @@ async function inspectDownload(journal, target, workspace, op, generation, signa
 }
 
 // src/execution/asset-transfer.ts
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { randomUUID as randomUUID8 } from "node:crypto";
 
 // src/media/files.ts
 var MiB2 = 1024 ** 2;
@@ -5880,6 +5883,181 @@ async function publishAsset(request2, deliver, beforeEffect) {
   };
 }
 
+// src/execution/explorer-upload.ts
+import { lstat as lstat16 } from "node:fs/promises";
+
+// src/shared/explorer-upload.ts
+var MAX_EXPLORER_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+// src/execution/upload-file.ts
+import { randomUUID as randomUUID7 } from "node:crypto";
+import { constants as constants12 } from "node:fs";
+import { link as link3, lstat as lstat15, open as open11, realpath as realpath13, unlink as unlink3 } from "node:fs/promises";
+import path21 from "node:path";
+
+// src/shared/folder-name.ts
+function validFolderName(value2) {
+  return typeof value2 === "string" && value2.length > 0 && value2.length <= 120 && value2 === value2.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value2) && !value2.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value2);
+}
+
+// src/execution/upload-file.ts
+function assertUploadDestination(parent, name) {
+  assert(
+    typeof parent === "string" && parent.length <= 4096 && path21.isAbsolute(parent) && path21.resolve(parent) === parent && !/[\0\r\n]/u.test(parent) && Buffer.from(parent).toString() === parent && (process.platform === "win32" || !parent.includes("\\")),
+    400,
+    "UPLOAD_NAME",
+    "Select an absolute folder from Explorer."
+  );
+  assert(validFolderName(name) && Buffer.byteLength(name) <= 255 && Buffer.from(name).toString() === name && path21.join(parent, name).length <= 4096, 400, "UPLOAD_NAME", "Choose a single portable filename.");
+  assert(!workbenchProtectedPath(path21.join(parent, name)), 403, "PROTECTED_PATH", "This location is protected.");
+}
+var changed = () => new AppError(409, "WORKSPACE_CHANGED", "The destination changed. Refresh Explorer.");
+var conflict = () => new AppError(409, "FILE_EXISTS", "An entry with that name already exists.");
+var failed = () => new AppError(409, "UPLOAD_FAILED", "Could not save this file. Check the destination and permissions.");
+async function createUploadFile(parent, name, bytes, digest3, assertWritable, signal) {
+  assertUploadDestination(parent, name);
+  assert(
+    Buffer.isBuffer(bytes) && bytes.length <= MAX_EXPLORER_UPLOAD_BYTES && sha256(bytes) === digest3,
+    400,
+    "UPLOAD_DATA",
+    "The uploaded file does not match the authorized bytes."
+  );
+  signal?.throwIfAborted();
+  const identity2 = async () => {
+    const entry = await lstat15(parent).catch(() => void 0);
+    if (!entry?.isDirectory() || entry.isSymbolicLink() || await realpath13(parent).catch(() => void 0) !== parent) throw changed();
+    return directoryIdentity(entry);
+  };
+  const original = await identity2();
+  const check3 = async () => {
+    await assertWritable();
+    if (await identity2() !== original) throw changed();
+    signal?.throwIfAborted();
+  };
+  await check3();
+  const directory = process.platform === "linux" ? await open11(parent, constants12.O_RDONLY | constants12.O_DIRECTORY | constants12.O_NOFOLLOW).catch(() => {
+    throw changed();
+  }) : void 0;
+  const base = directory ? "/proc/self/fd/" + directory.fd : parent;
+  const temporary = path21.join(base, ".yed1z-upload-" + randomUUID7() + ".tmp"), destination = path21.join(base, name);
+  let published = false;
+  try {
+    if (directory && directoryIdentity(await directory.stat()) !== original) throw changed();
+    const exists = await lstat15(destination).catch((error2) => {
+      if (error2.code !== "ENOENT") throw error2;
+    });
+    if (exists) throw conflict();
+    const file = await open11(temporary, "wx+", 384);
+    try {
+      const inode = await file.stat();
+      const owns = async (location) => {
+        const current = await lstat15(location).catch(() => void 0);
+        return current?.isFile() && current.dev === inode.dev && current.ino === inode.ino;
+      };
+      try {
+        await file.writeFile(bytes, { signal });
+        await file.sync();
+        await check3();
+        const verified = Buffer.alloc(bytes.length);
+        let offset = 0;
+        while (offset < verified.length) {
+          const { bytesRead } = await file.read(verified, offset, verified.length - offset, offset);
+          if (!bytesRead) throw failed();
+          offset += bytesRead;
+        }
+        if (sha256(verified) !== digest3) throw failed();
+        const ready = await file.stat();
+        if (ready.nlink !== 1 || ready.size !== bytes.length || !await owns(temporary) || await identity2() !== original) throw changed();
+        signal?.throwIfAborted();
+        await link3(temporary, destination).catch((error2) => {
+          if (error2.code === "EEXIST") throw conflict();
+          throw error2;
+        });
+        published = true;
+        if (!await owns(destination) || await identity2() !== original) throw changed();
+        return { path: path21.join(parent, name), bytes: bytes.length, sha256: digest3 };
+      } finally {
+        if (await owns(temporary)) await unlink3(temporary);
+      }
+    } finally {
+      await file.close();
+    }
+  } catch (error2) {
+    if (published) throw new AppError(409, "UPLOAD_UNCERTAIN", "The file was linked but confirmation failed. Refresh Explorer before retrying.");
+    if (error2 instanceof AppError) throw error2;
+    throw failed();
+  } finally {
+    await directory?.close().catch(() => {
+    });
+  }
+}
+
+// src/execution/explorer-upload.ts
+var UPLOAD_CAPABILITY = "workbench-upload-v1";
+function uploadApproval(operation, targetId, workspace, identity2) {
+  assertUploadDestination(operation.parent, operation.path);
+  assert(
+    typeof identity2 === "string" && /^[a-f0-9]{64}$/u.test(identity2) && identity2 === operation.directoryIdentity,
+    409,
+    "WORKSPACE_CHANGED",
+    "The destination folder changed."
+  );
+  const { file } = operation;
+  assert(
+    Object.keys(operation).every((key) => ["kind", "workspaceRoot", "parent", "path", "boundedPath", "machineIdentity", "directoryIdentity", "file"].includes(key)) && operation.boundedPath === true && Number.isSafeInteger(file?.bytes) && Object.keys(file).every((key) => key === "bytes" || key === "sha256") && file.bytes >= 0 && file.bytes <= MAX_EXPLORER_UPLOAD_BYTES && typeof file.sha256 === "string" && /^[a-f0-9]{64}$/u.test(file.sha256),
+    400,
+    "UPLOAD_DATA",
+    "Invalid upload metadata."
+  );
+  const detail = JSON.stringify([
+    UPLOAD_CAPABILITY,
+    targetId,
+    workspace,
+    operation.workspaceRoot,
+    operation.parent,
+    operation.machineIdentity,
+    identity2,
+    operation.path,
+    file.bytes,
+    file.sha256
+  ]);
+  return { kind: "write", title: "Upload file", detail, targetId, workspace, digest: sha256(detail) };
+}
+async function publishUpload(request2, deliver, published) {
+  const { target, workspace = ".", operation, operationId, signal } = request2, startedAt = now();
+  const check3 = async () => {
+    signal.throwIfAborted();
+    assert(target.kind === "local" && target.workspaceRoot === operation.workspaceRoot && operationId && /^upload_[a-f0-9]{32}$/u.test(operationId) && request2.assertWritable, 409, "WORKSPACE_CHANGED", "Upload target mismatch.");
+    await request2.assertWritable();
+    await assertNarrowWorkspace(target, workspace, operation);
+    const parent = await workspaceRoot(target.workspaceRoot, workspace);
+    assert(parent === operation.parent && await machineFingerprint() === operation.machineIdentity && directoryIdentity(await lstat16(parent)) === operation.directoryIdentity, 409, "WORKSPACE_CHANGED", "The upload destination changed.");
+  };
+  try {
+    uploadApproval(operation, target.id, workspace, operation.directoryIdentity);
+    await check3();
+    const delivery = await deliver(operation.directoryIdentity);
+    assert(
+      delivery && delivery.manifest === void 0 && delivery.bytes.length === operation.file.bytes,
+      403,
+      "FORBIDDEN",
+      "Upload authorization or content changed."
+    );
+    const data = await createUploadFile(operation.parent, operation.path, delivery.bytes, operation.file.sha256, check3, signal);
+    published?.();
+    return { ok: true, output: "File uploaded.", data, changedFiles: [operation.path], evidence: [
+      { kind: operation.kind, operationId, targetId: target.id, workspace, startedAt, finishedAt: now(), outputSha256: data.sha256 }
+    ] };
+  } catch (error2) {
+    if (error2 instanceof AppError && error2.code === "UPLOAD_UNCERTAIN") {
+      published?.();
+      throw error2;
+    }
+    const code = error2 instanceof AppError ? error2.code : "UPLOAD_FAILED";
+    return { ok: false, output: "Upload failed.", data: { code }, evidence: [] };
+  }
+}
+
 // src/execution/asset-transfer.ts
 var ASSET_TRANSFER = "asset-export-v1";
 var chunkSize = 192 * 1024;
@@ -5889,13 +6067,13 @@ var AssetReceiver = class {
     if (!this.handler) throw new Error("Unexpected asset frame.");
     this.handler(frame);
   }
-  // Only called after publishAsset has validated the file size (64 MiB),
-  // both destination paths and the identity of the nearest existing parent.
+  // Both publishers validate their own size limit and destination before
+  // accepting any bytes. Only Explorer can create an empty file.
   receive(operation, target, workspace, operationId, identity2, signal, send) {
     signal.throwIfAborted();
     return new Promise((resolve, reject) => {
-      const id = randomUUID7(), size = operation.file.bytes;
-      let bytes, offset = 0;
+      const id = randomUUID8(), size = operation.file.bytes;
+      let bytes = operation.kind === "receive-upload" && size === 0 ? Buffer.alloc(0) : void 0, offset = 0;
       const cleanup = () => {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
@@ -5928,8 +6106,8 @@ var AssetReceiver = class {
           const manifest = frame.manifest;
           if (frame.approved !== true || !bytes || offset !== size || manifest !== void 0 && typeof manifest !== "string")
             throw new Error("Incomplete asset transfer.");
-          const { file, path: path22, jobId } = operation;
-          const approved = assetApproval({ kind: "export-asset", file, path: path22, jobId, manifest }, target.id, workspace, identity2);
+          if (operation.kind === "receive-upload" && manifest !== void 0) throw new Error("Unexpected upload manifest.");
+          const approved = operation.kind === "receive-upload" ? uploadApproval(operation, target.id, workspace, identity2) : assetApproval({ kind: "export-asset", file: operation.file, path: operation.path, jobId: operation.jobId, manifest }, target.id, workspace, identity2);
           if (approved.digest !== frame.digest) throw new Error("Asset approval mismatch.");
           cleanup();
           resolve({ bytes, manifest });
@@ -5955,7 +6133,7 @@ async function startRunner(argv = process.argv.slice(2)) {
   const config = await loadConfig();
   const configured = config.targets?.find((target2) => target2.id === argv[targetIndex + 1]);
   if (!configured) throw new Error("Execution target not present in the node configuration.");
-  const target = { ...configured, kind: "local", runnerStateDirectory: configured.runnerStateDirectory ?? config.stateDirectory ?? path21.join(os5.homedir(), ".local", "share", "yed1z-runner") };
+  const target = { ...configured, kind: "local", runnerStateDirectory: configured.runnerStateDirectory ?? config.stateDirectory ?? path22.join(os5.homedir(), ".local", "share", "yed1z-runner") };
   const generation = configured.runnerGeneration ?? 1;
   if (!Number.isSafeInteger(generation) || generation < 1) throw new Error("Invalid configured runner generation.");
   const controller = new AbortController();
@@ -5974,7 +6152,7 @@ async function startRunner(argv = process.argv.slice(2)) {
     getJournal().fence(generation);
   };
   let journal;
-  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path21.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
+  const getJournal = () => journal ??= new RunnerJournal(configured.runnerStateDirectory ?? config.stateDirectory ?? path22.join(os5.homedir(), ".local", "share", "yed1z-runner"), (config.targets ?? []).filter((item) => item.workspaceSubdirectoriesOnly !== true).map((item) => item.workspaceRoot));
   const durable = process.platform === "linux" && configured.workspaceDurableDownloads === true && !!configured.workspaceDownloadHosts?.length;
   const worker = argv.indexOf("--download-worker");
   if (worker >= 0) {
@@ -6069,7 +6247,7 @@ async function startRunner(argv = process.argv.slice(2)) {
             }
             getJournal().fence(generation);
             negotiated = true;
-            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [...supportsServerCommand() ? [serverCapability] : [], APPROVAL_CAPABILITY, ASSET_TRANSFER, "durable-receipts", ...durable ? ["workspace-download-resume-v1"] : [], ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", adminExplorerCapability, "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "inspect-process-v1", "workbench-scan-path-v1", "chat-destination-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
+            send({ type: "hello", protocol: 2, generation, infrastructureBinding, capabilities: [...supportsServerCommand() ? [serverCapability] : [], APPROVAL_CAPABILITY, ASSET_TRANSFER, UPLOAD_CAPABILITY, "durable-receipts", ...durable ? ["workspace-download-resume-v1"] : [], ...target.workspaceDownloadHosts?.length ? ["workspace-download-v1", "inspect-download-v1"] : [], "workspace-admission", "artifact-snapshot", "version-health", "step-receipts", "remote-git-v1", "workbench-read", adminExplorerCapability, "workbench-scan", "workbench-trash", "create-directory", "managed-worktrees-v1", "workbench-folder-create", "terminal-inspection-v1", "bounded-workbench-write-v1", fileReservationCapability, fileInspectionCapability, "controlled-process-v1", "inspect-process-v1", "workbench-scan-path-v1", "chat-destination-v1", "command-capability-v1", "infrastructure-inventory-v1", ...infrastructureBinding ? ["infrastructure-v1"] : []] });
           } catch (error2) {
             fail(error2);
           }
@@ -6097,7 +6275,7 @@ async function startRunner(argv = process.argv.slice(2)) {
         }
         let downloadApproved = false;
         const approve = (approval2, lease = false) => new Promise((approvalResolve) => {
-          const id = randomUUID8();
+          const id = randomUUID9();
           const cleanup = (allowed) => {
             clearTimeout(timer);
             pending.delete(id);
@@ -6175,7 +6353,7 @@ async function startRunner(argv = process.argv.slice(2)) {
                 if (matches?.length !== 1 || !isDeepStrictEqual3(matches[0], configured) || current.stateDirectory !== config.stateDirectory) throw new Error("File inspection target changed.");
               } : void 0,
               assertWritable: negotiated ? async () => {
-                if (operation.kind === "process" && operation.serverExecution) {
+                if (operation.kind === "process" && operation.serverExecution || operation.kind === "receive-upload") {
                   const current = await loadConfig();
                   const bindings = current.targets?.filter((item) => item.id === target.id);
                   if (bindings?.length !== 1 || !isDeepStrictEqual3(bindings[0], configured) || config.stateDirectory !== current.stateDirectory)
@@ -6217,7 +6395,13 @@ async function startRunner(argv = process.argv.slice(2)) {
               } : void 0,
               onEvent: (event) => send({ type: "event", event })
             };
-            const result2 = operation.kind === "receive-asset" ? await publishAsset(
+            const result2 = operation.kind === "receive-upload" ? await publishUpload(
+              { ...request2, operation },
+              (identity2) => assets.receive(operation, target, workspace, operationId, identity2, controller.signal, send),
+              () => {
+                publishingAsset = true;
+              }
+            ) : operation.kind === "receive-asset" ? await publishAsset(
               { ...request2, operation },
               (identity2) => assets.receive(operation, target, workspace, operationId, identity2, controller.signal, send),
               () => {
@@ -6256,7 +6440,7 @@ async function startRunner(argv = process.argv.slice(2)) {
                 complete(result2);
                 return;
               }
-              if (operation.kind === "receive-asset" && !publishingAsset) {
+              if ((operation.kind === "receive-asset" || operation.kind === "receive-upload") && !publishingAsset) {
                 const result2 = { ok: false, evidence: [], output: error2 instanceof Error ? error2.message : "Asset transfer failed." };
                 getJournal().finish(operationId, result2);
                 complete(result2);

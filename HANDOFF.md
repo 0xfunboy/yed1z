@@ -1,4 +1,11 @@
-# YED1Z Control Room 1.0.0-rc.6 team handoff
+# YED1Z Control Room 1.0.0-rc.7 team handoff
+
+## Explorer uploads and Full Access, 27 December 2026
+
+The [qualification record](release/evidence/yed1z-explorer-uploads-2026-12-27/validation.json) covers source `31b8575279e4` and runtime `fc1cfe026203`. Select **Upload file** in Explorer for one file or drop multiple files into a writable folder. In the native VS Code Explorer, open the YED1Z upload panel from the view title or folder menu. The picker reads bytes on the desktop, including in an SSH window. Files are created individually with a 5 MiB limit. Existing names are left intact.
+
+Deploy the matching runner on each target before enabling uploads. Preserve its journal and generation. If a response is lost, check the operation receipt before any further write. Full Access recognizes project searches such as `git grep --untracked -n -E` for newly submitted commands with a valid grant. Pending decisions keep their original authorization requirements.
+
 
 ## Remote sessions and cold engine readiness, 27 December 2026
 

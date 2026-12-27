@@ -528,11 +528,11 @@
     if (lines.length > 8 || lines.some((line) => /[\p{Cc}\p{Cf}<>{}\x60]|^#{1,6}\s|^~~~/u.test(line))) return;
     return lines.join("\n");
   }
-  function toolExcerpt(text, partial = false, limit = 2048) {
+  function toolExcerpt(text, partial = false, limit2 = 2048) {
     const clean = visibleToolText(text);
-    return { output: clean.slice(0, limit), outputTruncated: partial || clean.length > limit };
+    return { output: clean.slice(0, limit2), outputTruncated: partial || clean.length > limit2 };
   }
-  function workspaceToolExcerpt(name, output, observation, limit = 2048) {
+  function workspaceToolExcerpt(name, output, observation, limit2 = 2048) {
     if (!observation && ["list_files", "find_files", "query_typescript"].includes(name) && output.trimStart().startsWith("{")) {
       try {
         observation = JSON.parse(output);
@@ -546,17 +546,17 @@
       const paths2 = Array.isArray(data?.entries) ? data.entries.flatMap((entry) => typeof entry?.path === "string" ? [entry.path + (entry.kind === "directory" ? "/" : "")] : []) : data?.files;
       if (!Array.isArray(paths2)) {
         if (output.trimStart().startsWith("{")) return;
-        return toolExcerpt(output.replace(/\nNext page cursor: [^\n]+$/u, ""), partial || output.includes("\nNext page cursor: "), limit);
+        return toolExcerpt(output.replace(/\nNext page cursor: [^\n]+$/u, ""), partial || output.includes("\nNext page cursor: "), limit2);
       }
       const lines = paths2.filter((path) => typeof path === "string").map((path) => /[\p{Cc}\p{Cf}]/u.test(path) ? JSON.stringify(path) : path);
-      return toolExcerpt(lines.join("\n"), partial, limit);
+      return toolExcerpt(lines.join("\n"), partial, limit2);
     }
     if (name === "query_typescript") {
       if (!Array.isArray(data?.matches)) return;
-      return toolExcerpt(data.matches.flatMap((item) => typeof item?.path === "string" ? [item.path + ":" + item.line + ":" + item.column + " " + (item.name ?? item.message ?? "")] : []).join("\n"), partial, limit);
+      return toolExcerpt(data.matches.flatMap((item) => typeof item?.path === "string" ? [item.path + ":" + item.line + ":" + item.column + " " + (item.name ?? item.message ?? "")] : []).join("\n"), partial, limit2);
     }
     const partialRead = name === "read_file" && (data?.completeLines === false || (data?.firstLine ?? 1) > 1 || data?.lastLine !== data?.totalLines);
-    return toolExcerpt(output, partial || partialRead, limit);
+    return toolExcerpt(output, partial || partialRead, limit2);
   }
   var workspaceParameters = {
     system_info: [],
@@ -1915,12 +1915,12 @@
   }
   function recordedOutput(name, proof, infrastructure) {
     const raw = proof.output ?? "";
-    const limit = 64e3;
+    const limit2 = 64e3;
     if (infrastructure && proof.ok) {
       try {
         const data = JSON.parse(raw);
         const text = name === "infra_read_file" ? data.text : JSON.stringify(data, null, 2);
-        if (typeof text === "string") return workspaceToolExcerpt(name, text, data, limit);
+        if (typeof text === "string") return workspaceToolExcerpt(name, text, data, limit2);
       } catch {
       }
       return;
@@ -1930,12 +1930,12 @@
         const data = JSON.parse(raw);
         const sources = Array.isArray(data.sources) ? data.sources : [data];
         const lines = [data.error, data.summary, ...sources.flatMap((source) => [source?.title, source?.url, source?.excerpt])].filter((item) => typeof item === "string" && item);
-        return workspaceToolExcerpt(name, lines.join("\n"), void 0, limit);
+        return workspaceToolExcerpt(name, lines.join("\n"), void 0, limit2);
       } catch {
         return;
       }
     }
-    return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, limit);
+    return workspaceToolExcerpt(name, raw, proof.details?.workspaceObservation, limit2);
   }
   function recordedPreview(action, name, proof) {
     const records = Array.isArray(proof.details?.execution) ? proof.details.execution : [];
@@ -4080,6 +4080,7 @@
       desktopRepositories: (target, cursor) => hostRequest({ type: "desktopGit", target, action: "scan", cursor }),
       openDesktopRepository: (target, repositoryId, action, relativePath) => hostRequest({ type: "desktopGit", target, repositoryId, action, relativePath }),
       desktopFiles: (target, action, relativePath, cursor) => hostRequest({ type: "desktopFiles", target, action, relativePath, cursor }),
+      desktopUpload: (target, relativePath, name, content2) => hostRequest({ type: "desktopFiles", target, action: "upload", relativePath, name, content: content2 }),
       desktopText: (target, relativePath) => hostRequest({ type: "desktopFiles", target, action: "text", relativePath }),
       desktopImage: (target, relativePath) => hostRequest({ type: "desktopFiles", target, action: "image", relativePath }),
       desktopPreview: (target, relativePath, sha256) => hostRequest({ type: "desktopFiles", target, action: "preview", relativePath, sha256 }),
@@ -4485,14 +4486,14 @@
     ...Object.keys(ATTACHMENT_BINARY_MIME).map((extension) => "." + extension),
     ...new Set(Object.values(ATTACHMENT_BINARY_MIME))
   ].join(",");
-  function canonicalBase64Bytes(content2, limit) {
-    if (!content2 || content2.length > Math.ceil(limit / 3) * 4 || content2.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(content2)) return;
+  function canonicalBase64Bytes(content2, limit2) {
+    if (!content2 || content2.length > Math.ceil(limit2 / 3) * 4 || content2.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(content2)) return;
     const bytes = content2.length / 4 * 3 - (content2.endsWith("==") ? 2 : content2.endsWith("=") ? 1 : 0);
-    if (bytes > limit || btoa(atob(content2.slice(-4))) !== content2.slice(-4)) return;
+    if (bytes > limit2 || btoa(atob(content2.slice(-4))) !== content2.slice(-4)) return;
     return bytes;
   }
-  function rasterBytes(content2, mime, limit = MAX_BINARY_ATTACHMENT_BYTES) {
-    const bytes = canonicalBase64Bytes(content2, limit);
+  function rasterBytes(content2, mime, limit2 = MAX_BINARY_ATTACHMENT_BYTES) {
+    const bytes = canonicalBase64Bytes(content2, limit2);
     if (!bytes) return;
     const header = atob(content2.slice(0, 24));
     switch (mime) {
@@ -4895,7 +4896,7 @@
     }
   }
 
-  // node_modules/marked/lib/marked.esm.js
+  // ../gateway/node_modules/marked/lib/marked.esm.js
   function G() {
     return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
   }
@@ -11614,6 +11615,183 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     return typeof value === "string" && value.length > 0 && value.length <= 120 && value === value.trim() && !/[<>:"/\\|?*\p{Cc}]/u.test(value) && !value.endsWith(".") && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(value);
   }
 
+  // src/shared/explorer-upload.ts
+  var MAX_EXPLORER_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+  // web/workbench/file-upload.ts
+  var limit = MAX_EXPLORER_UPLOAD_BYTES / (1024 * 1024) + " MiB";
+  function readFile(doc, file) {
+    return new Promise((resolve, reject) => {
+      const reader = new doc.defaultView.FileReader();
+      reader.onerror = reader.onabort = () => reject(new Error());
+      reader.onload = () => {
+        const content2 = String(reader.result).split(",")[1];
+        if (content2?.length !== 4 * Math.ceil(file.size / 3)) reject(new Error());
+        else resolve(content2);
+      };
+      reader.readAsDataURL(file.slice());
+    });
+  }
+  function uploadProblem(code, t) {
+    switch (code) {
+      case "FILE_EXISTS":
+        return t("Il file esiste gi\xE0. Scegli un altro nome.", "The file already exists. Choose a different name.");
+      case "UPLOAD_NAME":
+        return t("Nome file non valido.", "Invalid file name.");
+      case "UPLOAD_SIZE":
+        return t("Il file supera il limite di ", "File exceeds the limit of ") + limit + ".";
+      case "UPLOAD_FAILED":
+        return t(
+          "Salvataggio non riuscito. Controlla la cartella e i permessi.",
+          "Could not save this file. Check the folder and permissions."
+        );
+      case "FORBIDDEN":
+      case "SERVER_USE":
+      case "PROTECTED_PATH":
+        return t("Non puoi caricare file in questa cartella.", "You cannot upload files to this folder.");
+      case "RUNNER_UPLOAD_REQUIRED":
+        return t("Aggiorna il runner del server.", "Update the server runner.");
+      case "WORKSPACE_CHANGED":
+      case "SERVER_CHANGED":
+        return t("La destinazione \xE8 cambiata. Riapri la cartella.", "The destination changed. Reopen the folder.");
+      default:
+        return t(
+          "Caricamento non confermato. Controlla la cartella prima di riprovare.",
+          "Upload not confirmed. Check the folder before trying again."
+        );
+    }
+  }
+  function explorerUploads(page, panel, t, notify) {
+    const doc = page.ownerDocument;
+    let active, parent;
+    let highlight, busy = false;
+    const label3 = () => t("Carica file", "Upload file");
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "wb-button wb-upload";
+    const text = doc.createElement("span");
+    text.setAttribute("aria-live", "polite");
+    button.append(createIcon(doc, "upload"), text);
+    const input = doc.createElement("input");
+    input.type = "file";
+    input.hidden = true;
+    let selection;
+    const current2 = (view) => active === view && view.current();
+    const upload = async (view, path, files) => {
+      if (busy || !current2(view) || !files.length) return;
+      busy = button.disabled = true;
+      const origin = parent;
+      let done = 0, problem = "";
+      try {
+        for (const [index, file] of files.entries()) {
+          if (!current2(view) || origin !== parent) break;
+          text.textContent = t("Caricamento", "Uploading") + " " + (index + 1) + "/" + files.length;
+          const invalid = file.size > MAX_EXPLORER_UPLOAD_BYTES ? "UPLOAD_SIZE" : !validFolderName(file.name) ? "UPLOAD_NAME" : "";
+          if (invalid) {
+            problem ||= file.name + " \xB7 " + uploadProblem(invalid, t);
+            continue;
+          }
+          let content2;
+          try {
+            content2 = await readFile(doc, file);
+          } catch {
+            problem ||= file.name + " \xB7 " + t("Lettura del file non riuscita.", "Could not read the file.");
+            continue;
+          }
+          if (!current2(view) || origin !== parent) break;
+          try {
+            const result2 = await view.write(path, file.name, content2);
+            const separator = /^[a-z]:\\/iu.test(path) ? "\\" : "/";
+            const expected = path + (path.endsWith(separator) ? "" : separator) + file.name;
+            if (result2?.path !== expected || result2.bytes !== file.size || !/^[0-9a-f]{64}$/iu.test(result2.sha256)) throw new Error();
+            done++;
+          } catch (reason) {
+            const code = reason instanceof ApiError ? reason.code : "";
+            problem = file.name + " \xB7 " + uploadProblem(code, t);
+            if (!["FILE_EXISTS", "UPLOAD_NAME", "UPLOAD_SIZE"].includes(code)) break;
+          }
+        }
+      } finally {
+        busy = button.disabled = false;
+        text.textContent = label3();
+      }
+      if (!current2(view)) return;
+      const summary = files.length > 1 ? t("File caricati", "Files uploaded") + " " + done + "/" + files.length : done ? t("File caricato", "File uploaded") + " \xB7 " + files[0].name : "";
+      if (summary || problem) notify([summary, problem].filter(Boolean).join(" \xB7 "), !!problem || done !== files.length);
+      if (done) view.refresh(path);
+    };
+    button.addEventListener("click", () => {
+      if (!active || !parent || !current2(active)) return;
+      selection = { view: active, path: parent };
+      input.value = "";
+      input.click();
+    });
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (selection && file && selection.path === parent) void upload(selection.view, selection.path, [file]);
+      selection = void 0;
+      input.value = "";
+    });
+    function clearHighlight() {
+      highlight?.classList.remove("wb-drop-target");
+      highlight = void 0;
+    }
+    function drag(event) {
+      const transfer = event.dataTransfer;
+      if (!transfer || !Array.from(transfer.types).includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      clearHighlight();
+      if (event.type === "dragleave") return;
+      const view = active;
+      const entry = event.target.closest("[data-kind][data-path]");
+      const folder = entry?.dataset.kind === "directory" ? entry : void 0;
+      const path = view && current2(view) && parent && !entry?.hasAttribute("data-read-only") ? folder ? folder.dataset.path : parent : void 0;
+      if (busy || !view || !path) {
+        transfer.dropEffect = "none";
+        return;
+      }
+      transfer.dropEffect = "copy";
+      if (event.type !== "drop") {
+        highlight = folder ?? event.currentTarget;
+        highlight.classList.add("wb-drop-target");
+        return;
+      }
+      const files = Array.from(transfer.files);
+      if (!files.length || files.some((file) => file.webkitRelativePath) || Array.from(transfer.items ?? []).some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
+        notify(t("Trascina solo file, senza cartelle.", "Drop files only. Folders are not supported."), true);
+        return;
+      }
+      void upload(view, path, files);
+    }
+    const controller = new doc.defaultView.AbortController();
+    for (const surface of [page, panel]) {
+      surface.addEventListener("dragover", drag, { signal: controller.signal });
+      surface.addEventListener("dragleave", drag, { signal: controller.signal });
+      surface.addEventListener("drop", drag, { signal: controller.signal });
+    }
+    function destination(path) {
+      if (path && path === parent) return;
+      parent = path;
+      selection = void 0;
+      button.hidden = !path;
+      button.title = path ? label3() + " \xB7 " + path + " \xB7 " + limit : "";
+      clearHighlight();
+    }
+    return {
+      button,
+      input,
+      dispose: () => controller.abort(),
+      bind(view) {
+        active = view;
+        button.setAttribute("aria-label", label3());
+        if (!busy) text.textContent = label3();
+        destination();
+        return destination;
+      }
+    };
+  }
+
   // web/workbench/folder-view.ts
   function folderView(host, options) {
     const { t, navigate } = options;
@@ -11706,7 +11884,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const entry of result2.entries) {
         const tile = options.entry(entry);
         tile.classList.add("wb-folder-tile");
-        tile.dataset.kind = entry.kind;
         tile.tabIndex = shown++ === 0 ? 0 : -1;
         if (entry.name === focusOnReturn) returnTarget = tile;
         if (searchMode) {
@@ -11767,7 +11944,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         tile.scrollIntoView?.({ block: "nearest" });
       });
     };
-    return { start, show, search, message, content: content2, reveal };
+    return { start, show, search, message, content: content2, reveal, refresh };
   }
 
   // web/workbench/source-view.ts
@@ -13618,7 +13795,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     const explorerView = el("section", void 0, "wb-explorer-page");
     const folders = el("section", void 0, "wb-folder-view");
     explorerView.append(folders);
+    const uploads = explorerUploads(explorerView, panel, t, (message, failed) => options.onUploadMessage?.(message, failed));
     const dialogs = /* @__PURE__ */ new Set(), cleanups = [];
+    cleanups.push(uploads.dispose);
     let contextMenuState;
     const closeSidebarContext = () => {
       if (contextMenuState?.anchor.closest(".sidebar")) contextMenuState.close();
@@ -13641,6 +13820,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const open = button(t("Apri Explorer di VS Code", "Open VS Code Explorer"), openNativeExplorer, "explorer");
       open.classList.add("primary");
       card.append(svg("folder"), title, description, open);
+      const source = explorerSource();
+      const captured = epoch;
+      const destination = source && bindUpload(source, () => valid3(captured) && nativeExplorer && card.isConnected, () => treePages.clear());
+      const path = source?.rootPath ?? projectExecution()?.directory;
+      if (destination && path) {
+        destination(path);
+        card.append(el("p", t("Trascina qui i file da caricare in ", "Drop files here to upload to ") + path), uploads.button, uploads.input);
+      }
       explorerView.replaceChildren(card);
     }
     const layout = { sidebar: 260, inspector: 300, activity: "conversations" };
@@ -14396,6 +14583,19 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       return { selected, server, desktop, target, rootPath, base, fetchPage, find };
     }
+    function bindUpload(source, current2, refresh) {
+      const { server, desktop, selected, base } = source;
+      const allowed = server ? canCreateFolder(server) : desktop ? !!api.desktopUpload : !!selected && !selected.editorFolder && (data?.user.role === "admin" || data?.user.role === "operator" && data.user.id === selected.ownerId);
+      if (!allowed) {
+        uploads.bind();
+        return;
+      }
+      return uploads.bind({
+        current: () => current2() && layout.activity === "explorer",
+        write: (parent, name, content2) => desktop ? api.desktopUpload(desktop, relativePath(parent, desktop.path), name, content2) : api.request("POST", base + "/upload", { parent, name, content: content2 }),
+        refresh
+      });
+    }
     function preloadExplorer() {
       if (nativeExplorer) return Promise.resolve();
       const source = explorerSource();
@@ -14547,6 +14747,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       const baseRoot = () => directory?.rootPath ?? rootPath ?? projectPath();
       let browseOnly = true;
+      const destination = bindUpload(source, validPane, (path) => {
+        const key = relativePath(path, baseRoot());
+        treePages.invalidate(key);
+        if (key) expandedFolders.add(treeKey(key));
+        void renderProjectFiles();
+      });
+      if (destination) grid.refresh.before(uploads.button, uploads.input);
       if (target) grid.content.addEventListener("contextmenu", (event) => {
         if (!validPane() || event.defaultPrevented || search.value.trim().length >= 2 || event.target.closest("button")) return;
         event.preventDefault();
@@ -14595,10 +14802,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const currentFolder = ++folderRevision;
         const current2 = () => validPane() && currentFolder === folderRevision;
         browseOnly = true;
+        destination?.();
         grid.start(folderKey, baseRoot());
         try {
           await treePages.load(folderKey, fetchPage, current2, (result2, _2, more) => {
             browseOnly = result2.browseOnly === true;
+            destination?.(browseOnly ? void 0 : result2.path);
             grid.show(result2, false, more);
             if (fileLocation && (!more || result2.entries.some((item) => item.name === fileLocation?.name))) {
               const { name, notice, path } = fileLocation;
@@ -14693,6 +14902,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           grid.search.value = search.value;
           return;
         }
+        destination?.();
         tree.replaceChildren();
         info(tree, t("Ricerca dei file\u2026", "Searching files\u2026"));
         grid.start("", baseRoot(), search.value);
@@ -14951,6 +15161,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (!restriction) open(entry);
       }, folder ? "folder" : image ? "image" : "file");
       row.dataset.path = entry.path;
+      row.dataset.kind = entry.kind;
+      if (entry.restriction || entry.browseOnly) row.dataset.readOnly = "true";
       let description = folder ? t("cartella", "folder") : image ? t("immagine", "image") : "file";
       if (restriction) {
         const marker = svg(restriction === "protected" && !adminExplorer() ? "lock" : restriction === "symlink" ? "link" : "info");
@@ -15024,7 +15236,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       if (partialNotice) info(parent, partialNotice);
       else if (!parent.children.length) info(parent, result2.omitted || result2.nextCursor ? t("Nessuna voce visibile in questa pagina.", "No visible entries on this page.") : t("Cartella vuota.", "Empty folder."));
     }
-    function readFile(absolute, relative) {
+    function readFile2(absolute, relative) {
       const url = fileServer ? `/api/workbench/servers/${encodeURIComponent(fileServer.id)}/file?path=${encodeURIComponent(absolute)}` : `/api/projects/${encodeURIComponent(project2.id)}/file?path=${encodeURIComponent(relative)}`;
       return api.request("GET", url + "&view=explorer");
     }
@@ -15087,7 +15299,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             return current2();
           }
           if (!source) throw new Error(t("Cartella non disponibile.", "Folder unavailable."));
-          file = await readFile(absolute(path), path);
+          file = await readFile2(absolute(path), path);
         } catch (error2) {
           if (!current2()) return;
           if (!nativeExplorer && error2 instanceof ApiError && ["chat_file_preview", "FILE_ENCODING", "FILE_LIMIT", "IMAGE_LIMIT", "IMAGE_FORMAT"].includes(error2.code))
@@ -15160,7 +15372,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const current2 = () => valid3(captured) && revision === paneRevision && request === previewRequest;
       const path = relativePath(entry.path, desktop?.path ?? directory?.rootPath ?? projectPath());
       try {
-        const file = !desktop ? await readFile(entry.path, path) : explorerImageMime(entry.name) ? await api.desktopImage(desktop, path) : await api.desktopText(desktop, path);
+        const file = !desktop ? await readFile2(entry.path, path) : explorerImageMime(entry.name) ? await api.desktopImage(desktop, path) : await api.desktopText(desktop, path);
         if (!current2()) return;
         if (shell.hasAttribute("data-awaiting-chat")) {
           selectOpenedFile(path);
@@ -15203,7 +15415,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       toolbar?.querySelector(".wb-preview-state")?.remove();
       toolbar?.append(status);
       try {
-        const file = local ? cached.imageMime ? await api.desktopImage(local, relative) : await api.desktopText(local, relative) : await readFile(path, relative);
+        const file = local ? cached.imageMime ? await api.desktopImage(local, relative) : await api.desktopText(local, relative) : await readFile2(path, relative);
         if (!current2()) return;
         if (file.sha256 === cached.sha256) {
           status.remove();
@@ -16359,6 +16571,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       fileServer = void 0;
       serverRoot = void 0;
       nativeExplorer = false;
+      uploads.bind();
+      explorerView.querySelector(".wb-native-explorer")?.remove();
       selectedDesktopRoot = void 0;
       desktopTerminal = void 0;
       desktopGit = void 0;
@@ -17811,12 +18025,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const terminalFailed = ui.run?.errorCode?.startsWith("TERMINAL_");
       const formatFailed = ui.run?.errorCode === "TOOL_FORMAT" || ui.run?.errorCode === "ACTION_ARGUMENTS_INVALID";
       const partial = ui.run?.errorCode === "WORKSPACE_ACTION_PARTIAL";
-      const limit = reachedChatLimit(ui.run);
+      const limit2 = reachedChatLimit(ui.run);
       const context = ui.run && contextLimitNotice(ui.run, english);
       const notice = ui.el("div", "chat-failure");
       const stopped = ui.run?.errorCode === "COMMAND_STOPPED";
       const unconfirmed = ui.run?.errorCode === "EXECUTION_UNCERTAIN" && ui.run.operations?.some((item) => item.kind === "command" && item.state === "uncertain");
-      const title = context ? context.title : stopped ? english ? "Command stopped" : "Comando interrotto" : partial ? english ? "Partial delivery" : "Consegna parziale" : ui.run?.errorCode === "QUOTA" || ui.run?.errorCode === "QUOTA_RESERVE" ? english ? "Model quota limit reached" : "Limite di quota del modello raggiunto" : limit ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "No recent model updates" : "Nessun aggiornamento recente dal modello" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : modelWaitEnded ? english ? "Model wait ended" : "Attesa del modello interrotta" : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
+      const title = context ? context.title : stopped ? english ? "Command stopped" : "Comando interrotto" : partial ? english ? "Partial delivery" : "Consegna parziale" : ui.run?.errorCode === "QUOTA" || ui.run?.errorCode === "QUOTA_RESERVE" ? english ? "Model quota limit reached" : "Limite di quota del modello raggiunto" : limit2 ? english ? "Turn limit reached" : "Limite del turno raggiunto" : antigravityVerification ? english ? "Google account verification required" : "Google richiede la verifica dell\u2019account" : ui.run?.errorCode === "MODEL_STREAM_INCOMPLETE" ? english ? "Incomplete model response" : "Risposta incompleta del modello" : ui.run?.errorCode === "MODEL_IDLE_TIMEOUT" ? english ? "No recent model updates" : "Nessun aggiornamento recente dal modello" : ui.run?.errorCode === "OUTPUT_LIMIT" ? english ? "Output limit reached" : "Limite di generazione raggiunto" : searchFailed ? english ? "Web search failed" : "Ricerca web non riuscita" : ui.run?.errorCode === "WORKSPACE_NOT_INSPECTED" ? english ? "Workspace inspection incomplete" : "Consultazione della cartella incompleta" : terminalFailed ? english ? "Terminal command failed" : "Comando da terminale non riuscito" : formatFailed ? english ? "Invalid response format" : "Formato della risposta non valido" : modelWaitEnded ? english ? "Model wait ended" : "Attesa del modello interrotta" : capacity ? ui.t("Il modello \xE8 temporaneamente saturo") : ui.t("La risposta si \xE8 interrotta");
       const description = context ? context.description : unconfirmed ? english ? "The machine did not confirm the command outcome. YED1Z will keep the affected workspace protected from repeat execution." : "La macchina non ha confermato l\u2019esito del comando. YED1Z protegge la cartella da nuove esecuzioni." : stopped && english ? "The server confirmed that the process stopped. Only partial results are available." : ui.resumeTurn && ui.run && !ui.run.error ? resumeHint(ui.run, english, ui.resumeTurn === "editor") : partial && answer.trim() ? english ? "Review applied changes and request only what is missing." : "Verifica i cambiamenti applicati e richiedi solo quelli mancanti." : antigravityVerification ? ui.verifyAccount ? english ? "Check what Google requires for the account used in this turn." : "Controlla quale verifica Google richiede per l\u2019account usato in questo turno." : english ? "Open the official Antigravity client with this account and complete the verification Google shows." : "Apri il client ufficiale Antigravity con questo account e completa la verifica mostrata da Google." : ui.run?.errorCode === "EXTERNAL_BUSY" ? english ? "The engine was busy when the wait ended." : "Il motore era occupato al termine dell\u2019attesa." : capacity ? ui.t("Puoi attendere qualche minuto o scegliere un altro modello.") : ui.run?.status === "interrupted" && !ui.run.error ? english ? "Review the recorded activity before continuing." : "Controlla le attivit\xE0 registrate prima di continuare." : ui.t(ui.run?.error || "Puoi recuperare la domanda e riprovare.");
       notice.append(ui.el("strong", "", title), ui.el("p", "", description));
       if (ui.resumeTurn && ui.run?.error) {
@@ -17837,7 +18051,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           next.append(resumeButton(ui, english, ui.resumeTurn));
           if (ui.resumeWithModel) next.append(resumeWithModelButton(ui, english, ui.resumeWithModel));
         }
-      } else if (ui.recover && limit) {
+      } else if (ui.recover && limit2) {
         next.append(ui.button(english ? "Draft a continuation" : "Prepara continuazione", ui.recover, { className: "button small", icon: "edit" }));
       } else if (ui.recover && !partial) {
         next.append(ui.button(
@@ -18299,8 +18513,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     if (event.type !== "inference.progress" || event.id !== 0 || !count2(data.elapsedMs) || data.phase !== "waiting" && data.phase !== "generating") return;
     const tokens = count2(data.outputTokens) ? data.outputTokens : void 0;
-    const limit = tokens !== void 0 && count2(data.maxOutputTokens) && data.maxOutputTokens > 0 && data.maxOutputTokens >= tokens ? data.maxOutputTokens : void 0;
-    return { phase: data.phase, seconds: Math.floor(data.elapsedMs / 1e3), tokens, limit };
+    const limit2 = tokens !== void 0 && count2(data.maxOutputTokens) && data.maxOutputTokens > 0 && data.maxOutputTokens >= tokens ? data.maxOutputTokens : void 0;
+    return { phase: data.phase, seconds: Math.floor(data.elapsedMs / 1e3), tokens, limit: limit2 };
   }
   function label2(sample, en) {
     if (sample.phase === "previous") return en ? "Waiting for the previous request to finish" : "Attendo la fine della richiesta precedente";
@@ -18308,11 +18522,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     if (sample.phase === "waiting") return en ? "Waiting for model output" : "In attesa di dati dal modello";
     return en ? "Generating" : "Generazione in corso";
   }
-  function measurements({ seconds, tokens, limit }, en) {
+  function measurements({ seconds, tokens, limit: limit2 }, en) {
     const duration = (seconds >= 60 ? Math.floor(seconds / 60) + " min " : "") + seconds % 60 + " s";
     if (tokens === void 0) return duration;
     const format = new Intl.NumberFormat(en ? "en" : "it");
-    return duration + " \xB7 " + format.format(tokens) + (limit ? " / " + format.format(limit) : "") + (en && tokens !== 1 ? " tokens" : " token");
+    return duration + " \xB7 " + format.format(tokens) + (limit2 ? " / " + format.format(limit2) : "") + (en && tokens !== 1 ? " tokens" : " token");
   }
   var LiveInference = class {
     runId;
@@ -22146,6 +22360,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         },
         refresh: () => this.refresh(),
         onExplorerError: (error) => this.toast(this.errorMessage(error), true),
+        onUploadMessage: (message, failed) => this.toast(message, failed),
         onFilePreviewChange: (previewing) => {
           this.previewingFile = previewing;
           this.updateNewConversationButtons();
@@ -29685,7 +29900,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const error = this.el("p", "form-error");
       error.hidden = true;
       error.setAttribute("role", "alert");
-      let snapshot = conversation, limit = 60, hasUnlisted = false;
+      let snapshot = conversation, limit2 = 60, hasUnlisted = false;
       const role = (message) => message.role === "user" ? this.t("Tu") : message.source === "service" || message.role === "system" ? this.t("Servizio") : this.t("Orchestratore");
       const excerpt = (message, length) => {
         const text = message.text.trim().replace(/\s+/gu, " ") || this.t("Messaggio senza testo");
@@ -29712,13 +29927,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           if ((page.historyRevision ?? 0) !== revision) throw new Error(this.t("La cronologia \xE8 cambiata. Riapri la scelta del messaggio di partenza."));
           snapshot = page;
         }
-        limit += 60;
+        limit2 += 60;
         fill(selected);
       }, { className: "text-button branch-earlier" });
       const fill = (selected) => {
         const streaming = snapshot.messages.findIndex((message) => message.status === "streaming");
         const end = streaming >= 0 ? streaming : snapshot.messages.length;
-        const start = Math.max(0, end - limit);
+        const start = Math.max(0, end - limit2);
         hasUnlisted = start > 0;
         const options = [];
         const append2 = (message, i) => {
@@ -33505,12 +33720,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       details.append(this.el("summary", "", this.t("Impostazioni e stime di routing")));
       const label3 = this.input("text", model.label);
       const context = this.input("number", model.contextWindowSource ? "" : model.contextWindow?.toString() ?? "", model.contextWindow?.toString() ?? this.t("Non dichiarato"));
-      const limit = model.configuredContextWindow;
-      context.min = String(Math.min(4096, limit ?? 4096));
-      context.max = String(limit ?? 2e6);
+      const limit2 = model.configuredContextWindow;
+      context.min = String(Math.min(4096, limit2 ?? 4096));
+      context.max = String(limit2 ?? 2e6);
       context.readOnly = context.min === context.max;
-      context.required = !!limit && !context.readOnly;
-      const hint = !limit ? void 0 : context.readOnly ? this.english ? "Fixed by the engine." : "Valore fissato dal motore." : this.english ? `You can set a lower limit. The engine allows up to ${this.formatNumber(limit)} tokens.` : `Puoi impostare un limite inferiore. Il motore supporta fino a ${this.formatNumber(limit)} token.`;
+      context.required = !!limit2 && !context.readOnly;
+      const hint = !limit2 ? void 0 : context.readOnly ? this.english ? "Fixed by the engine." : "Valore fissato dal motore." : this.english ? `You can set a lower limit. The engine allows up to ${this.formatNumber(limit2)} tokens.` : `Puoi impostare un limite inferiore. Il motore supporta fino a ${this.formatNumber(limit2)} token.`;
       const fields = this.el("div", "form-grid");
       fields.append(this.field(this.t("Nome visibile"), label3), this.field(this.t("Finestra di contesto, token"), context, hint));
       const capabilities = this.el("fieldset", "model-capabilities");
@@ -33599,8 +33814,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           const candidate = enabled.checked ? { currency: currency.value, inputPerMillion: Number(inputPrice.value), outputPerMillion: Number(outputPrice.value), ...speed.value ? { tokensPerSecond: Number(speed.value) } : {}, ...load.value ? { loadMs: Number(load.value) * 1e3 } : {}, ...quality.value ? { qualityTier: Number(quality.value) } : {} } : null;
           const unchanged = candidate && estimate && ["currency", "inputPerMillion", "outputPerMillion", "tokensPerSecond", "loadMs", "qualityTier"].every((key) => candidate[key] === estimate[key]);
           const routingEstimate = candidate ? unchanged ? estimate : { ...candidate, source: "operator", observedAt: (/* @__PURE__ */ new Date()).toISOString() } : null;
-          const updateContext = context.value && !context.readOnly && (!limit || Number(context.value) !== model.contextWindow);
-          const updateCaps = !limit || Array.from(capabilities.querySelectorAll("input")).some((check) => check.checked !== model.capabilities.includes(check.value));
+          const updateContext = context.value && !context.readOnly && (!limit2 || Number(context.value) !== model.contextWindow);
+          const updateCaps = !limit2 || Array.from(capabilities.querySelectorAll("input")).some((check) => check.checked !== model.capabilities.includes(check.value));
           await this.api.request("PATCH", modelEndpoint, {
             label: label3.value.trim(),
             ...updateContext && { contextWindow: Number(context.value) },
@@ -34615,11 +34830,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         }
       }, { className: "button full", icon: "code", disabled: full || !!this.requestedSelection }));
       const formats3 = this.el("dl", "attachment-formats");
-      for (const [label3, limit] of [
+      for (const [label3, limit2] of [
         [this.t("Testo e Markdown"), "1 MiB"],
         [this.t("PDF, DOCX e immagini (PNG, JPEG, WebP, GIF)"), "5 MiB"]
       ]) {
-        formats3.append(this.el("dt", "", label3), this.el("dd", "", limit));
+        formats3.append(this.el("dt", "", label3), this.el("dd", "", limit2));
       }
       body.append(actions, formats3);
       if (!scope.attach) return;

@@ -9375,6 +9375,22 @@ label > .approval-notify { width:auto; flex:none; margin:0; }
 .wb-file-choices > span { display: flex; justify-content: space-between; align-items: center; padding-inline-start: 6px; }
 .wb-file-choices .wb-button { text-align: start; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--line); }
 
+.wb-upload[hidden] { display: none; }
+.wb-folder-header .wb-upload {
+  flex: none;
+  color: var(--accent);
+  font-size: 13px;
+  min-block-size: var(--room-control);
+}
+.wb-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+@container (max-width: 320px) {
+  .wb-folder-header .wb-upload:not(:disabled) span { display: none; }
+}
+
 .wb-image-preview {
   margin: 0;
   display: flex;
