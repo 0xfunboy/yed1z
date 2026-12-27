@@ -15,6 +15,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 
 | Verification record | Scope |
 |---|---|
+| [RC9 extension delivery](evidence/yed1z-admin-commands-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Administrator command consent](evidence/yed1z-admin-commands-2026-12-27/validation.json) | Multi-turn terminal permissions, editor session proofs and isolation. |
 | [RC8 extension delivery](evidence/yed1z-explorer-release-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Reproducible Explorer release](evidence/yed1z-explorer-release-2026-12-27/validation.json) | Browser, editor and SSH upload handling, scoped Git queries and rollback. |

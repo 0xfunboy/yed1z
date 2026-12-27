@@ -6,6 +6,8 @@ The [RC9 checks](release/evidence/yed1z-admin-commands-2026-12-27/validation.jso
 
 Existing permissions retain their original scope. A pending operation never inherits a new grant. The coordinator rechecks ownership, private visibility, workspace, execution environment and current authorization before dispatch. Preserve the SSH runner and its journal. The editor must supply a fresh authenticated proof for each turn.
 
+The [delivery report](release/evidence/yed1z-admin-commands-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/6541e398a75aec3eb09514b3551bf269dd162293/artifacts/yed1z-1.0.0-rc.9.vsix) has SHA-256 `0616c3fe908610c0b2df8c63493178505291eb0111b65b03f335f72f696e4534`. Reload open editor windows to activate the new version.
+
 ## Reproducible Explorer release, 27 December 2026
 
 Use RC8 for Explorer uploads and Full Access. The [release checks](release/evidence/yed1z-explorer-release-2026-12-27/validation.json) cover source `bdc70d868336` and runtime `18fd1eadfd8f`. RC7 embedded dependency paths from a linked installation. RC8 preserves logical module paths so a fresh install and a shared dependency directory produce identical archives. The SSH runner is byte-identical to the one introduced with RC7. Keep its journal and generation.
