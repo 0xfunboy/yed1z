@@ -122,12 +122,15 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "dbc05b2a1216dfb8aac97d5179fa97ee8c181270",
-    "status": "pending",
+    "status": "qualified",
     "runtimeArtifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
-    "commit": "87105d00302f4308ecbe0e712f0abd90e5bec00b"
+    "commit": "3d0ac61fe8e12ba53506dce75eeb44c5c0697373"
   },
   "ci": {
-    "status": "not-run"
+    "status": "success",
+    "commit": "3d0ac61fe8e12ba53506dce75eeb44c5c0697373",
+    "observedAt": "2026-12-27T22:11:09+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52178309623"
   },
   "qualificationScope": "chat-history-and-opening-position",
   "historicalOperationalConfiguration": {
