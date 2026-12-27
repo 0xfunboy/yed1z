@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, createNativeApi } from '../web/api.ts';
 import { isExplorerUpload } from '../web/transport-limits.ts';
+import { droppedFiles, hasDraggedFiles } from '../web/workbench/file-drop.ts';
 import { MAX_EXPLORER_UPLOAD_BYTES } from '../src/shared/explorer-upload.ts';
 import { FixtureApi, setup, JSDOM } from './fixtures/control-room.ts';
 
@@ -38,12 +39,27 @@ class UploadApi extends FixtureApi {
 }
 
 function drag(element: HTMLElement, files: File[], type = 'drop') {
-  const event = new element.ownerDocument.defaultView!.Event(type,{bubbles:true,cancelable:true});
   const dataTransfer = {types:['Files'],files,dropEffect:'none'};
+  assert.ok(dispatchTransfer(element,type,dataTransfer));
+  return dataTransfer.dropEffect;
+}
+
+function dispatchTransfer(element: Element, type: string, dataTransfer: object) {
+  const event = new element.ownerDocument.defaultView!.Event(type,{bubbles:true,cancelable:true});
   Object.defineProperty(event,'dataTransfer',{value:dataTransfer});
   element.dispatchEvent(event);
-  assert.ok(event.defaultPrevented);
-  return dataTransfer.dropEffect;
+  return event.defaultPrevented;
+}
+
+function pauseUpload(api: UploadApi, name: string) {
+  const base = api.request.bind(api);
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  api.request = async <T>(method: string,path: string,body?: any) => {
+    if (path.endsWith('/upload') && body.name === name) await wait;
+    return base<T>(method,path,body);
+  };
+  return release;
 }
 
 // FileReader and the subsequent directory refresh finish independently of
@@ -173,4 +189,115 @@ test('Explorer continues past a duplicate but stops when a write cannot be confi
   assert.deepEqual(attempts,['duplicate','new','uncertain']);
   assert.match(f.root.querySelector('#toasts .error')!.textContent!,/1\/4.*uncertain.*non confermato/);
   assert.ok(f.root.querySelector('.wb-folder-tile[data-path="'+folder+'/new"]'));
+});
+
+test('Explorer accepts item-only drops before nested controls consume the event and keeps other drags local',async t=>{
+  const api = new UploadApi(), f = await setup(t,api);
+  f.click(explorer); await f.flush();
+  const tile = f.root.querySelector('.wb-folder-tile[data-path="'+sub+'"] span')!;
+  const file = new f.dom.window.File(['hello'],'a.txt');
+  const data = {types:[],files:[],items:[{kind:'file',getAsFile:()=>file}],dropEffect:'none'};
+  tile.addEventListener('drop',(event:Event)=>event.stopPropagation());
+  assert.equal(dispatchTransfer(tile,'dragenter',data),true);
+  assert.equal(data.dropEffect,'copy');
+  assert.equal(f.root.querySelector('.wb-drop-hint')?.textContent,'Rilascia in '+sub);
+  dispatchTransfer(tile,'dragleave',{});
+  assert.equal(f.root.querySelector('.wb-drop-hint'),null);
+  assert.equal(dispatchTransfer(tile,'dragover',{types:['text/plain']}),false);
+  assert.equal(dispatchTransfer(f.root.querySelector('#wb-activitybar')!,'drop',data),false);
+  assert.equal(dispatchTransfer(tile,'drop',data),true);
+  await uploaded(f,()=>!!f.root.querySelector('.wb-tree-row[data-path="'+sub+'/a.txt"]'));
+  assert.deepEqual(api.uploads,[{parent:sub,name:'a.txt',content:'aGVsbG8='}]);
+});
+
+test('Explorer drops on a nested tree file write to its branch even when viewing the root',async t=>{
+  const api = new UploadApi(), f = await setup(t,api);
+  f.click(explorer); await f.flush();
+  const file = (name:string) => new f.dom.window.File([],name);
+  drag(f.root.querySelector('.wb-folder-tile[data-path="'+sub+'"]')!,[file('first')]);
+  const selector = '.wb-tree-row[data-path="'+sub+'/first"] span';
+  await uploaded(f,()=>!!f.root.querySelector(selector));
+  assert.ok(f.root.querySelector('.wb-folder-tile[data-path="'+sub+'"]'));
+  const target = f.root.querySelector(selector)!;
+  assert.equal(drag(target,[], 'dragover'),'copy');
+  assert.equal(f.root.querySelector('.wb-drop-hint')?.textContent,'Rilascia in '+sub);
+  drag(target,[file('second')]);
+  await uploaded(f,()=>!!f.root.querySelector('.wb-tree-row[data-path="'+sub+'/second"]'));
+  assert.equal(api.uploads[1].parent,sub);
+  assert.equal(f.root.querySelector('.wb-drop-hint'),null);
+});
+
+test('Explorer refuses mixed folder drops and unreadable items without uploading a partial batch',async t=>{
+  const api = new UploadApi(), f = await setup(t,api);
+  f.click(explorer); await f.flush();
+  const target = f.root.querySelector('.wb-folder-content')!;
+  const file = new f.dom.window.File([], 'file.txt');
+  const item = {kind:'file',getAsFile:()=>file};
+  for (const other of [
+    {kind:'file',webkitGetAsEntry:()=>({isDirectory:true})},
+    {kind:'file',getAsFile:()=>null},
+  ]) {
+    assert.ok(dispatchTransfer(target,'drop',{files:[file],items:[item,other]}));
+  }
+  await f.flush();
+  assert.match(f.root.querySelector('#toasts')!.textContent!,/senza cartelle/);
+  assert.deepEqual(api.uploads,[]);
+  assert.equal(f.root.querySelector('.wb-upload-progress'),null);
+});
+
+test('native drop helpers also run standalone and never merge duplicate file sources',()=>{
+  const check = Function('return ('+hasDraggedFiles.toString()+')')();
+  const parse = Function('return ('+droppedFiles.toString()+')')();
+  const file = new File([], 'empty.txt');
+  const item = {kind:'file',getAsFile:()=>file};
+  assert.ok(check({types:['application/x-moz-file']}));
+  assert.ok(check({files:[file]}));
+  assert.ok(check({items:[item]}));
+  assert.ok(!check({types:['text/uri-list']}));
+  assert.deepEqual(parse({files:[file],items:[item]}),[file]);
+  assert.deepEqual(parse({files:[],items:[item]}),[file]);
+  assert.equal(parse({files:[{webkitRelativePath:'dir/nested'}]}),undefined);
+});
+
+test('picker progress shows the file and destination until its receipt arrives',async t=>{
+  const api = new UploadApi(), f = await setup(t,api);
+  const release = pauseUpload(api,'single.txt');
+  f.setLanguage('en');
+  f.click(explorer); await f.flush();
+  f.click('.wb-upload');
+  const input = f.root.querySelector(picker)!;
+  Object.defineProperty(input,'files',{value:[new f.dom.window.File(['123'],'single.txt')]});
+  input.dispatchEvent(new f.dom.window.Event('change'));
+  const box = f.root.querySelector('.wb-upload-progress[role="status"]')!;
+  assert.match(box.textContent!,/Reading file.*single\.txt/);
+  await uploaded(f,()=>box.textContent!.includes('awaiting confirmation'));
+  assert.ok(box.textContent!.includes(folder));
+  assert.equal(box.querySelector('progress')!.hasAttribute('value'),false);
+  assert.equal(f.root.querySelector('.wb-upload')!.disabled,true);
+  assert.equal(drag(f.root.querySelector('.wb-folder-content')!,[new f.dom.window.File([],'extra')]),'none');
+  assert.deepEqual(api.uploads,[]);
+  release();
+  await uploaded(f,()=>!!f.root.querySelector('.wb-folder-tile[data-path="'+folder+'/single.txt"]'));
+  assert.equal(f.root.querySelector('.wb-upload-progress'),null);
+  assert.equal(f.root.querySelector('.wb-upload')!.disabled,false);
+  assert.equal(api.uploads.length,1);
+});
+
+test('sidebar batch progress counts confirmed files and announces the active transfer',async t=>{
+  const api = new UploadApi(), f = await setup(t,api);
+  const release = pauseUpload(api,'two');
+  f.click(explorer); await f.flush();
+  drag(f.root.querySelector('.wb-tree-row[data-path="'+sub+'"]')!,['one','two','three'].map(name=>new f.dom.window.File([],name)));
+  const box = f.root.querySelector('.wb-explorer-list .wb-upload-progress')!;
+  const bar = box.querySelector('progress')!;
+  assert.equal(bar.max,3);
+  assert.equal(bar.value,0);
+  await uploaded(f,()=>box.textContent!.includes('two') && box.textContent!.includes('in attesa di conferma'));
+  assert.match(box.textContent!,/2\/3/);
+  assert.equal(bar.value,1);
+  assert.equal(bar.getAttribute('aria-valuetext'),'Confermati 1/3');
+  release();
+  await uploaded(f,()=>!!f.root.querySelector('.wb-tree-row[data-path="'+sub+'/three"]'));
+  assert.equal(f.root.querySelector('.wb-upload-progress'),null);
+  assert.match(f.root.querySelector('#toasts')!.textContent!,/File caricati 3\/3/);
 });

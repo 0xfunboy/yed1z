@@ -17,6 +17,31 @@ export function renderWebMarkdown(document: Document, text: string): DocumentFra
   return renderBlocks(document, text, {web:true});
 }
 
+/** Providers sometimes omit the space between prose and a citation, or
+ * between consecutive citations. Work on rendered inline boundaries only,
+ * leaving punctuation, URLs, code contents and the original Markdown intact. */
+export function spaceWebLinks(content: DocumentFragment): DocumentFragment {
+  const needsSpace = (link: HTMLAnchorElement, before: boolean) => {
+    let edge: Node = link;
+    while (!(before ? edge.previousSibling : edge.nextSibling) && edge.parentElement?.matches('strong,em,del')) {
+      edge = edge.parentElement;
+    }
+    let neighbour = before ? edge.previousSibling : edge.nextSibling;
+    while (neighbour && ['STRONG','EM','DEL'].includes(neighbour.nodeName)) {
+      neighbour = before ? neighbour.lastChild : neighbour.firstChild;
+    }
+    if (neighbour?.nodeName === 'A') return true;
+    if (neighbour?.nodeName !== '#text' && neighbour?.nodeName !== 'CODE') return false;
+    return (before ? /[\p{L}\p{N}\p{M}.,;:!?]$/u : /^[\p{L}\p{N}\p{M}]/u).test(neighbour.textContent ?? '');
+  };
+  for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const label = link.textContent ?? '';
+    if (!/^\s/u.test(label) && needsSpace(link,true)) link.before(' ');
+    if (!/\s$/u.test(label) && needsSpace(link,false)) link.after(' ');
+  }
+  return content;
+}
+
 const streamingBlocks = new WeakMap<HTMLElement, Array<{type: string; raw: string}>>();
 const singleBlock = new Set(['paragraph', 'heading', 'blockquote', 'list', 'code', 'table', 'hr']);
 
@@ -43,6 +68,7 @@ export function updateStreamingMarkdown(body: HTMLElement, text: string, links?:
       }
     }
     appendTokens(document, content, visible.slice(skip), {web:false, links});
+    spaceWebLinks(content);
     if (!skip && !content.childElementCount) return false;
   } catch (error) {
     if (error instanceof RangeError) return false;
@@ -190,6 +216,7 @@ function appendTokens(document: Document, parent: HTMLElement | DocumentFragment
         }
         const anchor = externalLink(document,url);
         appendTokens(document, anchor, token.tokens, mode.web ? mode : {web:false,inLink:true});
+        if (!anchor.textContent?.trim() && !anchor.childElementCount) anchor.textContent = url.hostname;
         parent.append(anchor);
         break;
       }
@@ -323,17 +350,31 @@ function splitRow(line: string): string[] {
   return cells;
 }
 
+// Loading an earlier search can insert tables before the one being read.
+// Scope ordinals to the search receipt so identically headed tables stay distinct.
+function messageTables(root: HTMLElement) {
+  const counts = new Map<string,number>();
+  const tables = new Map<string,HTMLElement>();
+  for (const table of root.querySelectorAll<HTMLElement>('.message-table-scroll')) {
+    const group = table.closest<HTMLElement>('.message-web-sources')?.dataset.traceKey ?? '';
+    const index = counts.get(group) ?? 0;
+    tables.set(group + ':' + index,table);
+    counts.set(group,index + 1);
+  }
+  return tables;
+}
+
 /** Keep focus and reading positions across streamed replies and activity updates. */
 export function replaceMessagePreservingTables(current: HTMLElement, replacement: HTMLElement, sameWorkspace = true): void {
   const positions: { viewport: HTMLElement; left: number; focus?: HTMLElement }[] = [];
-  const nextTables = replacement.querySelectorAll<HTMLElement>('.message-table-scroll');
+  const nextTables = messageTables(replacement);
   const active = current.ownerDocument.activeElement;
   const completed = current.hasAttribute('data-turn-pending') && !replacement.hasAttribute('data-turn-pending');
-  for (const [index, previous] of current.querySelectorAll<HTMLElement>('.message-table-scroll').entries()) {
+  for (const [index, previous] of messageTables(current)) {
     if (completed && previous.closest('details[data-trace-key]')) continue;
     const focused = previous.contains(active);
     if (!previous.scrollLeft && !focused) continue;
-    const viewport = nextTables[index];
+    const viewport = nextTables.get(index);
     if (!viewport || !previous.querySelector('thead')?.isEqualNode(viewport.querySelector('thead'))) continue;
     let focus = focused ? viewport : undefined;
     if (focused && active?.tagName === 'A') {
@@ -383,6 +424,11 @@ export function replaceMessagePreservingTables(current: HTMLElement, replacement
         target.dataset.loaded = 'true';
       }
       panel.open = true;
+      if (sameWorkspace && panel.classList.contains('message-web-sources') && active?.tagName === 'A' && previous.contains(active)) {
+        const index = Array.from(previous.querySelectorAll('a')).findIndex(link => link === active);
+        const link = panel.querySelectorAll('a')[index];
+        traceFocus = link?.getAttribute('href') === active.getAttribute('href') ? link : panel.querySelector('summary');
+      }
     }
     if (previous?.firstElementChild === active) traceFocus = panel.querySelector('summary');
     if (sameWorkspace && panel.open && active && active.parentElement === previous && active.classList.contains('turn-collapse'))

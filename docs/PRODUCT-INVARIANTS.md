@@ -352,3 +352,9 @@ With an active Full Access grant, ordinary project searches include untracked fi
 - Keep the current chat visible when a background index request times out. Coalesce live updates and retry the read with bounded backoff. Preserve action errors and surface sustained refresh failures. Never infer that a command failed from a missed refresh or resubmit a write during recovery.
 - Show public progress in reading order on the web and in VS Code. Display a single heading as plain text and consecutive headings as a compact, visible list. Join adjacent prose within the same step and split long paragraphs at sentence boundaries. Preserve inline formatting, tool details, receipts and the original public summary. Keep the whole timeline collapsible.
 - In YED1Z Explorer, offer **Delete file** for a writable regular file, including at the server browsing root. Confirm the path, recheck permissions and file identity, and move the file to recoverable trash. Return the recovery path. Preserve workspace restrictions, machine checks, quarantine and execution receipts.
+
+## Search results and upload feedback in RC12
+
+- Show separate panels for distinct recorded searches within the authorized turn, even when queries match. Associate page reads using receipt identity. Preserve the single saved result when the original history is unavailable. Keep links legible next to words and other citations without rewriting stored text, destinations or code.
+- Resolve a drop on a folder to that folder and a drop on a tree file to the folder containing it. Capture file handles during the drop event. Never silently omit a detected folder from a mixed drop or submit both representations of the same files.
+- Keep the destination and current file visible during uploads. Distinguish local reads from pending writes, count confirmed files and stop after an uncertain write. Preserve existing files and require a new user gesture for retries.

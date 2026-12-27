@@ -4273,7 +4273,8 @@ export class ControlRoom {
     this.historicRuns.set(run.id,run);
     if (!this.data.runs.some(item => item.id === run.id)) this.data.runs.push(run);
     this.renderMessages();
-    if (run.operations?.some(op => ['write','native','command'].includes(op.kind) && op.state === 'succeeded' && !op.fileChanges))
+    if ((run.webQuery && run.errorCode !== 'WORKSPACE_READ_REVOKED') ||
+        run.operations?.some(op => ['write','native','command'].includes(op.kind) && op.state === 'succeeded' && !op.fileChanges))
       await this.loadEvidence(run.id);
     if (stillSelected()) this.renderMessages();
   }

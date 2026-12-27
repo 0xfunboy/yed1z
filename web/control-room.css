@@ -1980,15 +1980,17 @@ fieldset.choice-panel {
   --source-gutter: var(--message-section-gutter, .75rem);
   min-width: 0; overflow-wrap: anywhere;
 }
-.web-source-provider { margin-inline-start: .55rem; font-weight: 400; color: var(--muted); }
-.message-web-sources > .web-source-heading {
-  display: flex; align-items: baseline; gap: .75rem;
-  margin: 0; padding: 8px var(--source-gutter);
-  border-block: 1px solid var(--line); background: var(--bg);
-  color: var(--muted); font-size: 12px; line-height: 1.5;
+.message-web-sources > summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  row-gap: 3px; font-size: 12px; line-height: 1.5;
 }
-.web-source-query { flex: 1; min-width: 0; color: var(--text); }
-.web-source-heading time { flex: none; font-variant-numeric: tabular-nums; }
+.message-web-sources[open] > summary { border-block-end: 1px solid var(--line); }
+.web-source-overview, .web-source-heading {
+  grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px .75rem; min-width: 0;
+}
+.web-source-provider, .web-source-heading { font-weight: 400; color: var(--muted); }
+.web-source-query { flex: 1 1 10rem; min-width: 0; color: var(--text); font-size: 13px; }
+.web-source-heading time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .message-web-sources > .web-provider-summary {
   margin: 0; padding: 12px var(--source-gutter); border-block-end: 1px solid var(--line);
 }
@@ -2008,7 +2010,7 @@ fieldset.choice-panel {
 .web-source-list > li + li { border-block-start: 1px solid var(--line); }
 .web-source-list > li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
 .web-source-list > li > a { color: var(--accent); font-weight: 600; text-underline-offset: .17em; }
-.web-source-origin { display: block; color: var(--muted); font-size: 12px; }
+.web-source-origin { display: block; margin-block-start: 2px; color: var(--muted); font-size: 12px; }
 .web-source-excerpt { margin-block-start: .25em; font-size: 13px; line-height: 1.55; color: var(--muted); }
 
 .trace-diff-quote { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.4rem; }

@@ -7,54 +7,8 @@ import type { GatewayClient } from './client.ts';
 import { currentEditorFolder, runsOnEditorHost } from './workbench-host.ts';
 import { guardSettings } from './editor-session.ts';
 import { desktopDirectory, desktopUpload } from './desktop-upload.ts';
-
-// This function runs only in the picker. Keep it independent of the extension runtime.
-function picker(bridge: {postMessage(message: unknown): void}, en: boolean, limit: number) {
-    const input = document.querySelector('input')!;
-    const zone = document.querySelector('main')!;
-    const button = document.querySelector('button')!;
-    const list = document.querySelector('ul')!;
-    let waiting: ((value: {ok: boolean; bytes: number; error: string}) => void) | undefined;
-    window.addEventListener('message', event => waiting?.(event.data));
-    async function send(files: File[]) {
-        if (button.disabled || !files.length) return;
-        button.disabled = true;
-        for (const file of files) {
-            const row = list.appendChild(document.createElement('li'));
-            row.textContent = file.name + ' …';
-            try {
-                if (file.size > limit) throw Error(en ? 'Over 5 MiB' : 'Supera 5 MiB');
-                const bytes = new Uint8Array(await file.arrayBuffer());
-                let content = '';
-                for (let offset=0; offset<bytes.length; offset+=32768)
-                    content += String.fromCharCode(...bytes.subarray(offset,offset+32768));
-                const reply = await new Promise<{ok:boolean; bytes:number; error:string}>(resolve => {
-                    waiting = resolve;
-                    bridge.postMessage({name:file.name, content:btoa(content)});
-                });
-                if (!reply.ok) throw Error(reply.error);
-                row.textContent = file.name + ' · ' + (en ? 'Uploaded' : 'Caricato') + ' · ' + reply.bytes + ' B';
-            } catch (e) {
-                row.className = 'error';
-                row.textContent = file.name + ' · ' + (e instanceof Error ? e.message : (en ? 'Failed' : 'Errore'));
-            } finally { waiting = undefined; }
-        }
-        button.disabled = false;
-    }
-    button.onclick = () => input.click();
-    input.onchange = () => { void send(Array.from(input.files || [])); input.value = ''; };
-    window.ondragover = event => {
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = button.disabled ? 'none' : 'copy';
-        zone.classList.toggle('over', !button.disabled);
-    };
-    window.ondragleave = () => zone.classList.remove('over');
-    window.ondrop = event => {
-        event.preventDefault();
-        zone.classList.remove('over');
-        void send(Array.from(event.dataTransfer?.files || []));
-    };
-}
+import { uploadPicker } from './upload-picker.ts';
+import { droppedFiles, hasDraggedFiles } from '../../web/workbench/file-drop.ts';
 
 export async function openUploadPanel(uri: vscode.Uri | undefined, client: () => Promise<GatewayClient>) {
     const en = !vscode.env.language.startsWith('it');
@@ -82,18 +36,21 @@ export async function openUploadPanel(uri: vscode.Uri | undefined, client: () =>
         {enableScripts:true,localResourceRoots:[],retainContextWhenHidden:true});
     panel.onDidDispose(() => { closed = true; });
     panel.webview.onDidReceiveMessage(async message => {
-        if (!message || writing || closed) return;
+        if (!Number.isSafeInteger(message?.id) || writing || closed) return;
         writing = true;
+        let reply;
         try {
             if (!current() || await account() !== operator) throw Error(text('Destinazione cambiata.', 'Destination changed.'));
             const result = await desktopUpload(root,relative,message.name,message.content,current,guardSettings,directory.identity);
-            await panel.webview.postMessage({ok:true,bytes:result.bytes});
+            reply = {id:message.id,ok:true,bytes:result.bytes};
         } catch (error) {
-            const problem = error instanceof AppError && error.code === 'FILE_EXISTS'
+            const conflict = error instanceof AppError && error.code === 'FILE_EXISTS';
+            const problem = conflict
                 ? text('Il file esiste già. Scegli un altro nome.', 'The file already exists. Choose a different name.')
                 : text('Caricamento non confermato. Controlla la cartella.', 'Upload not confirmed. Check the folder.');
-            if (!closed) await panel.webview.postMessage({ok:false,error:problem});
+            reply = {id:message.id,ok:false,error:problem,conflict};
         } finally { writing = false; }
+        if (!closed) await panel.webview.postMessage(reply);
     });
     const nonce = randomBytes(18).toString('hex');
     const location = directory.parent.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -109,10 +66,13 @@ p {color:var(--vscode-descriptionForeground)}
 button {cursor:pointer;border:none;border-radius:4px;padding:8px 18px;font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
 button:hover {background:var(--vscode-button-hoverBackground)}
 button:disabled {opacity:.6}
+#upload-status {margin:14px 0 6px;overflow-wrap:anywhere}
+progress {accent-color:var(--vscode-progressBar-background);width:100%;height:8px}
 ul {padding:0;list-style:none}li {padding:7px 0;overflow-wrap:anywhere}.error {color:var(--vscode-errorForeground)}
 </style></head><body><h1>${title}</h1><code>${location}</code>
 <main><strong>${text('Trascina qui i file','Drop files here')}</strong>
 <p>${text('Fino a 5 MiB per file. I file esistenti vengono conservati.', 'Up to 5 MiB per file. Existing files are kept.')}</p>
 <button type="button">${text('Scegli un file','Choose a file')}</button><input type="file" hidden></main>
-<ul aria-live="polite"></ul><script nonce="${nonce}">(${picker.toString()})(acquireVsCodeApi(),${en},${MAX_EXPLORER_UPLOAD_BYTES})</script></body></html>`;
+<div id="upload-status" role="status" aria-atomic="true"></div>
+<progress aria-labelledby="upload-status" hidden></progress><ul></ul><script nonce="${nonce}">(${uploadPicker.toString()})(acquireVsCodeApi(),${en},${MAX_EXPLORER_UPLOAD_BYTES},${hasDraggedFiles.toString()},${droppedFiles.toString()})</script></body></html>`;
 }

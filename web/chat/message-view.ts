@@ -5,6 +5,7 @@ import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
 import { fileActivity } from './file-activity.ts';
+import { searchGroups } from './search-groups.ts';
 import { failureFilter } from './activity-filter.ts';
 import { operationSummary, withReconciliations } from './operation-summary.ts';
 import { hasPublicProgress, modelActivity, type TraceAccess } from './turn-activity.ts';
@@ -15,7 +16,7 @@ import { chatResumeNeedsBudget, isAdmissionContention } from '../../src/shared/c
 import { isNativeWebProvider, type WebResearch } from '../../src/shared/web-research.ts';
 import { publicWebUrl } from '../../src/shared/web-source.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { renderMarkdown, renderWebMarkdown, updateStreamingMarkdown } from '../markdown.ts';
+import { renderMarkdown, renderWebMarkdown, spaceWebLinks, updateStreamingMarkdown } from '../markdown.ts';
 import { ANTIGRAVITY_VERIFICATION_DETAIL, ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../src/shared/provider-status.ts';
 
 export interface MessageViewContext extends Pick<ViewControls, 'document' | 't' | 'el' | 'button' | 'icon' | 'pill' | 'time' | 'value' | 'formatNumber'> {
@@ -249,8 +250,10 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     notice.setAttribute('role', 'status');
     body.append(notice);
   }
-  if (answer.trim()) body.append(renderMarkdown(ui.document, answer, images.inline, ui.links));
-  else if (live && !progress) body.append(ui.el('p','',pendingText));
+  if (answer.trim()) {
+    const content = renderMarkdown(ui.document, answer, images.inline, ui.links);
+    body.append(assistant ? spaceWebLinks(content) : content);
+  } else if (live && !progress) body.append(ui.el('p','',pendingText));
   if (hadLegacyToolBlocks) body.append(ui.el('p', 'fine-print', ui.t('Il modello ha restituito una chiamata in formato testuale.')));
   if (canCopy) addCodeCopy(body,ui);
   if (assistant && !revoked && currentRun?.guidance?.length) {
@@ -275,10 +278,13 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     const requestedQuery = ui.run?.webQuery;
     const currentResearch = chatTask && requestedQuery && ui.run?.webResearch?.query === requestedQuery ? ui.run.webResearch : undefined;
     const research = observed && (!requestedQuery || observed.query === requestedQuery) ? observed : currentResearch;
-    const sources = webSourceDetails(hadLegacyToolBlocks && !research?.query ? undefined : research, ui);
-    if (sources && (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
-      sources.classList.add('message-section');
-      evidencePanel.append(sources);
+    if (!revoked && !(hadLegacyToolBlocks && !research?.query) &&
+        (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
+      const groups = searchGroups(research, currentRun?.mode === 'chat' ? currentRun : undefined, ui.evidence);
+      for (const panel of webSourceDetails(groups, ui)) {
+        panel.classList.add('message-section');
+        evidencePanel.append(panel);
+      }
     }
     if (!revoked && ui.run?.mode === 'chat' && ui.readEvidence && !ui.previousAttempt) {
       const access = {links:ui.links,previewFile:ui.previewFile,readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
@@ -414,7 +420,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
         ? 'Partial reply' + (count ? ' after ' + count + (count === 1 ? ' action' : ' actions') : '')
         : 'Risposta parziale' + (count ? ' dopo ' + count + (count === 1 ? ' azione' : ' azioni') : '');
       const body = ui.el('div', 'partial-answer-text');
-      body.append(renderMarkdown(ui.document, fragment.text, undefined, ui.links));
+      body.append(spaceWebLinks(renderMarkdown(ui.document, fragment.text, undefined, ui.links)));
       partial.append(ui.el('summary', '', title + ' · ' + ui.time(fragment.at)), body);
       evidencePanel.append(partial);
     }
@@ -535,8 +541,8 @@ export function missionActivity(run: Run, evidence: readonly Evidence[], ui: Act
       section.append(panel);
     }
   }
-  const sources = webSourceDetails(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,ui);
-  if (sources) section.append(sources);
+  const groups = searchGroups(run.webResearch?.query === run.webQuery ? run.webResearch : undefined,run,evidence);
+  section.append(...webSourceDetails(groups,ui));
   if (run.operations?.length) {
     const unassigned = modelActivity(ui, {runId:run.id, executionRun:run, taskLabel:en ? 'Other operations' : 'Altre operazioni'});
     if (unassigned) section.append(unassigned);
@@ -563,11 +569,23 @@ function addCodeCopy(body: HTMLElement, ui: ContentControls) {
   }
 }
 
-function webSourceDetails(research: WebResearch | undefined, ui: ContentControls & Pick<MessageViewContext,'t'|'time'>): HTMLElement | undefined {
-  if (!research) return;
+type ResearchControls = ContentControls & Pick<MessageViewContext,'t'|'time'>;
+
+function webSourceDetails(groups: ReturnType<typeof searchGroups>, ui: ResearchControls): HTMLElement[] {
+  const visible = groups.filter(({research}) => isNativeWebProvider(research.provider) || research.summary?.trim() ||
+    research.sources.some(source => publicWebUrl(source.url)));
+  return visible.map(({key,research},index) => {
+    const panel = webSourcePanel(research,ui,index+1,visible.length);
+    panel.dataset.traceKey = 'web-sources-' + key;
+    return panel;
+  });
+}
+
+function webSourcePanel(research: WebResearch, ui: ResearchControls, position: number, total: number) {
+  const en = ui.document.documentElement.lang === 'en';
   const textBlock = (text: string, className = '') => {
     const block = ui.el('div', ('web-result-text ' + className).trim());
-    block.append(renderWebMarkdown(ui.document, text));
+    block.append(spaceWebLinks(renderWebMarkdown(ui.document, text)));
     addCodeCopy(block,ui);
     return block;
   };
@@ -580,23 +598,30 @@ function webSourceDetails(research: WebResearch | undefined, ui: ContentControls
     const method = source.document?.method === 'pdf' ? 'PDF' : source.document?.method === 'javascript' ? 'JavaScript' : undefined;
     const origin = source.retrieval === 'page' ? url.hostname + ' · ' + ui.t('Pagina consultata') + (method ? ' · '+method : '')
       + (source.document?.settled === false ? ' · '+ui.t('Pagina ancora in caricamento') : '') : url.hostname;
-    item.append(link, ui.el('small', 'web-source-origin', origin));
+    item.append(link, ' ', ui.el('small', 'web-source-origin', origin));
     if (source.excerpt?.trim()) item.append(textBlock(source.excerpt,'web-source-excerpt'));
     list.append(item);
   }
-  if (!list.childElementCount && !isNativeWebProvider(research.provider) && !research.summary?.trim()) return;
   const panel = ui.el('details', 'turn-trace message-web-sources');
-  panel.dataset.traceKey = 'web-sources';
-  const summary = ui.el('summary', '', list.childElementCount
-    ? ui.t`Risultati della ricerca web · ${list.childElementCount}` : ui.t('Ricerca sul web'));
-  summary.append(ui.el('span', 'web-source-provider', research.provider === 'Documentation' ? ui.t('Documentazione ufficiale') : research.provider));
-  panel.append(summary);
+  const summary = ui.el('summary');
+  const count = list.childElementCount;
+  const unit = en ? count === 1 ? 'source' : 'sources' : count === 1 ? 'fonte' : 'fonti';
+  const label = total > 1 ? (en ? `Search ${position} of ${total}` : `Ricerca ${position} di ${total}`) + ' · ' + count
+    : count ? ui.t`Risultati della ricerca web · ${count}` : ui.t('Ricerca sul web') + ' · 0';
+  const overview = ui.el('span','web-source-overview');
+  overview.append(ui.el('span','web-source-title',label + ' ' + unit), ' ',
+    ui.el('span', 'web-source-provider', research.provider === 'Documentation' ? ui.t('Documentazione ufficiale') : research.provider));
   const observed = ui.el('time', '', ui.time(research.observedAt));
   observed.dateTime = research.observedAt;
-  const metadata = ui.el('div', 'web-source-heading');
-  if (research.query) metadata.append(ui.el('span', 'web-source-query', research.query));
+  const metadata = ui.el('span', 'web-source-heading');
+  if (research.query) {
+    const query = ui.el('span', 'web-source-query', research.query);
+    query.dir = 'auto';
+    metadata.append(query,' ');
+  }
   metadata.append(observed);
-  panel.append(metadata);
+  summary.append(overview,' ',metadata);
+  panel.append(summary);
   if (research.summary?.trim()) {
     const report = ui.el('div','web-provider-summary');
     report.append(ui.el('div','web-results-label',ui.t('Sintesi della ricerca del provider')), textBlock(research.summary));
@@ -604,7 +629,7 @@ function webSourceDetails(research: WebResearch | undefined, ui: ContentControls
   }
   if (list.childElementCount) {
     list.setAttribute('aria-label',ui.t('Fonti web'));
-    if (research.summary?.trim()) panel.append(ui.el('div','web-results-label',ui.t('Fonti web')));
+    panel.append(ui.el('div','web-results-label',ui.t('Fonti web')));
     panel.append(list);
   } else panel.append(ui.el('p','web-source-excerpt',ui.t('Il provider ha completato la ricerca senza restituire collegamenti.')));
   return panel;

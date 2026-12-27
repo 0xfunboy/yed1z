@@ -2,9 +2,13 @@
 
 Installa il VSIX, apri **YED1Z** e scegli **Accedi a yed1z.ai**. Anche in Remote SSH l’indirizzo è già impostato. VS Code ti chiede la chiave personale del portale solo quando manca o non è più valida. Puoi usare anche il comando **YED1Z: Collega il gateway**.
 
-## Chat and file management in 1.0.0-rc.11
+## Chat and file management in 1.0.0-rc.12
 
 Open a chat to see its ten most recent messages. Load ten earlier messages at a time without losing your place. In **Steps**, a single title stays on its own line. Consecutive titles appear as compact bullets in their original position. Related sentences flow together. Expand a tool to inspect its receipt, or collapse the entire timeline.
+
+Open a search panel to read its query, provider summary and sources. When a turn contains several recorded searches, each has its own numbered panel. Opening a page updates the corresponding search. Inline citations stay separated from nearby words.
+
+In YED1Z Explorer, drop files onto a folder to upload there. Dropping onto a file in the tree targets its containing folder. Check the highlighted destination before releasing. The upload bar shows the file being read and the wait for write confirmation. For a batch, check the number of confirmed files before retrying any missing items.
 
 The panel retries interrupted background refreshes automatically. A persistent connection problem offers a manual refresh. Check the original operation's receipt before resubmitting a command or upload.
 

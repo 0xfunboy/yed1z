@@ -1064,6 +1064,8 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
       try {
         await treePages.load(key,fetchPage,current,(result,append,more)=>{
           if (!key) directory = result;
+          // An expanded branch can belong to a different directory from the grid.
+          container.dataset.uploadParent = result.browseOnly ? '' : result.path;
           shown += result.entries.length;
           renderTree(container,result,entry=>{if(entry.kind==='file')openFile(entry);},actions,
             !more ? partialMessage(result) : undefined,(entry,row)=>{
