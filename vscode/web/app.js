@@ -2770,6 +2770,8 @@
     "Scegli un messaggio concluso per creare il ramo.": "Choose a finished message to create the branch.",
     "Il ramo include il primo messaggio.": "The branch includes the first message.",
     "Il ramo include i messaggi da 1 a {0}.": "The branch includes messages 1 through {0}.",
+    "Carica il messaggio precedente": "Load the previous message",
+    "Carica i {0} messaggi precedenti": "Load {0} earlier messages",
     "Carica messaggi precedenti": "Load earlier messages",
     "La cronologia \xE8 cambiata. Riapri la scelta del messaggio di partenza.": "The conversation history changed. Reopen the branch dialog to select a starting message.",
     "Punto di partenza": "Starting message",
@@ -18951,7 +18953,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       try {
         while (active() && chat.messageWindow && chat.messageWindow.before > this.first) {
           const before = chat.messageWindow.before;
-          const next = await history.read(chat);
+          const next = await history.read(chat, void 0, Math.min(MESSAGE_PAGE_SIZE, before - this.first));
           if (!next || !this.matches(next) || !next.messageWindow) return;
           if (next.messageWindow.before >= before) {
             this.first = next.messageWindow.before;
@@ -19018,13 +19020,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       this.failures.clear();
       this.pending.clear();
     }
-    async read(chat, latest) {
+    async read(chat, latest, limit2 = MESSAGE_PAGE_SIZE) {
       if (!chat.messageWindow?.before) return this.context.current(chat.id);
       const generation = this.generation, before = chat.messageWindow.before, revision = chat.historyRevision ?? 0;
-      const key = `${generation}/${chat.id}/${revision}/${before}`;
+      const suffix = limit2 < Math.min(before, MESSAGE_PAGE_SIZE) ? `&limit=${limit2}` : "";
+      const key = `${generation}/${chat.id}/${revision}/${before}${suffix}`;
       const pending = this.pending.get(key);
       if (pending) return pending;
-      const readCursor = () => this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}`);
+      const readCursor = () => this.api.request("GET", `/api/conversations/${encodeURIComponent(chat.id)}/window?before=${before}${suffix}`);
       const request = latest ? latest.then((page) => {
         if (generation !== this.generation) return;
         if (page?.id === chat.id && page.ownerId === chat.ownerId && page.projectId === chat.projectId && page.updatedAt === chat.updatedAt && (page.historyRevision ?? 0) === revision && page.messageWindow?.total === before) return page;
@@ -22668,6 +22671,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     renderedConversationId = "";
     renderedHistoryRevision = 0;
     threadOpening = false;
+    followsLatest = true;
     renderedMessages = /* @__PURE__ */ new Map();
     panelTriggers = {};
     resizeComposer;
@@ -22788,10 +22792,10 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       if (Resize) {
         let width = messages2.clientWidth, height = messages2.clientHeight;
-        let followsLatest = true;
         const onScroll = () => {
-          if (width === messages2.clientWidth && height === messages2.clientHeight)
-            followsLatest = messages2.scrollHeight - messages2.clientHeight - messages2.scrollTop <= 4;
+          if (!height || !width || width !== messages2.clientWidth || height !== messages2.clientHeight) return;
+          this.followsLatest = messages2.scrollHeight - messages2.clientHeight - messages2.scrollTop <= 4;
+          if (!this.followsLatest && this.transcript?.loading) this.threadOpening = false;
         };
         messages2.addEventListener("scroll", onScroll, { passive: true });
         const observer = new Resize(() => {
@@ -22800,7 +22804,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           height = messages2.clientHeight;
           const gutter = `${(messages2.offsetWidth - messages2.clientWidth) / 2}px`;
           if (messages2.style.getPropertyValue("--thread-scroll-inset") !== gutter) messages2.style.setProperty("--thread-scroll-inset", gutter);
-          if (resized && height && followsLatest) messages2.scrollTop = messages2.scrollHeight;
+          if (resized && height && this.threadOpening) this.scrollOpenedThread(messages2);
+          else if (resized && height && this.followsLatest) messages2.scrollTop = messages2.scrollHeight;
         });
         observer.observe(messages2);
         this.disposers.push(() => {
@@ -24868,8 +24873,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const loaded = data.conversations.find((chat) => chat.id === conversationId && chat.projectId === project2.id);
       if (loaded) {
         if (this.conversationId === loaded.id && !this.choosingHome) {
-          this.threadOpening = true;
           this.setView("control");
+          this.startTranscriptVisit(loaded);
+          this.renderMessages();
         } else this.selectConversation(loaded);
         return;
       }
@@ -24914,7 +24920,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       for (const key of ["provider", "route", "model"]) hash.delete(key);
       this.win.history.replaceState(this.win.history.state, "", "#" + hash);
     }
-    selectConversation(conversation) {
+    // An explicit selection starts a new visit even if the same chat is still
+    // selected. Keep cached pages for later clicks, separate from the visible range.
+    startTranscriptVisit(conversation, focusIndex) {
+      this.transcript = focusIndex === void 0 ? void 0 : new TranscriptView(conversation, focusIndex);
+      this.threadOpening = focusIndex === void 0;
+    }
+    selectConversation(conversation, focusIndex) {
       if (!this.data?.conversations.some((c2) => c2.id === conversation.id)) return;
       const fromStart = this.choosingHome;
       const changed = this.serverConversationMode() && this.conversationId !== conversation.id;
@@ -24947,7 +24959,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const location = this.serverConversationMode() ? { server: this.homeServerId } : { project: conversation.projectId };
         this.win.history.replaceState(this.win.history.state, "", "#" + new URLSearchParams({ view: "control", ...location, conversation: conversation.id }));
       }
-      this.threadOpening = true;
+      this.startTranscriptVisit(conversation, focusIndex);
       this.render();
       if (fromStart) this.q(this.readingSharedChat ? "#chat-options" : "#message-input").focus({ preventScroll: true });
     }
@@ -26427,8 +26439,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     }
     scrollOpenedThread(messages2) {
       if (!this.threadOpening || this.renderedConversationId !== this.conversationId || !messages2.clientHeight) return;
+      const chat = this.conversation;
+      if (!chat || chat.messageWindow?.before && !chat.messages.length) return;
+      this.followsLatest = true;
       messages2.scrollTop = messages2.scrollHeight;
-      this.threadOpening = false;
+      this.threadOpening = !!this.transcript?.loading;
+    }
+    followingLatest(messages2) {
+      const gap = messages2.scrollHeight - messages2.clientHeight - messages2.scrollTop;
+      return gap <= 4 || gap < 100 && (messages2.scrollTop > 4 || !messages2.querySelector(".history-more"));
     }
     outgoingScope() {
       return {
@@ -26449,12 +26468,15 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const turn = this.currentOutgoing();
       if (!turn || this.view !== "control") return;
       const log = this.q("#messages");
-      const follow = forceScroll || log.scrollHeight - log.scrollTop - log.clientHeight < 100;
+      const follow = forceScroll || this.followingLatest(log);
       const nodes = turn.elements(this.conversation, turn.run && this.liveAnswers.preview(turn.run));
       if (nodes.length) log.querySelector(":scope > .welcome")?.remove();
       if (forceScroll) for (const node of log.querySelectorAll(":scope > [data-outgoing]")) node.remove();
       for (const node of nodes) if (node.parentElement !== log) log.append(node);
-      if (follow) log.scrollTop = log.scrollHeight;
+      if (follow) {
+        this.followsLatest = true;
+        log.scrollTop = log.scrollHeight;
+      }
     }
     updateWorkStatus;
     renderMessages(reply, prepending = false) {
@@ -26464,11 +26486,13 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       const conversation = this.conversation, historyRevision = conversation?.historyRevision ?? 0;
       const changed = this.renderedConversationId !== this.conversationId || this.renderedHistoryRevision !== historyRevision;
       if (changed) {
-        this.threadOpening = !!conversation;
-        if (!conversation || !this.transcript?.matches(conversation)) this.transcript = void 0;
+        if (!conversation || !this.transcript?.matches(conversation)) {
+          this.transcript = void 0;
+          this.threadOpening = !!conversation;
+        }
       }
       const inspecting = messages2.querySelector("details.model-progress[open] :is(details.trace-tool[open],details.trace-event[open]):focus-within");
-      const scrollAtBottom = changed || this.threadOpening || !prepending && !inspecting && messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
+      const scrollAtBottom = changed || this.threadOpening || !prepending && !inspecting && this.followingLatest(messages2);
       this.renderedConversationId = this.conversationId;
       this.renderedHistoryRevision = historyRevision;
       const previousScrollTop = messages2.scrollTop;
@@ -26483,12 +26507,41 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         this.syncTranscript(messages2, conversation, changed);
       }
       if (this.threadOpening) this.scrollOpenedThread(messages2);
-      else if (scrollAtBottom) messages2.scrollTop = messages2.scrollHeight;
-      else if (anchor && anchorTop !== void 0) {
+      else if (scrollAtBottom) {
+        this.followsLatest = true;
+        messages2.scrollTop = messages2.scrollHeight;
+      } else if (anchor && anchorTop !== void 0) {
         const current2 = anchor.isConnected ? anchor : this.renderedMessages.get(anchor.dataset.messageId)?.element;
         if (current2) messages2.scrollTop += current2.getBoundingClientRect().top - anchorTop;
         else messages2.scrollTop = previousScrollTop;
       } else messages2.scrollTop = previousScrollTop;
+    }
+    earlierMessagesButton(messages2, view) {
+      const update = (button2, current2) => {
+        const count3 = Math.min(MESSAGE_PAGE_SIZE, current2.first);
+        const label3 = current2.loading ? this.t("Caricamento\u2026") : count3 === 1 ? this.t("Carica il messaggio precedente") : this.t`Carica i ${count3} messaggi precedenti`;
+        const caption = button2.querySelector("span");
+        if (caption.textContent !== label3) caption.textContent = label3;
+        button2.disabled = current2.loading;
+        button2.setAttribute("aria-busy", String(current2.loading));
+      };
+      let button = messages2.querySelector(":scope > button.history-more");
+      if (!button) {
+        button = this.button("", () => {
+          const chat = this.conversation, current2 = this.transcript;
+          if (!button?.isConnected || !chat || !current2?.matches(chat) || current2.loading || !current2.first) return;
+          this.threadOpening = false;
+          this.followsLatest = false;
+          current2.earlier();
+          const filling = this.fillTranscript(chat, current2);
+          if (current2.loading) update(button, current2);
+          return filling;
+        }, { className: "history-more", icon: "up" });
+        button.append(this.el("span"));
+        button.setAttribute("aria-controls", messages2.id);
+      }
+      update(button, view);
+      return button;
     }
     syncTranscript(messages2, conversation, changed) {
       const next = [];
@@ -26557,14 +26610,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         const view = this.transcript ??= new TranscriptView(conversation);
         const offset2 = conversation.messageWindow?.before ?? 0;
         if (offset2 > view.first && !view.loading) void this.fillTranscript(conversation, view);
-        if (offset2 || view.first) {
-          const label3 = conversation.messageWindow ? this.t("Carica messaggi precedenti") : this.t`Mostra ${Math.min(MESSAGE_PAGE_SIZE, view.first)} messaggi precedenti`;
-          next.push(this.button(label3, () => {
-            if (view.loading || this.transcript !== view) return;
-            view.earlier();
-            return this.fillTranscript(conversation, view);
-          }, { className: "history-more", disabled: view.loading }));
-        }
+        if (offset2 || view.first) next.push(this.earlierMessagesButton(messages2, view));
         const measuresByRun = /* @__PURE__ */ new Map();
         for (const message of conversation.messages)
           if (message.role === "assistant" && message.runId && message.metrics) measuresByRun.set(message.runId, message.metrics);
@@ -26820,7 +26866,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
         if (this.disposed || epoch !== this.identityEpoch || this.deliveryState !== state || this.conversationId !== conversation.id) return;
         const current2 = messages2.querySelector(".thread-deliveries");
         if (!current2) return;
-        const atBottom = messages2.scrollHeight - messages2.scrollTop - messages2.clientHeight < 100;
+        const atBottom = this.followingLatest(messages2);
         this.showThreadDeliveries(current2, state);
         if (atBottom) messages2.scrollTop = messages2.scrollHeight;
       });
@@ -30324,8 +30370,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       }
       const index = parent.messages.findIndex((message2) => message2.id === branch.messageId);
       if (index < 0) throw new Error(this.t("Il messaggio di origine non \xE8 pi\xF9 presente nella conversazione."));
-      this.transcript = new TranscriptView(parent, index);
-      this.selectConversation(parent);
+      this.selectConversation(parent, index);
       const message = this.renderedMessages.get(branch.messageId)?.element;
       if (message) {
         message.tabIndex = -1;

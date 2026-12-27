@@ -2660,6 +2660,9 @@ async function downloadBytes(response) {
   return data;
 }
 
+// src/shared/message-limits.ts
+var MESSAGE_PAGE_SIZE = 10;
+
 // src/shared/preview-query.ts
 function previewDigest(value2) {
   return typeof value2 === "string" && /^[a-f0-9]{64}$/u.test(value2);
@@ -2702,7 +2705,7 @@ function apiPath(raw) {
     }));
     const sourceHash = sourcePath && uniqueKeys && /^[a-f0-9]{64}$/i.test(params.get("hash") ?? "") && fields2.every((field) => field === "hash" || field === "historical" && params.get(field) === "true" || field === "revision" && /^\d{1,10}$/.test(params.get(field)));
     const chatIndex = url.pathname === "/api/bootstrap" && uniqueKeys && params.get("threads") === "index" && fields2.every((k) => k === "threads" || k === "limit" && /^\d{1,3}$/.test(params.get(k)) && Number(params.get(k)) >= 1 && Number(params.get(k)) <= 250 || k === "selected" && /^[a-zA-Z0-9_-]{1,200}$/.test(params.get(k)));
-    const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}$/.test(url.search);
+    const messagePage = /^\/api\/conversations\/[a-zA-Z0-9_-]+\/window$/.test(url.pathname) && /^\?before=\d{1,10}(?:&limit=[1-9]\d?)?$/.test(url.search) && (!params.has("limit") || Number(params.get("limit")) <= MESSAGE_PAGE_SIZE);
     const serverThreads = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/conversations$/.test(url.pathname);
     const gitPath = params.get("path");
     const gitInspection = /^\/api\/workbench\/servers\/(?:configured(?:%3[aA]|:))?[a-zA-Z0-9_-]+\/git$/.test(url.pathname) && uniqueKeys && fields2.length === 2 && /^\d{1,15}$/.test(params.get("version") ?? "") && gitPath?.startsWith("/") && gitPath.length <= 4096 && !/[\\\x00-\x1f\x7f]/.test(gitPath) && !gitPath.split("/").includes("..");

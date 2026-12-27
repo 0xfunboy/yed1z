@@ -1,4 +1,12 @@
-# YED1Z Control Room 1.0.0-rc.12 team handoff
+# YED1Z Control Room 1.0.0-rc.13 team handoff
+
+## Chat history and opening position, 27 December 2026
+
+The [RC13 checks](release/evidence/yed1z-chat-history-2026-12-27/validation.json) cover source `dbc05b2a1216` and runtime `c1fb27bcb894`. Opening a conversation starts at the newest message and displays up to ten messages. Reselecting the same conversation starts a new visit even if earlier pages are cached.
+
+Scroll to the top and choose **Load 10 earlier messages**. The button shows the remaining page size and disappears at the start of the chat. Earlier messages appear above the current reading position. A split page requests only the missing rows. Live updates preserve the open history. A link to a branch origin still selects the referenced message.
+
+RC13 retains the RC12 SSH runner, generation and journals.
 
 ## Web search and Explorer uploads, 27 December 2026
 

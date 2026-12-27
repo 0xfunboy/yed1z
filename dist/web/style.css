@@ -2747,15 +2747,33 @@ textarea,
   border: 1px solid var(--line);
   padding: 3px 6px;
 }
-.history-more {
-  display: block;
+.messages > .history-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  max-inline-size: 100%;
+  min-block-size: 40px;
+  margin: 0 auto 16px;
+  padding: 8px 14px;
   border: 1px solid var(--line);
+  border-radius: 6px;
   background: var(--raised);
-  padding: 9px 14px;
-  color: var(--muted);
-  font: 10px var(--mono);
-  margin: 12px auto;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
 }
+.messages > .history-more .icon { flex: 0 0 16px; height: 16px; }
+.messages > .history-more:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--room-selection);
+}
+.messages > .history-more:disabled { color: var(--muted); cursor: progress; }
 .welcome {
   padding: 30px 0 15px;
   max-width: 710px;

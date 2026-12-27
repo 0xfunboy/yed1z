@@ -38,7 +38,7 @@
     {
       "name": "cli.mjs",
       "bytes": 952664,
-      "sha256": "ffa49c9cdb1d2ee23e3ca9ecd1c40d7e7b7e069845ad2067bca09c5f6afbffc1"
+      "sha256": "1235bb826226b2a0dc606664e387fa5a50a88c4560a452615f2215b2ce05635f"
     },
     {
       "name": "native-http/legacy_entry.py",
@@ -62,8 +62,8 @@
     },
     {
       "name": "server.mjs",
-      "bytes": 3269976,
-      "sha256": "beb8b48dc187830653a14df29a6072182fc8230de9e98c2cd9df58c284ab364e"
+      "bytes": 3270525,
+      "sha256": "4488d54156dca6d31e6ed03beda977685f5c285e302b4d0c0f603d366298c0bb"
     },
     {
       "name": "typescript-libs/LICENSE.txt",
@@ -88,7 +88,7 @@
     {
       "name": "update-native-runtimes.mjs",
       "bytes": 31081,
-      "sha256": "604300b7d9f0d172fa95747b3741e5642e7134f226b4b9e6a81dc75a34055261"
+      "sha256": "58480ab07e845aaee022e7f91f6e956426b4eb3cd4fae9fc1e392622ce78a0ce"
     },
     {
       "name": "vscode-local-models.json",
@@ -97,8 +97,8 @@
     },
     {
       "name": "web/app.js",
-      "bytes": 2239262,
-      "sha256": "562744190a2bfbdd7fe7538d41cde68cc607acaaacccbbcf30fc41dd6ee94004"
+      "bytes": 2241617,
+      "sha256": "e6d0c2de2b7d7a4e61cbaac190044ea099e67c727f03568307884c8fec5ecf8c"
     },
     {
       "name": "web/cockpit.css",
@@ -198,7 +198,7 @@
     {
       "name": "web/index.html",
       "bytes": 707,
-      "sha256": "7f737c13e1cb8e4b1ce4454be92af4a33fa226d14f48265b3e111e858622eeb5"
+      "sha256": "ea9cca1546d399425169d523d80f122dca7b85a734200637dd04161ef12babdf"
     },
     {
       "name": "web/logo.png",
@@ -207,12 +207,12 @@
     },
     {
       "name": "web/style.css",
-      "bytes": 382611,
-      "sha256": "909b5c833e6103e9a643e03fe6c073cf895064ee0489b16c7dd23f75f7809c41"
+      "bytes": 383139,
+      "sha256": "77673e0377295a6219652c1302602d58f1171cfb4016534288a1e23fd9b280d4"
     }
   ],
-  "artifactDigest": "6b1e2f38c4f86a7b9e901d0091b51d37ab9d646207f6d2a7220b103528422a1c",
-  "version": "1.0.0-rc.12",
+  "artifactDigest": "c1fb27bcb894a3b07e19b6d47b4984eba90144fa1d224fc5b41df49599d14c50",
+  "version": "1.0.0-rc.13",
   "node": "v24.18.0",
   "language": "TypeScript",
   "entrypoints": [

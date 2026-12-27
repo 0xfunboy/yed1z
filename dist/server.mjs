@@ -2787,13 +2787,14 @@ function conversationPage(store, user, options = {}) {
     nextCursor: hasMore && last ? Buffer.from(JSON.stringify([...scope3, String(last.created), String(last.id)])).toString("base64url") : null
   };
 }
-function messagePage(store, user, id2, cursor) {
+function messagePage(store, user, id2, cursor, limit = MESSAGE_PAGE_SIZE) {
   if (cursor !== null) assert(/^\d{1,10}$/.test(cursor), 400, "CURSOR", "Cursore dei messaggi non valido.");
+  assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= MESSAGE_PAGE_SIZE, 400, "CHAT_LIMIT", "Dimensione della pagina non valida.");
   const row = store.db.prepare("SELECT " + summary + " " + visible + " AND c.id=?").get(...args(store, user), id2);
   assert(row, 404, "NOT_FOUND", "Conversazione non disponibile.");
   const chat = metadata(row, user), total = chat.messageWindow.total;
   const end = cursor === null ? total : Math.min(Number(cursor), total);
-  const start3 = Math.max(0, end - MESSAGE_PAGE_SIZE);
+  const start3 = Math.max(0, end - limit);
   const query = store.db.prepare(`SELECT m.value AS message FROM entities c, json_each(c.data,'$.messages') m
         WHERE c.id=? AND m.key>=? AND m.key<? ORDER BY m.key DESC`);
   let bytes = 0;
@@ -19281,7 +19282,7 @@ function codexIncludedUsage(accountRead, limits3, extraCreditsAuthorized = false
 // package.json
 var package_default = {
   name: "yed1z-command",
-  version: "1.0.0-rc.12",
+  version: "1.0.0-rc.13",
   private: true,
   type: "module",
   description: "Distributed agent control room: one coordinator, many inference and execution nodes",
@@ -60387,7 +60388,11 @@ var Application = class {
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "window" && method === "GET") {
-      json(res, 200, personalConversationModel(this.catalog, messagePage(this.store, user, key3, url2.searchParams.get("before")), this.catalog.models(user)));
+      const [limit, duplicate] = url2.searchParams.getAll("limit");
+      assert(duplicate === void 0 && (limit === void 0 || /^[1-9]\d?$/.test(limit)), 400, "CHAT_LIMIT", "Dimensione della pagina non valida.");
+      assert(url2.searchParams.getAll("before").length <= 1, 400, "CURSOR", "Cursore dei messaggi non valido.");
+      const page = messagePage(this.store, user, key3, url2.searchParams.get("before"), limit === void 0 ? void 0 : Number(limit));
+      json(res, 200, personalConversationModel(this.catalog, page, this.catalog.models(user)));
       return;
     }
     if (segments[1] === "conversations" && segments.length === 4 && segments[3] === "diff-selection" && method === "POST") {

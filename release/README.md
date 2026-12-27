@@ -1,4 +1,4 @@
-# YED1Z RC12 release verification
+# YED1Z RC13 release verification
 
 This release preserves the `0xfunboy/yed1z` monorepo and its `main` history. It integrates the supplied RC6 package and the fixes identified in the [live audit](../docs/AUDIT-RC6-TEAM.md). The [team handoff](../HANDOFF.md) records the deployment history. The [continuity log](../docs/CONTINUITA-QWEN-2026-12-04.md) covers the December checks of the Strix bridge.
 
@@ -19,6 +19,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 
 | Verification record | Scope |
 |---|---|
+| [Chat history and opening position](evidence/yed1z-chat-history-2026-12-27/validation.json) | Initial position, explicit paging, reading anchors and bounded history requests in the browser and VS Code. |
 | [RC12 extension delivery](evidence/yed1z-search-uploads-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
 | [Web search and Explorer uploads](evidence/yed1z-search-uploads-2026-12-27/validation.json) | Search panels, citation spacing, drop destinations and upload feedback in the browser and VS Code. |
 | [RC11 extension delivery](evidence/yed1z-progress-2026-12-27/extension-rollout.json) | Five VS Code Server registrations, rollback copies and gateway checks. |
@@ -246,7 +247,7 @@ The VS Code updater reads the public manifest from `main`. Set `artifactPublicat
 | `release/SHA256SUMS` | Hash dei file distribuiti, esclusa la lista stessa. |
 | `dist/build.json` | Digest degli entrypoint e degli asset runtime. |
 | `dist/` | Coordinator, CLI, runner, bridge, dashboard e Control Room Web. |
-| [YED1Z for VS Code](../artifacts/yed1z-1.0.0-rc.12.vsix) | Installable extension, ID `funboy.haloforge`. |
+| [YED1Z for VS Code](../artifacts/yed1z-1.0.0-rc.13.vsix) | Installable extension, ID `funboy.haloforge`. |
 | `release/source.bundle` nello ZIP del 2 dicembre | Storia completa di `main` fino alla revisione `07df2e2`. Il commit corrente è su `main`. |
 | `release/changes-from-rc5.patch` nello ZIP del 2 dicembre | Diff binario della revisione `07df2e2` rispetto a `b479a3c`. |
 | `release/evidence/search-and-alignment-2026-12-07/` | Ricerca Qwen4, allineamenti Web e VS Code, continuità dell’API Qwen per Copilot. |
