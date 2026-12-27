@@ -23,7 +23,7 @@ for (const native of [false,true]) test('initial model choice explains selection
     assert.equal(steps().childElementCount,2);
     assert.equal(steps().querySelectorAll('.progress-explanation + .trace-event').length,2);
     assert.equal(intro().nextElementSibling,details());
-    assert.equal(intro().getAttribute('aria-label'),'Descrizione dell’azione di YED1Z');
+    assert.equal(intro().getAttribute('aria-label'),'Evento del turno');
     assert.equal(intro().textContent,'«Atlas» è il modello scelto per questa chat.');
     assert.equal(details().open,false);
     assert.equal(details().querySelector('.pill')?.textContent,'Completato');
@@ -37,7 +37,7 @@ for (const native of [false,true]) test('initial model choice explains selection
     assert.equal(intro().textContent,'YED1Z ha selezionato automaticamente «Atlas» per questa attività di sviluppo.');
     setLanguage('en'); await flush();
     assert.equal(intro().textContent,'YED1Z automatically selected “Atlas” for this coding task.');
-    assert.equal(intro().getAttribute('aria-label'),'Action described by YED1Z');
+    assert.equal(intro().getAttribute('aria-label'),'Turn event');
     choice.reason = 'Modello scelto per la conversazione.';
     await app.refresh();
     assert.equal(intro().textContent,'“Atlas” is the model selected for this chat.');

@@ -2,6 +2,7 @@ import { operationMatcher, type OperationSummary } from './operation-summary.ts'
 import { transferSample } from './work-status.ts';
 import { eventExplanation, taskEvent, taskEvents } from './task-step.ts';
 import { stepReference } from './activity-filter.ts';
+import { appendField } from './section-heading.ts';
 import type { Attempt } from './attempts.ts';
 import type { StepMedia } from './media.ts';
 import { actionPreview, fileChangesWarning, terminalRow, toolNames } from './action-preview.ts';
@@ -53,7 +54,7 @@ function outcome(progress:Progress,en:boolean) {
         return en?'Action required':'Intervento richiesto';
     if (run?.delivery?.status==='partial') return en?'Partial delivery':'Consegna parziale';
     if (run?.status==='failed' || task?.status==='failed' || messageStatus==='error') return en?'Incomplete reply':'Risposta incompleta';
-    if (observation==='warning') return en?'Ended with warnings':'Concluso con avvisi';
+    if (observation==='warning') return en?'Review the activity summary':'Controlla il riepilogo delle attività';
     if (run?.status==='queued' || task?.status==='queued') return en?'Queued':'In coda';
     if (messageStatus==='complete' || task?.status==='succeeded' || run?.status==='succeeded') return en?'Completed':'Completato';
     return en?'Recorded steps':'Passaggi registrati';
@@ -105,13 +106,14 @@ function stepList(ui: Controls, progress: Progress) {
         : run.mode !== 'mission' || !run.tasks.some(task => task.id === op.taskId)) ?? [];
     const match = operationMatcher(operations);
     const linkedOperations = new Set<RunOperation>();
-    const item = (source:'public'|'update'|'explanation', content:Node[]) => {
+    const item = (source:'public'|'update'|'explanation'|'event', content:Node[]) => {
         const group = ui.el('li','progress-item');
         group.value = list.childElementCount + 1;
         group.dataset.step = String(group.value);
         list.append(group);
-        const step = ui.el('div','progress-step progress-' + source);
-        step.title = source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
+        const step = ui.el('div','progress-step progress-' + (source === 'event' ? 'explanation' : source));
+        step.title = source === 'event' ? (en ? 'Turn event' : 'Evento del turno')
+            : source === 'explanation' ? (en ? 'Action described by YED1Z' : 'Descrizione dell’azione di YED1Z')
             : (en ? 'Model update' : 'Aggiornamento del modello');
         step.setAttribute('role','group');
         step.setAttribute('aria-label',step.title);
@@ -140,7 +142,7 @@ function stepList(ui: Controls, progress: Progress) {
     function insertEvents(before: number) {
         while (cursor < events.length && events[cursor]!.afterActions <= before) {
             const event = events[cursor++]!;
-            const group = item('explanation',[ui.el('p','',eventExplanation(event,en,live))]);
+            const group = item('event',[ui.el('p','',eventExplanation(event,en,live))]);
             taskEvent(ui,group,event,progress.taskId,live);
             if (event.kind === 'recover') recovery.set(event.id,group);
         }
@@ -225,22 +227,38 @@ function stepList(ui: Controls, progress: Progress) {
         const target = index !== undefined ? groups.get(index) : live && attempt.retryEvent && recovery.get(attempt.retryEvent);
         if (target) group.append(stepReference(ui,target,recovered,attempt.retrying));
     }
-    return {list, actions:calls.length + additional};
+    return {list, actions:calls.length + additional, events:events.length};
 }
 
 export function modelActivity(ui: Controls, progress: Progress): HTMLElement | undefined {
     const {summary, liveStatus, taskLabel} = progress;
     const en = ui.document.documentElement.lang === 'en';
-    const {list, actions} = stepList(ui,progress);
+    const {list, actions, events} = stepList(ui,progress);
     const count = list.childElementCount;
     if (!count && !liveStatus) return;
     const title = en ? 'Steps' : 'Passaggi';
     const row = ui.el('span','model-progress-heading');
-    const label = ui.el('span','model-progress-title', taskLabel ? title + ' · ' + taskLabel : title);
-    if (count) label.append(' ', ui.el('span','progress-count',String(count)));
-    if (actions && count !== actions) {
+    const label = ui.el('span','model-progress-title',title);
+    if (taskLabel) appendField(label,ui.el('span','model-progress-task',taskLabel));
+    if (count) appendField(label,ui.el('span','progress-count',String(count)));
+    if (actions) {
         const unit = en ? (actions === 1 ? 'action' : 'actions') : (actions === 1 ? 'azione' : 'azioni');
-        label.append(ui.el('span','progress-count','· ' + actions + ' ' + unit));
+        appendField(label,ui.el('span','progress-count',actions + ' ' + unit));
+    }
+    // Only standalone model notes add a step. Commentary attached to a call
+    // already shares its numbered action row.
+    const updates = count - actions;
+    const notes = updates - events;
+    const breakdown: string[] = [];
+    if (updates) {
+        const unit = en ? (updates === 1 ? 'update' : 'updates') : (updates === 1 ? 'aggiornamento' : 'aggiornamenti');
+        const field = ui.el('span','progress-count',updates + ' ' + unit);
+        if (notes) breakdown.push(en ? `${notes} model ${notes === 1 ? 'note' : 'notes'}`
+            : `${notes} ${notes === 1 ? 'nota' : 'note'} del modello`);
+        if (events) breakdown.push(en ? `${events} turn ${events === 1 ? 'event' : 'events'}`
+            : `${events} ${events === 1 ? 'evento' : 'eventi'} del turno`);
+        field.title = breakdown.join(', ');
+        appendField(label,field);
     }
     row.append(label);
     if (liveStatus) {
@@ -288,6 +306,7 @@ export function modelActivity(ui: Controls, progress: Progress): HTMLElement | u
     const panel = ui.el('details', 'turn-trace model-progress');
     panel.dataset.traceKey = hasPublicProgress(summary) ? 'summary-' : 'processing';
     const heading = ui.el('summary');
+    if (updates) heading.setAttribute('aria-description',breakdown.join(', '));
     heading.append(row);
     list.setAttribute('aria-label',en ? 'Updates and actions' : 'Aggiornamenti e azioni');
     panel.append(heading,list);

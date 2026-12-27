@@ -2,13 +2,15 @@
 
 Installa il VSIX, apri **YED1Z** e scegli **Accedi a yed1z.ai**. Anche in Remote SSH l’indirizzo è già impostato. VS Code ti chiede la chiave personale del portale solo quando manca o non è più valida. Puoi usare anche il comando **YED1Z: Collega il gateway**.
 
-## Chat and file management in 1.0.0-rc.13
+## Chat and file management in 1.0.0-rc.14
 
 Opening or reselecting a chat starts at its newest message with up to ten messages visible. Scroll to the top and select **Load 10 earlier messages** to read more. The button shows the remaining count when fewer than ten are left and disappears at the start of the conversation. Loading earlier messages keeps your current text in place.
 
-In **Steps**, a single title stays on its own line. Consecutive titles appear as compact bullets in their original position. Related sentences flow together. Expand a tool to inspect its receipt, or collapse the entire timeline.
+**Steps** shows the total number of rows, the action count and any standalone updates. Updates include model notes and turn events such as waiting for a model. A note attached to an action shares its row. A single title stays on its own line. Consecutive titles appear as compact bullets in their original position. Related sentences flow together. Expand a tool to inspect its receipt, or collapse the entire timeline.
 
-Open a search panel to read its query, provider summary and sources. When a turn contains several recorded searches, each has its own numbered panel. Opening a page updates the corresponding search. Inline citations stay separated from nearby words.
+The **Activity** panel sits below the evidence and above the reply. A green check shows how many actions succeeded. Select the amber failed-attempt count to inspect those rows. A completed turn can include failed attempts. The panel identifies uncertain outcomes and missing receipts separately.
+
+Each search heading shows the source count and provider. Expand it to read the query, provider summary and sources. When a turn contains several recorded searches, each has its own numbered panel. Opening a page updates the corresponding search. Inline citations stay separated from nearby words.
 
 In YED1Z Explorer, drop files onto a folder to upload there. Dropping onto a file in the tree targets its containing folder. Check the highlighted destination before releasing. The upload bar shows the file being read and the wait for write confirmation. For a batch, check the number of confirmed files before retrying any missing items.
 

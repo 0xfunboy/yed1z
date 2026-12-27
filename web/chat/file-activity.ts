@@ -1,3 +1,4 @@
+import { appendField } from './section-heading.ts';
 import { fileReference, fileLink } from './file-links.ts';
 import type { Evidence, Run, RunOperation } from '../../src/contracts.ts';
 import { previewMime } from '../../src/shared/preview-media.ts';
@@ -59,7 +60,7 @@ export function fileActivity(run: Run, evidence: readonly Evidence[], access: Tr
     panel.dataset.traceKey = 'files';
     pauseOnClose(panel);
     const heading = ui.el('summary', '', en ? 'Changed files' : 'File interessati');
-    if (paths.size) heading.append(ui.el('span', 'turn-file-count', `${paths.size}${truncated ? '+' : ''}`));
+    if (paths.size) appendField(heading, ui.el('span', 'turn-file-count', `${paths.size}${truncated ? '+' : ''}`));
     panel.append(heading);
     const labels: Record<FileKind, string> = en
         ? {created:'Created',modified:'Modified',deleted:'Deleted',candidate:'Git diff'}

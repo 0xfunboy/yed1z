@@ -12,8 +12,10 @@ export function collapseButton(ui: Controls, heading: HTMLElement): HTMLButtonEl
     heading.focus({preventScroll:true});
     heading.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }, {className:'turn-collapse',icon:'down'});
-  const title = (heading.querySelector('.model-progress-title') ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
-  if (title) button.setAttribute('aria-label', label + ' · ' + title);
+  const title = heading.querySelector('.web-source-title')?.textContent ||
+    (heading.querySelector('.model-progress-title') ?? heading).firstChild?.textContent?.trim() || heading.textContent?.trim();
+  const task = heading.querySelector('.model-progress-task')?.textContent;
+  if (title) button.setAttribute('aria-label', [label, title, task].filter(Boolean).join(' · '));
   return button;
 }
 

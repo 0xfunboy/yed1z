@@ -1978,7 +1978,7 @@ try {
                 const request = thread.locator('[data-message-id="qa-inline-request"]');
                 const reply = thread.locator(`[data-message-id="${replyId}"]`);
                 const body = reply.locator(':scope > .message-content.message-section');
-                const activity = reply.locator('.message-activity-panel.message-section');
+                const activity = reply.locator('.message-activity-panel.message-evidence');
                 await body.getByText('Ho modificato il file. La verifica del comando è fallita.').waitFor();
                 assert.equal(await request.locator('.message-author').innerText(),user.name);
                 assert.equal(await request.locator('.message-content.message-section').innerText(),'Aggiorna il file di prova.');
@@ -1990,7 +1990,9 @@ try {
                     const content = box('.message-body'), activity = box('.message-operation-summary');
                     const files = box('.turn-files'), sources = box('.message-web-sources');
                     return {
-                        activityAboveBody: !!content && !!activity && activity.getBoundingClientRect().bottom <= content.getBoundingClientRect().top+1,
+                        activityAboveBody: !!content && !!activity && activity.parentElement?.lastElementChild === activity &&
+                            activity.getBoundingClientRect().bottom <= content.getBoundingClientRect().top+1 && !!files &&
+                            files.getBoundingClientRect().bottom < activity.getBoundingClientRect().top,
                         differentSections: new Set([content,activity,files,sources]).size === 4 && !!files && !!sources,
                         noOverflow: element.scrollWidth <= element.clientWidth + 1,
                     };

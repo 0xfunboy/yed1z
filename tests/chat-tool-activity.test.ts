@@ -104,7 +104,10 @@ test('the chat shows observed tool state and sources without claiming private re
   assert.equal(dom.window.document.activeElement, tools().querySelector('summary'));
   const sources = reply().querySelector<HTMLDetailsElement>('.message-web-sources')!;
   assert.equal(sources.open, false);
-  assert.match(sources.textContent!, /Risultati della ricerca web · 1/);
+  assert.equal(sources.querySelector('summary .web-source-query'), null);
+  assert.equal(sources.querySelector('summary + .web-source-query-box .web-source-query')?.textContent,'city gardens');
+  assert.equal(sources.querySelector('summary .web-source-overview')?.textContent,'Risultati della ricerca web | 1 fonte | Brave');
+  assert.match(sources.textContent!, /Risultati della ricerca web \| 1 fonte \|/);
   assert.equal(sources.querySelector('summary .web-source-provider')?.textContent, 'Brave');
   assert.equal(sources.querySelector('.web-source-query')?.textContent, 'city gardens');
   assert.equal(sources.querySelector('a')?.hostname, 'garden.example');
@@ -135,7 +138,7 @@ test('native web search distinguishes a provider summary, cited pages and search
 
   answer.webResearch = {...research, provider:'Claude Code', sources:[{title:'Publisher',url:'https://publisher.example/',excerpt:'Quoted excerpt'}]};
   await app.refresh();
-  assert.match(panel().querySelector('summary')!.textContent!,/Web search results · 1/);
+  assert.match(panel().querySelector('summary')!.textContent!,/Web search results \| 1 source \| Claude Code/);
   assert.equal(panel().querySelector('ol .web-source-excerpt')?.textContent,'Quoted excerpt');
   assert.equal(panel().querySelectorAll('a').length,1);
   answer.webResearch = {...research, provider:'Antigravity', summary:undefined};
@@ -171,7 +174,7 @@ test('native and coordinator web results share formatted summaries and excerpts 
     assert.equal(report.querySelector('ul li strong')?.textContent,'Status');
     assert.equal(report.querySelector('pre code')?.textContent,'const id = 4663;');
     assert.equal(panel.querySelector('.web-source-excerpt strong')?.textContent,'section 2');
-    assert.match(panel.querySelector('summary')!.textContent!,/Risultati della ricerca web · 1/);
+    assert.match(panel.querySelector('summary')!.textContent!,/Risultati della ricerca web \| 1 fonte \|/);
     assert.equal(panel.querySelectorAll('ol > li').length,1);
     assert.equal(panel.querySelector('img,iframe,script,svg[onload],object'),null);
     const links = [...panel.querySelectorAll('a')];
@@ -224,6 +227,7 @@ test('mission workspace changes appear before the answer, persist across updates
   assert.equal(changes().querySelectorAll(':scope > details.turn-file-diff').length,19);
   assert.equal(changes().querySelector('details[open]'),null);
   assert.equal(changes().querySelector('.turn-file-count')?.textContent,'19');
+  assert.equal(changes().querySelector('summary')?.textContent,'File interessati | 19');
   assert.ok(changes().lastElementChild!.matches('button.turn-collapse'));
   assert.match(changes().lastElementChild!.previousElementSibling!.textContent!,/src\/file-17.tsCreato/);
   assert.match(file().textContent!,/src\/work.tsCreato/);
@@ -531,7 +535,7 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   const {root,app,setLanguage,flush} = await setup(t, api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
-  const panel = () => reply().querySelector<HTMLElement>('.message-evidence > .message-section.message-activity-panel')!;
+  const panel = () => reply().querySelector<HTMLElement>('.message-evidence.message-activity-panel')!;
   const request = root.querySelector<HTMLElement>('[data-message-id="m1"]')!;
   assert.equal(request.querySelector('.message-identity')?.lastElementChild?.textContent,'Richiesta');
   assert.ok(request.querySelector('.message-header-actions time'));
@@ -541,7 +545,7 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   assert.equal(summary().dataset.state,'empty');
   assert.match(summary().textContent!,/Nessuno strumento eseguito/);
   assert.equal(summary().closest('.message-activity-panel'),panel());
-  assert.equal(reply().querySelector('.message-body.message-content.message-section')!.previousElementSibling,panel().parentElement);
+  assert.equal(reply().querySelector('.message-body.message-content.message-section')!.previousElementSibling,panel());
   assert.equal(summary().querySelector('button'),null);
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/original/);
   assert.equal(reply().querySelectorAll('.turn-workspace').length,1);
@@ -552,7 +556,7 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   await app.refresh();
   assert.equal(summary().dataset.state,'warning');
   assert.match(summary().textContent!,/Turno non riuscito.*Nessuno strumento eseguito/);
-  assert.doesNotMatch(summary().textContent!,/con ricevuta/);
+  assert.doesNotMatch(summary().textContent!,/azione riuscita/);
   assert.equal(summary().closest('.message-activity-panel'),panel());
   assert.ok(panel().querySelector('.chat-failure'));
   run.status = 'succeeded'; answer.status = 'complete';
@@ -564,10 +568,16 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
     digest:'proof',startedAt:now,evidenceId:'same-proof'}];
   api.state.projects[0]!.workspace = 'changed-after-turn';
   await app.refresh();
-  assert.match(summary().textContent!,/1 azione con ricevuta/);
+  assert.match(summary().textContent!,/1 azione riuscita/);
   assert.doesNotMatch(summary().textContent!,/2 azioni/);
   assert.match(reply().querySelector('.turn-workspace')!.textContent!,/\/home\/operator\/original/);
   const details = actionSteps(panel());
+  assert.equal(details.nextElementSibling,summary());
+  assert.ok(details.matches('.message-section'));
+  assert.ok(summary().matches('.message-section'));
+  assert.equal(summary().parentElement,panel());
+  assert.equal(panel().lastElementChild,summary());
+  assert.ok(summary().querySelector('.activity-successes .icon[data-icon=check]'));
   assert.equal(summary().closest('.message-activity-panel'),panel());
   assert.equal(summary().querySelector('.operation-summary-details'),null);
   assert.equal(panel().querySelector('[data-trace-key="execution"]'),null);
@@ -589,7 +599,7 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   run.status = 'failed'; answer.status = 'error';
   await app.refresh();
   assert.equal(summary().dataset.state,'warning');
-  assert.match(summary().textContent!,/Turno non riuscito.*1 azione con ricevuta/);
+  assert.match(summary().textContent!,/Turno non riuscito.*1 azione riuscita/);
   assert.doesNotMatch(summary().textContent!,/Nessuno strumento/);
   assert.equal(summary().closest('.message-activity-panel'),panel());
   assert.equal(reply().querySelectorAll('.message-activity-panel').length,1);
@@ -606,7 +616,7 @@ for (const native of [false, true]) test(`workspace replies separate prose from 
   await app.refresh();
   assert.equal(summary().dataset.state,'uncertain');
   assert.match(summary().textContent!,/Esito incerto.*Turno non riuscito.*Proposta rifiutata/);
-  assert.doesNotMatch(summary().textContent!,/Nessuno strumento|con ricevuta/);
+  assert.doesNotMatch(summary().textContent!,/Nessuno strumento|azione riuscita/);
   setLanguage('en');
   assert.match(summary().textContent!,/Uncertain outcome.*Proposal denied/);
 });
@@ -625,7 +635,7 @@ test('activity summary distinguishes pending approval, rejected arguments and un
   const {root,app} = await setup(t,api);
   const summary = () => root.querySelector<HTMLElement>('[data-message-id="m2"] .message-operation-summary')!;
   assert.match(summary().textContent!,/In attesa di approvazione/);
-  assert.doesNotMatch(summary().textContent!,/Nessuno strumento|con ricevuta|Azione in corso/);
+  assert.doesNotMatch(summary().textContent!,/Nessuno strumento|azione riuscita|Azione in corso/);
   const decision = root.querySelector<HTMLElement>('#inline-approvals [data-approval-id="turn-approval"]')!;
   assert.equal(decision.closest('.message-evidence'),null);
   assert.deepEqual([...decision.querySelectorAll('button:not(:disabled)')].map(button=>button.textContent?.trim()),['Nega','Approva']);
@@ -637,7 +647,7 @@ test('activity summary distinguishes pending approval, rejected arguments and un
     output:'Invalid arguments',createdAt:now,details:{actionRejected:true}});
   await app.refresh();
   assert.match(summary().textContent!,/Chiamata rifiutata/);
-  assert.doesNotMatch(summary().textContent!,/con ricevuta|Nessuno strumento/);
+  assert.doesNotMatch(summary().textContent!,/azione riuscita|Nessuno strumento/);
   api.state.runs = []; api.state.evidence = [];
   answer.status = 'complete';
   await app.refresh();
@@ -658,7 +668,7 @@ test('operational summary counts prefetched research once and excludes a stale s
   const {root,app} = await setup(t,api);
   const reply = () => root.querySelector<HTMLElement>('[data-message-id="m2"]')!;
   const summary = () => reply().querySelector<HTMLElement>('.message-operation-summary')!;
-  assert.match(summary().textContent!,/1 azione con ricevuta/);
+  assert.match(summary().textContent!,/1 azione riuscita/);
   assert.equal(summary().querySelector('.operation-summary-details'),null);
   const sources = reply().querySelector<HTMLDetailsElement>('.message-web-sources')!;
   const section = sources.closest('.message-section');
@@ -668,13 +678,13 @@ test('operational summary counts prefetched research once and excludes a stale s
   assert.equal(sources.open,true);
   run.tasks[0]!.actions = [{title:'search_web',kind:'tool',status:'succeeded',evidenceId:'search-receipt'}];
   await app.refresh();
-  assert.match(summary().textContent!,/1 azione con ricevuta/);
+  assert.match(summary().textContent!,/1 azione riuscita/);
   assert.doesNotMatch(summary().textContent!,/2 azioni/);
   run.tasks[0]!.actions = []; run.webQuery = 'another release';
   run.status = 'executing'; run.phase = 'Ricerca sul web'; message.status = 'streaming';
   await app.refresh();
   assert.match(summary().textContent!,/Azione in corso/);
-  assert.doesNotMatch(summary().textContent!,/con ricevuta|Nessuno strumento/);
+  assert.doesNotMatch(summary().textContent!,/azione riuscita|Nessuno strumento/);
   run.tasks[0]!.actions = [{title:'search_web',kind:'tool',status:'cancelled'}];
   run.status = 'cancelled'; message.status = 'cancelled';
   await app.refresh();
@@ -756,7 +766,7 @@ test('completed turns filter failed attempts without renumbering or losing recei
   const steps = () => actionSteps(root);
   const visible = () => [...steps().querySelectorAll<HTMLLIElement>('.progress-item:not([hidden])')];
   assert.equal(section().dataset.tone,'warning');
-  assert.match(section().textContent!,/Turno completato con avvisi.*106 azioni riuscite.*15 tentativi falliti/);
+  assert.match(section().textContent!,/Turno completato.*106 azioni riuscite.*15 tentativi falliti/);
   assert.equal(steps().open,false);
   filter().click();
   assert.equal(steps().open,true);
@@ -781,7 +791,7 @@ test('completed turns filter failed attempts without renumbering or losing recei
   answer.actions=task.actions;
   api.state.runs=[];
   await app.refresh();
-  assert.match(section().textContent!,/Turno completato con avvisi.*106 azioni riuscite.*15 tentativi falliti/);
+  assert.match(section().textContent!,/Turno completato.*106 azioni riuscite.*15 tentativi falliti/);
   assert.equal(steps().open,false);
 });
 
@@ -827,7 +837,7 @@ test('only verified repeats recover a failed step and a later edit remains disti
   Object.assign(answer,{status:'complete',text:'Completato.'});
   await app.refresh();
   assert.equal(heading().dataset.tone,'success');
-  assert.match(heading().textContent!,/Turno completato.*1 tentativo fallito · 1 recuperato/);
+  assert.match(heading().textContent!,/Turno completato.*1 tentativo fallito \| 1 recuperato/);
   assert.equal(reference().textContent?.trim(),'Recuperato al passaggio 2');
   assert.equal(root.querySelector('[data-step="1"] .pill')?.textContent,'Recuperato');
   assert.equal(actionSteps(root).open,false);
@@ -873,9 +883,9 @@ test('download summary distinguishes verified receipts and expired proposals fro
     ...(status==='succeeded' && {evidenceId:'receipt'+i}),
   }));
   const it=operationSummary(msg,run,[],false,actions);
-  assert.match(it.text,/Download completati 2\/5 · 2 approvazioni scadute/u);
+  assert.match(it.text,/Download completati 2\/5 \| 2 approvazioni scadute/u);
   const en=operationSummary(msg,run,[],true,actions);
-  assert.match(en.text,/2\/5 downloads completed · 2 approvals expired/u);
+  assert.match(en.text,/2\/5 downloads completed \| 2 approvals expired/u);
   delete actions[1]!.evidenceId;
   assert.match(operationSummary(msg,run,[],false,actions).text,/Download completati 1\/5/u);
 });

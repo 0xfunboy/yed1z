@@ -4,6 +4,7 @@ import { deliveryLabel } from './work-status.ts';
 import { legacyConclusion } from './legacy-updates.ts';
 import type { StepMedia } from './media.ts';
 import { messageImages } from './image-preview.ts';
+import { appendField } from './section-heading.ts';
 import { fileActivity } from './file-activity.ts';
 import { searchGroups } from './search-groups.ts';
 import { failureFilter } from './activity-filter.ts';
@@ -209,8 +210,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     header.append(route);
   }
   article.append(header);
-  const evidencePanel = ui.el('div', 'message-evidence');
-  const activity = ui.el('section', 'message-section message-activity-panel');
+  const activity = ui.el('section', 'message-evidence message-activity-panel');
   const activityLabel = english ? 'Activity' : 'Attività';
   activity.setAttribute('aria-label', activityLabel);
   const observed = assistant && !service && !revoked && (ui.workspaceConversation || recorded?.length && ui.run?.mode !== 'mission')
@@ -273,6 +273,7 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     for (const item of unlinked) panel.append(item.render());
     activity.append(panel);
   }
+  const hasSteps = activity.childElementCount > 0;
   if (assistant) {
     const observed = message.webResearch;
     const requestedQuery = ui.run?.webQuery;
@@ -281,64 +282,13 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
     if (!revoked && !(hadLegacyToolBlocks && !research?.query) &&
         (ui.run?.mode !== 'mission' || !ui.run.webResearch || research?.query !== ui.run.webResearch.query)) {
       const groups = searchGroups(research, currentRun?.mode === 'chat' ? currentRun : undefined, ui.evidence);
-      for (const panel of webSourceDetails(groups, ui)) {
-        panel.classList.add('message-section');
-        evidencePanel.append(panel);
-      }
+      activity.append(...webSourceDetails(groups, ui));
     }
     if (!revoked && ui.run?.mode === 'chat' && ui.readEvidence && !ui.previousAttempt) {
       const access = {links:ui.links,previewFile:ui.previewFile,readEvidence:ui.readEvidence, openArtifact:ui.openArtifact,askAboutDiff:ui.askAboutDiff,targetName:ui.targetName};
       const files = fileActivity(ui.run, ui.evidence ?? [], access, ui);
-      if (files) {
-        files.classList.add('message-section');
-        evidencePanel.append(files);
-      }
+      if (files) activity.append(files);
     }
-  }
-  if (observed || ui.loadActivity || activity.childElementCount || failed || message.status === 'error' || message.status === 'cancelled') {
-    const heading = ui.el('div', 'message-operation-summary');
-    if (observed) heading.dataset.state = observed.state;
-    if (observed?.tone) heading.dataset.tone = observed.tone;
-    const description = ui.el('div', 'operation-summary-copy record-fields');
-    description.append(ui.el('strong', 'operation-summary-label', activityLabel));
-    if (observed && !(progress && live && !observed.hasActivity)) {
-      const status = ui.el('span', 'operation-summary-status', observed.text);
-      status.setAttribute('role', 'status');
-      description.append(status);
-    }
-    if (message.status === 'error' || message.status === 'cancelled') {
-      description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
-    }
-    const delivery = currentRun && !revoked ? deliveryLabel(currentRun,english) : undefined;
-    if (delivery) {
-      description.append(ui.el('strong','work-verdict',delivery));
-      if (currentRun?.delivery?.status==='partial' || currentRun?.delivery?.status==='blocked') heading.dataset.tone='warning';
-    }
-    heading.append(description);
-    if ((live || delivery) && currentRun && !revoked && ui.workStatus)
-      heading.append(ui.button(english ? 'Status' : 'Stato',()=>ui.workStatus!(currentRun),
-        {className:'message-footer-action operation-summary-details work-status',icon:'activity'}));
-    if (observed?.attempts.size && progress?.matches('details')) {
-      heading.append(failureFilter(ui,progress as HTMLDetailsElement,observed));
-    }
-    const run = ui.run;
-    if (ui.loadActivity) {
-      heading.append(ui.button(english ? 'Load activity' : 'Carica attività', ui.loadActivity,
-        { className: 'message-footer-action operation-summary-details load-turn-activity', icon: 'activity' }));
-    } else if (observed?.hasActivity && run && !activity.querySelector('.message-tool-activity') && !evidencePanel.childElementCount) {
-      heading.append(ui.button(english ? 'Details' : 'Dettagli', () => ui.openRun(run),
-        { className: 'message-footer-action operation-summary-details', icon: 'activity' }));
-    }
-    // Keep a single disclosure above the answer after a successful turn.
-    // Recovery actions, approvals and warnings must always remain visible.
-    if (message.status === 'complete' && progress?.matches('details') && !heading.querySelector('button') &&
-        (!observed || observed.state === 'recorded' || observed.state === 'empty') && !failed) {
-      if (observed?.tone === 'success') {
-        progress.querySelector('.model-progress-heading')?.append(ui.el('span','model-progress-complete',english ? 'Completed' : 'Completato'));
-      }
-      if (observed) progress.querySelector('summary')!.after(heading);
-    } else activity.prepend(heading);
-    evidencePanel.prepend(activity);
   }
   if (failed) {
     const capacity = ui.run?.errorCode === 'MODEL_CAPACITY' || /model is currently experiencing high demand/i.test(ui.run?.error ?? '');
@@ -422,12 +372,55 @@ export function renderMessage(message: ChatMessage, ui: MessageViewContext): HTM
       const body = ui.el('div', 'partial-answer-text');
       body.append(spaceWebLinks(renderMarkdown(ui.document, fragment.text, undefined, ui.links)));
       partial.append(ui.el('summary', '', title + ' · ' + ui.time(fragment.at)), body);
-      evidencePanel.append(partial);
+      activity.append(partial);
     }
   }
-  if (evidencePanel.childElementCount) {
-    addTurnCollapse(ui, activity, evidencePanel);
-    article.append(evidencePanel);
+  if (observed || ui.loadActivity || hasSteps || failed || message.status === 'error' || message.status === 'cancelled') {
+    const heading = ui.el('div', 'message-operation-summary');
+    if (observed) heading.dataset.state = observed.state;
+    if (observed?.tone) heading.dataset.tone = observed.tone;
+    const description = ui.el('div', 'operation-summary-copy record-fields');
+    description.append(ui.el('strong', 'operation-summary-label', activityLabel));
+    if (observed?.text && !(progress && live && !observed.hasActivity)) {
+      const status = ui.el('span', 'operation-summary-status', observed.text);
+      status.setAttribute('role', 'status');
+      description.append(status);
+    }
+    if (message.status === 'error' || message.status === 'cancelled') {
+      description.append(ui.pill(message.status, message.status === 'error' ? ui.t('Risposta incompleta') : ui.t('Risposta interrotta')));
+    }
+    const delivery = currentRun && !revoked ? deliveryLabel(currentRun,english) : undefined;
+    if (delivery) {
+      description.append(ui.el('strong','work-verdict',delivery));
+      if (currentRun?.delivery?.status==='partial' || currentRun?.delivery?.status==='blocked') heading.dataset.tone='warning';
+    }
+    heading.append(description);
+    if ((live || delivery) && currentRun && !revoked && ui.workStatus)
+      heading.append(ui.button(english ? 'Status' : 'Stato',()=>ui.workStatus!(currentRun),
+        {className:'message-footer-action operation-summary-details work-status',icon:'activity'}));
+    if (observed?.successLabel) {
+      const success = ui.el('span', 'activity-successes');
+      success.append(ui.icon('check'), ui.el('span', '', observed.successLabel));
+      heading.append(success);
+    }
+    if (observed?.attempts.size && progress?.matches('details')) {
+      heading.append(failureFilter(ui,progress as HTMLDetailsElement,observed));
+    }
+    const run = ui.run;
+    if (ui.loadActivity) {
+      heading.append(ui.button(english ? 'Load activity' : 'Carica attività', ui.loadActivity,
+        { className: 'message-footer-action operation-summary-details load-turn-activity', icon: 'activity' }));
+    } else if (observed?.hasActivity && run && !activity.querySelector('.message-tool-activity') && !activity.querySelector(':scope > .turn-files, :scope > .message-web-sources')) {
+      heading.append(ui.button(english ? 'Details' : 'Dettagli', () => ui.openRun(run),
+        { className: 'message-footer-action operation-summary-details', icon: 'activity' }));
+    }
+    // Keep the outcome visible even when the reader closes every disclosure.
+    if (observed || ui.loadActivity || delivery || failed || live || message.status === 'error' || message.status === 'cancelled') activity.append(heading);
+  }
+  if (activity.childElementCount) {
+    for (const section of activity.children) section.classList.add('message-section');
+    addTurnCollapse(ui, activity);
+    article.append(activity);
   }
   if (body.childElementCount) article.append(body);
   if (message.attachmentIds?.length) {
@@ -606,22 +599,23 @@ function webSourcePanel(research: WebResearch, ui: ResearchControls, position: n
   const summary = ui.el('summary');
   const count = list.childElementCount;
   const unit = en ? count === 1 ? 'source' : 'sources' : count === 1 ? 'fonte' : 'fonti';
-  const label = total > 1 ? (en ? `Search ${position} of ${total}` : `Ricerca ${position} di ${total}`) + ' · ' + count
-    : count ? ui.t`Risultati della ricerca web · ${count}` : ui.t('Ricerca sul web') + ' · 0';
+  const label = total > 1 ? (en ? `Search ${position} of ${total}` : `Ricerca ${position} di ${total}`)
+    : en ? 'Web search results' : 'Risultati della ricerca web';
   const overview = ui.el('span','web-source-overview');
-  overview.append(ui.el('span','web-source-title',label + ' ' + unit), ' ',
-    ui.el('span', 'web-source-provider', research.provider === 'Documentation' ? ui.t('Documentazione ufficiale') : research.provider));
-  const observed = ui.el('time', '', ui.time(research.observedAt));
+  overview.append(ui.el('span','web-source-title',label));
+  appendField(overview, ui.el('span','web-source-count',`${count} ${unit}`));
+  appendField(overview, ui.el('span','web-source-provider',research.provider === 'Documentation' ? ui.t('Documentazione ufficiale') : research.provider));
+  const observed = ui.el('time', 'web-source-time', ui.time(research.observedAt));
   observed.dateTime = research.observedAt;
-  const metadata = ui.el('span', 'web-source-heading');
-  if (research.query) {
+  summary.append(overview, ' ', observed);
+  panel.append(summary);
+  if (research.query?.trim()) {
+    const box = ui.el('div', 'web-source-query-box');
     const query = ui.el('span', 'web-source-query', research.query);
     query.dir = 'auto';
-    metadata.append(query,' ');
+    box.append(ui.el('span','web-results-label',en ? 'Query' : 'Testo della ricerca'), query);
+    panel.append(box);
   }
-  metadata.append(observed);
-  summary.append(overview,' ',metadata);
-  panel.append(summary);
   if (research.summary?.trim()) {
     const report = ui.el('div','web-provider-summary');
     report.append(ui.el('div','web-results-label',ui.t('Sintesi della ricerca del provider')), textBlock(research.summary));

@@ -358,3 +358,9 @@ With an active Full Access grant, ordinary project searches include untracked fi
 - Show separate panels for distinct recorded searches within the authorized turn, even when queries match. Associate page reads using receipt identity. Preserve the single saved result when the original history is unavailable. Keep links legible next to words and other citations without rewriting stored text, destinations or code.
 - Resolve a drop on a folder to that folder and a drop on a tree file to the folder containing it. Capture file handles during the drop event. Never silently omit a detected folder from a mixed drop or submit both representations of the same files.
 - Keep the destination and current file visible during uploads. Distinguish local reads from pending writes, count confirmed files and stop after an uncertain write. Preserve existing files and require a new user gesture for retries.
+
+## Turn activity and evidence
+
+- Count numbered rows in **Steps**. Distinguish actions from standalone updates, which include public model notes and turn events. Text attached to an action shares its row. Keep the original numbering when filtering.
+- Separate heading fields with vertical bars. Show the source count and provider for each search and keep its query in a bordered group inside the disclosure. Count distinct affected file paths and preserve the partial-list indicator.
+- Show **Activity** in its own panel after the evidence and before the reply. Pair a green check for confirmed successes with an amber filter for failed attempts. Preserve verified recoveries, distinguish an incomplete delivery from a finished turn and name any other cause for concern. Keep outcome text and icons readable without relying on color.

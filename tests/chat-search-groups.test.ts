@@ -30,9 +30,11 @@ for (const mode of ['chat','mission'] as const) test(`${mode} keeps independent 
   api.state.evidence.push(a);
   const {root,app,setLanguage} = await setup(t,api);
   const panels = () => [...root.querySelectorAll<HTMLDetailsElement>('.message-web-sources')];
-  const queries = () => panels().map(panel=>panel.querySelector('summary .web-source-query')?.textContent);
+  const queries = () => panels().map(panel=>panel.querySelector('summary + .web-source-query-box .web-source-query')?.textContent);
   assert.deepEqual(queries(),[first.query]);
   assert.equal(panels()[0]!.open,false);
+  assert.doesNotMatch(panels()[0]!.querySelector('summary')!.textContent!,/network status/);
+  assert.equal(panels()[0]!.querySelector('.web-source-query-box .web-results-label')?.textContent,'Testo della ricerca');
   const heading = panels()[0]!.querySelector('summary')!;
   heading.click();
   heading.focus();
@@ -57,11 +59,11 @@ for (const mode of ['chat','mission'] as const) test(`${mode} keeps independent 
   assert.equal(root.ownerDocument.activeElement,before.querySelector('summary'));
   assert.equal(after.open,false);
   assert.equal(before.querySelector('summary time')?.getAttribute('datetime'),first.observedAt);
-  assert.equal(before.querySelector('.web-source-title')?.textContent,'Ricerca 1 di 2 · 1 fonte');
+  assert.equal(before.querySelector('.web-source-overview')?.textContent,'Ricerca 1 di 2 | 1 fonte | Codex');
   assert.equal(before.querySelector('.web-provider-summary p')?.textContent,first.summary);
   assert.equal(before.querySelector('.web-source-excerpt')?.textContent,'Observed details');
   assert.match(before.querySelector('.web-source-origin')!.textContent!,/Pagina consultata/);
-  assert.equal(after.querySelector('.web-source-title')?.textContent,'Ricerca 2 di 2 · 2 fonti');
+  assert.equal(after.querySelector('.web-source-overview')?.textContent,'Ricerca 2 di 2 | 2 fonti | Brave');
   assert.equal(after.querySelector('.web-source-provider')?.textContent,'Brave');
   assert.doesNotMatch(after.textContent!,/Not a web result|Observed details|Initial summary/);
   assert.equal(a.details!.webResearch,first);
@@ -78,7 +80,9 @@ for (const mode of ['chat','mission'] as const) test(`${mode} keeps independent 
   setLanguage('en');
   assert.deepEqual(queries(),[first.query,next.query,first.query]);
   assert.ok(panels().every(panel=>!panel.open));
-  assert.equal(panels()[2]!.querySelector('.web-source-title')?.textContent,'Search 3 of 3 · 0 sources');
+  assert.equal(panels()[2]!.querySelector('.web-source-overview')?.textContent,'Search 3 of 3 | 0 sources | Codex');
+  assert.equal(panels()[2]!.querySelector('summary .web-source-query'),null);
+  assert.equal(panels()[2]!.querySelector('.web-source-query-box .web-results-label')?.textContent,'Query');
   assert.equal(panels()[2]!.querySelector('.web-provider-summary p')?.textContent,'Latest summary.');
   assert.equal(panels()[2]!.querySelector('a'),null);
   run.errorCode = 'WORKSPACE_READ_REVOKED';

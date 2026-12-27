@@ -5,6 +5,7 @@ import { activeRunStatuses } from '../agents/status.ts';
 export interface OperationSummary {
     state: 'empty' | 'pending' | 'recorded' | 'warning' | 'uncertain' | 'unavailable';
     text: string;
+    successLabel?: string;
     hasActivity: boolean;
     tone?: 'active' | 'warning' | 'danger' | 'success';
     attempts: ReadonlyMap<number, Attempt>;
@@ -60,6 +61,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     const match = operationMatcher(operations);
     const steps: RecordedStep[] = [];
     const failures = new Set<string>();
+    const unconfirmed = new Set<string>();
     const shown = new Set<string>();
     let waiting = false, queued = false, running = false, denied = false, expired = false, rejected = false, cancelled = false, uncertain = false, unreceipted = false;
     const expiredIds = new Set<string>();
@@ -69,6 +71,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     function observe(status: string | undefined, evidenceId: string | undefined, key: string, terminal?: ChatMessageAction['terminal']) {
         hasActivity = true;
         const proof = evidenceId ? proofs.get(evidenceId) : undefined;
+        const receipt = evidenceId ?? key;
         if (status === 'uncertain') uncertain = true;
         else if (status === 'reconciled') reconciled = true;
         else if (status === 'awaiting_approval') waiting = true;
@@ -78,17 +81,21 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
         else if (status === 'expired') expired = true;
         else if (status === 'cancelled') cancelled = true;
         else if (proof?.details?.actionRejected) rejected = true;
-        else if (status === 'failed' || proof?.ok === false || terminal?.exitCode !== undefined && terminal.exitCode !== null && terminal.exitCode !== 0) {
-            failures.add(evidenceId ?? key);
+        else if (status === 'failed' || proof?.ok === false || terminal?.interruption ||
+            terminal?.exitCode !== undefined && terminal.exitCode !== null && terminal.exitCode !== 0) {
+            failures.add(receipt);
             return 'failed';
         }
         else if (status === 'succeeded' || status === 'completed') {
             if (evidenceId || terminal?.exitCode === 0) {
-                recorded.add(evidenceId ?? key);
+                recorded.add(receipt);
                 return 'recorded';
             }
             else unreceipted = true;
         } else unreceipted = true;
+        // A pending, denied or uncertain receipt overrides a conflicting
+        // success attached to the same operation in an older message.
+        unconfirmed.add(receipt);
     }
     actions.forEach((action, index) => {
         if (action.kind === 'status') return;
@@ -117,6 +124,7 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     if (research?.evidenceId) observe('succeeded', research.evidenceId, research.evidenceId);
     if (run?.phase === 'Ricerca sul web' && activeRunStatuses.has(run.status)) { running = true; hasActivity = true; }
     for (const id of failures) recorded.delete(id);
+    for (const id of unconfirmed) recorded.delete(id);
     const timeline = run?.mode === 'chat' ? run.tasks.at(-1)?.timeline : undefined;
     const attempts = failures.size ? failedAttempts(steps,timeline) : new Map<number,Attempt>();
     const recovered = [...attempts.values()].filter(item => item.recoveredBy !== undefined).length;
@@ -138,7 +146,6 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     else if (turnCancelled) parts.push(english ? 'Turn cancelled' : 'Turno annullato');
     else if (complete && !uncertain) {
         if (run?.delivery?.status==='partial' || run?.delivery?.status==='blocked') parts.push(english ? 'Turn ended' : 'Turno concluso');
-        else if (warnings) parts.push(english ? 'Turn completed with warnings' : 'Turno completato con avvisi');
         else parts.push(english ? 'Turn completed' : 'Turno completato');
     } else if (active && !waiting && !queued && !running && hasActivity) parts.push(english ? 'In progress' : 'In corso');
     if (reconciled && !uncertain) parts.push(english ? 'Outcome verified' : 'Esito verificato');
@@ -158,16 +165,15 @@ export function operationSummary(message: ChatMessage, run: Run | undefined, evi
     if (waiting) parts.push(english ? 'Awaiting approval' : 'In attesa di approvazione');
     if (running && !waiting) parts.push(english ? 'Action in progress' : 'Azione in corso');
     if (queued && !running && !waiting) parts.push(english ? 'Action queued' : 'Azione in attesa');
-    if (recorded.size && attempts.size) parts.push(english ? `${recorded.size} successful ${recorded.size === 1 ? 'action' : 'actions'}`
-        : `${recorded.size} ${recorded.size === 1 ? 'azione riuscita' : 'azioni riuscite'}`);
-    else if (recorded.size) parts.push(english ? `${recorded.size} ${recorded.size === 1 ? 'action' : 'actions'} with receipts`
-        : `${recorded.size} ${recorded.size === 1 ? 'azione con ricevuta' : 'azioni con ricevuta'}`);
+    const successLabel = !recorded.size ? undefined
+        : english ? `${recorded.size} successful ${recorded.size === 1 ? 'action' : 'actions'}`
+        : `${recorded.size} ${recorded.size === 1 ? 'azione riuscita' : 'azioni riuscite'}`;
     if (unreceipted) parts.push(english ? 'Activity without a receipt' : 'Attività senza ricevuta');
     const unavailable = !run && message.actions === undefined;
     if (!hasActivity) parts.push(unavailable ? (english ? 'Turn activity not loaded' : 'Attività del turno non caricata')
         : message.status === 'streaming' ? (english ? 'No tools executed yet' : 'Nessuno strumento eseguito finora')
             : (english ? 'No tools executed' : 'Nessuno strumento eseguito'));
-    return { text: parts.join(' · '), hasActivity, attempts, recovered,
+    return { text: parts.join(' | '), successLabel, hasActivity, attempts, recovered,
         tone: turnInterrupted || uncertain ? 'warning' : turnFailed ? 'danger' : turnCancelled ? 'warning'
             : active || waiting || queued || running ? 'active' : warnings ? 'warning' : complete ? 'success' : undefined,
         state: uncertain ? 'uncertain' : turnFailed || turnInterrupted || turnCancelled || warnings ? 'warning' : waiting || queued || running ? 'pending'
