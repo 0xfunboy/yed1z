@@ -122,12 +122,15 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "a3d0e310693e320217c47fc2a76525c0b138ee5e",
-    "status": "pending",
+    "status": "qualified",
     "runtimeArtifactDigest": "e196251d28788efe4e2fdea6c92786fff9877c944ad39821446b656919ccb07d",
-    "commit": "108970e76e6e4be855d7360eaf81319a9860ad21"
+    "commit": "6541e398a75aec3eb09514b3551bf269dd162293"
   },
   "ci": {
-    "status": "not-run"
+    "status": "success",
+    "commit": "6541e398a75aec3eb09514b3551bf269dd162293",
+    "observedAt": "2026-12-27T17:15:28+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52142589981"
   },
   "qualificationScope": "administrator-command-consent",
   "historicalOperationalConfiguration": {
