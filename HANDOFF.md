@@ -6,6 +6,8 @@ The [RC10 checks](release/evidence/yed1z-conversation-2026-12-27/validation.json
 
 Chat refreshes negotiate gzip for large indexes and retry interrupted reads in the background. Check the original receipt before repeating an operation. In YED1Z Explorer, right-click a writable file, select **Delete file…**, verify the path and move it to trash. The recovery path is available in the confirmation dialog. Deploy the matching SSH runner and retain the prior generation and journals for recovery.
 
+The [delivery report](release/evidence/yed1z-conversation-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/44275fa6e3eacc109364958afb1c125d50694b9c/artifacts/yed1z-1.0.0-rc.10.vsix) has SHA-256 `e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011`. Reload open editor windows to activate the new version.
+
 ## Administrator command consent, 27 December 2026
 
 The [RC9 checks](release/evidence/yed1z-admin-commands-2026-12-27/validation.json) cover source `a3d0e310693e` and runtime `e196251d2878`. In a private administrator chat, choose **Full Access** or **Review access** for an existing grant. Select **Always** for access until revocation. Keep direct execution selected for host commands or choose isolation to restrict the process. The primary interactive agent can execute any command without further YED1Z prompts, including installation and destructive commands. The selected operating system account determines the available permissions.

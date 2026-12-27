@@ -1,0 +1,44 @@
+{
+  "checkedAt": "2026-12-27T18:21:48.119235+00:00",
+  "releaseCommit": "44275fa6e3eacc109364958afb1c125d50694b9c",
+  "sourceRevision": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
+  "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
+  "vsix": "artifacts/yed1z-1.0.0-rc.10.vsix",
+  "vsixSha256": "e9a87da64d7daae11a5a8b4d7f7982cae95ddf924416a3215a8211d0617a8011",
+  "vsixBytes": 2099242,
+  "extensionId": "funboy.haloforge",
+  "version": "1.0.0-rc.10",
+  "delivery": {
+    "targets": 5,
+    "alreadyMatched": 0,
+    "installedByVSCodeServer": 5,
+    "rollbackCopiesVerified": 5,
+    "verifiedAfterInstall": 5,
+    "matchingGatewayResponses": 5,
+    "unrelatedRegistrationsCompared": 5,
+    "emptyRetirementMapsRepaired": 0,
+    "receiptsReconciledAfterCli": 1,
+    "additionalEarlierCopiesRetired": 1
+  },
+  "checks": [
+    "The downloaded VSIX matched the qualified release artifact byte for byte.",
+    "Each server registered exactly one copy. Its 29 packaged files and VSIX manifest matched. Only editor-generated __metadata was removed before comparing canonical package.json content.",
+    "The previous files, registration and qualified rollback VSIX were copied and verified for each of the 5 installations.",
+    "The CLI listed the expected version. Every host retained the extension pin, unrelated registrations and unrelated retirement flags.",
+    "Each server reached a healthy gateway with the expected runtime digest during delivery and final verification.",
+    "New retirement flags for earlier YED1Z copies matched their installed package identities."
+  ],
+  "limits": [
+    "The checks cover the remote installations and gateway reachability. They do not prove activation inside an individual desktop window."
+  ],
+  "focusedTestRerun": {
+    "tests": 422,
+    "pass": 422,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "postInstallChecks": "On 1 of 5 targets, the installer success receipt and backup were verified before resuming the checks without repeating installation.",
+  "registrationMetadata": "The editor normalized cached file URI or marketplace identifier fields for 3 other registered extensions. Those fields matched the original paths and identifiers. All remaining fields and installed versions were unchanged."
+}
