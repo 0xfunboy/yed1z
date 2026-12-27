@@ -5,6 +5,8 @@
 Use RC8 for Explorer uploads and Full Access. The [release checks](release/evidence/yed1z-explorer-release-2026-12-27/validation.json) cover source `bdc70d868336` and runtime `18fd1eadfd8f`. RC7 embedded dependency paths from a linked installation. RC8 preserves logical module paths so a fresh install and a shared dependency directory produce identical archives. The SSH runner is byte-identical to the one introduced with RC7. Keep its journal and generation.
 
 
+The [delivery report](release/evidence/yed1z-explorer-release-2026-12-27/extension-rollout.json) covers five VS Code Server installations. The qualified [VSIX](https://raw.githubusercontent.com/0xfunboy/yed1z/1ff710ad1d05e4fe3bf542c3a49d3f03f4fe6500/artifacts/yed1z-1.0.0-rc.8.vsix) has SHA-256 `69c9c3ec4876ee85d4009629319ae2a6ee957cda4462addd36952a6641495070`. Reload open editor windows to activate the new version.
+
 ## Explorer uploads and Full Access, 27 December 2026
 
 The [qualification record](release/evidence/yed1z-explorer-uploads-2026-12-27/validation.json) covers source `31b8575279e4` and runtime `fc1cfe026203`. Select **Upload file** in Explorer for one file or drop multiple files into a writable folder. In the native VS Code Explorer, open the YED1Z upload panel from the view title or folder menu. The picker reads bytes on the desktop, including in an SSH window. Files are created individually with a 5 MiB limit. Existing names are left intact.
