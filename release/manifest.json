@@ -122,12 +122,15 @@
   "editorProduct": "YED1Z",
   "artifactPublication": {
     "sourceCommit": "5bde1e50f90d49343022f95dc7d7f1006e840b40",
-    "status": "pending",
+    "status": "qualified",
     "runtimeArtifactDigest": "e0ff193738d9e8b90d9e3c5af1f278bd7b2e94b2e396126f4d3b77a47050a1f2",
-    "commit": "3801b55e0d1d3032ab0ce7c2f01e67803fc3d048"
+    "commit": "44275fa6e3eacc109364958afb1c125d50694b9c"
   },
   "ci": {
-    "status": "not-run"
+    "status": "success",
+    "commit": "44275fa6e3eacc109364958afb1c125d50694b9c",
+    "observedAt": "2026-12-27T18:27:16+00:00",
+    "workflowRun": "https://github.com/0xfunboy/yed1z/actions/runs/52151461796"
   },
   "qualificationScope": "chat-continuity-and-file-deletion",
   "historicalOperationalConfiguration": {
