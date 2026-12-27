@@ -173,9 +173,10 @@ test('one numbered item binds each call to all public paragraphs, its own outcom
     assert.equal(list.childElementCount,4);
     const [old,read,dir,other] = Array.from(list.children);
     assert.ok(old!.querySelector('.progress-explanation'));
-    assert.equal(read!.querySelectorAll('.progress-public > p').length,2);
+    assert.equal(read!.querySelector('.progress-heading')?.textContent,'Preparazione');
+    assert.equal(read!.querySelector('.progress-public > p:last-child')?.textContent,'Leggo la guida. Verifico le dipendenze.');
     assert.equal(list.querySelector('.progress-outcome'),null);
-    assert.equal(dir!.querySelector('.progress-public p:last-child')?.textContent,'Cerco i moduli.');
+    assert.equal(dir!.querySelector('.progress-public p:last-child')?.textContent,'Controllo il progetto. Cerco i moduli.');
     assert.ok(other!.querySelector('.progress-explanation')?.textContent);
     await openAction(read!.querySelector('details')!);
     assert.equal(list.querySelectorAll('.trace-tool-body').length,1);
@@ -483,7 +484,7 @@ test('long structured explanations stay grouped by call with no repeated public 
     const {root}=await setup(t,api);
     const steps=root.querySelectorAll('[data-message-id=m2] .progress-step');
     assert.equal(steps.length,1);
-    assert.deepEqual(Array.from(steps[0].querySelectorAll('p'),p=>p.textContent),[text,extra]);
+    assert.deepEqual(Array.from(steps[0].querySelectorAll('p'),p=>p.textContent),[text+' '+extra]);
 });
 
 test('structured public notes are displayed once, with a specific description for repeated and unsafe notes',async t=>{
@@ -577,7 +578,7 @@ test('public steps preserve headings, list nesting and code without parsing lite
     const panel = root.querySelector('.model-progress')!;
     const steps = panel.querySelectorAll('.progress-step');
     assert.equal(steps.length,4);
-    assert.equal(steps[0].querySelector('h3')?.textContent,'Controlli');
+    assert.equal(steps[0].querySelector('.progress-heading')?.textContent,'Controlli');
     assert.equal(steps[1].querySelector('ul li')?.textContent,'Sezione 2');
     assert.equal(steps[3].querySelector('p')?.textContent,'Il modello ha condiviso questo estratto.');
     assert.equal(steps[3].querySelector('code')?.textContent,'A\n\nB');

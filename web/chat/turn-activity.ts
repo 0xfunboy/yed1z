@@ -10,7 +10,7 @@ import type { AgentTask, ChatMessage, ChatMessageAction, Evidence, Run, RunOpera
 import type { ExecutionEvidence } from '../../src/execution/types.ts';
 import { isPublicSummary, publicActionUpdate, type ProviderSummary } from '../../src/shared/turn-trace.ts';
 import type { ViewControls } from '../ui/controls.ts';
-import { renderMarkdown } from '../markdown.ts';
+import { formatProgress, progressBlocks } from './progress-text.ts';
 import { diffView } from './diff-view.ts';
 
 type Controls = Pick<ViewControls, 'document' | 'el' | 'button' | 'time' | 'pill'> & Partial<Pick<TraceAccess, 'readEvidence' | 'targetName' | 'links' | 'askAboutDiff'>> & { copyText?(text: string): Promise<void> };
@@ -61,89 +61,29 @@ function outcome(progress:Progress,en:boolean) {
 
 export const hasPublicProgress = isPublicSummary;
 
-function blocks(ui: Controls, text: string) {
-    const result: Element[] = [];
-    for (const block of renderMarkdown(ui.document, text, undefined, ui.links).children) {
-        if (block.matches('hr') || !block.textContent?.trim()) continue;
-        // Providers may send successive titles as paragraphs or as bold
-        // lines in one paragraph. Work on safe Markdown nodes, never on raw
-        // model output. Leave inline emphasis, code and nested markup alone.
-        if (block.matches('p')) {
-            while (block.firstElementChild?.matches('strong') && block.firstChild === block.firstElementChild) {
-                const title = block.firstElementChild;
-                const next = title.nextSibling;
-                if (next && next.nodeName !== 'BR' && !(next.nodeType === 3 && /^\s*\n/u.test(next.textContent!))) break;
-                if (!briefTitle(title)) break;
-                title.remove();
-                result.push(title);
-                if (next?.nodeName === 'BR') next.remove();
-                else if (next) {
-                    next.textContent = next.textContent!.trimStart();
-                    if (!next.textContent) next.remove();
-                }
-            }
-        }
-        if (block.textContent?.trim()) result.push(block);
-    }
-    return result;
-}
-
-// Never demote a complete sentence or a paragraph just because it is bold.
-function briefTitle(block: Element) {
-    const text = block.textContent!.trim();
-    return text.length > 0 && text.length <= 160 && !text.includes('\n') && !/[.!?…。！？][”’»"')\]]*$/u.test(text);
-}
-
-function isHeading(block?: Element) {
-    return block?.matches('strong,h2,h3,h4,h5,h6') && briefTitle(block);
-}
-
-function headingDetails(ui: Controls, titles: Element[], key: string) {
+// Keep each continuous update together while it streams. Explicit list
+// items, tables and code samples keep their own numbered steps.
+function standalone(ui: Controls, text: string, append: (elements: Node[]) => void) {
     const en = ui.document.documentElement.lang === 'en';
-    const details = ui.el('details','progress-headings');
-    details.dataset.traceKey = key;
-    const label = en ? 'Model headings' : 'Titoli del modello';
-    details.append(ui.el('summary','',label + ' · ' + titles.length));
-    const body = ui.el('div');
-    for (const title of titles) {
-        if (body.hasChildNodes()) body.append(' · ');
-        body.append(...Array.from(title.childNodes));
+    const blocks = progressBlocks(ui.document,text,ui.links);
+    let update: Node[] = [];
+    function flush() {
+        if (update.length) append(update);
+        update = [];
     }
-    details.append(body);
-    return details;
-}
-
-// Outside a tool round a single update can itself contain a list of steps.
-// Keep headings with the following paragraph and nested markup intact.
-function standalone(ui: Controls, text: string, key: string, append: (elements: Node[]) => void) {
-    let headings: Element[] = [];
-    let section = 0;
-    function flush(content: Node[]) {
-        if (headings.length === 1 && (!content.length || !headings[0]!.matches('strong'))) content.unshift(headings[0]!);
-        else if (headings.length) content.push(headingDetails(ui,headings,key + section++));
-        append(content);
-        headings = [];
-    }
-    function put(block: Element) {
-        if (!block.textContent?.trim()) return;
-        const content:Node[] = block.tagName === 'LI' ? Array.from(block.childNodes) : [block];
-        if (!headings.length && block.matches('pre,.message-table-scroll')) {
-            const en = ui.document.documentElement.lang === 'en';
+    for (const block of formatProgress(ui.document,blocks)) {
+        if (block.matches('ol,ul:not(.progress-headings)')) {
+            flush();
+            for (const item of block.children) append(Array.from(item.childNodes));
+        } else if (block.matches('pre,.message-table-scroll')) {
+            flush();
             const intro = block.matches('pre')
                 ? (en ? 'The model shared this excerpt.' : 'Il modello ha condiviso questo estratto.')
                 : (en ? 'The model provided this table.' : 'Il modello ha fornito questa tabella.');
-            content.unshift(ui.el('p','',intro));
-        }
-        flush(content);
+            append([ui.el('p','',intro), block]);
+        } else update.push(block);
     }
-    for (const block of blocks(ui,text)) {
-        if (isHeading(block)) {
-            headings.push(block);
-        } else if (block.matches('ol,ul')) {
-            for (const item of Array.from(block.children)) put(item);
-        } else put(block);
-    }
-    if (headings.length) flush([]);
+    flush();
 }
 
 /** One numbered item per call, independent of how a model splits its public
@@ -189,9 +129,8 @@ function stepList(ui: Controls, progress: Progress) {
         }
     }
     start = 0;
-    const headingKey = (offset: number) => JSON.stringify(['headings',progress.runId,progress.taskId,offset]) + '-';
     const remaining = () => {
-        if (start < text.length) standalone(ui,text.slice(start),headingKey(start),content=>item('public',content));
+        if (start < text.length) standalone(ui,text.slice(start),content=>item('public',content));
         start = text.length;
     };
     const attached = new Set<string>();
@@ -213,8 +152,7 @@ function stepList(ui: Controls, progress: Progress) {
         if (ordinal > lastPosition) remaining();
         const offset = action.progressOffset;
         const end = valid(offset) ? offset : start;
-        const linked = end > start ? blocks(ui,text.slice(start,end)) : [];
-        const from = start;
+        const linked = end > start ? progressBlocks(ui.document,text.slice(start,end),ui.links) : [];
         start = end;
         const info = describeAction(action, live);
         const update = publicActionUpdate(action.publicUpdate);
@@ -229,20 +167,13 @@ function stepList(ui: Controls, progress: Progress) {
             }
         }
         previousUpdate = update;
-        // Preserve real section headings between paragraphs. Only a run of
-        // titles, or a detached bold line, belongs in the short disclosure.
-        const headings: Element[] = [], content: Element[] = [];
-        for (const [index,block] of linked.entries()) {
-            if (isHeading(block) && (block.matches('strong') || isHeading(linked[index-1]) || isHeading(linked[index+1])))
-                headings.push(block);
-            else content.push(block);
-        }
-        const explained = content.some(block => block.matches('p,ol,ul,blockquote') &&
+        const source = linked.length ? 'public' : notes.length ? 'update' : 'explanation';
+        // Public action notes are validated plain text. Never parse them as Markdown.
+        for (const note of notes) linked.push(ui.el('p','',note));
+        const content = formatProgress(ui.document,linked);
+        const explained = content.some(block => block.matches('p:not(.progress-heading),ol,ul:not(.progress-headings),blockquote') &&
             block.textContent !== block.querySelector(':scope > code')?.textContent);
-        const source = content.length ? 'public' : notes.length ? 'update' : 'explanation';
-        for (const note of notes) content.push(ui.el('p','',note));
-        if (!notes.length && !explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
-        if (headings.length) content.push(headingDetails(ui,headings,headingKey(from) + '0'));
+        if (!explained) content.push(ui.el('p','',actionExplanation(action, info, en)));
         const group = item(source, content);
         const waitingForSlot=info.waiting && info.tool==='download_file' && action.output?.endsWith(' · in attesa di uno spazio libero');
         if (info.waiting) {
