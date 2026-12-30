@@ -6,6 +6,7 @@
 - Move worker and peer selection into operator settings. Support a bounded CPU Studio pilot and hold a kernel lock for the lifetime of a media job.
 - Close suspended decoder streams on failure. Verify imported Unreal assets against approved SHA-256 values, record tool identities and check aggregate Linux build limits.
 - Pin CI actions and the build runtime, validate dependency provenance and complete the XML parser notices.
+- Build the extension locally with Node built-ins and remove 131 entries from the build lockfile.
 
 ## 1.0.0-rc.18 · 30 December 2026
 

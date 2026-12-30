@@ -1,7 +1,7 @@
 # Dependency inventory and release checks
 
 This inventory describes the gateway source and build inputs. Use the
-release manifest and a separate trusted deployment
+local release receipt and a separate trusted deployment
 receipt to identify a running build. Optional tools require separate evidence
 of installation and activation on each host.
 
@@ -26,11 +26,10 @@ in the protected 3D and Unreal entry points.
 
 - `inputSha256` identifies both lockfiles, the media license evidence and the
   [notices](../THIRD_PARTY_NOTICES.md) used for this report.
-- `modules` covers 194 entries in the [root lock](../package-lock.json).
-  Eleven are direct dependencies. The 47 optional entries include platform
-  alternatives. Two entries declare install scripts, esbuild and
-  `@vscode/vsce-sign`. Review the signer and its platform packages under their
-  accompanying `LICENSE.txt` before using or redistributing those tools.
+- `modules` covers 63 entries in the [root lock](../package-lock.json).
+  Ten are direct dependencies. The 26 optional entries include platform
+  alternatives. Only esbuild declares an install script. The offline build
+  uses the selected platform package and installs with `--ignore-scripts`.
 - `mediaLock` covers 32 entries in the [media lock](../ops/media/package-lock.json),
   including 28 optional entries. This separate worker loads sharp 0.35.6
   externally. Review the selected native binding and libvips build for the
@@ -71,6 +70,23 @@ original code. A registry declaration alone cannot replace upstream notices.
 | [3D and games](STUDIO-3D.md) | Optional Blender and Godot installations, templates, engine notices, validation tools and export platform. Keep test readers separate from shipped assets. |
 | [Motion generation](STUDIO-MOTION.md) | Private Kimodo and SOMA kit, Qwen embedding model, adapter, environment, tool versions and model terms. Numeric motion input can be supplied independently. |
 | [Unreal](UNREAL-BUILD.md) | The generator and workstation operator use project code and Node built-ins. Building the project requires an authorized Unreal 5.8 installation, built-in editor modules, compiler, SDK and tools. Rendering additionally requires compatible graphics drivers and a device. No engine distribution is part of the source ZIP. |
+
+## Local extension packaging
+
+The [VSIX writer](../scripts/vsix-writer.ts) assembles the reviewed YED1Z
+extension from a finite file list with Node built-ins. An independent ZIP
+reader compares entry names and contents to the staged tree. This process
+does not sign, publish or automatically deploy an extension. Verify both
+the archive and a disposable VS Code installation before distribution.
+
+A registry check on 30 December 2026 flagged the former packaging path
+through `minimatch` in the [first advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+and [second advisory](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+Removing the external packager reduced the root lock from 194 to 63
+entries. The remaining packages kept their versions and integrity records.
+The refreshed root and media lockfiles returned zero known advisories on
+that date. Native software, weights, operating systems and future advisories
+need separate review.
 
 ## Refresh and qualify
 

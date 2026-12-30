@@ -5,8 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { buffer } from 'node:stream/consumers';
-import { ZipFile } from 'yazl';
+import { zipEntries } from '../src/thread-deliveries.ts';
 import { checkForUpdate, type UpdateHost } from '../vscode/src/vsix-update.ts';
 import { automaticUpdates, registerUpdates } from '../vscode/src/updates.ts';
 
@@ -18,14 +17,12 @@ const commit = 'a'.repeat(40), revision = 'b'.repeat(40), runtime = 'd'.repeat(6
 const url = source + commit + '/artifacts/yed1z-' + version + '.vsix';
 
 async function vsix(description: Record<string,unknown> = pkg, key = 'package.json') {
-  const zip = new ZipFile();
-  zip.addBuffer(Buffer.from('<xml/>'), 'extension.vsixmanifest');
-  zip.addBuffer(Buffer.from('host'), 'extension/dist/extension.cjs');
-  zip.addBuffer(Buffer.from(JSON.stringify(description)), 'extension/' + key);
-  zip.addBuffer(Buffer.from('new'), 'extension/web/app.js');
-  const bytes = buffer(zip.outputStream);
-  zip.end();
-  return bytes;
+  return Buffer.concat(zipEntries([
+    {archivePath:'extension.vsixmanifest',bytes:Buffer.from('<xml/>')},
+    {archivePath:'extension/dist/extension.cjs',bytes:Buffer.from('host')},
+    {archivePath:'extension/'+key,bytes:Buffer.from(JSON.stringify(description))},
+    {archivePath:'extension/web/app.js',bytes:Buffer.from('new')}
+  ]).chunks);
 }
 
 async function fixture(t:test.TestContext, content = 'old') {
