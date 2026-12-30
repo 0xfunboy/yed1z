@@ -19,6 +19,11 @@ export function deleteProject(store: Store, userId: string, projectId: string, e
         const active = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND kind='run'
             AND json_extract(data,'$.status') NOT IN ('succeeded','failed','cancelled') LIMIT 1`).get(projectId);
         assert(!executing && !active, 409, 'ACTIVE_RUN', 'Concludi le missioni aperte prima di eliminare questo progetto.');
+        const media = store.db.prepare(`SELECT 1 FROM entities WHERE project=? AND (
+            (kind='media-job' AND (coalesce(json_extract(data,'$.uncertain'),0) OR
+                coalesce(json_extract(data,'$.job.status'),'') NOT IN ('succeeded','cancelled','failed'))) OR
+            (kind='studio-plan' AND json_extract(data,'$.state')='running')) LIMIT 1`).get(projectId);
+        assert(!media,409,'MEDIA_ACTIVE','Attendi o annulla le produzioni in corso prima di eliminare questo progetto.');
         assertWorkspaceRebindable(store, projectId);
         const lifecycle = store.db.prepare(`SELECT 1 FROM entities op JOIN entities r ON r.id=json_extract(op.data,'$.runId')
             WHERE op.kind='lifecycle-operation' AND r.kind='run' AND r.project=?
@@ -27,7 +32,10 @@ export function deleteProject(store: Store, userId: string, projectId: string, e
 
         const sources = store.db.prepare("SELECT id FROM entities WHERE project=? AND kind IN ('memory','artifact')").all(projectId);
         store.db.prepare(`INSERT OR IGNORE INTO deleted_project_blobs(digest) SELECT json_extract(data,'$.sha256')
-            FROM entities WHERE kind='artifact' AND project=? AND json_type(data,'$.sha256')='text'`).run(projectId);
+            FROM entities WHERE kind='artifact' AND project=? AND json_type(data,'$.sha256')='text' AND length(json_extract(data,'$.sha256'))=64 AND json_extract(data,'$.sha256') NOT GLOB '*[^0-9a-f]*'`).run(projectId);
+        // Separate the two namespaces. A media directory is never a content digest.
+        store.db.prepare(`INSERT OR IGNORE INTO deleted_project_blobs(digest) SELECT 'job:'||id
+            FROM entities WHERE kind='media-job' AND project=?`).run(projectId);
         const documents = 'SELECT id FROM entities WHERE project=?';
         store.db.prepare(`DELETE FROM chunks_fts WHERE document IN (${documents})`).run(projectId);
         store.db.prepare(`DELETE FROM chunks WHERE document IN (${documents})`).run(projectId);

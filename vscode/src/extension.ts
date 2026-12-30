@@ -24,15 +24,15 @@ import { registerUpdates } from './updates.ts';
 import { binaryAttachmentMime, rasterBytes } from '../../src/shared/attachment-formats.ts';
 import type { Bootstrap, Project } from '../../src/contracts.ts';
 
-const portal = 'https://yed1z.ai';
+const portal = 'https://portal.example.invalid';
 const keyName=(endpoint:string)=>'yed1z.gateway.'+createHash('sha256').update(endpoint).digest('hex');
 class GatewayNotConfigured extends Error {}
 
 function connectionProblem(endpoint: string): string {
   if (vscode.env.remoteName && /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(new URL(endpoint).hostname)) {
-    return 'Il gateway locale non risponde sulla macchina remota. Puoi collegarti direttamente a yed1z.ai.';
+    return 'Il gateway locale non risponde sulla macchina remota. Puoi collegarti direttamente a portal.example.invalid.';
   }
-  return endpoint === portal ? 'VS Code non riesce a raggiungere yed1z.ai. Controlla la connessione e riprova.'
+  return endpoint === portal ? 'VS Code non riesce a raggiungere portal.example.invalid. Controlla la connessione e riprova.'
     : 'Il gateway configurato non risponde. Riprova o scegli un’altra connessione.';
 }
 

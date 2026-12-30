@@ -5,19 +5,36 @@ import type {MediaJob} from '../media-contracts.ts';
 import {AppError,assert,object} from '../util.ts';
 
 export interface WorkerPayload {
+    roles?:string[]; cuts?:{startFrame:number;frames:number}[];
     modelId:string; type:MediaJob['type']; seed:number;
     prompt:string; width:number; height:number; params:MediaJob['params']; inputs:{name:string;base64:string}[];
 }
 export type Worker = (payload:WorkerPayload, signal:AbortSignal, progress:(value:number)=>void)=>Promise<Record<string,unknown>>;
 
-const remote=['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=6',
-    '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3','02-evo-x3-tb'];
-const directory='/home/funboy/yed1z-media';
+// OpenSSH passes the remote command through a shell. Only a pinned, operator-supplied
+// SSH alias and simple absolute path components may reach that command.
+export function mediaEndpoint(host?:string,directory?:string){
+    if(!host||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(host)
+        ||!directory||directory.length>512||!directory.startsWith('/')
+        ||!directory.slice(1).split('/').every(part=>/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}$/.test(part)))return;
+    const remote=['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=6',
+        '-o','ClearAllForwardings=yes','-o','UpdateHostKeys=no','-o','ForwardAgent=no',
+        '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3',host];
+    return {remote,directory};
+}
+const endpoint=mediaEndpoint(process.env.YED1Z_MEDIA_HOST,process.env.YED1Z_MEDIA_DIR);
+export const mediaConfigured=!!endpoint;
 const lock=()=>'/run/user/'+process.getuid!()+'/strix-cluster-switch.lock';
 
 // A broken pipe does not establish that the accelerator is idle. Wait for
 // the independent executor lock on EVO02 before letting distributed work in.
 export async function awaitIdle(stop:AbortSignal):Promise<void> {
+    // A missing endpoint cannot prove that a previously started worker has exited.
+    if(!endpoint){
+        if(!stop.aborted)await new Promise<void>(resolve=>stop.addEventListener('abort',()=>resolve(),{once:true}));
+        throw stop.reason;
+    }
+    const {remote,directory}=endpoint;
     while(!stop.aborted){
         const idle=await new Promise<boolean>(resolve=>{
             const child=spawn('/usr/bin/ssh',[...remote,'/usr/bin/flock','-w','20',directory+'/runtime.lock','/usr/bin/true'],
@@ -70,6 +87,8 @@ export function workerError(message:string):string {
  * The local lifecycle mutex is also used by the Strix bridge and cluster-model CLI. */
 export async function runOnEvo(payload:WorkerPayload,signal:AbortSignal,progress:(value:number)=>void){
     signal.throwIfAborted();
+    assert(endpoint,503,'MEDIA_CONFIG','Nodo multimediale non configurato.');
+    const {remote,directory}=endpoint;
     const child=spawn('/usr/bin/flock',['-w','600','-F',lock(),'/usr/bin/ssh',...remote,directory+'/run'],
         {stdio:['pipe','pipe','pipe']});
     let lastError='';

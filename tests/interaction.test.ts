@@ -48,7 +48,7 @@ async function fixture(t: test.TestContext, options: { complete?: Completion; mo
     const complete: Completion = async request => { calls.push(request); if (options.complete) return options.complete(request); const text = 'Answer from ' + request.model.id; request.onText(text); return answer(text); };
     const app = new Application({ directory: path.join(root, 'state'), config, complete });
     t.after(async () => { await app.close(); await rm(root, { recursive: true, force: true }); });
-    const owner = app.store.createUser('Funboy test operator', 'admin'); app.catalog.seed(owner.user);
+    const owner = app.store.createUser('Renata test operator', 'admin'); app.catalog.seed(owner.user);
     for (const account of app.catalog.accounts(owner.user)) app.store.put('account', { ...account, status: 'ready' });
     const routes = Object.fromEntries(app.catalog.models(owner.user).map(route => [route.providerId, route])) as Record<string, ModelRoute>;
     const project: Project = { id: id('prj'), ownerId: owner.user.id, memberIds: [], name: 'Interaction test project', description: 'Private project brief must not be public.', routes: routes['primary-provider'] ? { primary: routes['primary-provider'].id, coder: routes['primary-provider'].id, reviewer: routes['primary-provider'].id, ...(routes['embedding-provider'] ? { embedding: routes['embedding-provider'].id } : {}) } : {}, verifyRecipeIds: options.workspace === false ? [] : ['verify'], ...(options.workspace === false ? {} : { targetId: 'target', workspace: '.' }), createdAt: now(), updatedAt: now() };
@@ -149,9 +149,9 @@ test('the team conversation default starts locally and uses only approved specia
     const specialist = f.app.store.put<ModelRoute>('model', { ...f.routes['alternate-provider'], model:'gemini-4-hydrogen', contextWindow:131072 });
     const account = f.app.store.require<Account>('account',primary.accountId);
     f.app.store.put('account', {...account, status:'unknown'});
-    const cooper = f.app.store.createUser('Cooper', 'operator');
-    const math = f.app.store.createUser('Math', 'operator');
-    const project = {...f.project, memberIds:[cooper.user.id,math.user.id], routes:{...f.project.routes,primary:specialist.id}};
+    const bianca = f.app.store.createUser('Bianca', 'operator');
+    const tess = f.app.store.createUser('Tess', 'operator');
+    const project = {...f.project, memberIds:[bianca.user.id,tess.user.id], routes:{...f.project.routes,primary:specialist.id}};
     f.app.store.put('project',project);
     const thread = async (token: string, routeId?: string) => {
         const created = await f.api('/api/conversations',{projectId:project.id, routeId},token);
@@ -165,7 +165,7 @@ test('the team conversation default starts locally and uses only approved specia
         assert.equal(run.status,'succeeded',run.error);
         return run;
     };
-    for (const actor of [f.owner,cooper,math]) {
+    for (const actor of [f.owner,bianca,tess]) {
         const boot = await f.api('/api/bootstrap',undefined,actor.token);
         assert.equal(boot.data.conversationDefaults.preferredRouteId,primary.id);
         const chat = await thread(actor.token);
@@ -175,11 +175,11 @@ test('the team conversation default starts locally and uses only approved specia
         assert.equal(run.tasks[0]?.routeId,primary.id);
         assert.deepEqual(run.routing?.fallbackRouteIds,[]);
     }
-    const waiting = await thread(math.token);
+    const waiting = await thread(tess.token);
     const release = await f.app.scheduler.acquire(['primary'], AbortSignal.timeout(5000));
     try {
         const before = f.calls.length;
-        const sent = await f.api('/api/conversations/'+waiting.id+'/messages',{mode:'chat',text:'Spiega il contratto della coda.'},math.token);
+        const sent = await f.api('/api/conversations/'+waiting.id+'/messages',{mode:'chat',text:'Spiega il contratto della coda.'},tess.token);
         assert.equal(sent.status,202);
         const until = Date.now()+2000;
         let run = f.app.store.require<Run>('run',sent.data.id);
@@ -546,6 +546,57 @@ test('auto explanatory questions use one completion and no team, workspace comma
     assert.equal(f.app.store.all('evidence').length, 0); assert.equal(run.verificationPassed, undefined);
 });
 
+test('tool turns retain every reported token in either call order without charging a branch or the account owner twice', async t => {
+    const known = { inputTokens: 100, outputTokens: 10 };
+    const plan: InferenceResult['usage'][] = [];
+    const f = await fixture(t, { complete: async () => {
+        assert.ok(plan.length, 'Unexpected model invocation');
+        const usage = plan.shift();
+        const result = plan.length
+            ? answer('', [{ id: 'read', name: 'read_file', arguments: '{"path":"marker.txt"}' }])
+            : answer('The marker contains stone 17.');
+        result.metrics.decodeTokensPerSecond = plan.length ? 11 : 17;
+        result.metrics.sources.usage = usage ? 'provider' : 'unknown';
+        return { ...result, usage };
+    } });
+    await writeFile(path.join(f.workspace, 'marker.txt'), 'stone 17');
+    const route = f.routes['primary-provider'];
+    const other = f.app.store.createUser('Other operator', 'admin');
+    const account = f.app.store.require<Account>('account', route.accountId);
+    f.app.store.put('account', { ...account, ownerId: other.user.id, shared: true });
+    const thread = await f.conversation();
+    const endpoint = '/api/conversations/' + thread.id;
+    for (const [first, last, measured] of [
+        [known, undefined, 1], [undefined, { ...known, cachedInputTokens: 7 }, 1], [undefined, undefined, 0],
+        [{ ...known, cachedInputTokens: 0 }, known, 2]
+    ] as const) {
+        plan.push(first, last);
+        const pending = await f.send(thread, { mode: 'chat', routeId: route.id, text: 'Read marker.txt and report the value.' });
+        assert.equal(pending.status, 202);
+        const run = await f.done(pending.data);
+        assert.equal(run.status, 'succeeded', run.error);
+        assert.equal(plan.length, 0);
+        const reply = (await f.api(endpoint)).data.messages.at(-1);
+        assert.deepEqual(reply.metrics, run.tasks[0].metrics);
+        const { inputTokens, outputTokens, totalTokens, cachedInputTokens, measuredCalls, totalCalls, decodeTokensPerSecond } = reply.metrics;
+        assert.deepEqual([inputTokens, outputTokens, totalTokens], measured ? [100 * measured, 10 * measured, 110 * measured] : [undefined, undefined, undefined]);
+        assert.equal(cachedInputTokens, undefined);
+        assert.deepEqual([measuredCalls, totalCalls, decodeTokensPerSecond], [measured, 2, 17]);
+    }
+    const report = (await f.api('/api/usage')).data;
+    assert.equal(report.actorId, f.owner.user.id);
+    assert.ok(Number.isFinite(Date.parse(report.generatedAt)));
+    assert.deepEqual(report.conversationTurns, [{ account: route.accountId, route: route.id, requests: 4, measuredRequests: 3,
+        inputTokens: 400, outputTokens: 40, measuredCalls: 4, totalCalls: 8, coveredTurns: 4 }]);
+    const messageId = (await f.api(endpoint)).data.messages.at(-1).id;
+    assert.equal((await f.api(endpoint + '/branch', { messageId })).status, 201);
+    assert.deepEqual((await f.api('/api/usage')).data.conversationTurns, report.conversationTurns);
+    assert.deepEqual((await f.api('/api/usage', undefined, other.token)).data.conversationTurns, []);
+    const { totals } = (await f.api('/api/telemetry')).data.stats;
+    assert.deepEqual([totals.total_requests, totals.total_tokens], [8, 440]);
+    assert.equal(f.calls.length, 8);
+});
+
 test('native chat emits successful inference completion and reports observed token usage without a decode estimate', async t => {
     const f = await fixture(t, { models: false });
     const cli = fileURLToPath(new URL('./adapters-cli-fixture.ts', import.meta.url));
@@ -568,6 +619,7 @@ test('native chat emits successful inference completion and reports observed tok
         const saved = await f.api('/api/conversations/' + conversation.id);
         const metrics = saved.data.messages.at(-1).metrics;
         assert.deepEqual([metrics.inputTokens, metrics.outputTokens, metrics.cachedInputTokens, metrics.totalTokens], expected);
+        assert.deepEqual([metrics.measuredCalls, metrics.totalCalls], [mode === 'usage-unknown' ? 0 : 1, 1]);
         assert.equal(metrics.source, mode === 'usage-unknown' ? 'unknown' : 'official-runtime');
         assert.ok(metrics.durationMs > 0);
         assert.equal(metrics.decodeTokensPerSecond, undefined);
@@ -783,12 +835,12 @@ test('public HUD excludes private connections and project state while invalid cr
     const f = await fixture(t), conversation = await f.conversation();
     await f.send(conversation, { text: 'come stai?', mode: 'auto' });
     const cloud = f.routes['alternate-provider']; f.app.store.setSecret(cloud.accountId, 'private-provider-key-for-test');
-    f.app.catalog.telemetry.set('primary', { nodeId: 'primary', status: 'offline', quality: 'unknown', error: 'private SSH path /home/operator/key', details: { network: [{ name: 'eth0', addresses: ['192.168.99.77'] }] } });
+    f.app.catalog.telemetry.set('primary', { nodeId: 'primary', status: 'offline', quality: 'unknown', error: 'private SSH path /home/operator/key', details: { network: [{ name: 'eth0', addresses: ['203.0.113.77'] }] } });
     const response = await f.api('/api/bootstrap', undefined, null); assert.equal(response.status, 200);
     const data = response.data as Bootstrap; assert.equal(data.user.id, 'guest');
     for (const key of ['projects', 'conversations', 'accounts', 'runs', 'approvals', 'memories', 'artifacts', 'evidence', 'targets'] as const) assert.deepEqual(data[key], []);
     const serialized = JSON.stringify(data);
-    for (const hidden of ['Private cloud provider label', 'private-provider-key-for-test', 'private-host-primary', 'private SSH path', '192.168.99.77', f.project.id, f.owner.user.id, cloud.accountId]) assert.ok(!serialized.includes(hidden), hidden);
+    for (const hidden of ['Private cloud provider label', 'private-provider-key-for-test', 'private-host-primary', 'private SSH path', '203.0.113.77', f.project.id, f.owner.user.id, cloud.accountId]) assert.ok(!serialized.includes(hidden), hidden);
     assert.ok(data.models.every(model => model.accountId === 'public'));
     assert.equal((await f.api('/api/bootstrap', undefined, 'invalid_key')).status, 401);
     f.config.publicDashboard = false;
@@ -849,6 +901,43 @@ test('manual models validate account, expose unknown capability and archive with
     assert.equal((await f.api(url,{enabled:true},f.owner.token,'PATCH')).data.enabled,true);
 });
 
+test('StrixFold rates reach the API and harness receipts for the selected route', async t => {
+    const model = 'deepseek-v4.1-flash-1214-strixfold';
+    let calls = 0;
+    const endpoint = await http(t, async (req, res) => {
+        assert.equal(req.url, '/v1/chat/completions');
+        req.resume();
+        calls++;
+        const usage = { prompt_tokens: 240, completion_tokens: 8, prompt_tokens_details: { cached_tokens: calls === 1 ? 0 : 200 } };
+        const tensorfold = { prefill_seconds: 0.5, tokens_per_second: 45 + calls };
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        const emit = (data: object) => res.write('data: ' + JSON.stringify(data) + '\n\n');
+        emit({ choices: [{ index: 0, delta: { content: '23' } }] });
+        emit({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], tensorfold });
+        emit({ choices: [], usage });
+        res.end('data: [DONE]\n\n');
+    });
+    const f = await fixture(t, { complete: completeHttp, providers: [{
+        id: 'strix-nixlab1214', kind: 'openai-compatible', label: 'StrixFold', enabled: true, baseUrl: endpoint + '/v1',
+        tag: 'cluster', nodeIds: ['primary'], resourceGroupIds: ['primary'],
+        models: [{ model, label: 'DeepSeek', capabilities: ['chat', 'tools'], contextWindow: 1_048_558 }],
+    }] });
+    const route = f.routes['strix-nixlab1214'];
+    const api = await f.api('/v1/chat/completions', { model, messages: [{ role: 'user', content: 'Reply 23.' }] });
+    assert.equal(api.status, 200);
+    assert.equal(api.data.usage.prompt_tokens_details.cached_tokens, 0);
+    const thread = await f.conversation();
+    const turn = await f.send(thread, { routeId: route.id, mode: 'chat', text: 'What is fourteen plus nine?' });
+    assert.equal(turn.status, 202);
+    assert.equal((await f.done(turn.data)).status, 'succeeded');
+    const metrics = (await f.api('/api/conversations/' + thread.id)).data.messages.at(-1).metrics;
+    assert.deepEqual([metrics.cachedInputTokens, metrics.prefillMs, metrics.prefillTokensPerSecond, metrics.decodeTokensPerSecond], [200, 500, 80, 47]);
+    const stats = (await f.api('/api/telemetry')).data.stats;
+    assert.deepEqual(stats.samples.map((s: {source: string; prefill_tps: number; decode_tps: number}) =>
+        [s.source, s.prefill_tps, s.decode_tps]), [['api', 480, 46], ['harness', 80, 47]]);
+    assert.equal(calls, 2);
+});
+
 test('facade records actual usage and public monitoring redacts client identity',async t=>{
     const f=await fixture(t), route=f.routes['primary-provider'];
     const login=await f.api('/api/auth/verify',{admin_key:f.owner.token});assert.equal(login.status,200);assert.equal(login.data.ok,true);
@@ -881,6 +970,17 @@ test('HUD aggregates API and harness calls once, keeps individual measurements a
     assert.deepEqual(guest.stats.samples.map((s:{source:string})=>s.source),['api','harness']);
     assert.equal(guest.stats.samples[1].prefill_tps,null);
     assert.equal(guest.stats.lastMeasured.prefill_tps.source,'api');
+    assert.equal(guest.stats.sessionScope,'public');
+    const dashboard = f.app.dashboardUsage;
+    const visible = dashboard.snapshot(0,0,[{id:route.id,label:'Public route',enabled:true}]);
+    assert.equal(visible.lastMeasured.prefill_tps?.modelLabel,'Public route');
+    assert.equal(visible.lastMeasured.ttft_ms?.modelLabel,'Public route');
+    for (const models of [[],[{id:route.id,label:'Public route',enabled:true,archived:true}]]) {
+        const hidden = dashboard.snapshot(0,0,models);
+        assert.equal(hidden.lastMeasured.prefill_tps?.modelLabel,undefined);
+        assert.ok(!JSON.stringify(hidden).includes(route.id));
+        assert.ok(!JSON.stringify(hidden).includes('Public route'));
+    }
     assert.equal(guest.speeds.prefill_tps,72);
     assert.equal(guest.stats.lastMeasured.ttft_ms.value,0);
     assert.equal(guest.stats.lastMeasured.ttft_ms.source,'harness');
@@ -892,6 +992,8 @@ test('HUD aggregates API and harness calls once, keeps individual measurements a
     assert.deepEqual((await f.api('/api/telemetry',undefined,viewer.token)).data.stats.recent_sessions,[]);
     assert.equal((await f.api('/api/telemetry',undefined,viewer.token)).data.stats.legacy,undefined);
     const ownerStats=(await f.api('/api/telemetry')).data.stats;
+    assert.equal(ownerStats.sessionScope,'personal');
+    assert.ok(ownerStats.recent_sessions.every((s:{created:string;time:string})=>s.created.slice(11,19)===s.time));
     assert.equal(ownerStats.legacy.totals.total_requests,710);
     assert.equal(ownerStats.totals.total_requests,2);
     const own=ownerStats.recent_sessions;
@@ -991,18 +1093,18 @@ test('one Claude connection serves three named yed1z users with separate convers
         res.end(JSON.stringify({ content: [{ type: 'text', text: 'Risposta del team' }], stop_reason: 'end_turn', usage: { input_tokens: 20, output_tokens: 4 } }));
     });
     const f = await fixture(t, { models: false, complete: completeHttp });
-    const cooper = f.app.store.createUser('Cooper', 'operator');
-    const math = f.app.store.createUser('Math', 'operator');
+    const bianca = f.app.store.createUser('Bianca', 'operator');
+    const tess = f.app.store.createUser('Tess', 'operator');
     const outsider = f.app.store.createUser('Esterno', 'member');
-    f.app.store.put('project', { ...f.project, memberIds: [cooper.user.id, math.user.id, outsider.user.id] });
+    f.app.store.put('project', { ...f.project, memberIds: [bianca.user.id, tess.user.id, outsider.user.id] });
     const connected = await f.api('/api/connections', { preset: 'anthropic', label: 'Claude team', baseUrl: endpoint + '/v1', secret });
     assert.equal(connected.status, 200);
     assert.equal(connected.data.status, 'ready');
     const route = connected.data.models.find((m: ModelRoute) => m.model === model) as ModelRoute;
     assert.deepEqual(route.supportedReasoningEfforts, ['low', 'high', 'xhigh', 'max']);
     const access = '/api/accounts/' + route.accountId + '/delegates';
-    assert.equal((await f.api(access, { userIds: [cooper.user.id, math.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
-    for (const [actor, effort] of [[f.owner, undefined], [cooper, 'xhigh'], [math, 'max']] as const) {
+    assert.equal((await f.api(access, { userIds: [bianca.user.id, tess.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
+    for (const [actor, effort] of [[f.owner, undefined], [bianca, 'xhigh'], [tess, 'max']] as const) {
         const bootstrap = await f.api('/api/bootstrap', undefined, actor.token);
         assert.ok(bootstrap.data.models.some((m: ModelRoute) => m.id === route.id));
         assert.ok(!JSON.stringify(bootstrap.data).includes(secret));
@@ -1023,8 +1125,8 @@ test('one Claude connection serves three named yed1z users with separate convers
     assert.equal(f.app.store.require<Account>('account', route.accountId).quota?.remainingRequests, 17);
     const direct = { model: route.id, messages: [{ role: 'user', content: 'Controllo accesso' }] };
     assert.equal((await f.api('/v1/chat/completions', direct, outsider.token)).status, 404);
-    assert.equal((await f.api(access, { userIds: [cooper.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
-    assert.equal((await f.api('/v1/chat/completions', direct, math.token)).status, 404);
+    assert.equal((await f.api(access, { userIds: [bianca.user.id], shared: false }, f.owner.token, 'PUT')).status, 200);
+    assert.equal((await f.api('/v1/chat/completions', direct, tess.token)).status, 404);
     assert.equal(requests.length, 3);
 });
 
@@ -1163,22 +1265,22 @@ test('only authenticated telemetry includes configured peer and measured IPv4 su
     const f = await fixture(t);
     const base = { from: 'primary', to: 'alternate', label: 'Mesh', status: 'configured' as const };
     f.app.config.links = [
-        { ...base, id:'mesh', address:'10.12.30.254' },
+        { ...base, id:'mesh', address:'198.51.100.254' },
         { ...base, id:'routed', address:'192.0.2.19' }
     ];
     const observedAt = new Date().toISOString();
     f.app.catalog.telemetry.set('primary', { nodeId:'primary', status:'online', quality:'measured', observedAt,
-        details:{network:[{name:'tb0',addresses:['10.12.30.253/30','2001:db8::1/64'],up:true}]} });
+        details:{network:[{name:'tb0',addresses:['198.51.100.253/30','2001:db8::1/64'],up:true}]} });
     for (const [url, credential] of [['/api/telemetry',null],['/api/dashboard',null],['/api/dashboard',f.owner.token]]) {
         const response = await f.api(url!,undefined,credential);
         assert.equal(response.status,200);assert.ok(response.data.links.length===2);
         for (const l of response.data.links) { assert.equal(l.address,undefined); assert.equal(l.subnet,undefined); }
-        assert.doesNotMatch(JSON.stringify(response.data),/10\.12\.30|192\.0\.2\.19|2001:db8/);
+        assert.doesNotMatch(JSON.stringify(response.data),/198\.51\.100|192\.0\.2\.19|2001:db8/);
     }
     const authorized = (await f.api('/api/telemetry',undefined,f.owner.token)).data;
-    assert.equal(authorized.links[0].address,'10.12.30.254');assert.equal(authorized.links[0].subnet,'10.12.30.252/30');
+    assert.equal(authorized.links[0].address,'198.51.100.254');assert.equal(authorized.links[0].subnet,'198.51.100.252/30');
     assert.equal(authorized.links[0].subnetObservedAt,observedAt);assert.equal(authorized.links[1].address,'192.0.2.19');
-    assert.equal(authorized.links[1].subnet,undefined);assert.ok(!JSON.stringify(authorized).includes('10.12.30.253'));
+    assert.equal(authorized.links[1].subnet,undefined);assert.ok(!JSON.stringify(authorized).includes('198.51.100.253'));
     assert.equal((await f.api('/api/telemetry',undefined,'invalid')).status,401);
 });
 

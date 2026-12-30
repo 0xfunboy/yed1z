@@ -26,6 +26,8 @@
     "src/**/*.ts",
     "web/**/*.ts",
     "vscode/src/**/*.ts",
+    "ops/studio-unreal/**/*.ts",
+    "ops/studio3d/unreal/**/*.ts",
     "scripts/**/*.ts"
   ],
   "exclude": [

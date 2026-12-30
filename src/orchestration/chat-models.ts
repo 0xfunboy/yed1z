@@ -41,7 +41,8 @@ function modelFacts(route: ModelRoute, provider: Provider) {
 
 export function mediaFacts(models: readonly MediaModel[]) {
     return models.map(model => ({modelId:model.id, name:modelName(model.name), types:model.types,
-        ...(model.node==='EVO02' && {node:'02-EVO-X3'}),
+        ...(model.node==='EVO02' && {node:'02-COMPUTE'}),...(model.node==='Studio CPU'&&{node:'Studio CPU'}),
+        ...(model.autoDepth && {autoDepth:true}),
         ...(model.busy && {busy:true}),...(model.queue>0 && {queued:model.queue}),
         ...(model.procedural && {procedural:true}), ...(model.description && {description:modelName(model.description)})}));
 }

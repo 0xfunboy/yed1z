@@ -99,7 +99,7 @@ export async function verifyRelease(root: string, candidate: string) {
     assert.match(revision, /^[a-f0-9]{40}$/);
     const tree = git(root, 'rev-parse', '--verify', revision + '^{tree}').trim();
     git(root, 'merge-base', '--is-ancestor', revision, 'HEAD');
-    const changed = git(root, 'diff', '--name-only', revision, '--', 'src', 'scripts', 'tests', 'web', 'vscode/src', 'vscode/media',
+    const changed = git(root, 'diff', '--name-only', revision, '--', 'src', 'scripts', 'tests', 'web', 'ops', 'vscode/src', 'vscode/media',
         'vscode/package.json', 'vscode/.vscodeignore', 'vscode/README.md', 'integrations', 'examples', 'package.json',
         'package-lock.json', 'tsconfig.json', 'LICENSE.md', 'THIRD_PARTY_NOTICES.md', 'static', ':!static/hud.js',
         'docs/API.md', 'docs/RIFERIMENTO-FUNZIONI.md', 'docs/WORKSPACE-GIT.md', 'docs/WORKBENCH-SERVER-2026-11-30.md');

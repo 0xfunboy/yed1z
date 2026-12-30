@@ -27,7 +27,7 @@ const target = (url: string, overrides: Partial<LoadProbe> = {}): LoadProbeTarge
 
 function bridgeLoad(profile: 'rtx-3090-v1' | 'dual-strix-v1', reason = 'OK') {
     const rtx = profile === 'rtx-3090-v1';
-    const nodes = rtx ? ['aireward-llm'] : ['01-EVO-X3', '02-EVO-X3'];
+    const nodes = rtx ? ['accelerator-llm'] : ['01-COMPUTE', '02-COMPUTE'];
     const groups = rtx ? ['cuda3090-memory'] : ['strix01-memory', 'strix02-memory'];
     return {
         protocol: 'yed1z-node/1', scope: 'registered-ingress', ok: true, durable: true, generation: 1,
@@ -73,7 +73,7 @@ test('a protected probe rejects a legacy tunnel, mismatched domain and contradic
     payload = { ...rtx, capacity: 0, pressure: { ...rtx.pressure, ok: false, reason: 'PRESSURE_CUDA_SAMPLE', nodes: [] } };
     const veto = await sampleProviderLoad(provider, signal());
     assert.equal(veto.status, 'busy');
-    assert.match(veto.reason, /aireward-llm/);
+    assert.match(veto.reason, /accelerator-llm/);
 });
 
 test('an RTX pressure veto covers every GPU route while healthy Strix remains available, and vice versa', async t => {
@@ -86,7 +86,7 @@ test('an RTX pressure veto covers every GPU route while healthy Strix remains av
     const config = defaultConfig();
     config.providers = ['gpu-a', 'gpu-b', 'dual'].map(id => ({
         id, label: id, kind: 'openai-compatible', enabled: true, baseUrl: url,
-        nodeIds: id === 'dual' ? ['strix01', 'strix02'] : ['aireward'],
+        nodeIds: id === 'dual' ? ['strix01', 'strix02'] : ['accelerator'],
         resourceGroupIds: id === 'dual' ? ['strix01-memory', 'strix02-memory'] : ['cuda3090-memory'],
         loadProbe: id === 'gpu-b' ? undefined : { kind: 'json', url: url + (id === 'dual' ? '/dual' : '/gpu'),
             pressureProfile: id === 'dual' ? 'dual-strix-v1' : 'rtx-3090-v1' },

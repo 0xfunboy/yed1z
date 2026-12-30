@@ -10,6 +10,8 @@ import { importLegacy } from './migration.ts';
 import { probeInference } from './probe.ts';
 import { bindProjectWorkspace } from './project-workspaces.ts';
 import { Scheduler } from './scheduler.ts';
+import { manageCredentials } from './server/credentials.ts';
+import { passkeyOrigin } from './server/passkeys.ts';
 import { Store } from './store.ts';
 import { assert,id,now,safeError } from './util.ts';
 import { VERSION } from './version.ts';
@@ -23,8 +25,11 @@ async function main(): Promise<void> {
     process.umask(0o077);
     const command = process.argv[2] ?? 'help', args = argumentsMap(process.argv.slice(3));
     const directory = path.resolve(args.get('state') ?? process.env.YED1Z_STATE_DIR ?? 'state');
+    const access = ['credential-status','session-revoke','inference-key-issue','inference-key-revoke','passkey-invite','passkey-require','passkey-revoke','passkey-reset'];
+    if (access.includes(command)) assert(existsSync(path.join(directory,'control.sqlite')) && existsSync(path.join(directory,'master.key')),400,'STATE','Indica uno stato esistente.');
     if (command === 'help') {
-        process.stdout.write(`YED1Z Control Room ${VERSION}\n\nnode dist/cli.mjs init --name funboy [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]\nnode dist/cli.mjs user-add --name cooper --role operator\nnode dist/cli.mjs import --database /old/portal.sqlite --legacy-user funboy --user USER_ID --project PROJECT_ID\nnode dist/cli.mjs import-gateway --state /copy/state --keys /old/api_keys.json --owners /copy/owners.json [--stats /old/stats.json --usage-owner ADMIN_ID] [--apply]\nnode dist/cli.mjs probe --kind openai-compatible --url http://127.0.0.1:8080/v1 --generate [--model MODEL]\nnode dist/cli.mjs backup --out /backup/control.sqlite\n\nAvvia: node dist/server.mjs\nLe operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano servizi systemd.\n`);
+        process.stdout.write(access.map(name => 'node dist/cli.mjs '+name+' --user ID'+(name==='inference-key-issue'?' --minutes N':name.endsWith('-revoke') && name!=='session-revoke'?' --id ID':'')).join('\n')+'\n');
+        process.stdout.write(`YED1Z Control Room ${VERSION}\n\nnode dist/cli.mjs init --name admin [--workspace /path/to/projects] [--config examples/strix-cluster.json] [--state ./state]\nnode dist/cli.mjs user-add --name artist --role operator\nnode dist/cli.mjs import --database /old/portal.sqlite --legacy-user admin --user USER_ID --project PROJECT_ID\nnode dist/cli.mjs import-gateway --state /copy/state --keys /old/api_keys.json --owners /copy/owners.json [--stats /old/stats.json --usage-owner ADMIN_ID] [--apply]\nnode dist/cli.mjs probe --kind openai-compatible --url http://127.0.0.1:8080/v1 --generate [--model MODEL]\nnode dist/cli.mjs backup --out /backup/control.sqlite\n\nAvvia: node dist/server.mjs\nLe operazioni CLI sullo stato richiedono il coordinator fermo. Non modificano servizi systemd.\n`);
         return;
     }
     if (command === 'probe') {
@@ -58,7 +63,7 @@ async function main(): Promise<void> {
         try {
             let owner = store.initialAdministrator();
             if (!owner) {
-                const created = store.createUser(args.get('name') ?? 'funboy', 'admin');
+                const created = store.createUser(args.get('name') ?? 'admin', 'admin');
                 owner = created.user;
                 process.stdout.write(`Utente: ${owner.id}\nChiave di accesso (mostrata una volta): ${created.token}\n`);
             }
@@ -87,7 +92,11 @@ async function main(): Promise<void> {
     }
     const store = new Store(directory);
     try {
-        if (command === 'user-add') {
+        if (access.includes(command)) {
+            const origin = command==='passkey-invite' || command==='passkey-require' ? passkeyOrigin(loadConfig(path.join(directory,'config.json'))) : undefined;
+            process.stdout.write(JSON.stringify(manageCredentials(store,command,args,origin))+'\n');
+        }
+        else if (command === 'user-add') {
             const role = args.get('role') ?? 'member';
             assert(['admin', 'operator', 'member', 'viewer'].includes(role), 400, 'ROLE', 'Ruolo non valido.');
             const created = store.createUser(args.get('name') ?? 'utente', role as Role);

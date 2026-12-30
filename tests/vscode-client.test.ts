@@ -70,8 +70,8 @@ test('native workbench paths accept registered server IDs and bounded folder que
 });
 
 test('VS Code origin and API paths reject credential/redirect escape routes',()=>{
-  assert.equal(gatewayUrl('http://127.0.0.1:8081/'),'http://127.0.0.1:8081');assert.equal(gatewayUrl('https://yed1z.ai'),'https://yed1z.ai');
-  for(const value of ['https://token@yed1z.ai','https://yed1z.ai/path','http://public.example','https://yed1z.ai?key=secret'])assert.throws(()=>gatewayUrl(value));
+  assert.equal(gatewayUrl('http://127.0.0.1:8081/'),'http://127.0.0.1:8081');assert.equal(gatewayUrl('https://portal.example.invalid'),'https://portal.example.invalid');
+  for(const value of ['https://token@portal.example.invalid','https://portal.example.invalid/path','http://public.example','https://portal.example.invalid?key=secret'])assert.throws(()=>gatewayUrl(value));
   for(const value of ['https://other/api/bootstrap','/api/../secret','/api/%2e%2e/secret','/api/ok?token=secret','//other/api/bootstrap','/api/ok\\evil'])assert.throws(()=>apiPath(value));
   assert.equal(apiPath('/api/events?after=42'),'/api/events?after=42');
 });

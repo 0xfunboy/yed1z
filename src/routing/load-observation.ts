@@ -5,8 +5,8 @@ export type { LoadProbe, LoadProbeTarget, ProviderLoadObservation } from '../loa
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 1_000_000;
 const domains: Record<PressureProfile, { nodes: string[]; groups: string[] }> = {
-    'rtx-3090-v1': { nodes: ['aireward-llm'], groups: ['cuda3090-memory'] },
-    'dual-strix-v1': { nodes: ['01-EVO-X3', '02-EVO-X3'], groups: ['strix01-memory', 'strix02-memory'] }
+    'rtx-3090-v1': { nodes: ['accelerator-llm'], groups: ['cuda3090-memory'] },
+    'dual-strix-v1': { nodes: ['01-COMPUTE', '02-COMPUTE'], groups: ['strix01-memory', 'strix02-memory'] }
 };
 function invalid(): never { throw new Error('LOAD_SCHEMA'); }
 function config(probe: LoadProbe): { url: URL; timeoutMs: number; maxAgeMs: number } {
@@ -114,7 +114,7 @@ function protectionReason(code: string): string {
     if (code === 'PRESSURE_CUDA_ENGINE') return 'Lo stato del motore sulla RTX 3090 non è confermato. Attendo una nuova verifica.';
     if (code === 'PRESSURE_CUDA_QUEUE') return 'Il motore sulla RTX 3090 ha richieste attive o in coda. Attendo che si liberi.';
     if (code === 'PRESSURE_CUDA_VRAM') return 'Memoria video insufficiente sulla RTX 3090. Attendo che si liberi spazio in VRAM.';
-    if (code === 'PRESSURE_CUDA_SAMPLE') return 'Misure di aireward-llm incomplete. Attendo dati aggiornati sulla RTX 3090.';
+    if (code === 'PRESSURE_CUDA_SAMPLE') return 'Misure di accelerator-llm incomplete. Attendo dati aggiornati sulla RTX 3090.';
     if (code === 'PRESSURE_CUDA_THERMAL') return 'Temperatura elevata sulla RTX 3090. Attendo che la GPU si raffreddi.';
     if (code === 'PRESSURE_RAM') return 'Memoria RAM disponibile insufficiente. Attendo che si liberi spazio.';
     if (code === 'PRESSURE_SWAP') return 'Memoria di swap insufficiente. Attendo che il nodo recuperi spazio.';

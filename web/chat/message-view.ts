@@ -639,9 +639,20 @@ function renderMetrics(metrics: NonNullable<ChatMessage['metrics']>, ui: Message
     values.append(chip);
   };
   const seconds = (milliseconds: number | undefined) => milliseconds === undefined ? undefined : milliseconds / 1000;
+  const { measuredCalls, totalCalls } = metrics;
+  const partial = measuredCalls !== undefined && totalCalls !== undefined && measuredCalls > 0 && measuredCalls < totalCalls;
+  if (measuredCalls !== undefined && totalCalls !== undefined) {
+    const coverage = ui.el('span', 'stat-chip usage-coverage', ui.t('Chiamate misurate') + ' ');
+    coverage.append(ui.el('b', '', ui.formatNumber(measuredCalls) + '/' + ui.formatNumber(totalCalls)));
+    values.append(coverage);
+  }
+  if (measuredCalls === 0 || (measuredCalls === undefined && metrics.durationMs !== undefined &&
+      metrics.inputTokens === undefined && metrics.outputTokens === undefined && metrics.totalTokens === undefined)) {
+    values.append(ui.el('span', 'stat-chip', ui.t('Conteggio dei token non disponibile')));
+  }
   add('Input', metrics.inputTokens, ' token', 0);
   add('Output', metrics.outputTokens, ' token', 0);
-  add(ui.t('totale'), metrics.totalTokens ?? (metrics.inputTokens === undefined || metrics.outputTokens === undefined ? undefined : metrics.inputTokens + metrics.outputTokens), ' token', 0);
+  add(partial ? ui.t('Totale parziale') : ui.t('totale'), metrics.totalTokens ?? (metrics.inputTokens === undefined || metrics.outputTokens === undefined ? undefined : metrics.inputTokens + metrics.outputTokens), ' token', 0);
   add('Cache', metrics.cachedInputTokens, ' token', 0);
   add('Decode', metrics.decodeTokensPerSecond, ' tok/s');
   if (metrics.prefillTokensPerSecond !== undefined) add('Prefill', metrics.prefillTokensPerSecond, ' tok/s');

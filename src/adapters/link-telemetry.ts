@@ -8,12 +8,15 @@ import type { NetworkInterfaceTelemetry } from './local-telemetry.ts';
 const exec = promisify(execFile);
 export type LinkMeasurement = Pick<NetworkLink, 'rttMs' | 'rttObservedAt' | 'rttStatus' | 'speedMbps' | 'speedObservedAt'>;
 
-/** A link address can also be a routed peer. Report an IPv4 subnet only if
- * exactly one distinct observed interface prefix contains that peer. */
-export function observedSubnet(peer: string, interfaces: NetworkInterfaceTelemetry[]): string | undefined {
-  if (!isIPv4(peer)) return;
+type Traffic = Pick<NetworkLink, 'rxBytesPerSecond' | 'txBytesPerSecond'>;
+
+/** Multiple interfaces may share the same prefix. A unique subnet alone
+ * cannot identify the interface that supplied the traffic counters. */
+export function observedLink(peer: string, interfaces: (NetworkInterfaceTelemetry & Traffic)[]): Traffic & { subnet?: string } {
+  if (!isIPv4(peer)) return {};
   const integer = (address: string) => address.split('.').reduce((value, octet) => value * 256 + Number(octet), 0);
   const remote = integer(peer), networks = new Set<string>();
+  const matches = new Set<NetworkInterfaceTelemetry & Traffic>();
   for (const iface of interfaces) {
     if (iface.up === false) continue;
     for (const cidr of iface.addresses ?? []) {
@@ -28,9 +31,19 @@ export function observedSubnet(peer: string, interfaces: NetworkInterfaceTelemet
       if (Math.floor(remote / block) !== network) continue;
       const base = network * block;
       networks.add([24,16,8,0].map(shift => (base >>> shift) & 255).join('.') + '/' + prefix);
+      matches.add(iface);
     }
   }
-  if (networks.size === 1) return networks.values().next().value;
+  const result: Traffic & { subnet?: string } = {};
+  if (networks.size === 1) result.subnet = networks.values().next().value;
+  const source = matches.size === 1 ? matches.values().next().value : undefined;
+  if (source?.up === true) {
+    for (const key of ['rxBytesPerSecond', 'txBytesPerSecond'] as const) {
+      const rate = source[key];
+      if (typeof rate === 'number' && Number.isFinite(rate) && rate >= 0) result[key] = rate;
+    }
+  }
+  return result;
 }
 
 /** Linux iputils min/avg/max/mdev summary (milliseconds). */

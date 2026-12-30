@@ -25,7 +25,7 @@ async function fixture(t: test.TestContext) {
     }});
     let app = newApp();
     t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
-    const owner=app.store.createUser('Funboy','operator'), collaborator=app.store.createUser('Cooper','operator'),
+    const owner=app.store.createUser('Renata','operator'), collaborator=app.store.createUser('Bianca','operator'),
         admin=app.store.createUser('Admin','admin'), stranger=app.store.createUser('Sara','operator');
     let base='http://127.0.0.1:'+await app.listen();
     const restart = async () => { await app.close(); app = newApp(); base='http://127.0.0.1:'+await app.listen(); };
@@ -54,7 +54,7 @@ test('operator workspaces group only visible projects; creating, sharing and rev
     assert.equal((await f.api(f.owner.token,url+'/developers','PATCH',{add:[f.collaborator.user.id]})).status,200);
     const state=(await f.api<Bootstrap>(f.collaborator.token,'/api/bootstrap')).data;
     const shared=state.workspaces!.find(a=>a.id===first.data.workspaceId)!;
-    assert.deepEqual(shared.projectIds,[first.data.id]);assert.equal(shared.ownerName,'Funboy');
+    assert.deepEqual(shared.projectIds,[first.data.id]);assert.equal(shared.ownerName,'Renata');
     assert.ok(!state.projects.some(p=>p.id===second.data.id));
     assert.ok(!(await f.api<Bootstrap>(f.stranger.token,'/api/bootstrap')).data.workspaces!.some(a=>a.id===shared.id));
     const renamed=await f.api<Project>(f.owner.token,url,'PATCH',{name:'New name',workspace:''});

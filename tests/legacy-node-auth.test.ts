@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-const script=fileURLToPath(new URL('../scripts/aireward-node-agent.py',import.meta.url));
+const script=fileURLToPath(new URL('../scripts/accelerator-node-agent.py',import.meta.url));
 const python=spawnSync('python3',['--version'],{encoding:'utf8'}).status===0;
 async function fixture(t:test.TestContext,token:string){
   const source=`import importlib.util,json\nfrom http.server import HTTPServer\ns=importlib.util.spec_from_file_location('legacy',${JSON.stringify(script)})\nm=importlib.util.module_from_spec(s)\ns.loader.exec_module(m)\nm.start_strata_engine=lambda model:(True,'fixture only, no engine process launched')\nm.stop_strata_engine=lambda:None\nh=HTTPServer(('127.0.0.1',0),m.NodeAgentHandler)\nprint(json.dumps({'port':h.server_port,'bind':m.BIND}),flush=True)\nh.serve_forever()\n`;
-  const child=spawn('python3',['-u','-c',source],{env:{...process.env,AIREWARD_NODE_CONTROL_TOKEN:token,AIREWARD_NODE_BIND:''},stdio:['ignore','pipe','pipe']});
+  const child=spawn('python3',['-u','-c',source],{env:{...process.env,ACCELERATOR_NODE_CONTROL_TOKEN:token,ACCELERATOR_NODE_BIND:''},stdio:['ignore','pipe','pipe']});
   const input=createInterface({input:child.stdout});
   t.after(async()=>{input.close();if(child.exitCode===null){const closed=new Promise<void>(r=>child.once('close',()=>r()));child.kill();await closed;}});
   const first=await new Promise<any>((resolve,reject)=>{input.once('line',line=>{try{resolve(JSON.parse(line));}catch(e){reject(e);}});child.once('error',reject);child.once('exit',code=>reject(new Error('Fixture exited '+code)));});

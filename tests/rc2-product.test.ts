@@ -22,7 +22,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 async function fixture(t: test.TestContext, complete?: Completion) {
     const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-rc2-product-'));
     const app = new Application({ directory, config: { ...defaultConfig(), port: 0, nodes: [], links: [], resourceGroups: [], providers: [], targets: [], defaultEmbeddingProviderId: undefined }, complete });
-    const owner = app.store.createUser('Funboy', 'operator'), colleague = app.store.createUser('Cooper', 'operator'), viewer = app.store.createUser('Viewer', 'viewer');
+    const owner = app.store.createUser('Renata', 'operator'), colleague = app.store.createUser('Bianca', 'operator'), viewer = app.store.createUser('Viewer', 'viewer');
     const project = app.store.put<Project>('project', { id: 'p', name: 'AIR3 RC2', description: '', ownerId: owner.user.id, memberIds: [colleague.user.id, viewer.user.id], routes: {}, verifyRecipeIds: [], createdAt: now(), updatedAt: now() });
     const conversation = app.store.put<Conversation>('conversation', { id: 'c', projectId: project.id, ownerId: owner.user.id, title: 'RC2 context', createdAt: now(), updatedAt: now(), messages: [{ id: 'm1', role: 'user', text: 'Keep RC1 unchanged.', createdAt: now() }] });
     const port = await app.listen(), baseUrl = `http://127.0.0.1:${port}`;
@@ -395,7 +395,7 @@ test('an identity change discovered during refresh clears the previous user draf
     input.value = 'PRIVATE_OWNER_DRAFT'; input.dispatchEvent(new web.win.Event('input', { bubbles: true }));
     await eventually(() => f.app.store.all<ConversationDraft>('ui-draft').some(draft => draft.text === 'PRIVATE_OWNER_DRAFT'));
     token = f.colleague.token; await ui.refresh();
-    assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name').textContent, 'Cooper');
+    assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name').textContent, 'Bianca');
     assert.equal(input.value, '', 'The new principal must not inherit drafts cached under project/conversation keys by the old principal.');
 });
 

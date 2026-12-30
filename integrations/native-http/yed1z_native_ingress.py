@@ -1,4 +1,4 @@
-"""Transport integration for the existing aireward switch/stop HTTP handler."""
+"""Transport integration for the existing accelerator switch/stop HTTP handler."""
 import hmac
 import http.client
 import http.server

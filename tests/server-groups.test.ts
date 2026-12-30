@@ -16,11 +16,11 @@ test('editor executor labels distinguish registered servers, previous editors an
     editorWorkspace:{path,machineIdentity:'machine-sha256:' + device,directoryIdentity:'directory',windowRoot:true as const}};
   const run = {projectId,spec};
   const names = serverNames({
-    registeredServers:[server('remote','Server-Dev-RPC',{targetId:'ssh-dev'})],
+    registeredServers:[server('remote','Build-Node',{targetId:'ssh-dev'})],
     projects:[{id:projectId,editorFolder:{path,host:'OTHER-EDITOR'}}],editorArchiveDevices:{[projectId]:device},
   }, 'it');
   assert.equal(names.runTarget(run),'OTHER-EDITOR');
-  assert.equal(names.runTarget(run,'ssh-dev'),'Server-Dev-RPC');
+  assert.equal(names.runTarget(run,'ssh-dev'),'Build-Node');
   assert.equal(names.runTarget(run,'editor:prj_other'),'VS Code');
   assert.equal(names.runTarget(undefined,spec.targetId),'VS Code');
   assert.equal(serverNames({},'it').runTarget(run),'VS Code');
@@ -78,15 +78,15 @@ test('equal registered names are disambiguated uniformly without merging machine
 });
 
 test('node and runner labels follow the Home registration without guessing from hostnames', () => {
-  const primary = server('home', 'Server-Prod-GPU', { targetId:'primary', machineKey:'gpu', defaultPath:'/home/dev' });
+  const primary = server('home', 'Accelerator-GPU', { targetId:'primary', machineKey:'gpu', defaultPath:'/home/dev' });
   const alternate = server('legacy', 'Old storage label', { targetId:'legacy', machineKey:'gpu', defaultPath:'/home/dev/old' });
   const other = server('other', 'Dev', { targetId:'other', machineKey:'dev' });
   const nodes = [{ id:'node', label:'Old display label' }];
   const targets = ['primary','legacy','other'].map(id => ({id,nodeId:'node'}));
   const names = serverNames({registeredServers:[alternate,primary],targets,nodes}, 'it');
-  assert.equal(names.registration('legacy'), 'Server-Prod-GPU');
-  assert.equal(names.target('legacy'), 'Server-Prod-GPU');
-  assert.equal(names.node('node'), 'Server-Prod-GPU');
+  assert.equal(names.registration('legacy'), 'Accelerator-GPU');
+  assert.equal(names.target('legacy'), 'Accelerator-GPU');
+  assert.equal(names.node('node'), 'Accelerator-GPU');
   assert.equal(names.target('other'), undefined);
   assert.equal(serverNames({registeredServers:[primary,other],targets,nodes}, 'it').node('node'),'Old display label');
 });

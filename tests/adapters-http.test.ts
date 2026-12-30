@@ -237,6 +237,87 @@ test('GemRouter remains an ordinary provider; streamed usage and engine timings 
   } finally { await app.close(); }
 });
 
+test('StrixFold combines terminal SSE timings with cache counts from the separate usage event', async t => {
+  let timingOnUsage = false;
+  const app = await server(async (req, res) => {
+    assert.equal((await body(req)).stream_options.include_usage, true);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const emit = (value: object) => res.write('data: ' + JSON.stringify(value) + '\n\n');
+    emit({ choices: [{ index: 0, delta: { content: 'OK' } }] });
+    const tensorfold = { tokens_per_second: 61.25, prefill_seconds: 0.125, seconds: 4, time_to_first_token: 3, token_sha: 'private-marker' };
+    emit({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], tensorfold: timingOnUsage ? undefined : tensorfold });
+    const usage = { prompt_tokens: 120, completion_tokens: 9, prompt_tokens_details: { cached_tokens: 100 } };
+    emit({ choices: [], usage, tensorfold: timingOnUsage ? tensorfold : undefined });
+    res.end('data: [DONE]\n\n');
+  });
+  t.after(() => app.close());
+  for (timingOnUsage of [false, true]) {
+    const result = await complete({ connection: conn(app.url, 'cluster'), model: { id: 'deepseek-v4.1-flash-1214-strixfold' },
+      messages: [{ role: 'user', content: 'Hello' }], signal: signal(), onText: () => {} });
+    assert.equal(result.text, 'OK');
+    assert.equal(result.usage?.cachedInputTokens, 100);
+    assert.equal(result.metrics.prefillMs, 125);
+    assert.equal(result.metrics.prefillTokensPerSecond, 160);
+    assert.equal(result.metrics.decodeTokensPerSecond, 61.25);
+    assert.equal(result.metrics.sources.prefill, 'engine');
+    assert.equal(result.metrics.sources.decode, 'engine');
+    assert.equal(result.metrics.sources.ttft, 'gateway');
+    assert.ok(!JSON.stringify(result).includes('private-marker'));
+  }
+});
+
+test('StrixFold JSON reports only measured rates and preserves existing engine timing fields', async t => {
+  let payload: object;
+  const app = await server((_req, res) => json(res, { choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }], ...payload }));
+  t.after(() => app.close());
+  const measure = async (data: object) => {
+    payload = data;
+    const { metrics } = await complete({ connection: conn(app.url), model: { id: 'model-alias' },
+      messages: [{ role: 'user', content: 'Hello' }], signal: signal(), onText: () => {} });
+    return [metrics.prefillMs, metrics.prefillTokensPerSecond, metrics.decodeTokensPerSecond];
+  };
+  const tensorfold = { prefill_seconds: 0.25, tokens_per_second: 50 };
+  const counts = (cached?: number, prompt = 100) => ({
+    prompt_tokens: prompt, completion_tokens: 4, prompt_tokens_details: { cached_tokens: cached },
+  });
+  const reply = { tensorfold, usage: counts(0) };
+  assert.deepEqual(await measure(reply), [250, 400, 50]);
+  assert.deepEqual(await measure({ tensorfold }), [250, undefined, 50]);
+  for (const usage of [counts(), counts(-1), counts(100), counts(101), counts(0.5), counts(0, 0.5)]) {
+    assert.deepEqual(await measure({ tensorfold, usage }), [250, undefined, 50]);
+  }
+  for (const invalid of [null, '4', -1, 0]) {
+    assert.deepEqual(await measure({ usage: counts(0), tensorfold: {
+      prefill_seconds: invalid, tokens_per_second: invalid, seconds: 2, time_to_first_token: 1,
+    } }), [undefined, undefined, undefined]);
+  }
+  assert.deepEqual(await measure({ usage: counts(0), tensorfold: { prefill_seconds: Number.MAX_VALUE } }), [undefined, undefined, undefined]);
+  assert.deepEqual(await measure({ usage: counts(0), tensorfold: { prefill_seconds: Number.MIN_VALUE } }), [Number.MIN_VALUE * 1000, undefined, undefined]);
+  assert.deepEqual(await measure({ ...reply, timings: { prompt_ms: 0, prompt_per_second: 210, predicted_per_second: 34 } }), [0, 210, 34]);
+  assert.deepEqual(await measure({ ...reply, strix: { prefill_ms: 65, prefill_tokens_per_second: 80, decode_tokens_per_second: 24 } }), [65, 80, 24]);
+  assert.deepEqual(await measure({ usage: counts(0) }), [undefined, undefined, undefined]);
+});
+
+test('StrixFold Responses uses only timings from the final response and its measured usage', async t => {
+  const response = {
+    status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: 'OK' }] }],
+    usage: { input_tokens: 80, input_tokens_details: { cached_tokens: 70 }, output_tokens: 4 },
+    tensorfold: { prefill_seconds: 0.125, tokens_per_second: 51 },
+  };
+  let stream = false;
+  const app = await server((_req, res) => {
+    if (!stream) return json(res, response);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n');
+  });
+  t.after(() => app.close());
+  for (stream of [false, true]) {
+    const { metrics } = await complete({ connection: conn(app.url, 'openai-responses'), model: { id: 'model-alias' },
+      messages: [{ role: 'user', content: 'Hello' }], signal: signal(), onText: () => {} });
+    assert.deepEqual([metrics.prefillMs, metrics.prefillTokensPerSecond, metrics.decodeTokensPerSecond], [125, 80, 51]);
+  }
+});
+
 test('429 is observable with Retry-After; adapter never retries or discloses an echoed key', async () => {
   let requests = 0;
   const app = await server((_req, res) => { requests++; res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '7' }); res.end(JSON.stringify({ error: { message: 'Bearer PRIVATE_KEY PRIVATE_KEY' } })); });
@@ -585,7 +666,7 @@ test('telemetry preserves real zero, marks stale measurements and rejects fabric
   const now = Date.now(); const raw = { schema: 'yed1z.telemetry.v1', hostname: 'node01', observedAt: new Date(now).toISOString(), cpu: { utilization: 0 }, memory: { usedBytes: 0, totalBytes: 1024 }, gpus: [{ name: 'AMD', utilization: 0, temperatureC: 40, powerWatts: 0 }] };
   const current = normalizeTelemetry(raw, { id: 'strix-1' }, now); assert.equal(current.cpu.utilization, 0); assert.equal(current.gpus[0].powerWatts, 0); assert.equal(current.status, 'online'); assert.equal(current.quality, 'measured');
   assert.equal(normalizeTelemetry(raw, { id: 'strix-1' }, now + 20_000).status, 'stale');
-  const legacy = normalizeTelemetry({ telemetry: { aireward: { hostname: 'aireward', observed_at: now / 1000, temps: { cpu_c: 42 }, gpu: { power_w: 15 } } } }, { id: 'cuda', gatewayNodeKey: 'aireward' }, now);
+  const legacy = normalizeTelemetry({ telemetry: { accelerator: { hostname: 'accelerator', observed_at: now / 1000, temps: { cpu_c: 42 }, gpu: { power_w: 15 } } } }, { id: 'cuda', gatewayNodeKey: 'accelerator' }, now);
   assert.equal(legacy.quality, 'legacy-unverified'); assert.equal(legacy.cpu.temperatureC, undefined); assert.deepEqual(legacy.gpus, []);
   const app = await server((_req, res) => json(res, raw));
   try { assert.equal((await sampleTelemetry({ id: 'strix-1', url: app.url }, signal())).status, 'online'); } finally { await app.close(); }
@@ -612,17 +693,17 @@ test('a truncated stream cannot produce a successful completed result', async ()
 
 test('interface telemetry retains observed addresses, speed and zero counters without inventing peers or traffic rates', () => {
   const result = normalizeTelemetry({ schema: 'yed1z.telemetry.v1', observedAt: new Date().toISOString(), hostname: 'strix', network: [
-    { name: 'enp1s0', up: true, mac: '02:00:00:00:00:01', addresses: ['192.168.178.47/24', 'fe80::1234/64'], speedMbps: 2500, rxBytes: 0, txBytes: 1000, rxErrors: 0, txErrors: 0 },
+    { name: 'enp1s0', up: true, mac: '02:00:00:00:00:01', addresses: ['192.0.2.47/24', 'fe80::1234/64'], speedMbps: 2500, rxBytes: 0, txBytes: 1000, rxErrors: 0, txErrors: 0 },
     { name: 'thunderbolt0', up: false, speedMbps: -1, rxBytes: 100, txBytes: 0, peer: 'UNVERIFIED_PEER', rxBytesPerSecond: 99999 },
   ] }, { id: 'node' });
-  assert.equal(result.network?.[0].rxBytes, 0); assert.equal(result.network?.[0].speedMbps, 2500); assert.deepEqual(result.network?.[0].addresses, ['192.168.178.47/24', 'fe80::1234/64']); assert.equal(result.network?.[1].speedMbps, undefined); assert.equal(result.network?.[1].up, false); assert(!JSON.stringify(result).includes('UNVERIFIED_PEER')); assert(!JSON.stringify(result).includes('99999'));
+  assert.equal(result.network?.[0].rxBytes, 0); assert.equal(result.network?.[0].speedMbps, 2500); assert.deepEqual(result.network?.[0].addresses, ['192.0.2.47/24', 'fe80::1234/64']); assert.equal(result.network?.[1].speedMbps, undefined); assert.equal(result.network?.[1].up, false); assert(!JSON.stringify(result).includes('UNVERIFIED_PEER')); assert(!JSON.stringify(result).includes('99999'));
 });
 
 test('unknown interface state and invalid counters remain absent, including legacy network payloads', () => {
   const result = normalizeTelemetry({ schema: 'yed1z.telemetry.v1', observedAt: new Date().toISOString(), network: [
-    { name: 'eth0', up: 'unknown', speedMbps: NaN, rxBytes: -1, txBytes: '0', rxErrors: Infinity, addresses: ['invalid', '10.55.0.1/33', '10.55.0.1/24'] },
+    { name: 'eth0', up: 'unknown', speedMbps: NaN, rxBytes: -1, txBytes: '0', rxErrors: Infinity, addresses: ['invalid', '198.51.100.1/33', '198.51.100.1/24'] },
   ] }, { id: 'node' });
-  assert.equal(result.network?.[0].up, undefined); assert.equal(result.network?.[0].rxBytes, undefined); assert.equal(result.network?.[0].txBytes, undefined); assert.deepEqual(result.network?.[0].addresses, ['10.55.0.1/24']);
+  assert.equal(result.network?.[0].up, undefined); assert.equal(result.network?.[0].rxBytes, undefined); assert.equal(result.network?.[0].txBytes, undefined); assert.deepEqual(result.network?.[0].addresses, ['198.51.100.1/24']);
   assert.equal(normalizeTelemetry({ network: [{ name: 'eth0', rxBytes: 100 }] }, { id: 'legacy' }).network, undefined);
 });
 

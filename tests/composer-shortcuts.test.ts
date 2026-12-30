@@ -21,7 +21,7 @@ for (const native of [false, true]) {
     assert.ok(key('Escape'));
     assert.ok(list.hidden);
     assert.equal(input.value,'/');
-    for (const literal of ['/home/funboy', '/unknown', '/model extra']) {
+    for (const literal of ['/home/operator', '/unknown', '/model extra']) {
       type(literal);
       assert.ok(list.hidden);
       assert.equal(input.value, literal);

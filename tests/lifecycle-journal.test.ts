@@ -41,7 +41,7 @@ test('interrupted HTTP activation is persisted and cannot be blindly dispatched 
   let switches=0;
   const url=await listen(t,createServer((req,res)=>{res.setHeader('content-type','application/json');if(req.url==='/switch'){switches++;res.end('{"ok":true}');}else res.end('{"data":[]}');}));
   const owner=store.createUser('owner','admin').user;
-  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:url+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{switchUrl:url+'/switch',body:{model:'qwen'},modelsUrl:url+'/v1/models',expectedModel:'qwen',timeoutMs:100},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
+  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:url+'/v1',nodeIds:['accelerator'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{switchUrl:url+'/switch',body:{model:'qwen'},modelsUrl:url+'/v1/models',expectedModel:'qwen',timeoutMs:100},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
   const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
   await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000)));
   assert.equal(switches,1);assert.equal(lifecycleJournal(store).list()[0].state,'uncertain');
@@ -202,12 +202,12 @@ test('a dashboard disconnect keeps the admitted bridge switch and its lease unti
     admission:{statePath:path.join(directory,'node','admission.sqlite')},
     lifecycleActions:{qwen:{kind:'switch',spec:{switchUrl:upstream+'/switch',modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:4000}}}});
   const origin=await listen(t,bridge), provider={
-    id:'engine',label:'engine',kind:'openai-compatible' as const,baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,
+    id:'engine',label:'engine',kind:'openai-compatible' as const,baseUrl:upstream+'/v1',nodeIds:['accelerator'],resourceGroupIds:['cuda3090-memory'],enabled:true,
     activation:{switchUrl:origin+'/node/v1/lifecycle/qwen',body:{},modelsUrl:upstream+'/v1/models',expectedModel:'qwen',
       timeoutMs:4000,nodeProtocol:true,switchSecretEnv:env,targetId:'coordinator',recipeId:'qwen'},
     models:[{model:'qwen',label:'qwen',capabilities:['chat' as const]}]};
   const app=new Application({directory:path.join(directory,'coordinator'),config:{...defaultConfig(),port:0,
-    targets:[{id:'coordinator',nodeId:'aireward',kind:'local',workspaceRoot:directory,commands:[]}],providers:[provider]}});
+    targets:[{id:'coordinator',nodeId:'accelerator',kind:'local',workspaceRoot:directory,commands:[]}],providers:[provider]}});
   t.after(async()=>{release();await app.close();delete process.env[env];await rm(directory,{recursive:true,force:true});});
   const {user,token}=app.store.createUser('Operator','admin');app.catalog.seed(user);
   const endpoint='http://127.0.0.1:'+await app.listen();
@@ -301,7 +301,7 @@ test('an aborted node preflight has not issued a switch and cannot strand a reso
     res.end('{"data":[]}');
   }));
   const provider = { id:'engine', label:'engine', kind:'openai-compatible' as const, enabled:true, baseUrl:origin+'/v1',
-    nodeIds:['aireward'], resourceGroupIds:['cuda3090-memory'],
+    nodeIds:['accelerator'], resourceGroupIds:['cuda3090-memory'],
     activation:{modelsUrl:origin+'/v1/models',expectedModel:'qwen',switchUrl:origin+'/node/v1/lifecycle/qwen',nodeProtocol:true} };
   const config = {...defaultConfig(), providers:[provider]};
   const owner = store.createUser('owner','admin').user;
@@ -323,7 +323,7 @@ test('one lifecycle reconciliation checks the matching durable node receipt befo
   const node=createNodeBridge({upstream,kind:'openai',token,adminToken:admin,admission:{statePath:path.join(directory,'node','admission.sqlite')},lifecycleActions:{qwen:{kind:'switch',spec:{switchUrl:upstream+'/switch',modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:100}}}});
   const bridge=await listen(t,node);
   const env='YED1Z_TEST_NODE_CONTROL';process.env[env]=admin;t.after(()=>{delete process.env[env];});
-  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{switchUrl:bridge+'/node/v1/lifecycle/qwen',body:{},modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:1000,nodeProtocol:true,switchSecretEnv:env},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
+  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['accelerator'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{switchUrl:bridge+'/node/v1/lifecycle/qwen',body:{},modelsUrl:upstream+'/v1/models',expectedModel:'qwen',timeoutMs:1000,nodeProtocol:true,switchSecretEnv:env},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
   const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
   await assert.rejects(catalog.activate('engine',AbortSignal.timeout(2000),undefined,{userId:owner.id}));
   const operation=lifecycleJournal(store).list()[0];assert.equal(operation.state,'uncertain');assert.equal(node.admission.get(operation.id)?.status,'uncertain');assert.equal(switches,1);
@@ -422,7 +422,7 @@ test('a refused stop has no effect, a dispatched stop observes idle even after a
   }));
   const node=createNodeBridge({upstream,kind:'openai',token,adminToken:admin,admission:{statePath:path.join(directory,'node','admission.sqlite')},lifecycleActions:{stop:{kind:'stop',spec:{url:upstream+'/stop',healthUrl:upstream+'/health'}}}});const bridge=await listen(t,node);
   const env='YED1Z_TEST_STOP_CONTROL';process.env[env]=admin;t.after(()=>{delete process.env[env];});
-  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['aireward'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{modelsUrl:upstream+'/v1/models',expectedModel:'qwen',stop:{url:bridge+'/node/v1/lifecycle/stop',healthUrl:upstream+'/health',secretEnv:env,nodeProtocol:true}},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
+  const config={...defaultConfig(),providers:[{id:'engine',label:'engine',kind:'openai-compatible',baseUrl:upstream+'/v1',nodeIds:['accelerator'],resourceGroupIds:['cuda3090-memory'],enabled:true,activation:{modelsUrl:upstream+'/v1/models',expectedModel:'qwen',stop:{url:bridge+'/node/v1/lifecycle/stop',healthUrl:upstream+'/health',secretEnv:env,nodeProtocol:true}},models:[{model:'qwen',label:'qwen',capabilities:['chat']}]}]} as Config;
   const catalog=new Catalog(store,config,new Scheduler(config.resourceGroups));catalog.seed(owner);
   const external = node.admission.begin({kind:'inference',requestDigest:'0'.repeat(64)}).job;
   await assert.rejects(stopLifecycleOperation(catalog,'engine',browser.signal,{userId:owner.id}), {code:'NODE_BUSY'});
@@ -461,7 +461,7 @@ test('active CUDA config keeps its lifecycle credential private during journaled
     }
   }));
   const provider = { id: 'cuda-glm', label: 'GLM', kind: 'openai-compatible' as const, enabled: true,
-    baseUrl: upstream + '/v1', nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
+    baseUrl: upstream + '/v1', nodeIds: ['accelerator'], resourceGroupIds: ['cuda3090-memory'],
     activation: { switchUrl: upstream + '/switch', modelsUrl: upstream + '/v1/models',
       expectedModel: 'glm-5.3-flash', lifecycleSecretEnv: binding,
       stop: { url: upstream + '/stop', healthUrl: upstream + '/health' } } };

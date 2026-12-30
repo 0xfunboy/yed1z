@@ -264,23 +264,23 @@ test('large catalogs have bounded model context and a fresh authorized page for 
 test('Windows workspace and Linux inference retain the actual installation and generator names under catalog pressure',async t=>{
     const f=await fixture(t,()=>answer('OK'));
     const provider=f.app.store.require<Provider>('provider',f.route.providerId);
-    f.app.store.put<Provider>('provider',{...provider,inferenceHostNodeIds:['aireward'],inferenceDevice:'gpu',
+    f.app.store.put<Provider>('provider',{...provider,inferenceHostNodeIds:['accelerator'],inferenceDevice:'gpu',
         resourceGroupIds:['strix01-memory','strix02-memory']});
     const second=f.app.store.put<ModelRoute>('model',{...f.route,id:'private-second',nodeIds:['strix02']});
     f.app.store.put<ModelRoute>('model',{...f.route,id:'private-extra',model:'new-local-model'});
     for(let i=0;i<11;i++) f.models.push({...image,id:'image-'+i,name:'Artist '+i,node:'EVO02',description:'Original artwork '.repeat(9)});
     const directory=chatModelDirectory(f.app.catalog,f.owner.user,false);
-    assert.deepEqual(directory.activePlacement(f.route),{nodes:['Server-Prod-GPU'],device:'gpu'});
-    assert.deepEqual(directory.activePlacement(second),{nodes:['02-EVO-X3'],device:'gpu'});
+    assert.deepEqual(directory.activePlacement(f.route),{nodes:['Accelerator-GPU'],device:'gpu'});
+    assert.deepEqual(directory.activePlacement(second),{nodes:['02-COMPUTE'],device:'gpu'});
     assert.equal(directory.needsPaging(3000),true);
     const catalog=chatModelPrompt(directory,second,[modelListTool],3000);
     assert.match(catalog,/Windows/);
     assert.match(catalog,/Linux/);
-    assert.doesNotMatch(catalog,/private-second|private-extra|01-EVO-X3|127\.0\.0/);
+    assert.doesNotMatch(catalog,/private-second|private-extra|01-COMPUTE|127\.0\.0/);
     const line=catalog.split('\n').find(line=>line.startsWith('{"models":'))!;
     assert.ok(Buffer.byteLength(line)<=3000);
     const data=JSON.parse(line);
-    assert.deepEqual(data.activeInference,{nodes:['02-EVO-X3'],device:'gpu'});
+    assert.deepEqual(data.activeInference,{nodes:['02-COMPUTE'],device:'gpu'});
     assert.equal(data.inferenceIndex.length,2);
     assert.match(JSON.stringify(data.inferenceIndex),/new-local-model/);
     assert.deepEqual(data.models.map((m:{modelId:string})=>m.modelId),directory.media.map(m=>m.modelId));
@@ -319,17 +319,17 @@ test('model discovery preserves exact usable windows across compact local famili
 
 test('inventory discards stale metric values and future GPU observations without losing configured profiles',async t=>{
     const f=await fixture(t,()=>answer('OK'));
-    const gib=2**30, sample={nodeId:'aireward',status:'online' as const,quality:'measured' as const,observedAt:now(),
+    const gib=2**30, sample={nodeId:'accelerator',status:'online' as const,quality:'measured' as const,observedAt:now(),
         ramTotalBytes:64*gib,ramUsedBytes:gib,metricObservedAt:{ramUsedBytes:new Date(Date.now()-60000).toISOString()},
         gpuMemoryTotalBytes:16*gib,gpuMemoryUsedBytes:5*gib,details:{gpus:[{name:'Private RTX 4090 label'}]}};
-    const gpu=()=>hardware(f.app.catalog,new Set(['Server-Prod-GPU']))[0];
-    f.app.catalog.telemetry.set('aireward',sample);
+    const gpu=()=>hardware(f.app.catalog,new Set(['Accelerator-GPU']))[0];
+    f.app.catalog.telemetry.set('accelerator',sample);
     assert.equal(gpu().ramGiB,64);
     assert.equal(gpu().freeRamGiB,undefined);
     assert.equal(gpu().freeVramGiB,11);
     assert.equal(gpu().gpu,'RTX 4090');
     assert.equal(gpu().profileGpu,undefined);
-    f.app.catalog.telemetry.set('aireward',{...sample,observedAt:new Date(Date.now()+20000).toISOString()});
+    f.app.catalog.telemetry.set('accelerator',{...sample,observedAt:new Date(Date.now()+20000).toISOString()});
     assert.equal(gpu().status,'stale');
     assert.equal(gpu().profileGpu,'RTX 3090');
     assert.equal(gpu().gpu,undefined);
@@ -532,7 +532,7 @@ test('Studio HTTP keeps a configured GPU visible without claiming residency and 
     assert.deepEqual(body.tools.find(tool=>tool.name==='generate_asset')?.required,['type','prompt']);
     assert.equal(f.calls.length,0);
     assert.equal(f.jobs.length,0);
-    assert.match(JSON.stringify(body),/Server-Prod-GPU/);
+    assert.match(JSON.stringify(body),/Accelerator-GPU/);
     assert.doesNotMatch(JSON.stringify(body),/private-probe|127\.0|private-model-repo|Private Provider|http-only-private/);
     assert.equal(body.inference[0].status,'unavailable');
     assert.equal(body.inference[0].resident,undefined);
@@ -586,7 +586,7 @@ test('Studio asset index reuses private receipts without publishing prompts to o
 test('a narrow catalog keeps a resumable first page even when telemetry and a single entry exceed its budget',async t=>{
     const f=await fixture(t,()=>answer('OK'));
     const provider=f.app.store.require<Provider>('provider',f.route.providerId);
-    f.app.store.put<Provider>('provider',{...provider,inferenceHostNodeIds:['strix01','strix02','aireward'],inferenceDevice:'gpu'});
+    f.app.store.put<Provider>('provider',{...provider,inferenceHostNodeIds:['strix01','strix02','accelerator'],inferenceDevice:'gpu'});
     f.models[0].description='Sample details '.repeat(10);
     f.models[0].name='Long name '.repeat(15);
     const directory=chatModelDirectory(f.app.catalog,f.owner.user,false);
@@ -597,7 +597,7 @@ test('a narrow catalog keeps a resumable first page even when telemetry and a si
         assert.ok(Buffer.byteLength(line)<=budget,[budget,Buffer.byteLength(line)].join(' vs '));
         const data=JSON.parse(line);
         assert.equal(data.nextOffset,data.models.length);
-        assert.deepEqual(data.activeInference.nodes,['01-EVO-X3','02-EVO-X3','Server-Prod-GPU']);
+        assert.deepEqual(data.activeInference.nodes,['01-COMPUTE','02-COMPUTE','Accelerator-GPU']);
         assert.deepEqual(data.tools,tools.map(t=>t.name));
         assert.deepEqual(data.mcp,[{name:'studio_manifest',offered:false}]);
         assert.deepEqual(directory.page(data.nextOffset).models,[...directory.media,...directory.inference].slice(data.models.length));

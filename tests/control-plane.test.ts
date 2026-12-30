@@ -2488,6 +2488,10 @@ test('only an operator can use configured lifecycle credentials on the shared sw
   for (const op of ['switch', 'stop']) {
     const body = {providerId: provider.id, action: op};
     assert.equal((await f.api('/api/switch', {token: null, body})).status, 401);
+    const headers = {Cookie:'yed1z_session='+f.app.store.session(f.alice.user),Origin:f.url};
+    assert.equal((await f.api('/api/switch', {token:null,body,headers})).status,401);
+    assert.equal((await f.api('/api/switch', {token:'expired',body,headers})).status,401);
+    assert.equal((await f.api('/api/switch', {token:f.viewer.token,body,headers})).status,403);
     assert.equal((await f.api('/api/switch', {token: f.viewer.token, body})).status, 403);
     assert.equal((await f.api('/api/switch', {token: f.bob.token, body})).status, 403);
   }

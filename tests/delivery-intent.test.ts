@@ -5,7 +5,7 @@ import { webSearchQuery } from '../src/shared/web-research.ts';
 
 test('colloquial requests to create a folder go to the team; questions stay in chat', () => {
   for (const request of [
-    'Ciao, mi fai una folder test qui? /home/funboy/',
+    'Ciao, mi fai una folder test qui? /home/operator/',
     'Buongiorno! Mi crei una cartella test?',
     'Could you create a folder named test?',
     'mkdir test'

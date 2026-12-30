@@ -1,5 +1,5 @@
 import { createIcon } from './ui/icons.ts';
-import type { Telemetry } from '../src/contracts.ts';
+import type { NetworkLink, Telemetry } from '../src/contracts.ts';
 
 /** Public instruments use only coordinator observations. Times stay attached to their readings. */
 type Language = 'it' | 'en';
@@ -24,13 +24,14 @@ export function operatorDialogIcons(doc: Document, language: Language, visible: 
 }
 
 type NumericField = 'decode_tps' | 'prefill_tps' | 'ttft_ms';
-interface Sample extends Partial<Record<NumericField, number | null>> { created: string; source?: Source }
+interface Sample extends Partial<Record<NumericField, number | null>> { created: string; source?: Source; modelLabel?: string }
 interface NodeReading {
   nodeId: string; status: string; observedAt?: string; metricObservedAt?: Record<string, string>;
   fanEstimate?: Telemetry['fanEstimate'];
   [key: string]: unknown;
 }
-interface LinkReading { id: string; address?:string; subnet?:string; rttMs?: number; rttObservedAt?: string; rttStatus?: string; speedMbps?: number; speedObservedAt?: string }
+type LinkReading = Pick<NetworkLink, 'id' | 'address' | 'subnet' | 'rttMs' | 'rttObservedAt' | 'rttStatus' |
+  'speedMbps' | 'speedObservedAt' | 'rxBytesPerSecond' | 'txBytesPerSecond' | 'trafficObservedAt'>;
 interface Snapshot {
   server_time?: string; in_flight?: number;
   nodes?: { id: string; label: string }[];
@@ -41,7 +42,7 @@ interface Snapshot {
   stats?: {
     samples?: Sample[]; latest?: Sample; totals?: {total_tokens?: number};
     legacy?: {totals: {total_requests?: number; total_tokens?: number}; importedAt?: string};
-    lastMeasured?: Partial<Record<NumericField, {value: number; created: string; source?: Source}>>;
+    lastMeasured?: Partial<Record<NumericField, {value: number; created: string; source?: Source; modelLabel?: string}>>;
     activity?: {api: {completed: number; inFlight: number}; harness: {completed: number; activeRuns: number}};
   };
 }
@@ -77,7 +78,7 @@ function field(id: string, value: string, when: string | undefined, historical: 
     el.append(small);
   }
 }
-const nodeIds = [['node01', 'strix01'], ['node02', 'strix02'], ['aireward', 'aireward']] as const;
+const nodeIds = [['node01', 'strix01'], ['node02', 'strix02'], ['accelerator', 'accelerator']] as const;
 function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, bar: (id: string, pct: number) => void) {
   const l = copy[lang];
   if (data.nodes?.length) {
@@ -92,13 +93,13 @@ function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, b
     const n = data.upstreamTelemetry?.find(n => n.nodeId === id);
     const live = connected && n?.status === 'online';
     if (live) online++;
-    const fan = prefix === 'aireward' && numeric(n?.gpuFanPercent) ? 'gpuFanPercent' : 'fanRpm';
-    const estimate = prefix !== 'aireward' ? n?.fanEstimate : undefined;
+    const fan = prefix === 'accelerator' && numeric(n?.gpuFanPercent) ? 'gpuFanPercent' : 'fanRpm';
+    const estimate = prefix !== 'accelerator' ? n?.fanEstimate : undefined;
     const useEstimate = estimate && !numeric(n?.fanRpm);
     const metrics: [string, string, string, string?, number?][] = [
       ['temp-val','cpuTempC','°C','temp',105], ['cpu-temp-val','cpuTempC','°C','cpu-temp',105],
       ['gpu-temp','gpuTempC','°C'], ['gpu-temp-val','gpuTempC','°C','gpu-temp',100],
-      ['power-val','gpuPowerW',' W','power',prefix === 'aireward' ? 350 : 140],
+      ['power-val','gpuPowerW',' W','power',prefix === 'accelerator' ? 350 : 140],
       ['gpu-load','gpuPercent','%'], ['sclk','gpuClockMHz',' MHz'], ['nvme-temp','nvmeTempC','°C'],
       ['fan-val',fan,fan === 'fanRpm' ? ' RPM' : '%','fan',fan === 'fanRpm' ? 5000 : 100]
     ];
@@ -121,7 +122,7 @@ function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, b
       if (dialId && max) {
         const canvas = byId('dial-'+prefix+'-'+dialId) as HTMLCanvasElement | null;
         if (!canvas) continue;
-        const strixFan = key === 'fanRpm' && prefix !== 'aireward';
+        const strixFan = key === 'fanRpm' && prefix !== 'accelerator';
         dial(canvas.id,numeric(v) ? v : NaN,0,max,unit,strixFan ? 3500 : max*.82,strixFan ? 4400 : max*.93);
       }
     }
@@ -151,79 +152,140 @@ function nodes(data: Snapshot, lang: Language, connected: boolean, dial: Dial, b
     field(target, numeric(value) ? number(value,lang,3)+' ms' : '—', link?.rttObservedAt, !connected || link?.rttStatus !== 'online',lang);
   }
 }
-type ScopeMode = 'network' | 'throughput';
-type TracePoint = { at: string; value: number; breakBefore: boolean };
-const networkTraces = new Map<string,{points: TracePoint[]; interrupted: boolean}>();
-let chosenMode: ScopeMode | undefined;
-export function chooseScope(mode: ScopeMode) { chosenMode = mode; }
-export function forgetNetwork() { networkTraces.clear(); }
+// Display aliases never change a provider, model ID or routing decision.
+const engineNames = new Map([
+  ['strix-nixlab1214', 'DS41 StrixFold'], ['strix-qwen', 'Q38FN Gufo'],
+  ['cuda-qwen4', 'Q4A3B llama.cpp'], ['cuda-glm', 'GLM53 Maya'], ['local-encoder', 'MiniLM CPU']
+]);
+function shortName(label: string, provider?: string) {
+  // A retired CUDA profile can refer to another runtime. Only name Strata when identified.
+  if (/deepseek|\bDS41\b/i.test(label) && /\bstrata\b/i.test(label)) return 'DS41 Strata';
+  return engineNames.get(provider ?? '') ?? label;
+}
 
-function collectNetwork(links: LinkReading[], connected: boolean) {
-  for (const id of ['tb','lan']) {
-    const stream = networkTraces.get(id) ?? {points: [], interrupted:false};
-    networkTraces.set(id,stream);
-    const link = links.find(item => item.id === id);
-    const live = connected && link?.rttStatus === 'online';
-    const at = link?.rttObservedAt, value = link?.rttMs;
-    if (at && Number.isFinite(Date.parse(at)) && numeric(value) && (!stream.points.length || Date.parse(at) > Date.parse(stream.points.at(-1)!.at))) {
-      stream.points.push({at,value,breakBefore:stream.interrupted || !live});
-      if (stream.points.length > 120) stream.points.shift();
-      stream.interrupted = !live;
-    } else if (!live) {
-      stream.interrupted = true;
-    }
+function sourceName(data: Snapshot, label?: string) {
+  if (!label) return '';
+  // Public samples have no route IDs. Never use the currently resident model as a fallback.
+  const providers = new Set(data.models?.filter(m => m.enabled && !m.archived && m.label === label).map(m => m.providerId));
+  return shortName(label, providers.size === 1 ? [...providers][0] : undefined);
+}
+
+function reading(id: string, value: string, alias: string, details: string, when: string | undefined, lang: Language) {
+  const el = byId(id);
+  if (!el) return;
+  const at = stamp(when,lang);
+  const title = value === '—' ? copy[lang].unknown : [details, at].filter(Boolean).join(' · ');
+  el.title = title;
+  el.setAttribute('aria-label', [value, title].join(' · '));
+  el.replaceChildren(value);
+  if (value === '—') return;
+  if (alias) {
+    const name = document.createElement('small');
+    name.className = 'reading-model';
+    name.textContent = alias;
+    el.append(name);
+  }
+  if (at && id.startsWith('osc-')) {
+    const time = document.createElement('time');
+    time.dateTime = when!;
+    time.textContent = new Date(when!).toLocaleTimeString(lang, {hourCycle:'h23'});
+    el.append(time);
   }
 }
 
-function drawScope(samples: Sample[], lang: Language) {
-  const points = samples.filter(s => numeric(s.decode_tps) || numeric(s.prefill_tps));
-  const mode = chosenMode ?? (points.length ? 'throughput' : 'network');
-  for (const m of ['throughput','network']) byId('scope-'+m)?.setAttribute('aria-pressed',String(mode === m));
-  const canvas = byId('osc-canvas') as HTMLCanvasElement | null;
+type TracePoint = { x: number; value: number; breakBefore: boolean };
+const networkTraces = new Map<string,{points: TracePoint[]; interrupted: boolean}>();
+export function forgetNetwork() { networkTraces.clear(); }
+
+function plot(id: string, traces: TracePoint[][], start: number, end: number, max: number) {
+  const canvas = byId(id) as HTMLCanvasElement | null;
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
-  const network = mode === 'network';
-  text('scope-ch1',network ? 'USB4' : 'Decode');
-  text('scope-ch2',network ? 'LAN' : 'Prefill');
-  const traces = network
-    ? ['tb','lan'].map(id => networkTraces.get(id)?.points ?? [])
-    : (['decode_tps','prefill_tps'] as const).map(field => points.flatMap((s,i) => numeric(s[field]) ? [{at:s.created,value:s[field],breakBefore:!numeric(points[i-1]?.[field]), index:i}] : []));
-  const networkTimes = network ? traces.flatMap(line => line.map(p => Date.parse(p.at))) : [];
-  const latest = network ? (networkTimes.length ? new Date(Math.max(...networkTimes)).toISOString() : undefined) : points.at(-1)?.created;
-  const oldest = networkTimes.length ? Math.min(...networkTimes) : 0, newest = networkTimes.length ? Math.max(...networkTimes) : 0;
-  const quantity = network ? networkTimes.length : points.length;
-  const unit = network ? (lang === 'it' ? 'letture RTT' : 'RTT readings') : copy[lang].scope;
-  const empty = network ? (lang === 'it' ? 'In attesa di una misura RTT' : 'Waiting for an RTT reading') : copy[lang].noTiming;
-  text('scope-caption',quantity ? quantity+' '+unit+' · '+stamp(latest,lang) : empty);
-  canvas.setAttribute('aria-label',byId('scope-caption')?.textContent ?? '');
-  const width = Math.max(1, Math.round(canvas.clientWidth || 300)), height = Math.max(1,Math.round(canvas.clientHeight || 150));
+  const width = Math.max(1, Math.round(canvas.clientWidth || 300)), height = Math.max(1,Math.round(canvas.clientHeight || 118));
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.round(width*dpr) || canvas.height !== Math.round(height*dpr)) {
     canvas.width = Math.round(width*dpr); canvas.height = Math.round(height*dpr);
   }
   ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,width,height);
-  const max = Math.max(network ? .001 : 1,...traces.flatMap(line => line.map(p=>p.value)));
-  text('scope-scale', quantity ? '0–'+number(max,lang,network ? 3 : 1)+(network ? ' ms' : ' tok/s') : '');
   for (const [index,line] of traces.entries()) {
     ctx.strokeStyle = ctx.fillStyle = index === 0 ? '#50edac' : '#b8a3ff';
     ctx.lineWidth = 1.6; ctx.beginPath();
     line.forEach((p,i) => {
-      // Throughput is indexed by real inference; RTT uses elapsed observation time.
-      const position = network
-        ? (newest === oldest ? .5 : (Date.parse(p.at)-oldest)/(newest-oldest))
-        : (points.length === 1 ? .5 : (p as TracePoint & {index:number}).index/(points.length-1));
-      const x = 5 + position*(width-10), y = height-5-(height-12)*p.value/max;
+      const position = end === start ? .5 : (p.x-start)/(end-start);
+      const x = 5 + position*(width-10), y = height-5-(height-14)*p.value/max;
       if (!i || p.breakBefore) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-      ctx.fillRect(x-1.5,y-1.5,3,3);
+      ctx.fillRect(x-1.25,y-1.25,2.5,2.5);
     });
     ctx.stroke();
   }
 }
+
+function trafficRate(bytes: number, lang: Language) {
+  const bps = bytes * 8;
+  const [divisor,unit] = bps >= 1e9 ? [1e9,'Gb/s'] : bps >= 1e6 ? [1e6,'Mb/s'] : bps >= 1e3 ? [1e3,'kb/s'] : [1,'b/s'];
+  const rate = bps / divisor;
+  return number(rate,lang,rate >= 100 ? 0 : rate >= 10 ? 1 : 2)+' '+unit;
+}
+
+function drawNetwork(data: Snapshot, lang: Language, connected: boolean) {
+  const valid = (value: unknown): value is number => numeric(value) && value >= 0;
+  let live = 0;
+  const traces = ['tb','lan'].map(id => {
+    const stream = networkTraces.get(id) ?? {points: [], interrupted:false};
+    networkTraces.set(id,stream);
+    const link = data.links?.find(item => item.id === id);
+    const at = link?.trafficObservedAt, x = Date.parse(at ?? '');
+    const previous = stream.points.at(-1);
+    const current = connected && Number.isFinite(x) && (!previous || x >= previous.x);
+    const rx = link?.rxBytesPerSecond, tx = link?.txBytesPerSecond;
+    for (const [direction,rate] of [['rx',rx],['tx',tx]] as const) {
+      const el = byId(id+'-'+direction);
+      if (el) {
+        const measured = current && valid(rate);
+        text(el.id, measured ? trafficRate(rate,lang) : '—');
+        el.title = measured ? stamp(at,lang) : copy[lang].unknown;
+      }
+    }
+    // A one-sided counter reset cannot be counted as zero traffic on that direction.
+    if (!current || !valid(rx) || !valid(tx)) stream.interrupted = true;
+    else {
+      live++;
+      if (!previous || x > previous.x) {
+        stream.points.push({x, value:rx+tx, breakBefore:stream.interrupted || !!previous && x-previous.x > 30_000});
+        if (stream.points.length > 120) stream.points.shift();
+        stream.interrupted = false;
+      }
+    }
+    return stream.points;
+  });
+  const points = traces.flat(), times = points.map(p => p.x);
+  const end = Math.max(...times), start = Math.min(...times);
+  const max = Math.max(1,...points.map(p => p.value));
+  const state = !connected ? copy[lang].offline : !live ? copy[lang].waiting :
+    live === 1 ? (lang === 'it' ? 'Dati parziali' : 'Partial data') : lang === 'it' ? 'Traffico interfacce' : 'Interface traffic';
+  const caption = state + (points.length ? ' · '+stamp(new Date(end).toISOString(),lang) : '');
+  text('network-caption',caption);
+  text('network-scale',points.length ? '0–'+trafficRate(max,lang) : '');
+  byId('network-canvas')?.setAttribute('aria-label','USB4 / LAN · RX + TX · '+caption);
+  plot('network-canvas',traces,start,end,max);
+}
+
+function drawInference(samples: Sample[], lang: Language) {
+  const points = samples.filter(s => numeric(s.decode_tps) || numeric(s.prefill_tps));
+  const traces = (['decode_tps','prefill_tps'] as const).map(field => points.flatMap((s,i) =>
+    numeric(s[field]) ? [{x:i,value:s[field],breakBefore:!numeric(points[i-1]?.[field])}] : []));
+  const max = Math.max(1,...traces.flatMap(line => line.map(p=>p.value)));
+  const caption = points.length ? points.length+' '+copy[lang].scope+' · '+stamp(points.at(-1)?.created,lang) : copy[lang].noTiming;
+  text('scope-caption',caption);
+  text('inference-scale',points.length ? '0–'+number(max,lang)+' tok/s' : '');
+  byId('osc-canvas')?.setAttribute('aria-label','Decode / Prefill · '+caption);
+  plot('osc-canvas',traces,0,points.length-1,max);
+}
 function inference(data: Snapshot, lang: Language, connected: boolean) {
   const c = copy[lang], s = data.stats, a = s?.activity;
   const samples = s?.samples ?? (s?.latest ? [s.latest] : []);
-  collectNetwork(data.links ?? [],connected);
-  drawScope(samples,lang);
+  drawNetwork(data,lang,connected);
+  drawInference(samples,lang);
   const metrics: [NumericField,string[],string][] = [
     ['decode_tps',['wf-tps-val','osc-decode-val'],' tok/s'],['prefill_tps',['osc-prefill-val'],' tok/s'],['ttft_ms',['wf-ttft-val'],' ms']
   ];
@@ -231,20 +293,22 @@ function inference(data: Snapshot, lang: Language, connected: boolean) {
     const measured = s?.lastMeasured?.[key];
     const sample = measured ?? [...samples].reverse().find(row => numeric(row[key]));
     const value = measured?.value ?? (sample as Sample | undefined)?.[key];
+    const model = sample?.modelLabel ?? (lang === 'it' ? 'Modello non disponibile' : 'Model unavailable');
+    const details = sample?.source ? model+' · '+c[sample.source] : model;
+    const alias = sourceName(data,sample?.modelLabel);
     for (const id of targets) {
-      field(id,numeric(value) ? number(value,lang)+unit : '—',sample?.created,true,lang);
-      const el = byId(id);
-      if (el && sample?.source) el.title += ' · '+c[sample.source];
+      const shown = numeric(value) ? key === 'ttft_ms' && value >= 1000 ? number(value/1000,lang,2)+' s' : number(value,lang)+unit : '—';
+      reading(id,shown,alias,details,sample?.created,lang);
     }
   }
   const spec = data.speculative;
+  const route = spec && data.models?.find(m => m.enabled && !m.archived && m.providerId === spec.providerId && m.model === spec.model);
+  const detail = lang === 'it' ? 'accettati/proposti dall’avvio del motore' : 'accepted/drafted since engine startup';
+  const details = spec ? [route?.label, spec.accepted+'/'+spec.drafted+' '+detail, spec.providerId, spec.model].filter(Boolean).join(' · ') : '';
   for (const id of ['osc-acc-val','wf-acc-val']) {
-    const el = byId(id);
-    field(id,numeric(spec?.percent) ? number(spec.percent,lang)+'%' : '—',spec?.observedAt,!connected || spec?.status !== 'online',lang);
-    if (el && spec) {
-      const detail = lang === 'it' ? 'accettati/proposti dall’avvio del motore' : 'accepted/drafted since engine startup';
-      el.title += ' · '+spec.accepted+'/'+spec.drafted+' '+detail+' · '+spec.providerId+(spec.model ? ' / '+spec.model : '');
-    }
+    reading(id,numeric(spec?.percent) ? number(spec.percent,lang)+'%' : '—',route ? shortName(route.label,route.providerId) : '',
+      details,spec?.observedAt,lang);
+    byId(id)?.classList.toggle('is-stale',!!spec && (!connected || spec.status !== 'online'));
   }
   const legacy = s?.legacy;
   const summary = byId('legacy-totals');
@@ -346,7 +410,7 @@ export function routes(data: Snapshot, lang: Language, connected: boolean, contr
   for (const model of data.models ?? []) {
     const provider = engines.get(model.providerId);
     if (!model.enabled || model.archived || !provider) continue;
-    const group = model.nodeIds.includes('aireward') ? cuda :
+    const group = model.nodeIds.includes('accelerator') ? cuda :
       model.nodeIds.some(id => id === 'strix01' || id === 'strix02') ? strix : undefined;
     if (!group) continue;
     const query = new URLSearchParams({view:'control', provider:model.providerId, model:model.model});
@@ -380,14 +444,17 @@ export function readings(data: Snapshot, lang: Language, connected: boolean, dia
   inference(data,lang,connected);
   routes(data,lang,connected,controls);
   const engines=data.engines ?? [];
-  const active=engines.filter(e=>e.status==='ready').map(e=>e.label).join(' + ');
+  const ready = engines.filter(e=>e.status==='ready');
+  const active = ready.map(e=>shortName(e.label,e.id)).join(' + ');
   const historical=engines.filter(e=>e.status==='unknown' && e.lastReadiness?.status==='ready')
     .map(e=>e.label+' · '+stamp(e.lastReadiness!.observedAt,lang)).join(' + ');
   const current=active || (engines.every(e=>e.status==='standby') && engines.length ? copy[lang].standby : copy[lang].unknown);
   const lastActive=engines.filter(e=>e.status==='ready').map(e=>e.label+' · '+stamp(e.readinessObservedAt ?? data.server_time,lang)).join(' + ');
   const last=connected ? historical : [lastActive,historical].filter(Boolean).join(' + ');
-  const summary=(connected ? current : copy[lang].unknown)+(last ? ' · '+copy[lang].last+': '+last : '');
-  text('active-model-title',engines.length ? summary : '—');
+  const headline = connected ? current : copy[lang].offline;
+  text('active-model-title',engines.length ? headline : '—');
+  const title = byId('active-model-title');
+  if (title) title.title = [connected && ready.map(e=>e.label).join(' + '), last && copy[lang].last+': '+last].filter(Boolean).join(' · ');
   text('cfs-active-summary',connected ? current : copy[lang].offline);
   text('feed-status',(connected ? 'Online' : copy[lang].offline)+(data.server_time ? ' · '+stamp(data.server_time,lang) : ''));
 }

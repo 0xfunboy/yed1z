@@ -152,7 +152,7 @@ async function check(host: UpdateHost, manual: boolean) {
     if (installed.__metadata?.installedTimestamp > next.time) return 'unavailable';
   }
   // An old CDN manifest must not replace a freshly deployed package.
-  const health = JSON.parse((await download('https://yed1z.ai/health', 64 << 10, signal)).toString('utf8'));
+  const health = JSON.parse((await download('https://portal.example.invalid/health', 64 << 10, signal)).toString('utf8'));
   if (health.ok !== true || health.version !== next.version || health.artifactDigest !== next.runtime) return 'unavailable';
   const directory = await mkdtemp(join(host.storage, 'vsix-'));
   try {

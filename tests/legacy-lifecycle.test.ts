@@ -40,6 +40,6 @@ try:
 finally:
   server.shutdown();thread.join();server.server_close()
 `;
-    const result=spawnSync('python3',['-B','-c',fixture,fileURLToPath(new URL('../scripts/aireward-node-agent.py',import.meta.url))],{encoding:'utf8',timeout:10000});
+    const result=spawnSync('python3',['-B','-c',fixture,fileURLToPath(new URL('../scripts/accelerator-node-agent.py',import.meta.url))],{encoding:'utf8',timeout:10000});
     assert.equal(result.status,0,result.stderr);
 });

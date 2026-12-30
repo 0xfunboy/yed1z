@@ -505,7 +505,7 @@ test('a shared transcript opens read-only from its server and disappears on revo
 
 test('personal views belong to the authenticated actor and reflect folder access changes', async t => {
   const f = await realUi(t);
-  const peer = f.app.store.createUser('Cooper', 'operator');
+  const peer = f.app.store.createUser('Bianca', 'operator');
   const request = (token: string, method: string, endpoint: string, data?: object) => fetch(f.origin + endpoint, {
     method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: data && JSON.stringify(data),
@@ -514,7 +514,7 @@ test('personal views belong to the authenticated actor and reflect folder access
   assert.equal(response.status, 201);
   const folder = await response.json() as Project;
   const endpoint = '/api/me/views';
-  const input = { name: 'Cooper', projectIds: [folder.id] };
+  const input = { name: 'Bianca', projectIds: [folder.id] };
   assert.equal((await request(f.identity.token, 'POST', endpoint, input)).status, 404);
   f.app.store.put('project', { ...folder, memberIds: [f.identity.user.id] });
   const saved = await request(f.identity.token, 'POST', endpoint, input);
@@ -533,7 +533,7 @@ test('personal views belong to the authenticated actor and reflect folder access
 
 test('legacy catalog attributes unbound team folders to their creator for users with access', async t => {
   const f = await realUi(t,'member',undefined,'legacy-projects');
-  const creator = f.app.store.createUser('Cooper', 'operator');
+  const creator = f.app.store.createUser('Bianca', 'operator');
   const viewer = f.app.store.createUser('Controllo', 'viewer');
   const outsider = f.app.store.createUser('Altra squadra', 'member');
   f.app.config.workspaceTeamUserIds = [creator.user.id, f.identity.user.id, viewer.user.id];
@@ -559,7 +559,7 @@ test('legacy catalog attributes unbound team folders to their creator for users 
   await f.client.refresh();
   for (const id of [team.id, legacy.id]) {
     const row = f.root.querySelector(`#native-start [data-start-project="${id}"]`)!;
-    assert.doesNotMatch(row.textContent ?? '', /Cooper/);
+    assert.doesNotMatch(row.textContent ?? '', /Bianca/);
     assert.equal(recordDetails(f.root, row).Creatore, creator.user.name);
   }
   f.root.querySelector<HTMLButtonElement>(`#native-start [data-start-project="${team.id}"]`)!.click();
@@ -666,7 +666,7 @@ test('legacy Home renames only the chosen project and honors project ownership a
 
 test('legacy Home confirms project deletion by name and keeps an active project available after a declined request', async t => {
   const f = await realUi(t,'member',undefined,'legacy-projects');
-  const created = await f.dom.window.fetch('/api/projects', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({name:'Test Cooper'}) });
+  const created = await f.dom.window.fetch('/api/projects', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({name:'Test Bianca'}) });
   const project = await created.json() as Project;
   await f.client.refresh();
   f.root.querySelector<HTMLButtonElement>('#open-home')!.click();
@@ -676,7 +676,7 @@ test('legacy Home confirms project deletion by name and keeps an active project 
   const remove = () => f.root.querySelector<HTMLButtonElement>('#folder-delete')!;
   const dialog = () => f.root.querySelector<HTMLDialogElement>('.project-delete-dialog[open]')!;
   remove().click();
-  assert.equal(dialog().getAttribute('aria-label'),'Rimuovere “Test Cooper” da YED1Z?');
+  assert.equal(dialog().getAttribute('aria-label'),'Rimuovere “Test Bianca” da YED1Z?');
   assert.match(dialog().textContent ?? '', /I file e il repository Git restano nella loro posizione/);
   assert.equal(f.dom.window.document.activeElement, f.button('Annulla', dialog()));
   f.button('Annulla', dialog()).click();
@@ -688,7 +688,7 @@ test('legacy Home confirms project deletion by name and keeps an active project 
   const receipt = {id:'file-busy',ownerId:f.identity.user.id,projectId:project.id,status:'uncertain'};
   f.app.store.put('file-operation',receipt);
   f.root.querySelector<HTMLButtonElement>('#folder-delete')!.click();
-  assert.equal(dialog().getAttribute('aria-label'),'Remove “Test Cooper” from YED1Z?');
+  assert.equal(dialog().getAttribute('aria-label'),'Remove “Test Bianca” from YED1Z?');
   f.button('Remove from YED1Z',dialog()).click();
   await eventually(()=>!!dialog()?.querySelector('[role="alert"]')?.textContent,'Busy project error missing');
   assert.ok(f.app.store.get('project',project.id));

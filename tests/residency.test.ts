@@ -44,14 +44,14 @@ async function cluster(t:test.TestContext) {
     const timeline=new Date().toISOString(), audit={at:timeline,expiresAt:new Date(Date.now()+100000).toISOString(),digest:'a'.repeat(64)};
     const config=defaultConfig();
     function source(id:string,service:'chat'|'embedding',priority:number):SeedProvider { return {
-        id,label:id,kind:'openai-compatible',tag:'local',enabled:true,baseUrl:control+'/v1',nodeIds:['aireward'],resourceGroupIds:[group],
+        id,label:id,kind:'openai-compatible',tag:'local',enabled:true,baseUrl:control+'/v1',nodeIds:['accelerator'],resourceGroupIds:[group],
         models:[{model:id,label:id,capabilities:['chat']}],activation:{expectedModel:id,modelsUrl:raw+'/v1/models',switchUrl:control+'/node/v1/lifecycle/'+id,nodeProtocol:true,switchSecretEnv:env,timeoutMs:1000},
         residency:{mode:'guarded',service,priority,evictable:service==='embedding',maxReloadMs:700,admissionAudit:{...audit},
             measured:{at:timeline,reloadMs:100,byGroupMiB:{[group]:{peak:100,reclaimFloor:80}}}}
     }; }
     const chat=source('chat','chat',50),encoder=source('encoder','embedding',1);config.providers=[chat,encoder];
-    const sample:Telemetry={nodeId:'aireward',status:'online',quality:'measured',observedAt:timeline,gpuMemoryTotalBytes:256*1048576,gpuMemoryUsedBytes:200*1048576};
-    return {config, chat,encoder,sample,telemetry:new Map([['aireward',sample]]),signal:AbortSignal.timeout(4000),getSwitches:()=>switches,control,token,root};
+    const sample:Telemetry={nodeId:'accelerator',status:'online',quality:'measured',observedAt:timeline,gpuMemoryTotalBytes:256*1048576,gpuMemoryUsedBytes:200*1048576};
+    return {config, chat,encoder,sample,telemetry:new Map([['accelerator',sample]]),signal:AbortSignal.timeout(4000),getSwitches:()=>switches,control,token,root};
 }
 test('guarded residency requires dated admission, eligible service, load cost and physical free/reclaim measurements; explicit legacy activation still works',async t=>{
     const {chat,encoder,config,sample,telemetry,signal,getSwitches}=await cluster(t);

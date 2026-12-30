@@ -67,7 +67,7 @@ async function exercise(t:test.TestContext,json:boolean) {
         ...defaultConfig(),port:0,telemetryIntervalMs:300000,targets:[],
         providers:[
             {id:'local-gpu',label:'GPU',tag:'local',kind:'openai-compatible',enabled:true,
-                baseUrl,nodeIds:[],inferenceHostNodeIds:['aireward'],resourceGroupIds:[],
+                baseUrl,nodeIds:[],inferenceHostNodeIds:['accelerator'],resourceGroupIds:[],
                 models:[{model:'gemma-fixture',label:'Gemma',contextWindow:32000,capabilities:['chat','tools']}]},
             {id:'local-strix',label:'Dual Strix',tag:'local',kind:'openai-compatible',enabled:true,
                 baseUrl,nodeIds:[],inferenceHostNodeIds:['strix01','strix02'],resourceGroupIds:[],
@@ -147,9 +147,9 @@ async function exercise(t:test.TestContext,json:boolean) {
         assert.ok(system.includes(JSON.stringify(folder.path)));
         assert.match(system,/"os":"Windows"/);
         assert.match(system,/Linux/);
-        for(const name of ['gemma-fixture','qwen-fixture','01-EVO-X3','02-EVO-X3','Server-Prod-GPU'])
+        for(const name of ['gemma-fixture','qwen-fixture','01-COMPUTE','02-COMPUTE','Accelerator-GPU'])
             assert.ok(system.includes(name),name);
-        const nodes=json?['01-EVO-X3','02-EVO-X3']:['Server-Prod-GPU'];
+        const nodes=json?['01-COMPUTE','02-COMPUTE']:['Accelerator-GPU'];
         assert.ok(system.includes('"activeInference":'+JSON.stringify({nodes})));
         assert.ok(!system.includes(baseUrl));
         const tools=json?request.messages.at(-1)!.content:JSON.stringify(request.tools?.map(t=>t.function.name));

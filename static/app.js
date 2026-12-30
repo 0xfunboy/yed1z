@@ -20,7 +20,6 @@ let feedRevision = 0;
 let fetchingRevision = null;
 const MONITOR_LOCK_KEY = 'yed1z_hud_locked';
 let publicMonitorOnly = sessionStorage.getItem(MONITOR_LOCK_KEY) === 'true';
-let animationFrameId = null;
 
 // ============================================================================
 // I18N BILINGUAL SYSTEM (IT / EN)
@@ -28,27 +27,24 @@ let animationFrameId = null;
 const I18N = {
   it: {
     sys_utc: 'SYS_UTC:',
-    scope_inference: 'Inferenza', scope_network: 'Rete',
+    inference_title: 'MONITOR INFERENZA', network_title: 'MONITOR RETE',
+    traffic_sum: 'Traffico · RX + TX', link: 'Linea', receive: '↓ Ricezione', send: '↑ Invio',
     other: 'Altri',
     all_model_routes: 'Catalogo completo dei modelli ↗',
     cuda_routes: 'Apri un modello RTX 3090 in Control Room',
     control_room_btn: 'CONTROL ROOM',
     master_arbitration: 'ARBITRAGGIO PRINCIPALE:',
-    sec1_name: 'TOPOLOGIA CLUSTER 4D & PIPELINE ARBITRAGGIO TEMPO REALE',
+    sec1_name: 'TOPOLOGIA CLUSTER E PIPELINE IN TEMPO REALE',
     sec1_status: 'PIPELINE ATTIVA // MUTEX FIFO MULTI-UTENTE INGAGGIATO',
-    tess_title: 'IPER-PROIEZIONE TESSERATTO 4D',
-    tess_sub: 'ROTAZIONE SPAZIALE INTERATTIVA · TRASCINA PER ORIENTARE',
     wf_title: 'FLUSSO PIPELINE MULTI-UTENTE AUTONOMO',
     wf_sync: 'TEMPO REALE ZERO-COLLISIONI',
     wf_step1: '01. APP CLIENT',
     wf_step2: '02. GATEWAY YED1Z',
     wf_step3: '03. CLUSTER TRI-NODO',
-    wf_step4: '04. MOTORE SPECULATIVO',
-    osc_title: 'OSCILLOSCOPIO AI FOSFORI CRT',
-    osc_mode: 'CH1: TOK/S · CH2: JITTER BUS',
-    osc_decode: 'VELOCITÀ DECODE',
-    osc_prefill: 'BURST PREFILL',
-    osc_acc: 'ACCURATEZZA SPEC.',
+    wf_step4: '04. INFERENZA',
+    osc_decode: 'DECODE',
+    osc_prefill: 'PREFILL',
+    osc_acc: 'ACC. SPEC.',
     sec2_name: 'SENSORI HARDWARE CLUSTER TRI-NODO & ISPETTORE CHASSIS',
     sec2_status: '3 NODI SINCRONIZZATI // DUAL STRIX HALO APU + ACCELERATORE CUDA',
     pod_node01_role: '[ COORDINATORE · RANK 0 ]',
@@ -62,8 +58,8 @@ const I18N = {
     hs_node02: 'NODO 02 (WORKER)',
     matrix_badge: 'PIANO DI CONTROLLO',
     matrix_title: 'MATRICE DI ARBITRAGGIO MOTORI',
-    guest_text: 'OSPITE (SOLA LETTURA)',
-    admin_text: 'OPERATORE ADMIN',
+    guest_text: 'CONTROLLI BLOCCATI',
+    admin_text: 'CONTROLLI SBLOCCATI',
     btn_unlock: '🔓 SBLOCCA',
     btn_lock: '🔒 BLOCCA',
     strix_group: 'CLUSTER DUAL STRIX HALO (256GB LPDDR5X)',
@@ -72,9 +68,10 @@ const I18N = {
     aggregated_tokens: 'TOKEN AGGREGATI:',
     chart_title: 'PRODUZIONE GIORNALIERA TOKEN PER MODELLO',
     stream_title: 'FLUSSO LOG INFERENZA IN TEMPO REALE',
-    stream_meta: '[ NESSUNA ESPOSIZIONE IP CLIENT · ARBITRAGGIO AUTOMATICO ]',
+    stream_meta: 'Monitor pubblico',
+    personal_meta: 'Sessioni personali',
     th_req_id: 'REQ ID',
-    th_time: 'ORA',
+    th_time: 'ORA LOCALE',
     th_client: 'CLIENT / UTENTE',
     th_app: 'APPLICAZIONE',
     th_model: 'MODELLO SERVITO',
@@ -92,27 +89,24 @@ const I18N = {
   },
   en: {
     sys_utc: 'SYS_UTC:',
-    scope_inference: 'Inference', scope_network: 'Network',
+    inference_title: 'INFERENCE MONITOR', network_title: 'NETWORK MONITOR',
+    traffic_sum: 'Traffic · RX + TX', link: 'Link', receive: '↓ Receive', send: '↑ Send',
     other: 'Other',
     all_model_routes: 'Open the full model catalog ↗',
     cuda_routes: 'Open an RTX 3090 model in Control Room',
     control_room_btn: 'CONTROL ROOM',
     master_arbitration: 'MASTER ARBITRATION:',
-    sec1_name: '4D CLUSTER TOPOLOGY & REAL-TIME ARBITRATION PIPELINE',
+    sec1_name: 'CLUSTER TOPOLOGY & REAL-TIME PIPELINE',
     sec1_status: 'PIPELINE ACTIVE // FIFO MULTI-USER MUTEX ENGAGED',
-    tess_title: '4D TESSERACT HYPER-PROJECTION',
-    tess_sub: 'INTERACTIVE SPATIAL ROTATION · DRAG TO ORIENT',
     wf_title: 'AUTONOMOUS MULTI-USER PIPELINE WORKFLOW',
     wf_sync: 'REALTIME ZERO-COLLISION',
     wf_step1: '01. CLIENT APPS',
     wf_step2: '02. YED1Z GATEWAY',
     wf_step3: '03. TRI-NODE CLUSTER',
-    wf_step4: '04. SPECULATIVE ENGINE',
-    osc_title: 'CRT PHOSPHOR OSCILLOSCOPE',
-    osc_mode: 'CH1: TOK/S · CH2: BUS JITTER',
-    osc_decode: 'DECODE VELOCITY',
-    osc_prefill: 'PREFILL BURST',
-    osc_acc: 'SPECULATIVE ACC',
+    wf_step4: '04. INFERENCE',
+    osc_decode: 'DECODE',
+    osc_prefill: 'PREFILL',
+    osc_acc: 'DRAFT ACC.',
     sec2_name: 'TRI-NODE CLUSTER HARDWARE TELEMETRY & CHASSIS INSPECTOR',
     sec2_status: '3 NODES SYNCHRONIZED // DUAL STRIX HALO APU + CUDA ACCELERATOR',
     pod_node01_role: '[ COORDINATOR · RANK 0 ]',
@@ -126,8 +120,8 @@ const I18N = {
     hs_node02: 'NODE 02 (WORKER)',
     matrix_badge: 'CONTROL PLANE',
     matrix_title: 'ENGINE ARBITRATION MATRIX',
-    guest_text: 'READ-ONLY GUEST',
-    admin_text: 'ADMIN OPERATOR',
+    guest_text: 'CONTROLS LOCKED',
+    admin_text: 'CONTROLS UNLOCKED',
     btn_unlock: '🔓 UNLOCK',
     btn_lock: '🔒 LOCK',
     strix_group: 'DUAL STRIX HALO CLUSTER (256GB LPDDR5X)',
@@ -136,9 +130,10 @@ const I18N = {
     aggregated_tokens: 'AGGREGATED TOKENS:',
     chart_title: 'DAILY TOKEN PRODUCTION BY MODEL',
     stream_title: 'REAL-TIME INFERENCE LOG STREAM',
-    stream_meta: '[ ZERO CLIENT IP EXPOSURE · AUTOMATIC ARBITRATION ]',
+    stream_meta: 'Public monitor',
+    personal_meta: 'Personal sessions',
     th_req_id: 'REQ ID',
-    th_time: 'TIMESTAMP',
+    th_time: 'LOCAL TIME',
     th_client: 'CLIENT / USER',
     th_app: 'APPLICATION',
     th_model: 'MODEL SERVED',
@@ -249,11 +244,11 @@ function updateAppearance(change) {
 
 function syncAppearance(change) {
   if (change) { appearanceRevision++; updateAppearance(change); }
-  if (publicMonitorOnly) return;
+  if (publicMonitorOnly || (change && !currentAdminToken)) return;
   const revision = appearanceRevision;
   appearanceQueue = appearanceQueue.then(async () => {
     try {
-      if (publicMonitorOnly) return;
+      if (publicMonitorOnly || (change && !currentAdminToken) || revision !== appearanceRevision) return;
       const options = change ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) } : { cache: 'no-store' };
       if (currentAdminToken) {
         options.credentials = 'omit';
@@ -332,185 +327,6 @@ function initInspectorSwitcher() {
       if (hs02) { hs02.querySelector('.hs-label').textContent = '256-BIT LPDDR5X PHY'; hs02.style.top = '72%'; hs02.style.left = '58%'; }
     }, 150);
   });
-}
-
-// ============================================================================
-// 3. INTERACTIVE 4D TESSERACT HYPER-PROJECTION CANVAS
-// ============================================================================
-function init4DTesseract() {
-  const canvas = document.getElementById('tesseract-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-
-  // 16 4D Vertices (+-1, +-1, +-1, +-1)
-  const vertices = [];
-  for (let i = 0; i < 16; i++) {
-    vertices.push([
-      (i & 1) ? 1 : -1,
-      (i & 2) ? 1 : -1,
-      (i & 4) ? 1 : -1,
-      (i & 8) ? 1 : -1,
-    ]);
-  }
-
-  // 32 4D Edges (connect vertices differing by exactly 1 bit)
-  const edges = [];
-  for (let i = 0; i < 16; i++) {
-    for (let j = i + 1; j < 16; j++) {
-      let diff = 0;
-      for (let k = 0; k < 4; k++) {
-        if (vertices[i][k] !== vertices[j][k]) diff++;
-      }
-      if (diff === 1) edges.push([i, j]);
-    }
-  }
-
-  // Angles of rotation in 4D planes
-  let angleXW = 0;
-  let angleYW = 0;
-  let angleZW = 0;
-  let angleXY = 0;
-
-  let mouseX = 0;
-  let mouseY = 0;
-  let isDragging = false;
-  let lastMouseX = 0;
-  let lastMouseY = 0;
-
-  canvas.addEventListener('mousedown', (e) => {
-    isDragging = true;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
-  });
-
-  window.addEventListener('mouseup', () => { isDragging = false; });
-
-  window.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
-    const dx = e.clientX - lastMouseX;
-    const dy = e.clientY - lastMouseY;
-    angleXY += dx * 0.01;
-    angleYW += dy * 0.01;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
-  });
-
-  let lastFrameTime = performance.now();
-  let frameCount = 0;
-  let fps = 60;
-  const fpsEl = document.getElementById('tess-fps');
-  const coordsEl = document.getElementById('tesseract-coords');
-
-  function renderTesseract(now) {
-    const dt = (now - lastFrameTime) / 1000;
-    lastFrameTime = now;
-    frameCount++;
-
-    if (frameCount % 30 === 0 && fpsEl) {
-      fps = Math.round(1 / (dt || 0.016));
-      fpsEl.textContent = `${fps} FPS`;
-    }
-
-    // Auto-rotation speed ramps up if in-flight inference is happening
-    const speedMultiplier = (lastTelemetry && lastTelemetry.in_flight > 0) ? 2.5 : 1.0;
-    if (crtActive) {
-      angleXW += 0.012 * speedMultiplier;
-      angleZW += 0.008 * speedMultiplier;
-    }
-
-    const width = canvas.width;
-    const height = canvas.height;
-    ctx.clearRect(0, 0, width, height);
-
-    // Coordinate readout
-    if (coordsEl && frameCount % 10 === 0) {
-      coordsEl.textContent = `W: ${(Math.cos(angleXW)).toFixed(3)} | X: ${(Math.sin(angleXY)).toFixed(3)} | Y: ${(Math.cos(angleYW)).toFixed(3)} | Z: ${(Math.sin(angleZW)).toFixed(3)}`;
-    }
-
-    // Transform 4D vertices through 4D rotation matrices
-    const cosXW = Math.cos(angleXW), sinXW = Math.sin(angleXW);
-    const cosZW = Math.cos(angleZW), sinZW = Math.sin(angleZW);
-    const cosXY = Math.cos(angleXY), sinXY = Math.sin(angleXY);
-    const cosYW = Math.cos(angleYW), sinYW = Math.sin(angleYW);
-
-    const projected2D = [];
-
-    for (let i = 0; i < 16; i++) {
-      let [x, y, z, w] = vertices[i];
-
-      // Rotate in XW plane
-      let x1 = x * cosXW - w * sinXW;
-      let w1 = x * sinXW + w * cosXW;
-
-      // Rotate in ZW plane
-      let z2 = z * cosZW - w1 * sinZW;
-      let w2 = z * sinZW + w1 * cosZW;
-
-      // Rotate in XY plane
-      let x3 = x1 * cosXY - y * sinXY;
-      let y3 = x1 * sinXY + y * cosXY;
-
-      // Rotate in YW plane
-      let y4 = y3 * cosYW - w2 * sinYW;
-      let w4 = y3 * sinYW + w2 * cosYW;
-
-      // Perspective projection 4D -> 3D (distance d = 2.4)
-      const dist4D = 2.4;
-      const factor4D = 1 / (dist4D - w4);
-      let p3X = x3 * factor4D;
-      let p3Y = y4 * factor4D;
-      let p3Z = z2 * factor4D;
-
-      // Perspective projection 3D -> 2D
-      const dist3D = 3.2;
-      const factor3D = 1 / (dist3D - p3Z);
-      const scale = 220;
-
-      const screenX = width / 2 + p3X * factor3D * scale;
-      const screenY = height / 2 + p3Y * factor3D * scale;
-
-      projected2D.push({ x: screenX, y: screenY, w: w4, depth: p3Z });
-    }
-
-    // Draw Edges
-    const isDark = currentTheme === 'dark';
-    ctx.lineWidth = 1.2;
-
-    for (let i = 0; i < edges.length; i++) {
-      const [u, v] = edges[i];
-      const p1 = projected2D[u];
-      const p2 = projected2D[v];
-
-      const avgW = (p1.w + p2.w) / 2;
-      const alpha = Math.max(0.2, Math.min(1.0, 0.6 + avgW * 0.35));
-
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-
-      if (avgW > 0) {
-        ctx.strokeStyle = isDark ? `rgba(0, 242, 254, ${alpha})` : `rgba(2, 132, 199, ${alpha})`;
-      } else {
-        ctx.strokeStyle = isDark ? `rgba(192, 132, 252, ${alpha})` : `rgba(147, 51, 234, ${alpha})`;
-      }
-      ctx.stroke();
-    }
-
-    // Draw Glowing Vertex Nodes
-    for (let i = 0; i < projected2D.length; i++) {
-      const p = projected2D[i];
-      const r = Math.max(1.8, 3.2 + p.w * 1.5);
-
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = p.w > 0 ? (isDark ? '#00ff88' : '#059669') : (isDark ? '#ffb000' : '#d97706');
-      ctx.fill();
-    }
-
-    requestAnimationFrame(renderTesseract);
-  }
-
-  requestAnimationFrame(renderTesseract);
 }
 
 // ============================================================================
@@ -716,8 +532,10 @@ function renderTokensChart(daily) {
 // 8. TELEMETRY DATA POLLER & HUD UPDATE ENGINE
 // ============================================================================
 function retainPublicTelemetry(data) {
-  return data && {...data, links: (data.links || []).map(({address,subnet,...reading}) => reading),
-    stats: {...data.stats, recent_sessions: []}};
+  if (!data) return data;
+  const {legacy, recent_sessions, ...stats} = data.stats || {};
+  return {...data, links: (data.links || []).map(({address,subnet,...reading}) => reading),
+    stats: {...stats, sessionScope: 'public', recent_sessions: []}};
 }
 
 async function fetchTelemetry() {
@@ -732,7 +550,16 @@ async function fetchTelemetry() {
     }
     const res = await fetch('/api/telemetry', options);
     if (revision !== feedRevision) return;
-    if (res.status === 401 || res.status === 403) { lastTelemetry = null; ClassicHud.forgetNetwork(); }
+    if (res.status === 401 || res.status === 403) {
+      lastTelemetry = null;
+      ClassicHud.forgetNetwork();
+      if (currentAdminToken) {
+        publicMonitorOnly = true;
+        sessionStorage.setItem(MONITOR_LOCK_KEY,'true');
+        appearanceRevision++;
+        setAdminUnlocked(false);
+      }
+    }
     if (!res.ok) throw Error('Telemetry unavailable');
     const snapshot = await res.json();
     if (revision !== feedRevision) return;
@@ -755,6 +582,9 @@ function updateHUD(data) {
   }
   ClassicHud.readings(data,currentLang,feedConnected,drawAnalogDial,renderLedBar,switchControls());
   renderTokensChart(data.stats?.daily_tokens || {});
+  const personal = data.stats?.sessionScope === 'personal' ||
+    (!data.stats?.sessionScope && (data.stats?.legacy || data.stats?.recent_sessions?.length));
+  setText('session-scope', personal ? I18N[currentLang].personal_meta : I18N[currentLang].stream_meta);
   renderSessionsTable(data.stats?.recent_sessions || []);
 }
 
@@ -774,6 +604,10 @@ function refreshSwitches() {
 const ADMIN_STORAGE_KEY = 'yed1z_admin_token';
 let currentAdminToken = null;
 let pendingSwitchAction = null;
+let unlockRevision = 0;
+function operatorVerified(res, data) {
+  return res.ok && data?.ok === true && ['admin','operator'].includes(data.user?.role);
+}
 
 function isAdminUnlocked() {
   return Boolean(currentAdminToken && currentAdminToken.trim().length > 0);
@@ -785,6 +619,9 @@ function setAdminUnlocked(unlocked, token = null) {
     publicMonitorOnly = false;
     sessionStorage.removeItem(MONITOR_LOCK_KEY);
     feedRevision++;
+    appearanceRevision++;
+    lastTelemetry = retainPublicTelemetry(lastTelemetry);
+    updateHUD(lastTelemetry || {});
     sessionStorage.setItem(ADMIN_STORAGE_KEY, currentAdminToken);
     syncAppearance();
     fetchTelemetry();
@@ -834,7 +671,7 @@ async function verifySavedAdminToken() {
     });
     const data = await res.json();
     if (revision !== feedRevision) return;
-    if (res.ok && data.ok) {
+    if (operatorVerified(res, data)) {
       setAdminUnlocked(true, token);
     } else {
       setAdminUnlocked(false);
@@ -853,6 +690,7 @@ function handleAuthToggleClick() {
 }
 
 function lockAdminSession() {
+  closeAdminModal();
   publicMonitorOnly = true;
   sessionStorage.setItem(MONITOR_LOCK_KEY,'true');
   feedRevision++;
@@ -864,6 +702,7 @@ function lockAdminSession() {
 }
 
 function openAdminModal(pendingAction = null) {
+  unlockRevision++;
   pendingSwitchAction = pendingAction;
   const overlay = document.getElementById('admin-modal-overlay');
   const input = document.getElementById('admin-key-input');
@@ -887,6 +726,9 @@ function openAdminModal(pendingAction = null) {
 }
 
 function closeAdminModal() {
+  unlockRevision++;
+  const input = document.getElementById('admin-key-input');
+  if (input) input.value = '';
   const overlay = document.getElementById('admin-modal-overlay');
   if (overlay) {
     overlay.style.display = 'none';
@@ -905,6 +747,7 @@ async function submitAdminAuth() {
   const submitBtn = document.getElementById('btn-submit-auth');
   if (!input) return;
 
+  const attempt = ++unlockRevision;
   const keyVal = input.value.trim();
   if (!keyVal) {
     if (msg) {
@@ -933,17 +776,20 @@ async function submitAdminAuth() {
     });
 
     const data = await res.json();
-    if (res.ok && data.ok) {
+    if (attempt !== unlockRevision) return;
+    if (operatorVerified(res, data)) {
+      input.value = '';
       if (msg) {
         msg.style.display = 'block';
         msg.className = 'modal-status-msg success';
-        msg.textContent = '✅ ACCESSO AUTORIZZATO. PRIVILEGI AMMINISTRATORE ATTIVATI.';
+        msg.textContent = currentLang === 'it' ? 'Controlli sbloccati.' : 'Controls unlocked.';
       }
       setAdminUnlocked(true, keyVal);
       const actionToExecute = pendingSwitchAction;
       pendingSwitchAction = null;
 
       setTimeout(() => {
+        if (attempt !== unlockRevision || currentAdminToken !== keyVal) return;
         closeAdminModal();
         if (actionToExecute) {
           switchModel(actionToExecute.providerId);
@@ -953,7 +799,7 @@ async function submitAdminAuth() {
       if (msg) {
         msg.style.display = 'block';
         msg.className = 'modal-status-msg error';
-        msg.textContent = '❌ CHIAVE AMMINISTRATORE NON VALIDA.';
+        msg.textContent = currentLang === 'it' ? 'Chiave operatore non valida.' : 'Invalid operator key.';
       }
       input.focus();
       input.select();
@@ -1000,7 +846,7 @@ async function switchModel(providerId) {
       body: JSON.stringify({ providerId })
     });
 
-    if (res.status === 401) {
+    if (res.status === 401 || res.status === 403) {
       lockAdminSession();
       openAdminModal({ providerId });
       if (pill) {
@@ -1052,7 +898,11 @@ function renderSessionsTable(sessions) {
 
   tbody.replaceChildren(...sessions.slice(0,15).map(s => {
     const row=document.createElement('tr');
-    for (const value of [s.time,s.user,s.app,s.model,s.prompt,s.gen,s.duration,s.velocity,s.status]) {
+    const at = Date.parse(s.created);
+    const time = Number.isFinite(at)
+      ? new Date(at).toLocaleTimeString(currentLang, {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'})
+      : s.time ? s.time + ' UTC' : '—';
+    for (const value of [time,s.user,s.app,s.model,s.prompt,s.gen,s.duration,s.velocity,s.status]) {
       const cell=document.createElement('td');cell.textContent=value ?? '—';row.append(cell);
     }
     return row;
@@ -1096,12 +946,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initThemeAndCrt();
   initLanguage();
   initInspectorSwitcher();
-  init4DTesseract();
-  for (const mode of ['throughput','network']) {
-    document.getElementById('scope-'+mode).addEventListener('click', () => {
-      ClassicHud.chooseScope(mode); updateHUD(lastTelemetry || {});
-    });
-  }
   ClassicHud.readings({},currentLang,false,drawAnalogDial,renderLedBar);
   verifySavedAdminToken();
 

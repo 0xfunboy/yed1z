@@ -37,7 +37,7 @@ export function combineObservation(previous: Telemetry | undefined, data: NodeTe
     current[key] = value;
     current.metricObservedAt[key] = time;
   }
-  // This curve belongs to the two EVO-X3 chassis. Only pair inputs from
+  // This curve belongs to the two COMPUTE chassis. Only pair inputs from
   // this individual measured sample, never a new temperature with old power.
   if (kind === 'strix' && ['strix01', 'strix02'].includes(data.nodeId) && gpu?.vendor === 'amd'
       && data.cooling?.fanRpm === undefined && data.cpu.temperatureC !== undefined && gpu.powerWatts !== undefined) {

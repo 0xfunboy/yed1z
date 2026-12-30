@@ -363,18 +363,17 @@ body:not(.crt-active) .crt-overlay {
 }
 
 /* ==========================================================================
-   SECTION 1: HERO COMPLEX (4D TESSERACT + WORKFLOW + OSCILLOSCOPE)
+   SECTION 1: INFERENCE, WORKFLOW AND NETWORK
    ========================================================================== */
 .hero-complex-grid {
   display: grid;
-  grid-template-columns: 290px 1fr 310px;
+  grid-template-columns: clamp(288px, 20vw, 350px) minmax(0, 1fr) clamp(288px, 20vw, 350px);
   gap: 1px;
   background: var(--border-line);
 }
 
-.tesseract-module,
-.pipeline-module,
-.oscilloscope-module {
+.monitor-module,
+.pipeline-module {
   background: var(--bg-panel);
   padding: 12px;
   display: flex;
@@ -397,78 +396,12 @@ body:not(.crt-active) .crt-overlay {
   letter-spacing: 0.5px;
 }
 
-.coord-tag, .pipeline-sync-tag, .osc-mode-tag {
+.monitor-scale, .osc-mode-tag {
   font-size: 10px;
   color: var(--text-muted);
 }
 
-/* 4D Tesseract Canvas */
-.canvas-3d-wrapper {
-  position: relative;
-  background: #030508;
-  border: 1px solid var(--border-line);
-  height: 190px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  cursor: grab;
-}
-
-.canvas-3d-wrapper:active {
-  cursor: grabbing;
-}
-
-#tesseract-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.tesseract-hud-crosshairs {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.reticle-tl { position: absolute; top: 4px; left: 4px; color: var(--neon-cyan); font-size: 10px; opacity: 0.5; }
-.reticle-tr { position: absolute; top: 4px; right: 4px; color: var(--neon-cyan); font-size: 10px; opacity: 0.5; }
-.reticle-bl { position: absolute; bottom: 4px; left: 4px; color: var(--neon-cyan); font-size: 10px; opacity: 0.5; }
-.reticle-br { position: absolute; bottom: 4px; right: 4px; color: var(--neon-cyan); font-size: 10px; opacity: 0.5; }
-
-.hud-reticle-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 16px;
-  height: 16px;
-  transform: translate(-50%, -50%);
-  border: 1px solid rgba(0, 242, 254, 0.25);
-}
-
-.tesseract-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  font-size: 10px;
-  color: var(--text-dim);
-}
-
-.tess-fps {
-  color: var(--neon-green);
-  font-weight: bold;
-}
-
-/* Pipeline Architecture Workflow */
-.pipeline-module {
-  display: flex;
-  flex-direction: column;
-}
-
+/* Pipeline */
 .workflow-visualizer {
   display: flex;
   align-items: center;
@@ -587,7 +520,7 @@ body:not(.crt-active) .crt-overlay {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  width: 58px;
   gap: 4px;
 }
 
@@ -618,25 +551,35 @@ body:not(.crt-active) .crt-overlay {
   font-size: 9px;
   color: var(--text-dim);
   background: var(--bg-deep);
-  padding: 1px 4px;
+  padding: 1px 1px;
   white-space: nowrap;
 }
 
-/* Oscilloscope CRT Module */
-.oscilloscope-module {
-  display: flex;
-  flex-direction: column;
+/* Shared scales and charts keep the two monitors aligned. */
+.monitor-module {
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
 }
-
+.monitor-module .module-title-bar { gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.monitor-scale { white-space: nowrap; }
+.scope-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
 .osc-canvas-wrapper {
   position: relative;
   background: #020603;
   border: 1px solid #14331e;
-  height: 140px;
+  height: 118px;
   overflow: hidden;
 }
 
-#osc-canvas {
+.osc-canvas-wrapper canvas {
   width: 100%;
   height: 100%;
   display: block;
@@ -655,35 +598,58 @@ body:not(.crt-active) .crt-overlay {
   background-size: 15px 15px;
 }
 
-.osc-telemetry-readouts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-top: 8px;
+.osc-telemetry-readouts, .network-rates {
   background: var(--bg-subpod);
   border: 1px solid var(--border-line);
-  padding: 6px;
+  width: 100%;
+  margin-top: 8px;
+  min-height: 72px;
 }
-
+.osc-telemetry-readouts {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  padding-block: 6px;
+}
 .osc-readout-item {
   min-width: 0;
   display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  row-gap: 2px;
-  align-items: start;
+  grid-template-rows: auto 1fr;
+  row-gap: 3px;
   text-align: center;
 }
-
-.osc-ro-k {
-  font-size: 9px;
-  color: var(--text-dim);
+.osc-readout-item + .osc-readout-item { border-left: 1px solid var(--border-line); }
+.osc-ro-k, .network-rates th { font-size: 10px; font-weight: 500; color: var(--text-muted); }
+.osc-ro-v { font-size: clamp(10px,4cqi,14px); font-weight: 800; white-space: nowrap; }
+.reading-model, .osc-ro-v time {
+  display: block;
+  line-height: 1.4;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-.osc-ro-v {
-  font-size: 13px;
-  font-weight: 800;
+.osc-ro-v .reading-model, .osc-ro-v time { font-size: clamp(8px,3.55cqi,11px); }
+.monitor-module .scope-caption { min-height: 14px; }
+.network-rates {
+  flex: 1;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: clamp(10px,4cqi,13px);
+  text-align: right;
 }
+.network-rates th, .network-rates td { padding: 2px 8px; white-space: nowrap; }
+.network-rates th:first-child { width: 23%; text-align: left; }
+.network-rates tbody th { font-weight: 700; font-size: inherit; }
+.network-rates thead th { border-bottom: 1px solid var(--border-line); text-transform: uppercase; }
+#wf-engine strong { min-width: 0; white-space: nowrap; }
+#wf-engine .wf-stat-line { gap: 4px; align-items: baseline; }
+#wf-engine .reading-model { font-size: 9px; }
+.is-stale time::before { content: '◷ '; }
+[data-theme=light] .monitor-module .text-cyan { color: #006985 !important; }
+[data-theme=light] .monitor-module .text-emerald { color: #006c50 !important; }
+[data-theme=light] .monitor-module .text-purple { color: #7530b4 !important; }
 
 /* ==========================================================================
    SECTION 2: DUAL-NODE HARDWARE COCKPIT & CHASSIS INSPECTOR
@@ -1348,14 +1314,14 @@ body:not(.crt-active) .crt-overlay {
   border-radius: 2px;
 }
 
-.user-tag.user-funboy {
+.user-tag.user-renata {
   color: var(--neon-cyan);
   background: rgba(0, 242, 254, 0.1);
   border: 1px solid rgba(0, 242, 254, 0.35);
   text-shadow: 0 0 6px rgba(0, 242, 254, 0.3);
 }
 
-.user-tag.user-cooper {
+.user-tag.user-bianca {
   color: #ffb703;
   background: rgba(255, 183, 3, 0.12);
   border: 1px solid rgba(255, 183, 3, 0.45);
@@ -1461,9 +1427,6 @@ body:not(.crt-active) .crt-overlay {
 
 /* Responsive adjustments */
 @media (max-width: 1400px) {
-  .hero-complex-grid {
-    grid-template-columns: 260px 1fr 280px;
-  }
   .cockpit-tri-layout {
     grid-template-columns: 1fr;
   }
@@ -1833,6 +1796,11 @@ body:not(.crt-active) .crt-overlay {
 .hud-header-bar { gap: 12px; padding: 5px 12px; }
 .hud-header-left, .hud-header-right { gap: 7px; }
 .hud-header-left, .hud-header-center { min-width: 0; }
+.hud-chassis-tag { overflow: hidden; white-space: nowrap; }
+@media (max-width: 1440px) {
+  .hud-chassis-tag .tag-sep, .hud-chassis-tag .tag-text:nth-last-child(2) { display: none; }
+}
+@media (max-width: 1100px) { .hud-chassis-tag { display: none; } }
 .hud-header-right, .hud-brand-box, .hud-clock-group { flex: none; white-space: nowrap; }
 .hud-chassis-tag, .hud-header-bar .pill-label, .hud-clock-group { font-size: 10px; }
 .hud-brand-title { font-size: 15px; }
@@ -1846,15 +1814,14 @@ body:not(.crt-active) .crt-overlay {
 .hud-btn-retro:focus-visible, .model-routes a:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
 .hud-header-bar .highlight { color: var(--neon-green); border-color: var(--neon-green); }
 .hero-complex-grid > *, .cockpit-lower-grid > *, .activity-complex-grid > *, .node-telemetry-pod { min-width: 0; }
-.oscilloscope-module .module-title-bar, .chart-box-retro .box-title-bar { flex-wrap: wrap; gap: 4px 10px; }
+.chart-box-retro .box-title-bar { flex-wrap: wrap; gap: 4px 10px; }
 .osc-mode-tag { display: inline-flex; align-items: center; gap: 3px; }
 .osc-mode-tag i, .legend-swatch { flex: none; width: 7px; height: 7px; }
 .osc-mode-tag i:first-child { background: #50edac; }
 .osc-mode-tag i:nth-child(2) { background: #b8a3ff; margin-left: 5px; }
 .scope-caption, .reading-time { font-size: 10px; color: var(--text-muted); font-weight: 400; }
 .scope-caption { margin-top: 4px; font-variant-numeric: tabular-nums; }
-.reading-time { display: block; color: var(--neon-amber); line-height: 1.3; }
-.osc-telemetry-readouts { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.reading-time { display: block; overflow-wrap: anywhere; white-space: normal; color: var(--neon-amber); line-height: 1.3; }
 .wf-stat-line strong { text-align: right; }
 .wf-badge > span { display: block; font-weight: 400; color: var(--text-main); }
 body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim-rev, body:not(.pipeline-working) .wf-dot.active-pulse { animation-play-state: paused; }
@@ -1868,10 +1835,15 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
 .model-routes a { padding: 5px 7px; border: 1px solid var(--border-line); color: var(--neon-cyan); background: var(--bg-subpod); text-decoration: none; font-size: 11px; overflow-wrap: anywhere; }
 .model-routes a:hover { border-color: var(--neon-cyan); }
 .model-routes a small { display: block; color: var(--text-muted); }
-@media (min-width: 993px) and (max-width: 1250px) {
-  .hud-chassis-tag .tag-sep, .hud-chassis-tag .tag-text:nth-last-child(2) { display: none; }
-  .hero-complex-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .pipeline-module { grid-row: 2; grid-column: 1/-1; }
+@media (min-width: 1251px) and (max-width: 1410px) {
+  .wf-node { padding: 6px; min-width: 0; }
+  .wf-connector { width: 24px; }
+  .wf-laser-line { width: 24px; }
+  .wf-flow-pill { display: none; }
+  .workflow-visualizer { gap: 4px; padding-inline: 0; }
+  .wf-stat-line { font-size: 10px; }
+  #wf-engine .reading-model { font-size: 8.5px; }
+  .wf-meta { overflow-wrap: anywhere; }
 }
 @media (max-width: 992px) {
   .hud-header-bar { flex-flow: row wrap; gap: 5px 9px; }
@@ -1911,26 +1883,26 @@ body:not(.pipeline-working) .laser-anim, body:not(.pipeline-working) .laser-anim
   .switch-btn .btn-title, .switch-btn .btn-desc { white-space: normal; }
   .hud-footer > *, .control-footer-status { flex-wrap: wrap; }
 }
-.scope-mode { display: flex; gap: 2px; }
-.scope-mode button { padding: 3px 7px; font: 10px var(--font-mono); background: var(--bg-panel); border: 1px solid var(--border-highlight); color: var(--text-muted); cursor: pointer; }
-.scope-mode button[aria-pressed=true] { color: var(--neon-cyan); border-color: var(--neon-cyan); }
-.scope-mode button:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
-.scope-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; gap: 6px; font-size: 10px; color: var(--text-muted); }
-.osc-mode-tag i:nth-of-type(2) { background: #b8a3ff; margin-left: 5px; }
+@media (max-width: 1250px) {
+  .hero-complex-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .network-monitor { grid-column: 2; grid-row: 1; }
+  .pipeline-module { grid-row: 2; grid-column: 1/-1; }
+}
 @media (max-width: 992px) {
-  .hero-complex-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .oscilloscope-module { grid-column: 1; grid-row: 1; }
-  .tesseract-module { grid-column: 2; grid-row: 1; }
-  .pipeline-module { grid-column: 1/-1; }
   .workflow-visualizer { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 0; gap: 6px; align-items: stretch; }
   .wf-node { min-height: 0; }
   .wf-connector { display: none; }
 }
 @media (max-width: 620px) {
   .hero-complex-grid { grid-template-columns: minmax(0,1fr); }
-  .oscilloscope-module, .tesseract-module { grid-column: 1; grid-row: auto; }
-  .oscilloscope-module { order: -1; }
-  .tesseract-module .canvas-3d-wrapper { height: 118px; }
+  .network-monitor, .pipeline-module { grid-column: 1; grid-row: auto; }
+  .hud-header-center { flex: 1; }
+  .network-monitor { order: -1; }
+  .inference-monitor { order: -2; }
+  .monitor-module, .pipeline-module { padding: 9px; }
+  .wf-node { min-width: 0; padding: 6px; }
+  .wf-stat-line { font-size: 10px; }
+  #wf-engine .reading-model { font-size: 8.5px; }
 }
 @media (max-width: 425px) {
   .hud-brand-sub { display: none; }

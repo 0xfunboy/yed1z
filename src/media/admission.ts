@@ -59,6 +59,7 @@ export class MediaAdmission {
                 return release;
             }
         } finally { if(!granted)release(); }
+        assert(options.priority!=='background',409,'MEDIA_DEFERRED','EVO02 non disponibile senza cambio di motore. Riprova quando Gufo è attivo.');
         const full=await scheduler.acquire([primary,peer,mediaGroup],signal,options);
         try {
             check();

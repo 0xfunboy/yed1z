@@ -159,8 +159,8 @@ test('process timeout and cancellation cannot report success',async()=>{
   const cancelled=new AbortController(),result=runProcess([process.execPath,'-e','setInterval(()=>{},1000)'],{signal:cancelled.signal,timeoutMs:5000});setTimeout(()=>cancelled.abort(),40);const stopped=await result;assert.equal(stopped.ok,false);assert.equal(stopped.cancelled,true);
 });
 test('SSH is strict noninteractive, fixed runner argv is shell-quoted and bad aliases rejected',async t=>{
-  const f=await fixture(t),target={...f.target,kind:'ssh' as const,sshHost:'02-evo-x3-tb',remoteRunner:"/opt/yed1z's build/runner.mjs"};
-  const args=sshArguments(target);assert.ok(args.includes('StrictHostKeyChecking=yes'));assert.ok(args.includes('BatchMode=yes'));assert.ok(args.includes('02-evo-x3-tb'));assert.match(args.at(-1)!,/yed1z'\\''s build/);
+  const f=await fixture(t),target={...f.target,kind:'ssh' as const,sshHost:'worker-test',remoteRunner:"/opt/yed1z's build/runner.mjs"};
+  const args=sshArguments(target);assert.ok(args.includes('StrictHostKeyChecking=yes'));assert.ok(args.includes('BatchMode=yes'));assert.ok(args.includes('worker-test'));assert.match(args.at(-1)!,/yed1z'\\''s build/);
   assert.equal(quoteRemote('$(touch /tmp/pwned)'),"'$(touch /tmp/pwned)'");assert.throws(()=>sshArguments({...target,sshHost:'-o ProxyCommand=evil'}));assert.throws(()=>sshArguments({...target,sshHost:'host;evil'}));
 });
 test('lost SSH runner result marks mutating operations uncertain instead of retryable failure',async t=>{

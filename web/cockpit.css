@@ -42,9 +42,10 @@ h1 { font-size: clamp(32px, 6vw, 65px); letter-spacing: -.07em; margin: 4px 0; l
 h2 { font-size: 23px; letter-spacing: -.04em; margin: 0; }
 #metrics, .fleet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
 .metric, article { background: var(--panel); padding: 22px; }
-.metric { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 10px; align-items: start; }
+.metric { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 10px; align-items: start; }
 .metric strong { display: block; font: 500 clamp(20px, 2.2vw, 26px) ui-monospace, monospace; }
-.metric span, dt, output, .links { color: var(--muted); }
+.metric small { overflow-wrap: anywhere; }
+.metric small, .metric span, dt, output, .links { color: var(--muted); }
 .state { color: var(--alert); }
 .state.online, .state.ready { color: var(--accent); }
 article { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 8px; align-items: start; }

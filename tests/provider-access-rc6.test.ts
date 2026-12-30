@@ -548,9 +548,9 @@ test('one connected account serves three team keys in direct chat, with isolated
         models: [{model: id, label: id, capabilities: ['chat']}],
     });
     const f = await fixture(t, [provider('codex-team', 'codex'), provider('antigravity-team', 'antigravity')]);
-    const math = f.app.store.createUser('Math', 'operator'), outsider = f.app.store.createUser('Other', 'operator');
+    const tess = f.app.store.createUser('Tess', 'operator'), outsider = f.app.store.createUser('Other', 'operator');
     const viewer = f.app.store.createUser('Read only', 'viewer');
-    const team = [f.owner, f.peer, math];
+    const team = [f.owner, f.peer, tess];
     const config = f.app.config;
     config.includedUsageOnly = true;
     config.teamCloudSubscriptions = true;
@@ -604,7 +604,7 @@ test('one connected account serves three team keys in direct chat, with isolated
     assert.equal(thread.status, 201);
     assert.equal(thread.data.ownerId, f.peer.user.id);
     assert.equal(thread.data.visibility, 'private');
-    assert.equal((await f.request('/api/conversations/' + thread.data.id + '/window', undefined, 'GET', math.token)).status, 404);
+    assert.equal((await f.request('/api/conversations/' + thread.data.id + '/window', undefined, 'GET', tess.token)).status, 404);
 
     const codexRoute = routes.find(route => route.accountId === codex.id)!;
     await assert.rejects(router.reserve({user:f.peer.user, preferredRouteId:codexRoute.id, purpose:'coder',

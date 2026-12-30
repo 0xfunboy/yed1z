@@ -3,13 +3,14 @@ import { openDialog } from '../ui/dialog.ts';
 import type { ViewControls } from '../ui/controls.ts';
 import { onPreviewVisible } from './image-preview.ts';
 import { textureRenderer, type TextureRenderer } from './mesh-texture.ts';
-
+import { studioGeometry, motionControls, type Playback } from './mesh-assembly.ts';
 interface Mesh {
   vertices: Float32Array;
   indices: Uint32Array;
+  colors?: Uint32Array;
+  playback?: Playback;
   texture?: { png: Uint8Array<ArrayBuffer>; uv: Float32Array };
 }
-
 function valid(ok: unknown): asserts ok {
   if (!ok) throw new Error('Unsupported GLB');
 }
@@ -17,9 +18,8 @@ const offset = (v: unknown) => {
   valid(typeof v === 'number' && Number.isSafeInteger(v) && v >= 0);
   return v;
 };
-
-/** Only the first triangle primitive, plus an embedded PNG for known local
- * generators. No external buffers, URLs, extensions, animations or scripts. */
+/** The narrow Studio profile supports assemblies. Generic GLBs show the first
+ * triangle primitive. This decoder never resolves URLs or executes file content. */
 export function meshGeometry(content: string, bytes: number, modelId?: string): Mesh {
   valid(bytes >= 32 && canonicalBase64Bytes(content,8 * 1024 ** 2) === bytes);
   const raw = atob(content);
@@ -35,6 +35,7 @@ export function meshGeometry(content: string, bytes: number, modelId?: string): 
   const data = gltf.buffers?.[0];
   valid(gltf.asset?.version === '2.0' && mesh && !mesh.extensions && (mesh.mode ?? 4) === 4 &&
     data && data.uri === undefined && offset(data.byteLength) <= bytes - bin);
+  if (gltf.asset.generator === 'YED1Z Studio 3D') return studioGeometry(gltf,view,bin);
   function range(id: unknown, type: 'VEC3'|'VEC2'|'SCALAR') {
     const field = gltf.accessors[offset(id)];
     const block = gltf.bufferViews[offset(field.bufferView)];
@@ -120,7 +121,7 @@ interface Frame {points: Float32Array; image?: ImageData; depth?: Float32Array}
 
 /** Bounded, depth-tested software preview also works in a GPU-disabled editor.
  * Excessive triangle overlap falls back to plotting the geometry's vertices. */
-function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame, zoom: number, texture?: TextureRenderer) {
+function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame, zoom: number, texture?: TextureRenderer, colors?: Uint32Array) {
   const size = ctx.canvas.width;
   const {points} = frame;
   if (texture?.render?.(points,zoom)) return true;
@@ -129,7 +130,7 @@ function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame,
   const image = frame.image ??= ctx.createImageData(size,size);
   const depth = frame.depth ??= new Float32Array(size*size);
   image.data.fill(0); depth.fill(-Infinity);
-  const pixel = (x:number,y:number,z:number,shade:number,u?:number,v?:number) => {
+  const pixel = (x:number,y:number,z:number,shade:number,u?:number,v?:number,color?:number) => {
     const i = size*y+x;
     if (depth[i] >= z) return;
     depth[i] = z;
@@ -144,6 +145,8 @@ function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame,
         const a = data[j]*(1-fx)+data[j+dx]*fx, b = data[k]*(1-fx)+data[k+dx]*fx;
         image.data[i*4+d] = ((1-fy)*a+fy*b)*shade;
       }
+    } else if (color !== undefined) {
+      for (let d=0; d<3; d++) image.data[i*4+d] = ((color >> (16-8*d)) & 255) * shade;
     } else {
       image.data[i*4] = 32 + 130*shade;
       image.data[i*4+1] = 80 + 130*shade;
@@ -162,7 +165,7 @@ function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame,
     const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz;
     const length = Math.hypot(nx,ny,nz);
     const light = (.65*nz-.42*nx-.63*ny)*Math.sign(nz)/length;
-    const shade = texture ? .62 + .38*Math.abs(nz)/length : .2 + .8*Math.max(0,light);
+    const shade = texture ? .62 + .38*Math.abs(nz)/length : colors ? .54 + .46*Math.max(0,light) : .2 + .8*Math.max(0,light);
     const left = Math.ceil(Math.min(x,x+ux,x+vx)), right = Math.floor(Math.max(x,x+ux,x+vx));
     const top = Math.ceil(Math.min(y,y+uy,y+vy)), bottom = Math.floor(Math.max(y,y+uy,y+vy));
     budget -= (right-left+1)*(bottom-top+1);
@@ -181,7 +184,7 @@ function draw(ctx: CanvasRenderingContext2D, indices: Uint32Array, frame: Frame,
         s = uv[a]*(1-u-v) + uv[b]*u + uv[c]*v;
         t = uv[a+1]*(1-u-v) + uv[b+1]*u + uv[c+1]*v;
       }
-      pixel(px,py,z+u*uz+v*vz,shade,s,t);
+      pixel(px,py,z+u*uz+v*vz,shade,s,t,colors?.[i/3]);
     }
   }
   ctx.putImageData(image,0,0);
@@ -220,7 +223,7 @@ export function meshThumbnail(name: string, bytes: number, read: () => Promise<s
       if (!card.isConnected) return;
       const points = new Float32Array(model.vertices.length);
       const zoom = project(model.vertices,points,20,12);
-      draw(ctx,model.indices,{points},zoom,texture);
+      draw(ctx,model.indices,{points},zoom,texture,model.colors);
       geometry = model;
       card.dataset.state = 'ready';
       card.title = en ? 'Enlarge and rotate' : 'Ingrandisci e ruota';
@@ -261,10 +264,12 @@ async function previewMesh(card: HTMLElement, name: string, geometry: Mesh, ui: 
   };
   const yaw = slider(en?'Rotation':'Rotazione',180,20), tilt = slider(en?'Tilt':'Inclinazione',90,12);
   const frame: Frame = {points:new Float32Array(geometry.vertices.length)};
+  const pose = geometry.playback && motionControls(ui,body,dialog,geometry.playback,()=>render());
   const render = () => {
-    const zoom = project(geometry.vertices,frame.points,yaw.valueAsNumber,tilt.valueAsNumber);
-    const full = draw(ctx,geometry.indices,frame,zoom,texture);
-    const label = !full ? (en ? 'Vertex preview of the first surface.' : 'Anteprima dei vertici della prima superficie.')
+    const zoom = project(pose?.() ?? geometry.vertices,frame.points,yaw.valueAsNumber,tilt.valueAsNumber);
+    const full = draw(ctx,geometry.indices,frame,zoom,texture,geometry.colors);
+    const label = !full ? (en ? 'Vertex preview.' : 'Anteprima dei vertici.')
+      : geometry.colors ? (en ? 'All parts with base colors.' : 'Tutte le parti con i colori di base.')
       : texture ? (en ? 'Static preview with embedded texture.' : 'Anteprima statica con texture incorporata.')
       : (en ? 'First mesh surface, without materials or animation.' : 'Prima superficie della mesh, senza materiali o animazione.');
     if (info.textContent !== label) info.textContent = label;

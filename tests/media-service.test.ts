@@ -230,6 +230,8 @@ test('cold Dual Strix activation takes both domains and warm media respects pres
     const gate=new MediaAdmission(catalog,true);
     const signal=new AbortController().signal;
     const acquire=()=>gate.reserve(signal,{scope:{userId:f.user.id}},()=>{});
+    await assert.rejects(gate.reserve(signal,{scope:{userId:f.user.id},priority:'background'},()=>{}),{code:'MEDIA_DEFERRED'});
+    assert.equal(activated,0,'a plan must not switch engines or wake a cold pair');
     const cold=await acquire();
     assert.equal(activated,1);
     assert.deepEqual(scheduler.inspect(groups).busyResourceIds,groups);

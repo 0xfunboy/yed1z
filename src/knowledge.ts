@@ -1,3 +1,4 @@
+import {lstatSync as mediaStat} from 'node:fs';
 import { closeSync,mkdirSync,openSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AttachmentOrigin } from './attachment-scope.ts';
@@ -58,6 +59,15 @@ export class Knowledge {
         const referenced = this.store.db.prepare("SELECT 1 FROM entities WHERE kind='artifact' AND json_extract(data,'$.sha256')=? LIMIT 1");
         const done = this.store.db.prepare('DELETE FROM deleted_project_blobs WHERE digest=?');
         for (const { digest } of queue) {
+            if (typeof digest==='string' && /^job:media_(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(digest)) {
+                const key=digest.slice(4);
+                const root=path.join(this.store.directory,'media');
+                if(!this.store.get('media-job',key))try {
+                    const info=mediaStat(root,{throwIfNoEntry:false});
+                    if(info&&!info.isDirectory())continue;
+                    if(info)rmSync(path.join(root,key),{recursive:true,force:true});
+                }catch{continue;}
+            }
             if (typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest) && !referenced.get(digest)) {
                 try { rmSync(path.join(this.blobDir, digest), { force: true }); }
                 catch { continue; } // Retain the job for the next cleanup.

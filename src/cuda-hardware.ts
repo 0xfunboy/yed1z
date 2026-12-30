@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { closedListener, identity, listenerOwned, sameProcess } from './native-process.ts';
 
 export interface CudaHardware {
-    node: 'aireward-llm';
+    node: 'accelerator-llm';
     availableKiB: number;
     swapFreeKiB: number;
     psiFull10: number;
@@ -63,7 +63,7 @@ function hostMemory() {
 // listener itself. Never credit another user's VRAM toward a model switch.
 function owner(pid:number, target:CudaTarget) {
     const uid=process.getuid!();
-    const group='0::/user.slice/user-'+uid+'.slice/user@'+uid+'.service/app.slice/aireward-node-agent.service';
+    const group='0::/user.slice/user-'+uid+'.slice/user@'+uid+'.service/app.slice/accelerator-node-agent.service';
     const processId=identity(pid);
     if (!processId || read('/proc/'+pid+'/cgroup')!==group) return;
     const exe=basename(readlinkSync('/proc/'+pid+'/exe'));
@@ -82,7 +82,7 @@ function owner(pid:number, target:CudaTarget) {
 
 function verifyAgent(ports:number[]) {
     const uid=process.getuid!();
-    const group='/sys/fs/cgroup/user.slice/user-'+uid+'.slice/user@'+uid+'.service/app.slice/aireward-node-agent.service/';
+    const group='/sys/fs/cgroup/user.slice/user-'+uid+'.slice/user@'+uid+'.service/app.slice/accelerator-node-agent.service/';
     const members=read(group+'cgroup.procs').split('\n').map(natural);
     if (!/^frozen 0$/m.test(read(group+'cgroup.events')) || members.length>64 ||
         !ports.every(port=>members.some(pid=>{ const processId=identity(pid); return processId && listenerOwned(port,processId); })))
@@ -90,7 +90,7 @@ function verifyAgent(ports:number[]) {
 }
 
 export async function readCudaHardware(targets:CudaTarget[],signal:AbortSignal,controlPort:number):Promise<CudaHardware> {
-    if (hostname()!=='aireward-llm' || process.arch!=='x64') throw new Error('Unexpected CUDA host');
+    if (hostname()!=='accelerator-llm' || process.arch!=='x64') throw new Error('Unexpected CUDA host');
     const [device,apps]=await Promise.all([
         nvidia('--query-gpu=name,memory.total,memory.used,memory.free,memory.reserved,temperature.gpu,utilization.gpu',signal),
         nvidia('--query-compute-apps=pid,used_gpu_memory',signal)
@@ -111,5 +111,5 @@ export async function readCudaHardware(targets:CudaTarget[],signal:AbortSignal,c
         else { managedMiB+=mib; recoverableKiB+=rss; }
     }
     if (Math.abs(memory.usedMiB-managedMiB)>128) foreign=true;
-    return {node:'aireward-llm',...memory,...host,managedMiB,recoverableKiB,foreign,resident:target?.expected ?? null};
+    return {node:'accelerator-llm',...memory,...host,managedMiB,recoverableKiB,foreign,resident:target?.expected ?? null};
 }

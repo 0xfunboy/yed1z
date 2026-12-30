@@ -2,10 +2,10 @@ import { needsStrixReclaim } from './strix-cold.ts';
 import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-type NodeName = '01-EVO-X3' | '02-EVO-X3';
+type NodeName = '01-COMPUTE' | '02-COMPUTE';
 type Profile = 'strix-nixlab1214' | 'strix-qwen';
 type Resident = Profile | 'none' | 'transition' | 'conflict';
-const pair: NodeName[] = ['01-EVO-X3', '02-EVO-X3'];
+const pair: NodeName[] = ['01-COMPUTE', '02-COMPUTE'];
 const GiB = 1024 * 1024; // All kernel memory figures below are KiB.
 
 export interface NodePressureSample {
@@ -42,7 +42,7 @@ async function collect(verifyStop: boolean): Promise<void> {
     const runtime = '/run/user/' + uid;
     const app = '/sys/fs/cgroup/user.slice/user-' + uid + '.slice/user@' + uid + '.service/app.slice/';
     if (!statSync(runtime).isDirectory()) throw new Error();
-    const units: Record<string, string> = node === '01-EVO-X3'
+    const units: Record<string, string> = node === '01-COMPUTE'
         ? { 'strix-nixlab1214': 'yed1z-evo-resident.service', 'strix-qwen': 'qwen-gufo.service' }
         : { 'strix-nixlab1214': 'yed1z-evo-resident-rank1.service' };
     const guard = 'evo-guard.service';
@@ -79,7 +79,7 @@ async function collect(verifyStop: boolean): Promise<void> {
         });
         // StrixFold control and data channels, plus the two HTTP engines on rank 0.
         const ports = [19951, 19952, 19960];
-        if (node === '01-EVO-X3') ports.push(18239, 18562);
+        if (node === '01-COMPUTE') ports.push(18239, 18562);
         const filter = ports.map(port => 'sport = :' + port).join(' or ');
         listenersClear = execFileSync('/usr/bin/ss', ['-H', '-ltn', filter], {
             timeout: 150, killSignal: 'SIGKILL', encoding: 'utf8', env: { LC_ALL: 'C' }
@@ -122,13 +122,19 @@ async function collect(verifyStop: boolean): Promise<void> {
 }
 const script = 'await (' + collect.toString() + ')';
 
-function probe(node: NodeName, verifyStop = false, signal?: AbortSignal): Promise<string> {
-    const local = node === pair[0];
-    const args = local ? ['--input-type=module', '-'] : [
+const peerHost = process.env.YED1Z_STRIX_PEER_HOST;
+export function strixPeerArguments(host?: string): string[] {
+    if (!host || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(host)) throw new Error('Missing or invalid Strix peer alias');
+    return [
         '-T', '-S', 'none', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=1', '-o', 'ConnectionAttempts=1',
         '-o', 'StrictHostKeyChecking=yes', '-o', 'UpdateHostKeys=no', '-o', 'ClearAllForwardings=yes',
-        '-o', 'ForwardAgent=no', '02-evo-x3-tb', '/usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/node --input-type=module -'
+        '-o', 'ForwardAgent=no', host, '/usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/node --input-type=module -'
     ];
+}
+
+function probe(node: NodeName, verifyStop = false, signal?: AbortSignal): Promise<string> {
+    const local = node === pair[0];
+    const args = local ? ['--input-type=module', '-'] : strixPeerArguments(peerHost);
     return new Promise((resolve, reject) => {
         const child = execFile(local ? '/usr/bin/node' : '/usr/bin/ssh', args, {
             timeout: local ? 650 : 850, killSignal: 'SIGKILL', maxBuffer: 4096, signal,

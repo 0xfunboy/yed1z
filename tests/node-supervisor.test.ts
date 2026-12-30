@@ -34,7 +34,7 @@ function fixture(t:test.TestContext, upstream:string) {
     return {options,marker};
 }
 function sample(node:NodePressureSample['node']):NodePressureSample {
-    return { node, resident:node==='01-EVO-X3'?'strix-qwen':'none', guardActive:true, archiving:false,
+    return { node, resident:node==='01-COMPUTE'?'strix-qwen':'none', guardActive:true, archiving:false,
         cooldownSeconds:0, availableKiB:116*GiB, freeKiB:110*GiB, cmaFreeKiB:0, swapFreeKiB:8*GiB,
         gpuActiveKiB:0, normalReserveKiB:10*GiB, psiFull10:0, cpuMilliC:38000 };
 }
@@ -59,7 +59,7 @@ test('guarded bridge never dispatches into pressure and projects capacity zero t
     }));
     const {options,marker}=fixture(t,upstream+'/v1');
     const guard = new NodePressureGuard(async node=>JSON.stringify({...sample(node),
-        ...(pressure && node==='01-EVO-X3' ? {psiFull10:3.36,swapFreeKiB:1960000,availableKiB:12510000} : {})}));
+        ...(pressure && node==='01-COMPUTE' ? {psiFull10:3.36,swapFreeKiB:1960000,availableKiB:12510000} : {})}));
     const server = createNodeBridge(options,guard);
     const base=await listen(t,server);
     const denied=await inference(base,'blocked');
@@ -223,7 +223,7 @@ test('confirmed DeepSeek shutdown records a terminal failure and restart-safe co
     const response = await pending;
     assert.equal(response.status,503);
     assert.equal(response.headers.get('x-yed1z-not-dispatched'),null);
-    assert.deepEqual(seen,['01-EVO-X3','02-EVO-X3','01-EVO-X3','02-EVO-X3']);
+    assert.deepEqual(seen,['01-COMPUTE','02-COMPUTE','01-COMPUTE','02-COMPUTE']);
     const result = await response.json();
     assert.equal(result.error.code,'NODE_START_FAILED_STOPPED');
     assert.equal(result.terminationConfirmed,true);

@@ -31,7 +31,8 @@ export function publicBootstrap(version: string, config: Config, catalog: Catalo
     links: catalog.measuredLinks().map(l => ({
       id: l.id, from: l.from, to: l.to, label: l.label, status: l.status,
       rttMs: l.rttMs, rttObservedAt: l.rttObservedAt, rttStatus: l.rttStatus,
-      speedMbps: l.speedMbps, speedObservedAt: l.speedObservedAt
+      speedMbps: l.speedMbps, speedObservedAt: l.speedObservedAt,
+      rxBytesPerSecond: l.rxBytesPerSecond, txBytesPerSecond: l.txBytesPerSecond, trafficObservedAt: l.trafficObservedAt
     })),
     resourceGroups: config.resourceGroups,
     telemetry: publicTelemetry([...catalog.telemetry.values()]), runs: [], approvals: [], memories: [], artifacts: [], evidence: [], targets: [],

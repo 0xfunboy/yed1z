@@ -15,6 +15,12 @@ const types: Record<MediaType, [string,string]> = {
   'image.texture': ['Texture ripetibili', 'Seamless textures'],
   'mesh.from_image': ['Modelli 3D da immagini', '3D models from images'],
   'rig.auto': ['Rigging automatico', 'Automatic rigging'],
+  'mesh.prepare': ['Preparazione modello 3D','Prepare 3D asset'],
+  'character.animate': ['Personaggio e animazioni','Character and animation'],
+  'scene.unreal': ['Sorgenti Unreal Engine','Unreal Engine sources'],
+  'scene.game': ['Scena giocabile','Playable scene'],
+  'shot.render': ['Ripresa a 24 fps','Camera shot at 24 fps'],
+  'shot.vfx': ['Compositing ed effetti','Compositing and effects'],
   'video.generate': ['Generazione video', 'Video generation'],
 };
 
@@ -29,7 +35,7 @@ export function mediaChoices(models: MediaModel[], words: string[], english: boo
   return models.filter(model => {
     const terms = [model.name, model.id, model.license, model.node, model.description, model.procedural ? 'CPU procedurale procedural' : '',
       'locale local grafica grafici graphics multimediali media', ...model.types, mediaTitle(english),
-      model.node === 'EVO02' ? '02-EVO-X3 strix02' : '', ...creativeGroups([model],english).map(group=>group.title),
+      model.node === 'EVO02' ? '02-COMPUTE strix02' : '', ...creativeGroups([model],english).map(group=>group.title),
       ...model.types.flatMap(type => [mediaTypeLabel(type,false),mediaTypeLabel(type,true)])].join(' ').toLocaleLowerCase();
     return words.every(word => terms.includes(word));
   });
@@ -113,6 +119,7 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
   };
   count(metrics?.triangles,en ? 'triangle' : 'triangolo',en ? 'triangles' : 'triangoli');
   count(metrics?.bones,en ? 'bone' : 'osso',en ? 'bones' : 'ossa');
+  count(metrics?.animations,en?'animation':'animazione',en?'animations':'animazioni');
   count(metrics?.frames,en ? 'frame' : 'fotogramma',en ? 'frames' : 'fotogrammi');
   if (metrics?.fps != null) details.push(ui.formatNumber(metrics.fps,1) + ' fps');
   if (metrics?.clip_duration_s != null) details.push((en ? 'Clip length ' : 'Durata video ') + ui.formatNumber(metrics.clip_duration_s,2) + ' s');
@@ -144,6 +151,13 @@ export function mediaCard(job: MediaJob, ui: ViewControls, api: ClientApi, actio
     if (job.status === 'succeeded' && api.downloadFile) for (const file of job.outputs) {
       const filePath = path + '/files/' + file.name;
       if (!isMediaFile(filePath)) continue;
+      if (job.type==='scene.unreal' && file.name==='unreal.zip') {
+        const details=el('details','studio-note unreal-source');
+        details.append(el('summary','',en?'Verify source ZIP · SHA-256':'Verifica ZIP dei sorgenti · SHA-256'),
+          el('code','',file.sha256),el('p','',en?'Review the native code before compiling it on your PC.':
+            'Controlla il codice nativo prima di compilarlo sul tuo PC.'));
+        card.append(details);
+      }
       const download = () => api.downloadFile!(filePath, file.name);
       const preview = path + '/preview/' + file.name;
       const available = file.bytes <= 8 * 1024 * 1024 && isMediaPreview(preview);

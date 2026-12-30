@@ -1,7 +1,8 @@
 import { fullAccessGrants } from './full-access.ts';
+import { installedFinishing, type Finishing } from './studio/finishing.ts';
 import { MediaService } from './media.ts';
 import { installedMedia, type Registry } from './media/catalog.ts';
-import type { Worker } from './media/worker.ts';
+import { mediaConfigured, type Worker } from './media/worker.ts';
 import { mediaRoutes } from './server/routes/media.ts';
 import { canAttach, uploadOrigin } from './attachment-scope.ts';
 import { AUTO_COMPACTION_PERCENT } from './shared/context-budget.ts';
@@ -68,6 +69,8 @@ import { matchesConfiguredModel, teamModelProfiles } from './shared/team-models.
 import { SessionState } from './session-state.ts';
 import { SpeculativeTelemetry } from './speculative-telemetry.ts';
 import { SshInspector } from './ssh-inspection.ts';
+import { interactive, inference as inferenceIdentity, requireFresh } from './server/credentials.ts';
+import { Passkeys, passkeyOrigin } from './server/passkeys.ts';
 import { Store } from './store.ts';
 import { configureTaskModelPool } from './task-model-pool.ts';
 import { chatModelDirectory } from './orchestration/chat-models.ts';
@@ -97,7 +100,7 @@ function explicitConversationTitle(value: unknown): string {
 
 /** Preserve the three original dashboard names. For other CUDA deployments
  * report only an unambiguous model from the public catalogue of the ready engine. */
-function activeAirewardModel(cuda: string | undefined, models: ModelRoute[]) {
+function activeAcceleratorModel(cuda: string | undefined, models: ModelRoute[]) {
     if (!cuda) return null;
     if (cuda === 'qwen') return 'qwen38-strata';
     if (cuda === 'deepseek') return 'ds41-strata';
@@ -106,10 +109,13 @@ function activeAirewardModel(cuda: string | undefined, models: ModelRoute[]) {
     return names.size === 1 ? [...names][0] : null;
 }
 
+export {installedFinishing};
 export class Application {
     readonly editorWorkspaces: EditorWorkspaces;
     config: Config;
     store: Store;
+    private passkeys = new Passkeys();
+    private passkeyOrigin?: string;
     catalog: Catalog;
     readonly media?: MediaService;
     knowledge: Knowledge;
@@ -179,9 +185,10 @@ export class Application {
         staticDir?: string;
         complete?: Completion;
         webSearch?: typeof searchWeb;
-        media?: {registry:Registry;worker?:Worker};
+        media?: {registry:Registry;worker?:Worker;finishing?:Finishing};
     }) {
         this.config = options.config;
+        this.passkeyOrigin = passkeyOrigin(options.config);
         this.intentClassifier = new IntentClassifier(this.config.intentClassifier);
         this.store = new Store(options.directory);
         this.editorWorkspaces = new EditorWorkspaces(this.store);
@@ -195,7 +202,7 @@ export class Application {
         lifecycleJournal(this.store);
         this.knowledge = new Knowledge(this.store);
         if(options.media){
-            this.media=new MediaService(this.catalog,this.knowledge,options.media.registry,options.media.worker);
+            this.media=new MediaService(this.catalog,this.knowledge,options.media.registry,options.media.worker,options.media.finishing);
             this.catalog.media=this.media;
         }
         this.connections = new Connections(this.catalog);
@@ -244,7 +251,7 @@ export class Application {
         assert(authHeaders.length <= 1, 400, 'AUTH', 'Authorization duplicata.');
         const bearer = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
         const session = bearer ? undefined : cookie(req);
-        const user = bearer ? this.store.authenticate(bearer, 'key') : session ? this.store.authenticate(session, 'session') : undefined;
+        const user = bearer ? interactive(this.store,bearer) : session ? this.store.authenticate(session, 'session') : undefined;
         assert(user, 401, 'UNAUTHORIZED', 'Accedi con una chiave del servizio.');
         return { user, session };
     }
@@ -254,7 +261,7 @@ export class Application {
         if (authHeaders.length > 1) throw new AppError(400, 'AUTH', 'Authorization duplicata.');
         const bearer = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1];
         const session = bearer ? undefined : cookie(req);
-        const user = bearer ? this.store.authenticate(bearer, 'key') : session ? this.store.authenticate(session, 'session') : undefined;
+        const user = bearer ? interactive(this.store,bearer) : session ? this.store.authenticate(session, 'session') : undefined;
         if (!user) {
             assert(!req.headers.authorization && !session, 401, 'UNAUTHORIZED', 'Chiave o sessione non valida. Accedi di nuovo.');
             assert(this.config.publicDashboard !== false, 401, 'UNAUTHORIZED', 'Accedi con una chiave personale.');
@@ -573,7 +580,7 @@ export class Application {
                 };
             }),
             speculative: this.speculativeTelemetry.snapshot(),
-            stats: this.dashboardUsage.snapshot(this.inFlightCount, this.orchestrator.active.size)
+            stats: this.dashboardUsage.snapshot(this.inFlightCount, this.orchestrator.active.size, state.models)
         };
     }
 
@@ -638,7 +645,7 @@ export class Application {
                     res.end();
                     return;
                 }
-                const user = this.store.authenticate(inferenceKey(req), 'key');
+                const user = inferenceIdentity(this.store,inferenceKey(req));
                 assert(user, 401, 'UNAUTHORIZED', 'Chiave del gateway non valida.');
                 await this.apiFacade(req, res, user, pathname, inferenceOnly ? this.config.inferenceListener?.defaultChatModel : this.config.defaultChatModel);
             } catch (error) {
@@ -651,7 +658,7 @@ export class Application {
         if ((pathname === '/health' || pathname === '/api/health') && method === 'GET') {
             const active_model = this.activeEngines()[0]?.label ?? null;
             if (this.runtimeDigest) res.setHeader('X-Yed1z-Artifact',this.runtimeDigest);
-            json(res, 200, { ok: true, status: 'healthy', version: VERSION, active_model, ...(this.runtimeDigest && {artifactDigest:this.runtimeDigest}) });
+            json(res, 200, { ok: true, status: 'healthy', version: VERSION, ...(this.passkeyOrigin && { passkeys:true }), active_model, ...(this.runtimeDigest && {artifactDigest:this.runtimeDigest}) });
             return;
         }
 
@@ -672,8 +679,8 @@ export class Application {
             const recent_sessions = actor.isGuest ? [] : this.dashboardUsage.sessions(actor.user.id, actor.user.name);
             const legacy = actor.isGuest ? undefined : this.dashboardUsage.latestImport(actor.user.id);
             json(res, 200, { ...state, links: actor.isGuest ? state.links : this.catalog.measuredLinks(true),
-                stats: { ...state.stats, recent_sessions, legacy }, active_model: strix ?? cuda ?? active[0]?.label ?? null, activeEngines: active,
-                active_strix: strix ?? null, active_aireward: activeAirewardModel(cuda, state.models),
+                stats: { ...state.stats, sessionScope: actor.isGuest ? 'public' : 'personal', recent_sessions, legacy }, active_model: strix ?? cuda ?? active[0]?.label ?? null, activeEngines: active,
+                active_strix: strix ?? null, active_accelerator: activeAcceleratorModel(cuda, state.models),
                 speeds: { decode_tps: lastMeasured.decode_tps?.value ?? null, prefill_tps: lastMeasured.prefill_tps?.value ?? null, ttft_ms: lastMeasured.ttft_ms?.value ?? null, dspark_acc: state.speculative?.percent ?? null },
                 in_flight: this.inFlightCount, server_time: now(), upstreamTelemetry: state.telemetry });
             return;
@@ -684,27 +691,50 @@ export class Application {
             return;
         }
 
-        if (['/api/login', '/api/auth/verify'].includes(pathname) && method === 'POST') {
+        const ceremony = ['/api/auth/passkeys/options','/api/auth/passkeys/finish'].includes(pathname);
+        if ((ceremony || ['/api/login', '/api/auth/verify'].includes(pathname)) && method === 'POST') {
             const ip = req.socket.remoteAddress ?? 'unknown';
-            const input = await body(req, this.ingress.reserve(req, 'login', ip)), prior = this.failures.get(ip);
+            const reserve = this.ingress.reserve(req, 'login', ip);
+            const input = await body(req, size => {
+                if (ceremony) assert(size<=32768,413,'LIMIT','Richiesta troppo grande.');
+                reserve(size);
+            }), prior = this.failures.get(ip);
             assert(!prior || prior.until < Date.now() || prior.count < 12, 429, 'RATE_LIMIT', 'Troppi tentativi. Attendi un minuto.');
+            const failed = () => {
+                if (this.failures.size > 5000) this.failures.clear();
+                this.failures.set(ip, { count: prior && prior.until > Date.now() ? prior.count + 1 : 1, until: Date.now() + 60000 });
+            };
+            const signIn = (user: User) => {
+                const session = this.store.session(user);
+                res.setHeader('Set-Cookie', `yed1z_session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${this.config.secureCookies ? '; Secure' : ''}`);
+            };
+            if (ceremony) {
+                assert(this.passkeyOrigin && req.headers.origin===this.passkeyOrigin,403,'ORIGIN','Origine non autorizzata.');
+                const action = pathname.split('/').at(-1)!;
+                let result;
+                try { result = this.passkeys.handle(this.store,this.passkeyOrigin,action,input); }
+                catch (error) { failed(); throw error; }
+                res.setHeader('Cache-Control','no-store');
+                if (action==='options') json(res,200,result);
+                else {
+                    this.failures.delete(ip);
+                    signIn(result as User);
+                    json(res,200,{ok:true,user:result});
+                }
+                return;
+            }
             // The Engine Room validates its saved bearer on startup, including in older open tabs.
             const verifyBearer = pathname === '/api/auth/verify' && req.headers.authorization !== undefined;
             const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-            const token = str(verifyBearer ? bearer : input.token ?? input.admin_key ?? input.key ?? bearer, 'Chiave', 1024), user = this.store.authenticate(token, 'key');
+            const token = str(verifyBearer ? bearer : input.token ?? input.admin_key ?? input.key ?? bearer, 'Chiave', 1024), user = interactive(this.store,token);
             if (!user) {
-                if (this.failures.size > 5000)
-                    this.failures.clear();
-                this.failures.set(ip, { count: prior && prior.until > Date.now() ? prior.count + 1 : 1, until: Date.now() + 60000 });
+                failed();
                 throw new AppError(401, 'UNAUTHORIZED', 'Chiave non valida.');
             }
             if (req.headers.origin)
                 assert(this.acceptsOrigin(req), 403, 'ORIGIN', 'Origine non autorizzata.');
             this.failures.delete(ip);
-            if (!verifyBearer) {
-                const session = this.store.session(user);
-                res.setHeader('Set-Cookie', `yed1z_session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${this.config.secureCookies ? '; Secure' : ''}`);
-            }
+            if (!verifyBearer) signIn(user);
             json(res, 200, { ok: true, user });
             return;
         }
@@ -719,6 +749,7 @@ export class Application {
             this.csrf(req, identity.session);
         }
         const { user, session, isGuest } = identity;
+        if (!isGuest) requireFresh(this.store,user,session,pathname,method);
         const segments = pathname.split('/').filter(Boolean), key = segments[2];
 
         if (segments[1] === 'editor-workspaces' && segments.length === 4 && method === 'POST') {
@@ -795,6 +826,20 @@ export class Application {
             }
             res.setHeader('Cache-Control','private, no-store');
             json(res,200,context);
+            return;
+        }
+
+        if(segments[1]==='studio' && segments[2]==='plans'){
+            assert(user.id !== 'guest' && user.role !== 'viewer',403,'FORBIDDEN','Accesso riservato.');
+            assert(this.media&&this.media.hasStudio(user),409,'STUDIO_DISABLED','Studio non abilitato.');
+            res.setHeader('Cache-Control','private, no-store');
+            const plans=this.media.plans;
+            if(segments.length===3&&method==='POST')json(res,202,plans.create(user,await body(req)));
+            else if(segments.length===3&&method==='GET')json(res,200,plans.list(user,url.searchParams.get('conversationId')??''));
+            else if(segments.length===4&&method==='GET')json(res,200,plans.get(user,segments[3]));
+            else if(segments.length===5&&method==='POST'&&['approve','retry','cancel','remove'].includes(segments[4]))
+                json(res,200,await plans.change(user,segments[3],segments[4],await body(req)));
+            else throw new AppError(404,'STUDIO_ROUTE','Operazione non disponibile.');
             return;
         }
 
@@ -1015,9 +1060,11 @@ export class Application {
         }
 
         if (pathname === '/api/switch' && method === 'POST') {
+            // A signed-in Control Room tab cannot unlock a public monitor.
+            assert(!session && /^Bearer /u.test(req.headers.authorization ?? ''), 401, 'UNAUTHORIZED', 'Sblocca i controlli con una chiave operatore.');
             operator(user);
             const input = await body(req);
-            const target = input.target === 'aireward' ? 'cuda' : input.target;
+            const target = input.target === 'accelerator' ? 'cuda' : input.target;
             const stopping=input.action==='stop' || input.model==='stop';
             const providerId = input.providerId === undefined ? (stopping && target==='cuda' ? this.config.providers.find(p=>p.id.startsWith('cuda-') && p.activation?.stop)?.id : [target, input.model].join('-')) : str(input.providerId, 'Provider');
             const provider = this.config.providers.find(p => p.id === providerId);
@@ -1886,15 +1933,10 @@ export class Application {
             '/assets/logo.png': ['logo.png', 'image/png'],
             '/assets/guide-project-developers.webp': ['guide-project-developers.webp', 'image/webp'],
             '/assets/guide-team-journey.webp': ['guide-team-journey.webp', 'image/webp'],
-            '/assets/guide-quota.webp': ['guide-quota.webp', 'image/webp'],
-            '/assets/guide-task-models.webp': ['guide-task-models.webp','image/webp'],
             '/assets/guide-team-profile-rc6.png': ['guide-team-profile-rc6.png', 'image/png'],
             '/assets/guide-mission-access-rc6.png': ['guide-mission-access-rc6.png', 'image/png'],
             '/assets/guide-task-discussion-rc6.png': ['guide-task-discussion-rc6.png', 'image/png'],
-            '/assets/guide-workbench-rc6.png': ['guide-workbench-rc6.png', 'image/png'],
             '/assets/guide-server-folders-rc6.png': ['guide-server-folders-rc6.png', 'image/png'],
-            '/assets/guide-picker.webp': ['guide-picker.webp', 'image/webp'],
-            '/assets/guide-models.webp': ['guide-models.webp', 'image/webp'],
             '/assets/guide-connections.webp': ['guide-connections.webp', 'image/webp'],
             '/assets/guide-workspace.webp': ['guide-workspace.webp', 'image/webp'],
             '/assets/guide-agents.webp': ['guide-agents.webp', 'image/webp'],
@@ -1925,7 +1967,7 @@ export class Application {
             complete: request => this.orchestrator.completion(request),
             trackInFlight: delta => { this.inFlightCount = Math.max(0, this.inFlightCount + delta); },
             authenticate: () => {
-                const current = this.store.authenticate(inferenceKey(req), 'key');
+                const current = inferenceIdentity(this.store,inferenceKey(req));
                 assert(current && current.id === user.id, 401, 'UNAUTHORIZED', 'La credenziale è stata revocata. Accedi di nuovo.');
                 return current;
             }
@@ -2057,8 +2099,14 @@ async function main(): Promise<void> {
     const digest=bundled ? verifyRuntime(runtime,VERSION,process.env.YED1Z_EXPECTED_RUNTIME) : undefined;
     if (process.env.YED1Z_EXPECTED_RUNTIME) assert(digest && realpathSync(staticDir)===realpathSync(path.join(runtime,'web')),500,'SETUP','Il client web deve appartenere al runtime approvato.');
     const mediaFile=process.env.YED1Z_MEDIA_REGISTRY;
+    if(mediaFile&&!mediaConfigured)process.stderr.write('[yed1z] Remote media disabled. Check YED1Z_MEDIA_HOST and YED1Z_MEDIA_DIR.\n');
+    let finishing:Finishing|undefined;
+    if(mediaFile&&process.env.YED1Z_STUDIO_CPU==='1'){
+        try{finishing=installedFinishing(runtime,process.env.YED1Z_SHOT_BIN,process.env.YED1Z_SHOT_DEPTH_DIR,process.env.YED1Z_STUDIO_CPU_USERS);}
+        catch{process.stderr.write('[yed1z] Studio disabled. Check YED1Z_STUDIO_CPU_USERS, worker assets, hashes and permissions.\n');}
+    }
     const app = new Application({ directory, config: loadConfig(file), staticDir,
-        ...(mediaFile && {media:{registry:installedMedia(mediaFile)}}) });
+        ...(mediaFile && {media:{registry:installedMedia(mediaFile),finishing}}) });
     if (digest && realpathSync(staticDir)===realpathSync(path.join(runtime,'web'))) app.runtimeDigest=digest;
     assert(app.store.all<User>('user').length, 500, 'SETUP', 'Nessun utente: esegui setup.');
     const port = await app.listen().catch(async error => {

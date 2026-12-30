@@ -7,9 +7,9 @@ import { loadConfig } from '../src/config.ts';
 import type { ExecutionTarget } from '../src/execution/types.ts';
 import { modelStoragePrompt, sharedModelRoot, storageAction } from '../src/orchestration/model-storage.ts';
 
-const root = '/home/funboy/MODELS';
-const config = {modelRoots:{aireward:root}};
-const target: ExecutionTarget = {id:'cuda-node-home',nodeId:'aireward',kind:'ssh',workspaceRoot:'/home/funboy',commands:[]};
+const root = '/home/operator/MODELS';
+const config = {modelRoots:{accelerator:root}};
+const target: ExecutionTarget = {id:'cuda-node-home',nodeId:'accelerator',kind:'ssh',workspaceRoot:'/home/operator',commands:[]};
 const download = {name:'download_file',description:'download',parameters:{properties:{}}};
 
 test('operator model storage configuration requires a known execution node and an unambiguous absolute directory', async t=>{
@@ -19,17 +19,17 @@ test('operator model storage configuration requires a known execution node and a
     await writeFile(file,JSON.stringify(config));
     assert.deepEqual(loadConfig(file).modelRoots,config.modelRoots);
     const layout = {path:root,examples:['DEEPSEEK-V4.1-FLASH/IQ2_XXS','DEEPSEEK-V4.1-FLASH/PACK-MAYA']};
-    await writeFile(file,JSON.stringify({modelRoots:{aireward:layout}}));
+    await writeFile(file,JSON.stringify({modelRoots:{accelerator:layout}}));
     const configured = loadConfig(file);
     assert.equal(sharedModelRoot(configured,target),root);
     const prompt = modelStoragePrompt(configured,target,'INFERENCE/model',[download])!;
     for (const value of layout.examples) assert.ok(prompt.includes(value));
     for (const bad of ['../other','/absolute','.ssh','family\\variant','family//variant','family/control.sqlite']) {
-        await writeFile(file,JSON.stringify({modelRoots:{aireward:{path:root,examples:[bad]}}}));
+        await writeFile(file,JSON.stringify({modelRoots:{accelerator:{path:root,examples:[bad]}}}));
         assert.throws(()=>loadConfig(file),/archivio modelli/i);
     }
     for (const invalid of ['MODELS','/','/home/../models','/home/.ssh','/home//models','/home/models/','/home/model\ns','/home/models\\foo','/home/credentials']) {
-        await writeFile(file,JSON.stringify({modelRoots:{aireward:invalid}}));
+        await writeFile(file,JSON.stringify({modelRoots:{accelerator:invalid}}));
         assert.throws(()=>loadConfig(file),/archivio modelli/i);
     }
     await writeFile(file,JSON.stringify({modelRoots:{unknown:root}}));
@@ -42,7 +42,7 @@ test('model storage follows execution node aliases, never an editor name or anot
     assert.equal(sharedModelRoot({},target),undefined);
     assert.equal(sharedModelRoot(config,undefined),undefined);
     assert.equal(sharedModelRoot(config,{...target,nodeId:'strix01'}),undefined);
-    assert.equal(sharedModelRoot(config,{...target,kind:'editor',editorHost:'aireward'}),undefined);
+    assert.equal(sharedModelRoot(config,{...target,kind:'editor',editorHost:'accelerator'}),undefined);
 });
 
 test('the prompt advertises only the model destinations offered in this turn', ()=>{
@@ -84,7 +84,7 @@ test('storage actions pin model paths, recheck directory identity and reject inv
     assert.deepEqual(JSON.parse(create.call.arguments),{path:'Family'});
     const selected = await plan({...args,destination:'workspace'});
     assert.equal(selected?.workspace,workspace);
-    assert.equal(selected?.resource.path,'/home/funboy/INFERENCE/engine/'+args.path);
+    assert.equal(selected?.resource.path,'/home/operator/INFERENCE/engine/'+args.path);
     await assert.rejects(storageAction(ssh,workspace,action.call,args,undefined),/non autorizzata/);
     for (const invalid of ['../weights','/absolute','model/../other','folder\\file','family/.ssh','secrets.json','a//b']) {
         await assert.rejects(plan({...args,path:invalid}));

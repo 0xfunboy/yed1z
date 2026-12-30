@@ -11,7 +11,7 @@ class MissionApi extends FixtureApi {
     override async request<T>(method:string,path:string,body?:unknown):Promise<T> {
         if(path==='/api/accounts/work/isolated-missions') {
             this.calls.push({method,path,body});
-            return {eligible:[{id:'u1',name:'Funboy',role:'admin'},{id:'u2',name:'Cooper',role:'operator'}],userIds:['u1'],revision:4,eligibleNow:true,bindingCurrent:true} as T;
+            return {eligible:[{id:'u1',name:'Renata',role:'admin'},{id:'u2',name:'Bianca',role:'operator'}],userIds:['u1'],revision:4,eligibleNow:true,bindingCurrent:true} as T;
         }
         return super.request<T>(method,path,body);
     }

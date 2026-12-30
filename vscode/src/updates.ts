@@ -48,7 +48,7 @@ export function registerUpdates(code: Editor, context: Context) {
       if (result === 'current') void code.window.showInformationMessage('YED1Z è aggiornato.');
       else if (result === 'busy') void code.window.showInformationMessage('Un’altra finestra sta già verificando gli aggiornamenti di YED1Z.');
       else if (result === 'unavailable') void code.window.showInformationMessage('Nessuna versione più recente confermata in produzione. Riprova più tardi.');
-      else void code.window.showWarningMessage('Aggiornamento YED1Z sospeso. Controlla l’accesso a GitHub e yed1z.ai, poi riprova.');
+      else void code.window.showWarningMessage('Aggiornamento YED1Z sospeso. Controlla l’accesso a GitHub e portal.example.invalid, poi riprova.');
     }
   }
 

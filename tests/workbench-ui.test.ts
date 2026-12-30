@@ -55,7 +55,7 @@ test('desktop Explorer keeps the chosen path and a compact Open action together 
   const f = setup(t, () => listing, true);
   const paths: string[] = [];
   const first = Promise.withResolvers<'requested'>();
-  const windows = 'C:\\Users\\Cooper\\Source\\Long folder name\\Viewer', linux = '/home/cooper/Documents/Viewer';
+  const windows = 'C:\\Users\\Bianca\\Source\\Long folder name\\Viewer', linux = '/home/artist/Documents/Viewer';
   Object.assign(f.api, { native: true, openDesktopRoot(path: string) {
     paths.push(path);
     return path === windows ? first.promise : Promise.resolve('requested');
@@ -84,7 +84,7 @@ test('desktop Explorer keeps the chosen path and a compact Open action together 
 });
 test('desktop Explorer uses the server toolbar and handles Windows paths, nested actions and refresh entirely in the editor', async t => {
   const f = setup(t, undefined, true);
-  const folder = 'C:\\Users\\Cooper\\Source\\Viewer';
+  const folder = 'C:\\Users\\Bianca\\Source\\Viewer';
   const calls: string[][] = [], opened: string[] = [];
   Object.assign(f.api, {
     native:true, openDesktopTerminal: async () => {},
@@ -256,7 +256,7 @@ test('Explorer opens images on request, supports fit and actual size, and never 
 
 test('desktop Explorer previews local Windows images before opening a chat, without a gateway file request', async t => {
   const f = setup(t, undefined, true);
-  const folder = 'C:\\Users\\Cooper\\Source';
+  const folder = 'C:\\Users\\Bianca\\Source';
   const calls: string[] = [];
   Object.assign(f.api, {
     native:true, openDesktopTerminal: async () => {}, openDesktopRoot:async () => {},
@@ -618,8 +618,8 @@ test('workbench does not repaint the Explorer when a server restore completes af
 
 test('server sharing separates read access and project binding and preserves hidden existing grants',async t=>{
   const registered={...servers,servers:[{...servers.servers[0],ownerId:'u1',memberIds:['hidden-user']}]};
-  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?registered:path==='/api/workbench/server-members'?{users:[{id:'u1',name:'Funboy',role:'admin'},{id:'u2',name:'Cooper',role:'operator'},{id:'u3',name:'Viewer',role:'viewer'}]}:listing);await tick();f.openServers();await tick();f.root.querySelector<HTMLButtonElement>('.wb-server-card [aria-haspopup=menu]')!.click(); f.button('Condividi server').click();await tick();
-  const rows=[...f.root.querySelectorAll('.wb-share-user')];const cooper=rows.find(row=>row.textContent?.includes('Cooper'))!.querySelector('select')!;cooper.value='develop';cooper.dispatchEvent(new f.dom.window.Event('change'));const viewer=rows.find(row=>row.textContent?.includes('Viewer'))!.querySelector('select')!;assert.equal(viewer.querySelector('[value="develop"]'),null);viewer.value='read';viewer.dispatchEvent(new f.dom.window.Event('change'));f.button('Salva accessi').click();await tick();
+  const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?registered:path==='/api/workbench/server-members'?{users:[{id:'u1',name:'Renata',role:'admin'},{id:'u2',name:'Bianca',role:'operator'},{id:'u3',name:'Viewer',role:'viewer'}]}:listing);await tick();f.openServers();await tick();f.root.querySelector<HTMLButtonElement>('.wb-server-card [aria-haspopup=menu]')!.click(); f.button('Condividi server').click();await tick();
+  const rows=[...f.root.querySelectorAll('.wb-share-user')];const bianca=rows.find(row=>row.textContent?.includes('Bianca'))!.querySelector('select')!;bianca.value='develop';bianca.dispatchEvent(new f.dom.window.Event('change'));const viewer=rows.find(row=>row.textContent?.includes('Viewer'))!.querySelector('select')!;assert.equal(viewer.querySelector('[value="develop"]'),null);viewer.value='read';viewer.dispatchEvent(new f.dom.window.Event('change'));f.button('Salva accessi').click();await tick();
   assert.deepEqual(f.calls.find(c=>c.method==='PATCH')?.body,{expectedVersion:1,memberIds:['hidden-user','u3'],developerIds:['u2']});
 });
 
@@ -712,13 +712,13 @@ test('registry and folder picker present servers in natural order while retainin
 
 
 test('management verifies the preferred registered root and keeps each historical root action tied to its own ID',async t=>{
-  const primary={...servers.servers[0],machineKey:'machine',label:'Server-Prod-GPU',rootPath:'/home/dev'};
+  const primary={...servers.servers[0],machineKey:'machine',label:'Accelerator-GPU',rootPath:'/home/dev'};
   const old={...primary,id:'historical',label:'Old GPU label',rootPath:'/home/dev/workspaces'};
   const checkedAt='2026-03-20T08:15:00Z';
   const f=setup(t,(_method,path)=>path==='/api/workbench/servers'?{...servers,servers:[old,primary]}:path.endsWith('/verify')?{checkedAt}:listing);
   f.openServers(); await tick();
   const rows=f.root.querySelectorAll<HTMLElement>('.wb-server-machine'); assert.equal(rows.length,1);
-  const row=rows[0]; assert.equal(row.querySelector('.wb-server-name')?.textContent,'Server-Prod-GPU');
+  const row=rows[0]; assert.equal(row.querySelector('.wb-server-name')?.textContent,'Accelerator-GPU');
   assert.equal(row.textContent?.includes(old.label),false);
   f.button('Verifica collegamento',row).click(); await tick();
   assert.deepEqual(f.calls.filter(call=>call.path.endsWith('/verify')), [{method:'POST',path:'/api/workbench/servers/srv/verify',body:{path:primary.rootPath}}]);
@@ -916,7 +916,7 @@ test('Explorer drops previous root results on changes of server, user grants or 
 
 test('This PC uses the shared text viewer and opens the native editor on explicit request',async t=>{
   const f=setup(t,undefined,true);
-  const folder='C:\\Users\\Cooper\\Source';
+  const folder='C:\\Users\\Bianca\\Source';
   const actions:string[]=[];
   Object.assign(f.api,{
     native:true,openDesktopTerminal:async()=>{},openDesktopRoot:async()=>{},

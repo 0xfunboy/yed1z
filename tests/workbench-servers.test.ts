@@ -22,13 +22,13 @@ test('public node names follow shared configured registrations and exclude priva
     const f = await fixture(t);
     const node = {id:'one',label:'Internal hostname'};
     assert.deepEqual(f.workbench.publicNodeNames([node]),{one:'local'});
-    const update = await f.api(f.admin.token, '/api/workbench/servers/configured%3Alocal', 'PATCH', {expectedVersion:1,label:'Server-Prod-GPU'});
+    const update = await f.api(f.admin.token, '/api/workbench/servers/configured%3Alocal', 'PATCH', {expectedVersion:1,label:'Accelerator-GPU'});
     assert.equal(update.status,200);
     f.store.put('workbench-server', {
         id:'private', ownerId:f.owner.user.id, memberIds:[], source:'manual', kind:'local', targetId:'local',
         rootPath:f.root, state:'configured', label:'Private team label', version:1, diagnostics:[]
     });
-    assert.deepEqual(f.workbench.publicNodeNames([node]),{one:'Server-Prod-GPU'});
+    assert.deepEqual(f.workbench.publicNodeNames([node]),{one:'Accelerator-GPU'});
     assert.deepEqual(node,{id:'one',label:'Internal hostname'});
 });
 
@@ -39,7 +39,7 @@ async function fixture(t:test.TestContext) {
     await writeFile(path.join(root,'.bash_history'),'export TOKEN=secret');await symlink(path.join(root,'.ssh'),path.join(root,'innocent'));
     const store=new Store(path.join(directory,'state'));
     const config:Config={...defaultConfig(),targets:[{id:'local',kind:'local',nodeId:'one',workspaceRoot:root,commands:[]}],nodes:[]};
-    const workbench=new WorkbenchServers(store,config),admin=store.createUser('Admin','admin'),owner=store.createUser('Funboy','operator'),viewer=store.createUser('Cooper','viewer'),other=store.createUser('Other','operator');
+    const workbench=new WorkbenchServers(store,config),admin=store.createUser('Admin','admin'),owner=store.createUser('Renata','operator'),viewer=store.createUser('Bianca','viewer'),other=store.createUser('Other','operator');
     const tokens=new Map([admin,owner,viewer,other].map(x=>[x.token,x.user]));let serial=Promise.resolve();
     const context={workbench,changed:()=>{},serializeWorkspaceEdit:<T>(action:()=>Promise<T>)=>{const next=serial.then(action,action);serial=next.then(()=>{},()=>{});return next;}};
     const server=createServer((req,res)=>{void(async()=>{try{const user=tokens.get(req.headers.authorization?.replace('Bearer ','')||'');if(!user){res.writeHead(401).end();return;}
@@ -74,8 +74,8 @@ test('coordinator imports distinct aliases on one IP once and reports existing a
 });
 
 test('SSH import is metadata only, preserves first-match rules and never executes Include or ProxyCommand',()=>{
-    const result=previewSshImport('Host *\n User funboy\nHost production\n HostName 192.0.2.1\n User ignored\n IdentityFile ~/.ssh/private\n ProxyCommand touch /tmp/must-not-execute\n Include ~/.ssh/secret\nHost dev\n HostName dev.example\n Port 2222\nHost bad\n HostName $(touch /tmp/injected)');
-    assert.equal(result.aliases[0].username,'funboy');assert.equal(result.aliases[0].identityConfigured,true);assert.equal(result.aliases[0].supported,false);
+    const result=previewSshImport('Host *\n User renata\nHost production\n HostName 192.0.2.1\n User ignored\n IdentityFile ~/.ssh/private\n ProxyCommand touch /tmp/must-not-execute\n Include ~/.ssh/secret\nHost dev\n HostName dev.example\n Port 2222\nHost bad\n HostName $(touch /tmp/injected)');
+    assert.equal(result.aliases[0].username,'renata');assert.equal(result.aliases[0].identityConfigured,true);assert.equal(result.aliases[0].supported,false);
     assert.ok(result.aliases[0].diagnostics.some(x=>x.includes('proxycommand')));assert.ok(result.diagnostics.some(x=>x.includes('Include')));
     assert.equal(result.aliases[1].port,2222);assert.equal(result.aliases[2].hostname,undefined);
     assert.ok(!JSON.stringify(result).includes('private'));assert.ok(!JSON.stringify(result).includes('touch'));

@@ -84,7 +84,7 @@ async function server(t:test.TestContext,handler:RequestListener){
   const app=createServer(handler);await new Promise<void>(resolve=>app.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise<void>(resolve=>app.close(()=>resolve())));const address=app.address();assert.ok(address&&typeof address!=='string');return`http://127.0.0.1:${address.port}`;
 }
 test('webview loads local shared UI under restrictive CSP and never embeds the gateway token',async t=>{
-  const h=await host(t);h.connect('https://yed1z.ai','secret-never-in-html');assert.match(h.webview.html,/connect-src 'none'/);assert.match(h.webview.html,/script-src 'nonce-/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/app\.js\?v=123456789abcdef0"/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/logo\.png\?v=123456789abcdef0"/);assert.doesNotMatch(h.webview.html,/secret-never-in-html/);
+  const h=await host(t);h.connect('https://portal.example.invalid','secret-never-in-html');assert.match(h.webview.html,/connect-src 'none'/);assert.match(h.webview.html,/script-src 'nonce-/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/app\.js\?v=123456789abcdef0"/);assert.match(h.webview.html,/vscode-webview:\/\/fixture\/logo\.png\?v=123456789abcdef0"/);assert.doesNotMatch(h.webview.html,/secret-never-in-html/);
 });
 test('signing out of the webview forgets only the active gateway key', async t => {
   const h = await host(t);
@@ -103,7 +103,7 @@ test('editor context reports the actual extension host and all opened folders wi
   const endpoint=await server(t,(_req,res)=>{gatewayCalls++;res.end('{}');});h.connect(endpoint);
   h.vscode.env.remoteName='ssh-remote';
   h.vscode.workspace.workspaceFolders=[
-    {name:'Gateway',uri:h.uri('/home/funboy/Gateway')},
+    {name:'Gateway',uri:h.uri('/home/operator/Gateway')},
     {name:'Gateway',uri:h.uri('/srv/team/Gateway')},
     {name:'Virtual',uri:{...h.uri('/repo/project'),scheme:'github',fsPath:'/not-a-filesystem-path',toString:()=> 'github://repository/repo/project?private-token#fragment'}},
   ];
@@ -113,8 +113,8 @@ test('editor context reports the actual extension host and all opened folders wi
   assert.deepEqual(h.posts.at(-1),{
     type:'host-context',endpoint,host:'Host remoto (ssh-remote)',workspace:'Gateway, Gateway, Virtual',scope:'editor',
     ...(identity ? {editorMachineIdentity:identity} : {}),
-    machine:os.hostname(),remoteName:'ssh-remote',trusted:true,workspaceHost:true,activeFolder:'/home/funboy/Gateway',folders:[
-      {name:'Gateway',path:'/home/funboy/Gateway',scheme:'file'},
+    machine:os.hostname(),remoteName:'ssh-remote',trusted:true,workspaceHost:true,activeFolder:'/home/operator/Gateway',folders:[
+      {name:'Gateway',path:'/home/operator/Gateway',scheme:'file'},
       {name:'Gateway',path:'/srv/team/Gateway',scheme:'file'},
       {name:'Virtual',path:'/repo/project',scheme:'github'},
     ],
@@ -1509,7 +1509,7 @@ test('Git credentials are prompted only in the trusted extension host, with expl
   const h=await host(t),calls:Array<{path:string;body:Record<string,unknown>}>=[];
   const endpoint=await server(t,(req,res)=>{let data='';req.on('data',chunk=>{data+=chunk;});req.on('end',()=>{calls.push({path:req.url!,body:JSON.parse(data)});res.end('{"id":"git-one","hasCredential":true}');});});
   h.connect(endpoint);h.inputs.push('host-git-private-token');
-  const created=await h.send({type:'api',id:'git-create',method:'POST',path:'/api/git-profiles',body:{label:'Work',username:'funboy',origin:'https://git.example',requestSecret:true}});
+  const created=await h.send({type:'api',id:'git-create',method:'POST',path:'/api/git-profiles',body:{label:'Work',username:'renata',origin:'https://git.example',requestSecret:true}});
   assert.equal(created.ok,true);assert.equal(calls[0]!.body.token,'host-git-private-token');assert.equal('requestSecret' in calls[0]!.body,false);
   assert.doesNotMatch(JSON.stringify(h.posts),/host-git-private-token/);
   assert.equal((await h.send({type:'api',id:'git-exposed',method:'PATCH',path:'/api/git-profiles/git-one',body:{token:'webview-token'}})).ok,false);
@@ -1525,7 +1525,7 @@ test('Git credentials are prompted only in the trusted extension host, with expl
 test('Remote SSH starts on the shared portal using only its saved key, without an address prompt', async t => {
   const h = await host(t);
   h.vscode.env.remoteName = 'ssh-remote';
-  h.connect('https://yed1z.ai','known-portal-key');
+  h.connect('https://portal.example.invalid','known-portal-key');
   h.state.delete('yed1z.endpoint'); // A new remote host can have no saved gateway choice.
   const calls: string[] = [];
   t.mock.method(globalThis,'fetch',async (url:string, init: RequestInit) => {
@@ -1535,7 +1535,7 @@ test('Remote SSH starts on the shared portal using only its saved key, without a
   });
   const result = await h.send({type:'api',id:'portal-bootstrap',method:'GET',path:'/api/bootstrap'});
   assert.equal(result.ok,true);
-  assert.deepEqual(calls,['https://yed1z.ai/api/bootstrap']);
+  assert.deepEqual(calls,['https://portal.example.invalid/api/bootstrap']);
   assert.doesNotMatch(JSON.stringify(h.posts),/known-portal-key/);
 });
 
@@ -1548,7 +1548,7 @@ test('Remote SSH can recover a failed loopback gateway with one protected portal
   const sent: string[] = [];
   t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
     if (url === loopback+'/api/bootstrap') throw new TypeError('fetch failed');
-    assert.equal(url,'https://yed1z.ai/api/auth/verify');
+    assert.equal(url,'https://portal.example.invalid/api/auth/verify');
     assert.equal(init.redirect,'error');
     assert.equal(init.method,'POST');
     sent.push(new Headers(init.headers).get('authorization')!);
@@ -1560,14 +1560,14 @@ test('Remote SSH can recover a failed loopback gateway with one protected portal
   assert.doesNotMatch(JSON.stringify(result.data),/fetch failed/);
   const prompt = t.mock.method(h.vscode.window,'showInputBox',async (options:{prompt:string;password:boolean})=>{
     assert.equal(options.password,true);
-    assert.match(options.prompt,/https:\/\/yed1z\.ai/);
+    assert.match(options.prompt,/https:\/\/portal\.example\.invalid/);
     return '  correct-portal-key  ';
   });
   h.receive({type:'configure',portal:true,endpoint:'https://ignored.invalid'});
   await h.wait(()=>h.posts.some(post=>post.type==='configured'));
   assert.equal(prompt.mock.callCount(),1);
   assert.deepEqual(sent,['Bearer correct-portal-key']);
-  assert.deepEqual(h.state.get('yed1z.endpoints'),['https://yed1z.ai',loopback]);
+  assert.deepEqual(h.state.get('yed1z.endpoints'),['https://portal.example.invalid',loopback]);
   assert.deepEqual([...h.secrets.values()],['unrelated-key','correct-portal-key']);
   assert.doesNotMatch(JSON.stringify(h.posts),/correct-portal-key|unrelated-key/);
 });
@@ -1575,12 +1575,12 @@ test('Remote SSH can recover a failed loopback gateway with one protected portal
 test('Portal sign-in reuses a saved portal key and never replaces an existing connection on cancel or guest response',async t=>{
   const h=await host(t);
   const other='https://other.example.test';
-  h.connect('https://yed1z.ai','old-portal-key');
+  h.connect('https://portal.example.invalid','old-portal-key');
   h.connect(other,'other-key');
   let authorized=false;
   const sent:string[]=[];
   t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
-    assert.equal(url,'https://yed1z.ai/api/auth/verify');
+    assert.equal(url,'https://portal.example.invalid/api/auth/verify');
     sent.push(new Headers(init.headers).get('authorization')!);
     return Response.json({ok:true,user:{id:authorized?'member':'guest'}});
   });
@@ -1594,13 +1594,13 @@ test('Portal sign-in reuses a saved portal key and never replaces an existing co
   assert.deepEqual([...h.secrets.values()],['old-portal-key','other-key']);
   authorized=true;
   await h.instance.configure();
-  assert.equal(h.state.get('yed1z.endpoint'),'https://yed1z.ai');
+  assert.equal(h.state.get('yed1z.endpoint'),'https://portal.example.invalid');
   assert.deepEqual(sent,['Bearer old-portal-key','Bearer old-portal-key','Bearer rejected','Bearer old-portal-key']);
   assert.deepEqual(h.inputs,['unused']);
 });
 
 test('configure validates the server before changing saved endpoint and key',async t=>{
-  const h=await host(t),endpoint=await server(t,(_req,res)=>{res.statusCode=401;res.end('{"error":"unauthorized"}');});h.connect('https://yed1z.ai','old-key');h.inputs.push(endpoint,'bad-key');await h.instance.configure('custom');assert.equal(h.state.get('yed1z.endpoint'),'https://yed1z.ai');assert.equal(h.errors.length,1);assert.equal([...h.secrets.values()].includes('bad-key'),false);
+  const h=await host(t),endpoint=await server(t,(_req,res)=>{res.statusCode=401;res.end('{"error":"unauthorized"}');});h.connect('https://portal.example.invalid','old-key');h.inputs.push(endpoint,'bad-key');await h.instance.configure('custom');assert.equal(h.state.get('yed1z.endpoint'),'https://portal.example.invalid');assert.equal(h.errors.length,1);assert.equal([...h.secrets.values()].includes('bad-key'),false);
 });
 test('selected editor context is explicit and trust-gated',async t=>{
   const h=await host(t);h.vscode.window.activeTextEditor={selection:{isEmpty:false},document:{getText:()=> 'const answer = 42;',uri:{path:'src/example.ts'}}};h.vscode.workspace.isTrusted=false;await h.instance.addSelection();assert.equal(h.posts.length,0);

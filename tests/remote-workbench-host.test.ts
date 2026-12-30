@@ -13,7 +13,7 @@ import type { ChatFileTarget, HostContext } from '../web/api.ts';
 
 const identity = 'machine-sha256:' + 'a'.repeat(64);
 const other = 'machine-sha256:' + 'b'.repeat(64);
-const remote: HostContext = {host:'Remote SSH',endpoint:'https://yed1z.ai',machine:'PC',trusted:true,
+const remote: HostContext = {host:'Remote SSH',endpoint:'https://portal.example.invalid',machine:'PC',trusted:true,
   workspaceHost:true,remoteName:'ssh-remote',editorMachineIdentity:identity};
 
 class RemoteApi extends FixtureApi {
@@ -104,7 +104,7 @@ test('Remote SSH starts in the verified VS Code folder, preserves explicit roots
 test('a similarly named path, another machine or an ambiguous registration cannot set the new chat folder',async t=>{
   const api = new RemoteApi();
   api.state.workbenchFeatures = {serverConversations:true};
-  const root = '/home/funboy', work = root+'/INFERENCE/DS41F1214';
+  const root = '/home/operator', work = root+'/INFERENCE/DS41F1214';
   const server = {id:'registered',targetId:'ssh',label:'GPU',kind:'ssh' as const,source:'configured' as const,
     rootPath:root,memberIds:[],version:1,canBrowse:true,canBind:true,canManage:false,diagnostics:[],
     state:'verified' as const,observation:{schema:'yed1z.workspace.v1' as const,targetId:'ssh',machineIdentity:identity,

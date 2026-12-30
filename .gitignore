@@ -27,3 +27,15 @@ release/changes-from-rc4.patch
 release/changes-from-rc5.patch
 
 release/changes-from-workspace.patch
+
+# Local build and verification outputs
+/dist/
+/vscode/dist/
+/vscode/web/
+/static/hud.js
+/artifacts/
+/release/
+/data/
+*.key
+*.pem
+.env.*

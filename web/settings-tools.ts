@@ -14,7 +14,7 @@ type DirectoryMode = 'tools' | 'mcp';
 // Human examples are presentation only. The coordinator and the composer's
 // own command list decide which entries exist, including newly added tools.
 const examples: Record<string, Copy> = {
-  studio_manifest: ['Elenca i progetti iniziali di Game Studio e i controlli previsti per Godot.', 'List the Game Studio starter projects and the checks for Godot.'],
+  studio_manifest: ['Elenca i progetti iniziali di Game Studio e i controlli per Godot e Unreal Engine.', 'List the Game Studio starter projects and the checks for Godot and Unreal Engine.'],
   studio_file: ['Crea il file iniziale del puzzle di Game Studio nella cartella demo.', 'Create the Game Studio puzzle starter file in the demo folder.'],
   studio_assets: ['Mostrami gli asset di Game Studio generati in questa chat e le loro dipendenze.', 'Show the Game Studio assets generated in this chat and their dependencies.'],
   generate_asset: ['Genera un’anteprima di un bosco al tramonto per il mio gioco.', 'Generate a preview of a forest at sunset for my game.'],

@@ -3814,8 +3814,62 @@ textarea,
   margin-right: 4px;
 }
 .stat-chip b {
-  color: #c5d8ea;
+  color: var(--text);
   font-weight: 500;
+}
+.measure-values .stat-chip { white-space: normal; color: var(--text); }
+
+.dialog.usage-dialog { width: min(940px, calc(100vw - 24px)); }
+.usage-dialog .dialog-body { overflow-wrap: anywhere; }
+.usage-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.usage-updated { font-size: 13px; font-variant-numeric: tabular-nums; }
+.usage-dialog .usage-refresh { min-width: 0; max-width: 100%; white-space: normal; }
+.usage-dialog [role=status]:empty { display: none; }
+.usage-content h3 { margin: 18px 0 6px; font-size: 14px; }
+.usage-content .fine-print { margin: 6px 0 10px; font-size: 12px; color: var(--muted); }
+.usage-content .table-wrap { min-inline-size: 0; }
+.usage-content .data-table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+.usage-content .data-table :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px;
+  color: var(--text);
+  vertical-align: middle;
+}
+.usage-content .data-table th { background: var(--raised); font: 550 12px/1.35 var(--sans); }
+.usage-content .data-table td { font-size: 13px; }
+.usage-content .data-table :is(td,th):nth-child(n+3) { text-align: right; }
+.usage-content .usage-import { margin-block-start: 16px; }
+@media (max-width: 780px) {
+  .usage-content .data-table, .usage-content tbody { display: block; }
+  .usage-content thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .usage-content tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    padding: 12px;
+  }
+  .usage-content tbody tr + tr { border-top: 1px solid var(--line); }
+  .usage-content .data-table tbody tr td:nth-child(n) { padding: 0; border: 0; text-align: start; }
+  .usage-content tbody td.empty, .usage-content tbody td:nth-child(5):nth-last-child(3) { grid-column: 1 / -1; }
+  .usage-content td[data-label]::before {
+    content: attr(data-label) / "";
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+  }
 }
 
 /* Model Title & Default Row */
@@ -5642,6 +5696,7 @@ dialog.studio-dialog {
 .studio-recipes button:hover, .studio-models summary:hover { background: var(--hover); }
 .studio-recipes button:focus-visible { outline: 2px solid var(--cyan); }
 .studio-content small, .studio-note { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; margin: 3px 0; }
+.unreal-source code { overflow-wrap: anywhere; user-select: all; }
 .studio-note:empty { display: none; }
 .studio-recipes button span { display: block; color: var(--cyan); margin-top: 7px; }
 .studio-model { border-top: 1px solid var(--line); }
@@ -5657,3 +5712,29 @@ dialog.studio-dialog {
 .studio-workspace .studio-note { margin: 0; }
 #studio-filter { box-sizing: border-box; width: 100%; min-width: 0; }
 .studio-models [hidden] { display: none; }
+.studio-production:empty, .production-grid [hidden] { display: none; }
+.studio-production section:not(.media-job) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.production-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(224px,100%),1fr)); gap: 12px; }
+.production-grid label { display: grid; gap: 5px; font-size: 13px; align-content: end; min-width: 0; }
+.production-grid input:not([type=checkbox]), .production-grid select, .production-grid textarea {
+  box-sizing: border-box; min-width: 0; width: 100%; max-width: 100%; padding: 8px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--raised); color: var(--text); font: inherit;
+}
+.production-grid .production-toggle { display: flex; align-items: center; gap: 6px; }
+.production-toggle input { order: -1; }
+.production-wide { grid-column: 1/-1; }
+.production-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; margin-block: 4px; }
+.studio-production summary { padding: 9px 0; font-size: 13px; cursor: pointer; }
+.studio-production details { border-top: 1px solid var(--line); }
+.studio-production button { max-width: 100%; white-space: normal; }
+.studio-production .media-job { min-width: 0; max-width: 100%; }
+.production-grid input:focus-visible, .production-grid textarea:focus-visible, .production-grid select:focus-visible,
+.studio-production summary:focus-visible { outline: 2px solid var(--cyan); }

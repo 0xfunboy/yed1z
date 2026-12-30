@@ -63,17 +63,21 @@ function requestedTurnOutput(value: string): ReturnType<typeof requestedOutput> 
 function requestedChatAsset(value: string, media: boolean | MediaType[], projectFile = false): MediaType | undefined {
   const request = value.replace(greetingPrefix, '').replace(requestPrefix, '');
   const action = /^(?:mi (?:crei|generi|fai)|crea(?:mi|re)?|genera(?:mi|re)?|fammi|disegna(?:mi|re)?|realizza(?:mi|re)?|modifica(?:mi|re)?|generate|create|make|draw|edit|aggiungi|add|trasforma|transform|converti|convert|turn)\s+/u.exec(request);
-  if (!action) return;
+  const exporting=/^(?:esporta|export)\s+/u.exec(request);
+  if (!action&&!exporting) return;
   // A location or a separate workspace instruction still controls delivery.
   if (!projectFile && (/\b(?:workspace|worktree|cartell[ae]|directories|directory|folders?|repo(?:sitory)?|files?|salva(?:l[aoie])?|save|svg)\b|[\w.-]+\.(?:png|jpe?g|webp|svg|glb|mp4|ogv|tsx?|jsx?|py|html|css|json|md)\b/u.test(request) ||
       /\b(?:nel|nella|dentro|in|into|inside|under) (?:(?:il|la|mio|mia|quest[oa]|the|my|this) )*(?:progetto|project)\b/u.test(request))) return;
   if (splitRequestSteps(request).slice(1).some(step=>
       !(projectFile && /^(?:salva(?:l[aoie])?|save|export|esporta(?:l[aoie])?)\b/u.test(step)) &&
       (requestedOutput(step)||asksToInspectWorkspace(step)))) return;
-  let object = request.slice(action[0].length);
+  let object = request.slice((action??exporting!)[0].length);
+  const unreal=/^(?:un |il |an? |the )?(?:(?:progetto|project|starter|gioco|game)(?: per| for| in)? )?(?:ue5|unreal(?: engine)?(?: 5(?:\.8)?)?)(?: (?:starter|source|sorgente|game|project|zip|di esempio|di base|demo))*[.!?]?$/u;
+  if (!/^(?:modifica|edit|aggiungi|add|trasforma|transform|converti|convert|turn) /u.test(request)&&unreal.test(object))return 'scene.unreal';
+  if(exporting)return;
   const convert = /^(?:trasforma|transform|converti|convert|turn) /u.test(request);
   if (convert) {
-    const target = /^(?:quest[ao]|la|l['’]|un[ao]?|this|the|an?)?\s*(?:immagine|foto|image|photo|picture) (?:in|into|to) /u.exec(object);
+    const target = /^(?:quest[ao]|la|l['’]|un[ao]?|this|the|an?)?\s*(?:immagine|foto|image|photo|picture)(?:\s+(?:png|jpe?g|webp))?\s+(?:in|into|to)\s+/u.exec(object);
     if (!target) return;
     object = object.slice(target[0].length);
   }
@@ -90,6 +94,11 @@ function requestedChatAsset(value: string, media: boolean | MediaType[], project
   // An explicitly selected generator can supply the missing medium in
   // “Create a sunset”. It never overrides a named workspace deliverable.
   if (!subject) return !convert && Array.isArray(media) && !requestedTurnOutput(value) ? media[0] : undefined;
+  if (Array.isArray(media) && media.length===1) {
+    if (subject.startsWith('video') && media[0]?.startsWith('shot.')) return media[0];
+    if ((subject.includes('3d') || subject.startsWith('rig') || subject.startsWith('mesh')) &&
+        (media[0]==='mesh.prepare' || media[0]==='character.animate')) return media[0];
+  }
   if (subject.startsWith('texture')) return 'image.texture';
   if (subject.startsWith('video')) return 'video.generate';
   if (subject.startsWith('rig')) return 'rig.auto';

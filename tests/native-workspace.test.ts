@@ -23,7 +23,7 @@ for (const automatic of [false,true]) test(`linked desktop chat preserves the se
   project.editorFolder={path:'/home/operator',host:'Desktop'};
   api.state.executionContexts=[{projectId:project.id,configured:false,commands:[],deployments:[]}];
   Object.assign(api,{onHost(listener:(host:HostContext)=>void){
-    listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true,
+    listener({endpoint:'https://portal.example.invalid',host:'Desktop',trusted:true,localFolderPicker:true,
       folders:[{name:'operator',path:'/home/operator',scheme:'file'}]});return()=>{};
   }});
   const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
@@ -79,7 +79,7 @@ class WindowsChatApi extends FixtureApi {
   override native = true;
   root = 'C:\\Users';
   device = 'a'.repeat(64);
-  folder = {path:'C:\\Users\\Cooper\\Source\\Repos', workspace:'Source/Repos', directoryIdentity:'dir1', rootIdentity:'root1'};
+  folder = {path:'C:\\Users\\Bianca\\Source\\Repos', workspace:'Source/Repos', directoryIdentity:'dir1', rootIdentity:'root1'};
   constructor() {
     super();
     this.state.workbenchFeatures = {editorWorkspace:true,editorSessions:true,messageEditing:true,turnWorkspaceBinding:true};
@@ -89,7 +89,7 @@ class WindowsChatApi extends FixtureApi {
     this.state.conversations[0]!.editorChatFolder = this.folder;
   }
   onHost(listener:(host:HostContext)=>void) {
-    listener({endpoint:'https://yed1z.ai',host:'PC',trusted:true,localServerRoot:this.root,localDevice:this.device});
+    listener({endpoint:'https://portal.example.invalid',host:'PC',trusted:true,localServerRoot:this.root,localDevice:this.device});
     return ()=>{};
   }
   override async request<T>(method:string,path:string,body?:any):Promise<T> {
@@ -260,12 +260,12 @@ test('a project can create a folder on the local PC and open the native Explorer
   const operations: LocalProjectFolderAction[] = [];
   Object.assign(api,{
     onHost(listener:(host:HostContext)=>void) {
-      listener({endpoint:'https://yed1z.ai',host:'PC',trusted:true,localFolderPicker:true}); return ()=>{};
+      listener({endpoint:'https://portal.example.invalid',host:'PC',trusted:true,localFolderPicker:true}); return ()=>{};
     },
     async localProjectFolder(id:string,action:LocalProjectFolderAction) {
       assert.equal(id,project.id);
       operations.push(action);
-      if(action==='create') path='C:\\Users\\Cooper\\Progetto';
+      if(action==='create') path='C:\\Users\\Bianca\\Progetto';
       return path;
     },
   });
@@ -280,7 +280,7 @@ test('a project can create a folder on the local PC and open the native Explorer
   assert.equal(api.calls.some(call=>call.path.endsWith('/folders') || call.path.endsWith('/workspace/bind')),false);
 });
 
-for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection scopes new chats and Explorer to the selected folder under '+home,async t=>{
+for (const home of ['C:\\Users\\Bianca','/home/artist']) test('desktop selection scopes new chats and Explorer to the selected folder under '+home,async t=>{
   const windows = home.startsWith('C:'), root = windows ? 'C:\\Users' : home;
   const path = home + (windows ? '\\Lavoro' : '/Lavoro'), device = 'a'.repeat(64);
   class DesktopApi extends FixtureApi {
@@ -292,7 +292,7 @@ for (const home of ['C:\\Users\\Cooper','/home/cooper']) test('desktop selection
     remembered?: string;
     created = 0;
     onHost(listener:(host:HostContext)=>void) {
-      listener({endpoint:'https://yed1z.ai',host:'Desktop',machine:'PC-WORK',trusted:true,localServerRoot:root,localUserHome:home,localDevice:device});
+      listener({endpoint:'https://portal.example.invalid',host:'Desktop',machine:'PC-WORK',trusted:true,localServerRoot:root,localUserHome:home,localDevice:device});
       return ()=>{};
     }
     async chooseDesktopWorkspace(action:string) {
@@ -422,7 +422,7 @@ test('opening a server project from desktop VS Code asks for its verified folder
   const opened:string[]=[];
   Object.assign(api,{
     onHost(listener:(host:HostContext)=>void) {
-      listener({endpoint:'https://yed1z.ai',host:'Desktop A',trusted:true,localFolderPicker:true}); return ()=>{};
+      listener({endpoint:'https://portal.example.invalid',host:'Desktop A',trusted:true,localFolderPicker:true}); return ()=>{};
     },
     async openProjectFolder(id:string) { opened.push(id); throw new Error('Il progetto è su un altro server.'); },
     async localProjectFolder() { assert.fail('A registered project must not open the local PC folder picker'); },
@@ -606,7 +606,7 @@ test('native harness can send a mission from the open root without reopening the
       return super.request<T>(method,route,body);
     }
     onHost(handler: (value: {endpoint:string;host:string;machine:string;folders: Array<{name:string;path:string;scheme:string}>}) => void) {
-      handler({endpoint:'http://127.0.0.1:8081',host:'Remote SSH',machine:'01-EVO-X3',folders:[{name:'checkout',path:'/home/operator/checkout',scheme:'file'}]});
+      handler({endpoint:'http://127.0.0.1:8081',host:'Remote SSH',machine:'01-COMPUTE',folders:[{name:'checkout',path:'/home/operator/checkout',scheme:'file'}]});
       return () => {};
     }
   }
@@ -662,7 +662,7 @@ test('new VS Code project recommends the active remote root and opens on the exp
   const choices: Array<string | undefined> = [];
   Object.assign(api, {
     onHost(listener: (host: HostContext) => void) {
-      listener({endpoint:'https://yed1z.ai',host:'editor',machine:'Server One',remoteName:'ssh-remote',trusted:true,activeFolder:openPath,
+      listener({endpoint:'https://portal.example.invalid',host:'editor',machine:'Server One',remoteName:'ssh-remote',trusted:true,activeFolder:openPath,
         folders:[{name:'first',path:'/srv/team/first',scheme:'vscode-remote'},{name:'active',path:openPath,scheme:'vscode-remote'}]});
       return () => {};
     },
@@ -704,7 +704,7 @@ test('new VS Code project recommends the active remote root and opens on the exp
 
 test('native harness can use the registered server instead of the open editor root', async t => {
   const api = new FixtureApi(); api.native = true;
-  const host: HostContext = {endpoint:'https://yed1z.ai',host:'PC',machine:'Laptop',trusted:true,
+  const host: HostContext = {endpoint:'https://portal.example.invalid',host:'PC',machine:'Laptop',trusted:true,
     folders:[{name:'Editor checkout',path:'/home/operator/editor',scheme:'file'}]};
   let reportHost: ((context: HostContext) => void) | undefined;
   Object.assign(api,{onHost(handler: (context: HostContext) => void) {
@@ -788,7 +788,7 @@ test('existing project on an authorized registered server offers chat scope and 
     memberIds:[],version:1,canManage:false,canBind:true,canBrowse:true,diagnostics:[]}];
   api.state.executionContexts=[{projectId:project.id,target,directory:'/srv/team/checkout',configured:true,commands:[],deployments:[]}];
   Object.assign(api,{onHost(handler:(context:HostContext)=>void) {
-    handler({endpoint:'https://yed1z.ai',host:'PC',machine:'Laptop',trusted:true,folders:[{name:'Altro',path:'/home/test/altro',scheme:'file'}]});
+    handler({endpoint:'https://portal.example.invalid',host:'PC',machine:'Laptop',trusted:true,folders:[{name:'Altro',path:'/home/test/altro',scheme:'file'}]});
     return ()=>{};
   }});
   const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');

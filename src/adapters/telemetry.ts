@@ -2,7 +2,7 @@ import { pinnedFetch, record, count, cleanLabel, readJSON } from './http-utils.t
 import { isIP } from 'node:net';
 import type { GpuTelemetry, LocalTelemetry, NetworkInterfaceTelemetry } from './local-telemetry.ts';
 
-export interface TelemetryTarget { id: string; url: string; secret?: string; gatewayNodeKey?: 'node01' | 'node02' | 'aireward'; staleAfterMs?: number; }
+export interface TelemetryTarget { id: string; url: string; secret?: string; gatewayNodeKey?: 'node01' | 'node02' | 'accelerator'; staleAfterMs?: number; }
 export interface NodeTelemetry extends Omit<LocalTelemetry, 'schema' | 'observedAt'> {
   nodeId: string;
   observedAt?: string;

@@ -1,4 +1,4 @@
-name: Verify source and deliverables
+name: Verify source and local builds
 on:
   pull_request:
   push:
@@ -20,12 +20,12 @@ jobs:
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.18.0'
+          node-version: '24.24.0'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check protected folders and local zsh commands on macOS
         run: node --test tests/editor-protection.test.ts tests/editor-command-guard.test.ts tests/editor-guard.test.ts
@@ -34,12 +34,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.18.0'
+          node-version: '24.24.0'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check approved editor commands on Windows with real PowerShell
         env:
@@ -51,13 +51,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.18.0'
+          node-version: '24.24.0'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install document extraction tools
@@ -108,12 +107,3 @@ jobs:
       - run: npm run smoke
       - run: npm run package:vsix
       - run: npm run verify:reproducible
-      - name: Verify the published bytes and current receipt
-        run: |
-          # A source-only PR produces a new candidate. Validate release claims
-          # when a PR publishes artifacts, as well as on every main push.
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- dist vscode/dist vscode/web artifacts release; then
-            exit 0
-          fi
-          npm run verify:release
-          npm run verify:rollback

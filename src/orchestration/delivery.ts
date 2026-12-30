@@ -185,10 +185,23 @@ export function verifiedMedia(run:Run,job:MediaJob) {
     const dimensions=/\b(\d{2,5})\s*[x×]\s*(\d{2,5})\b/iu.exec(run.goal);
     if(dimensions && (+dimensions[1]!==job.params.width || +dimensions[2]!==job.params.height)) return false;
     const duration=/\b(\d+(?:[.,]\d+)?)\s*(?:second[io]|seconds?|s)\b/iu.exec(run.goal);
-    if(job.type==='video.generate' && duration && Math.abs(+(duration[1]!.replace(',','.'))-(job.metrics.clip_duration_s??0))>0.1) return false;
-    const format=/\b(png|jpe?g|webp|mp4|glb|gltf|webm|gif)\b/iu.exec(run.goal)?.[1]?.toLowerCase();
+    const video=job.type==='video.generate'||job.type.startsWith('shot.');
+    if(video && duration && Math.abs(+(duration[1]!.replace(',','.'))-(job.metrics.clip_duration_s??0))>0.1) return false;
+    const target=run.goal.replace(/^\s*(?:trasforma|transform|converti|convert|turn)\b.*?\s+(?:in|into|to)\s+/iu,'');
+    const format=/\b(png|jpe?g|webp|mp4|glb|gltf|webm|gif|zip)\b/iu.exec(target)?.[1]?.toLowerCase();
+    if(job.type==='scene.unreal'){
+        if(job.model.id!=='studio-unreal'||(job.metrics.bones??0)!==21||!((job.metrics.animations??0)>=4&&
+            (job.metrics.triangles??0)>0)||format&&format!=='zip'||
+            /\b(?:build|compil\w*|executables?|eseguibil\w*|packaged|cook(?:ed)?|playtest|exe|apk|uasset|fbx|usd)\b/iu.test(run.goal))return false;
+        return job.outputs.length===3&&['unreal.zip','asset.glb','character.glb'].every((name,i)=>{
+            const f=job.outputs[i];
+            return f?.name===name&&f.bytes>0&&sha(f.sha256)&&f.mime===(i?'model/gltf-binary':'application/zip');
+        });
+    }
+    if(job.type==='character.animate' && !((job.metrics.bones??0)>0 && (job.metrics.animations??0)>0))return false;
+    if(job.type.startsWith('shot.') && !(job.metrics.frames===job.params.frames && job.metrics.fps===24))return false;
     return job.outputs.some(f=>f.bytes>0 && sha(f.sha256) && (!format || f.name.toLowerCase().endsWith('.'+format)) &&
-        (job.type.startsWith('image.') ? f.mime.startsWith('image/') : job.type==='video.generate' ? f.mime.startsWith('video/') :
+        (job.type.startsWith('image.') ? f.mime.startsWith('image/') : video ? f.mime.startsWith('video/') : job.type==='scene.game' ? f.mime==='application/zip' :
             /\.(?:glb|gltf)$/iu.test(f.name) && (job.type==='rig.auto' ? job.metrics.bones : job.metrics.triangles)!>0));
 }
 

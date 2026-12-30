@@ -1,3 +1,5 @@
+import {productionPanel} from './production.ts';
+import type {ViewControls} from '../ui/controls.ts';
 import type { ClientApi } from '../api.ts';
 import type { MediaType } from '../../src/contracts.ts';
 import { catalogOrder, catalogProvider, creativeGroups } from '../catalog-groups.ts';
@@ -40,7 +42,7 @@ function inferenceGroups(rows:Studio['inference'], hardware:Map<string,Studio['n
   return [...groups.values()].sort((a,b)=>a.order-b.order||a.title.localeCompare(b.title,english?'en':'it'));
 }
 
-export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:ClientApi, english:boolean, current:()=>boolean, destination?:Destination) {
+export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:ClientApi, english:boolean, current:()=>boolean, destination?:Destination, conversation?:string, ui?:ViewControls) {
   const t=(it:string,en:string)=>english?en:it;
   const live=()=>dialog.open && current();
   const add=<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement, tag:K, value='', cls='')=>{
@@ -59,6 +61,7 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
   else add(workspace,'small',destination?.notice || destination?.text || t('Nessuna cartella collegata','No folder connected'));
   add(workspace,'p',t('Puoi usare i modelli locali sui nodi Linux anche da Windows. File e comandi seguono la cartella della chat.',
     'You can use local models on Linux nodes from Windows. Files and commands use the chat folder.'),'studio-note studio-inference-note');
+  const production=add(body,'div','','studio-production');
   let query='';
   const openGroups=new Map<string,boolean>();
   const top=add(body,'div','','studio-top');
@@ -72,6 +75,11 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
     unknown:'da verificare',unavailable:'non disponibile',cooldown:'in pausa',local:'locale'};
   const render=(data:Studio)=>{
     content.replaceChildren();
+    production.replaceChildren();
+    if(conversation && ui && data.media.some(m=>m.node==='Studio CPU')){
+      const panel=add(production,'section');
+      productionPanel(panel,conversation,data.media,api,ui,english,live);
+    }
     const recipes=add(content,'div','','studio-recipes');
     for (const r of data.recipes) {
       const button=add(recipes,'button');
@@ -126,7 +134,7 @@ export function showStudio(dialog:HTMLDialogElement, body:HTMLElement, api:Clien
     const hardware=new Map(data.nodes.map(n=>[n.name,n]));
     const hardwareTerms=(name:string)=>{
       const n=hardware.get(name);
-      const evo=name.match(/^(\d+)-EVO-X3$/i)?.[1];
+      const evo=name.match(/^(\d+)-COMPUTE$/i)?.[1];
       return [n?.backend,n?.profileCpu,n?.gpu||n?.profileGpu,evo && 'EVO'+evo,evo && 'strix'+evo].join(' ');
     };
     const searchIndex=new Map<HTMLElement,{text:string;busy:boolean;queued:boolean}>();

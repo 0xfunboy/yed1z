@@ -452,7 +452,7 @@ for (const previous of [false,true]) test('automatic editor resume respects the 
     delete project.targetId; delete project.workspace;
     project.editorFolder = {path:'/workspace',host:'Desktop'};
     Object.assign(api,{onHost(listener:(host:unknown)=>void) {
-        listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true,
+        listener({endpoint:'https://portal.example.invalid',host:'Desktop',trusted:true,localFolderPicker:true,
             folders:[{name:'project',path:'/workspace',scheme:'file'}]});
         return ()=>{};
     }});

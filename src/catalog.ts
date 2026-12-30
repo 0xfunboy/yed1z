@@ -10,7 +10,7 @@ import { observedWindows, statusUsage, windowKey, type UsageAttempt } from './su
 import { claudeDefaultWindow, CodexModelWindows } from './adapters/model-windows.ts';
 import { discoverModels,embed,inspectNative,loginNative,sampleTelemetry } from './adapters/index.ts';
 import { LifecycleNotAdmitted,ensureHttpEngine,isEngineReady,waitEngineReady } from './adapters/lifecycle.ts';
-import { observedSubnet,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
+import { observedLink,sampleLink,type LinkMeasurement } from './adapters/link-telemetry.ts';
 import { inspectAntigravityUsage, nativeAccountBusy } from './adapters/native.ts';
 import { normalizeTelemetry } from './adapters/telemetry.ts';
 import type { AdapterConnection,InferenceResult,QuotaObservation } from './adapters/types.ts';
@@ -103,10 +103,14 @@ export class Catalog {
     measuredLinks(includeSubnet = false): NetworkLink[] {
         return this.config.links.map(({ id, from, to, address, label, status }) => {
             const node = this.telemetry.get(from), interfaces = node?.details?.network;
-            const subnet = includeSubnet && address && node?.quality === 'measured' && Array.isArray(interfaces)
-                ? observedSubnet(address, interfaces) : undefined;
+            const { subnet, rxBytesPerSecond, txBytesPerSecond } = address && node?.quality === 'measured' && Array.isArray(interfaces)
+                ? observedLink(address, interfaces) : {};
+            const trafficObservedAt = node?.status === 'online' && node.observedAt &&
+                Date.now() - Date.parse(node.observedAt) <= this.config.telemetryIntervalMs * 2 + 5000 &&
+                (rxBytesPerSecond !== undefined || txBytesPerSecond !== undefined) ? node.observedAt : undefined;
             return { id, from, to, address, label, status, ...this.linkTelemetry.get(id),
-                ...(subnet && { subnet, subnetObservedAt: node?.observedAt }) };
+                ...(trafficObservedAt && { rxBytesPerSecond, txBytesPerSecond, trafficObservedAt }),
+                ...(includeSubnet && subnet && { subnet, subnetObservedAt: node?.observedAt }) };
         });
     }
     private async refreshLinks(signal: AbortSignal) {
@@ -1069,7 +1073,7 @@ export class Catalog {
                     }
                     else {
                         assert(spec.url, 400, 'CONFIG', 'URL telemetria mancante.');
-                        data = await sampleTelemetry({ id: node.id, url: spec.url, secret:spec.secretEnv ? process.env[spec.secretEnv] : undefined, gatewayNodeKey: spec.key as 'node01' | 'node02' | 'aireward' | undefined }, signal);
+                        data = await sampleTelemetry({ id: node.id, url: spec.url, secret:spec.secretEnv ? process.env[spec.secretEnv] : undefined, gatewayNodeKey: spec.key as 'node01' | 'node02' | 'accelerator' | undefined }, signal);
                     }
                     if (signal.aborted) return;
                     const combined = combineObservation(this.telemetry.get(node.id), data, Date.now() - started, node.kind);

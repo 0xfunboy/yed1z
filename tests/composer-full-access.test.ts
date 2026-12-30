@@ -364,7 +364,7 @@ test('resuming a turn only keeps its own Full Access grant, original '+original+
         delete project.targetId; delete project.workspace;
         project.editorFolder={path:'/workspace',host:'Desktop'};
         Object.assign(api,{onHost(listener:(context:HostContext)=>void){
-            listener({endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true});return()=>{};
+            listener({endpoint:'https://portal.example.invalid',host:'Desktop',trusted:true,localFolderPicker:true});return()=>{};
         }});
     }
     const grant=api.enable();
@@ -411,7 +411,7 @@ test('Full Access in a trusted VS Code chat uses the linked folder proof, and a 
     delete p.targetId; delete p.workspace;
     p.editorFolder={path:'/home/operator/Game',host:'Desktop'};
     let host!:(ctx:HostContext)=>void;
-    const context={endpoint:'https://yed1z.ai',host:'Desktop',trusted:true,localFolderPicker:true,
+    const context={endpoint:'https://portal.example.invalid',host:'Desktop',trusted:true,localFolderPicker:true,
         folders:[{name:'Game',path:p.editorFolder.path,scheme:'file'}]};
     Object.assign(api,{onHost(listener:typeof host){host=listener;host(context);return()=>{};}});
     const f=await composer(t,api);
@@ -440,10 +440,10 @@ for (const missing of ['session','identity','device','root','root-changed','none
     const project=api.state.projects[0]!,chat=api.state.conversations[0]!,device='a'.repeat(64);
     delete project.targetId; delete project.workspace;
     project.editorFolder={path:'C:\\Users',host:'PC',device,deviceRoot:true};
-    chat.editorChatFolder={path:missing==='root' ? project.editorFolder.path : 'C:\\Users\\Cooper\\Source\\Repos',workspace:'Source/Repos',
+    chat.editorChatFolder={path:missing==='root' ? project.editorFolder.path : 'C:\\Users\\Bianca\\Source\\Repos',workspace:'Source/Repos',
         rootIdentity:'root1',directoryIdentity:missing==='identity'?'':'dir1'};
     Object.assign(api,{onHost(listener:(context:HostContext)=>void){
-        listener({endpoint:'https://yed1z.ai',host:'PC',trusted:true,localServerRoot:missing==='root-changed'?'D:\\Users':project.editorFolder!.path,
+        listener({endpoint:'https://portal.example.invalid',host:'PC',trusted:true,localServerRoot:missing==='root-changed'?'D:\\Users':project.editorFolder!.path,
             localDevice:missing==='device'?'b'.repeat(64):device});return()=>{};
     }});
     api.enable(null);

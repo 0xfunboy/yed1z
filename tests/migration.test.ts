@@ -10,13 +10,13 @@ import { hash } from '../src/util.ts';
 import type { Conversation, Project } from '../src/contracts.ts';
 
 const stamp = '2026-11-15T18:00:00.000+00:00';
-const alice = hash('named:funboy').slice(0, 32), bob = hash('named:cooper').slice(0, 32);
+const alice = hash('named:renata').slice(0, 32), bob = hash('named:bianca').slice(0, 32);
 async function fixture(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'yed1z-migrate-'));
   const databasePath = join(root, 'portal.sqlite3'), source = new DatabaseSync(databasePath);
   source.exec('CREATE TABLE conversations(id TEXT PRIMARY KEY, owner TEXT NOT NULL, updated_at TEXT NOT NULL, active_turn TEXT, body TEXT NOT NULL); CREATE TABLE providers(id TEXT,owner TEXT,body TEXT); CREATE TABLE browser_sessions(id_hash TEXT,key_hash TEXT,expires REAL);');
   const store = new Store(join(root, 'new-state'));
-  const owner = store.createUser('funboy', 'operator').user, other = store.createUser('other', 'member').user;
+  const owner = store.createUser('renata', 'operator').user, other = store.createUser('other', 'member').user;
   const project: Project = { id: 'project-one', ownerId: owner.id, memberIds: [], name: 'Migrated', description: '', routes: {}, verifyRecipeIds: [], createdAt: stamp, updatedAt: stamp };
   store.put('project', project);
   const insert = (id: string, legacyOwner: string, payload: unknown, active: string | null = null) => source.prepare('INSERT INTO conversations VALUES(?,?,?,?,?)').run(id, legacyOwner, stamp, active, typeof payload === 'string' ? payload : JSON.stringify(payload));
@@ -44,7 +44,7 @@ test('imports only the chosen legacy owner, preserves visible text/dates/metrics
 
 test('label and owner hash select the same source identity; replay and a copied backup are idempotent', async t => {
   const f = await fixture(t); f.insert('one', alice, { title: 'Thread', created_at: stamp, updated_at: stamp, messages: [{ role: 'user', content: 'hello' }] });
-  const options = { store: f.store, databasePath: f.databasePath, owner: f.owner, projectId: f.project.id, legacyOwner: 'funboy' };
+  const options = { store: f.store, databasePath: f.databasePath, owner: f.owner, projectId: f.project.id, legacyOwner: 'renata' };
   const first = importLegacy(options); assert.equal(first.imported, 1); assert.equal(first.resolvedOwner, alice);
   const original = f.store.all<Conversation>('conversation')[0]; original.messages.push({ id: 'new-msg', role: 'assistant', text: 'Nuovo lavoro', createdAt: stamp }); f.store.put('conversation', original);
   assert.equal(importLegacy({ ...options, legacyOwner: alice }).skipped, 1);

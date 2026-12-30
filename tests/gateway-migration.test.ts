@@ -11,8 +11,8 @@ async function fixture(t: test.TestContext) {
     const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-gateway-import-'));
     const store = new Store(directory);
     t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
-    const admin = store.createUser('funboy', 'admin');
-    const operator = store.createUser('cooper', 'operator');
+    const admin = store.createUser('renata', 'admin');
+    const operator = store.createUser('bianca', 'operator');
     const file = async (name: string, data: unknown) => {
         const target = path.join(directory, name);
         await writeFile(target, JSON.stringify(data), { mode: 0o600 });
@@ -25,10 +25,10 @@ test('original Gateway import preserves exact owners and private aggregate usage
     const { store, admin, operator, file } = await fixture(t);
     const keysPath = await file('keys.json', {
         keys: ['fixture-a', 'fixture-b', 'fixture-unassigned', 'fixture-other-case'],
-        users: { 'fixture-a': 'funboy', 'fixture-b': 'cooper', 'fixture-other-case': 'Cooper' },
-        ip_map: { '127.0.0.1': 'funboy' },
+        users: { 'fixture-a': 'renata', 'fixture-b': 'bianca', 'fixture-other-case': 'Bianca' },
+        ip_map: { '127.0.0.1': 'renata' },
     });
-    const ownersPath = await file('owners.json', { funboy: admin.user.id, cooper: operator.user.id });
+    const ownersPath = await file('owners.json', { renata: admin.user.id, bianca: operator.user.id });
     const statsPath = await file('stats.json', {
         totals: { total_requests: 12, total_tokens: 67, bogus: 'PRIVATE_FIELD' },
         daily_tokens: { '2026-11-17': { deepseek: 22, qwen: 45 }, '2026-02-31': { total: 99 } },
@@ -36,7 +36,7 @@ test('original Gateway import preserves exact owners and private aggregate usage
     });
     const options = { store, keysPath, ownersPath, statsPath, usageOwnerId: admin.user.id };
     const plan = importGateway(options);
-    assert.deepEqual(plan.keys.byOwner, { funboy: { imported: 1, existing: 0, revoked: 0 }, cooper: { imported: 1, existing: 0, revoked: 0 } });
+    assert.deepEqual(plan.keys.byOwner, { renata: { imported: 1, existing: 0, revoked: 0 }, bianca: { imported: 1, existing: 0, revoked: 0 } });
     assert.equal(plan.keys.unmapped, 2);
     assert.deepEqual(plan.historicalUsage, { days: 1, action: 'planned' });
     assert.equal(store.authenticate('fixture-a', 'key'), undefined);
@@ -54,7 +54,7 @@ test('original Gateway import preserves exact owners and private aggregate usage
     assert.deepEqual(archived.totals, { total_tokens: 67, total_requests: 12 });
     const replay = importGateway({ ...options, apply: true });
     assert.deepEqual(replay.historicalUsage, { days: 1, action: 'existing' });
-    assert.equal(replay.keys.byOwner.cooper.existing, 1);
+    assert.equal(replay.keys.byOwner.bianca.existing, 1);
     assert.equal(store.all('legacy-gateway-key').length, 2);
     assert.equal(store.all('legacy-gateway-usage').length, 1);
     assert(!/fixture-a|fixture-b|PRIVATE_/.test(JSON.stringify({ plan, applied, archived, replay, receipts: store.all('legacy-gateway-key') })));
@@ -62,22 +62,22 @@ test('original Gateway import preserves exact owners and private aggregate usage
 
 test('account-key handoff format cannot elevate roles or restore a revoked migrated key', async t => {
     const { store, operator, file } = await fixture(t);
-    const keysPath = await file('keys.json', { users: { cooper: { key: 'fixture-primary', keys: ['fixture-secondary'], role: 'admin' } } });
-    const ownersPath = await file('owners.json', { cooper: operator.user.id });
+    const keysPath = await file('keys.json', { users: { bianca: { key: 'fixture-primary', keys: ['fixture-secondary'], role: 'admin' } } });
+    const ownersPath = await file('owners.json', { bianca: operator.user.id });
     const options = { store, keysPath, ownersPath, apply: true };
     const result = importGateway(options);
-    assert.equal(result.keys.byOwner.cooper.imported, 2);
+    assert.equal(result.keys.byOwner.bianca.imported, 2);
     assert.equal(store.authenticate('fixture-primary', 'key')?.role, 'operator');
     store.db.prepare("DELETE FROM auth WHERE hash=? AND kind='key'").run(hash('fixture-primary'));
     const repeated = importGateway(options);
-    assert.deepEqual(repeated.keys.byOwner.cooper, { imported: 0, existing: 1, revoked: 1 });
+    assert.deepEqual(repeated.keys.byOwner.bianca, { imported: 0, existing: 1, revoked: 1 });
     assert.equal(store.authenticate('fixture-primary', 'key'), undefined);
 });
 
 test('Gateway migration rolls back an earlier write on owner collision or malformed input', async t => {
     const { store, admin, operator, file } = await fixture(t);
-    const keysPath = await file('keys.json', { keys: ['fixture-insert-first', operator.token], users: { 'fixture-insert-first': 'funboy', [operator.token]: 'funboy' } });
-    const ownersPath = await file('owners.json', { funboy: admin.user.id });
+    const keysPath = await file('keys.json', { keys: ['fixture-insert-first', operator.token], users: { 'fixture-insert-first': 'renata', [operator.token]: 'renata' } });
+    const ownersPath = await file('owners.json', { renata: admin.user.id });
     const statsPath = await file('stats.json', { totals: { total_requests: 21 } });
     assert.throws(() => importGateway({ store, keysPath, ownersPath, statsPath, usageOwnerId: admin.user.id, apply: true }), { code: 'GATEWAY_IMPORT_CONFLICT' });
     assert.equal(store.authenticate('fixture-insert-first'), undefined);

@@ -14,20 +14,35 @@ export class ConnectionHealth {
   readonly catalog: Catalog;
   constructor(catalog: Catalog) { this.catalog = catalog; }
 
-  private fingerprint(route: ModelRoute): string {
+  private fingerprint(route: ModelRoute, format: 'observation' | 'legacy' | 'probe' = 'observation'): string {
     const provider = this.catalog.store.require<Provider>('provider', route.providerId);
     const account = this.catalog.store.require<Account>('account', route.accountId);
-    const secret = this.catalog.store.secret(route.accountId);
+    // The passive controller can verify the exact credential version without a decryption key.
+    // Only the gateway reads the earlier plaintext-based digest, for existing observations.
+    const sealed = this.catalog.store.db.prepare('SELECT encrypted FROM secrets WHERE id=?').get(route.accountId);
+    const legacy = sealed && format === 'legacy' ? this.catalog.store.secret(route.accountId) : undefined;
+    const credential = format === 'legacy' ? (legacy ? hash(legacy) : null)
+      : sealed ? ['encrypted-v1', hash(String(sealed.encrypted))] : null;
+    // Catalog applies provider output limits before capability admission. Session and CLI
+    // context estimates are added afterwards and do not belong to the stored model contract.
+    const window = format === 'observation' && route.contextWindowSource ? undefined : route.contextWindow;
+    const output = format !== 'probe' && route.observedMaxOutputTokens
+      ? Math.min(route.maxOutputTokens ?? Infinity, route.observedMaxOutputTokens) : route.maxOutputTokens;
     return hash(JSON.stringify([route.providerId, route.accountId, route.model, provider.kind, provider.baseUrl, provider.command, provider.args, provider.env,
-      route.mayaAbliteration, route.capabilities, route.capabilitySource, route.contextWindow, route.maxOutputTokens,
-      provider.nodeIds, provider.resourceGroupIds, route.nodeIds, route.resourceGroupIds, account.nativeProfile, secret ? hash(secret) : null]));
+      route.mayaAbliteration, route.capabilities, route.capabilitySource, window, output,
+      provider.nodeIds, provider.resourceGroupIds, route.nodeIds, route.resourceGroupIds, account.nativeProfile, credential]));
+  }
+
+  private matches(route: ModelRoute, saved: Observation, fingerprint: string): boolean {
+    return saved.routeId === route.id && saved.id === 'route-health_' + route.id &&
+      (saved.fingerprint === fingerprint || saved.fingerprint === this.fingerprint(route, 'legacy'));
   }
 
   /** A probe response belongs to the credential and model that actually sent it. */
   begin(route: ModelRoute, actorId: string): string {
     const key='probe_'+route.id;
     const nonce=id('probe');
-    this.catalog.store.put('active-model-probe',{id:key,ownerId:actorId,nonce,fingerprint:this.fingerprint(route)});
+    this.catalog.store.put('active-model-probe',{id:key,ownerId:actorId,nonce,fingerprint:this.fingerprint(route, 'probe')});
     return nonce;
   }
   finish(route: ModelRoute, nonce: string, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId:string): void {
@@ -36,9 +51,9 @@ export class ConnectionHealth {
   /** Caller owns the enclosing transaction when evidence and access repair commit together. */
   finishInTransaction(route: ModelRoute, nonce: string, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId:string): void {
     const store=this.catalog.store;
-      const active=store.get<{nonce:string;fingerprint:string}>('active-model-probe','probe_'+route.id);
+      const active=store.get<{ownerId:string;nonce:string;fingerprint:string}>('active-model-probe','probe_'+route.id);
       const current=store.require<ModelRoute>('model',route.id);
-      if(active?.nonce!==nonce || !current.enabled || current.archived || current.discoveryStatus==='missing' || active.fingerprint!==this.fingerprint(current))
+      if(active?.nonce!==nonce || active.ownerId!==actorId || !current.enabled || current.archived || current.discoveryStatus==='missing' || active.fingerprint!==this.fingerprint(current, 'probe'))
         throw new AppError(409,'STALE_PROBE','La prova è stata annullata, sostituita o la connessione è cambiata.');
       this.record(current,checks,actorId);
       store.remove('active-model-probe','probe_'+route.id);
@@ -53,7 +68,7 @@ export class ConnectionHealth {
   }
   private observed(route:ModelRoute) {
     const saved=this.catalog.store.get<Observation>('route-health','route-health_'+route.id);
-    if(!saved || saved.fingerprint!==this.fingerprint(route))return {};
+    if(!saved || !this.matches(route, saved, this.fingerprint(route)))return {};
     const time=Date.now();
     return Object.fromEntries(Object.entries(saved.checks).filter(([,check])=>{
       const age=time-Date.parse(check.observedAt??'');
@@ -78,13 +93,17 @@ export class ConnectionHealth {
     return [...capabilities];
   }
 
-  record(route: ModelRoute, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, actorId: string): void {
+  record(route: ModelRoute, checks: Partial<Record<ReadinessCapability, Omit<CapabilityCheck, 'observedAt'>>>, _actorId: string): void {
     const id = 'route-health_' + route.id, fingerprint = this.fingerprint(route);
     const previous = this.catalog.store.get<Observation>('route-health', id);
+    // An observation belongs to the account. Preserve the sealed owner of earlier records.
+    // Runs, usage, probe leases and completion receipts retain the individual caller.
+    const ownerId = previous?.ownerId ?? this.catalog.store.require<Account>('account', route.accountId).ownerId;
     const observedAt = now();
-    const merged: Observation['checks'] = previous?.fingerprint === fingerprint ? { ...previous.checks } : {};
+    const merged: Observation['checks'] = previous && this.matches(route, previous, fingerprint)
+      ? { ...previous.checks } : {};
     for (const [key, value] of Object.entries(checks)) merged[key as ReadinessCapability] = { ...value, observedAt };
-    this.catalog.store.put<Observation>('route-health', { id, ownerId: actorId, routeId: route.id, fingerprint, checks: merged });
+    this.catalog.store.put<Observation>('route-health', { id, ownerId, routeId: route.id, fingerprint, checks: merged });
   }
 
   list(user: User, models: readonly ModelRoute[] = this.catalog.models(user)): RouteReadiness[] {

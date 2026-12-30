@@ -3,7 +3,7 @@ import { hash } from './util.ts';
 
 type Source = 'api' | 'harness';
 type Rate = 'decode_tps' | 'prefill_tps' | 'ttft_ms';
-type Sample = { id: string; source: Source; created: string; total_ms: number | null } & Record<Rate, number | null>;
+type Sample = { route: string; id: string; source: Source; created: string; total_ms: number | null } & Record<Rate, number | null>;
 const rates: Rate[] = ['decode_tps', 'prefill_tps', 'ttft_ms'];
 
 /** Count an upstream completion once, even when a chat is branched or a mission uses tools.
@@ -55,9 +55,9 @@ export class DashboardUsage {
     }
 
     private observations(filter: string, limit: number): Sample[] {
-        return this.db.prepare(`SELECT source,receipt,created,total_ms,ttft_ms,decode_tps,prefill_tps
+        return this.db.prepare(`SELECT source,receipt,route,created,total_ms,ttft_ms,decode_tps,prefill_tps
             FROM dashboard_calls WHERE ${filter} ORDER BY created DESC,source,receipt DESC LIMIT ?`).all(limit).map(row => ({
-            id: hash(row.source + '/' + row.receipt).slice(0,24), source: row.source as Source, created: String(row.created),
+            route: String(row.route), id: hash(row.source + '/' + row.receipt).slice(0,24), source: row.source as Source, created: String(row.created),
             total_ms: row.total_ms as number | null, ttft_ms: row.ttft_ms as number | null,
             decode_tps: row.decode_tps as number | null, prefill_tps: row.prefill_tps as number | null
         }));
@@ -73,10 +73,10 @@ export class DashboardUsage {
             if (row.tokens !== null) tokens = (tokens ?? 0) + Number(row.tokens);
         }
         const samples = this.observations('decode_tps IS NOT NULL OR prefill_tps IS NOT NULL', 120);
-        const lastMeasured: Partial<Record<Rate, {value:number; created:string; source:Source}>> = {};
+        const lastMeasured: Partial<Record<Rate, {value:number; created:string; source:Source; route:string}>> = {};
         for (const rate of rates) {
             const [sample] = this.observations(rate + ' IS NOT NULL', 1);
-            if (sample && sample[rate] !== null) lastMeasured[rate] = { value: sample[rate], created: sample.created, source: sample.source };
+            if (sample && sample[rate] !== null) lastMeasured[rate] = { value: sample[rate], created: sample.created, source: sample.source, route: sample.route };
         }
         const days = this.db.prepare(`WITH daily AS (
                 SELECT substr(c.created,1,10) AS day,coalesce(c.input_tokens,0)+coalesce(c.output_tokens,0) AS tokens,
@@ -93,13 +93,25 @@ export class DashboardUsage {
             daily_tokens: Object.fromEntries(days.map(row => [String(row.day),row])) };
     }
 
-    snapshot(inFlight: number, activeRuns: number) {
+    snapshot(inFlight: number, activeRuns: number, publicModels: readonly {id:string; label:string; enabled:boolean; archived?:boolean}[] = []) {
         const revision = Number(this.db.prepare('SELECT total_changes() AS n').get()?.n);
         const day = new Date().toISOString().slice(0,10);
         if (this.cached?.revision !== revision || this.cached.day !== day)
             this.cached = { revision, day, value: this.summarize() };
-        const { counts, ...stats } = this.cached.value;
-        return { ...stats, source:'gateway', scope:'gateway_api_and_harness',
+        // Re-evaluate visibility on every poll. Never serialize a cached route identifier.
+        const labels = new Map(publicModels.filter(m => m.enabled && !m.archived).map(m => [m.id, m.label]));
+        function project<T extends {route:string}>({route, ...reading}: T) {
+            const modelLabel = labels.get(route);
+            return modelLabel ? {...reading, modelLabel} : reading;
+        }
+        const { counts, samples, latest, lastMeasured: raw, ...stats } = this.cached.value;
+        const lastMeasured: Partial<Record<Rate, {value:number; created:string; source:Source; modelLabel?:string}>> = {};
+        for (const rate of rates) {
+            const reading = raw[rate];
+            if (reading) lastMeasured[rate] = project(reading);
+        }
+        return { ...stats, samples: samples.map(project), latest: latest ? project(latest) : null,
+            lastMeasured, source:'gateway', scope:'gateway_api_and_harness',
             activity: { api: { completed:counts.api, inFlight }, harness: { completed:counts.harness, activeRuns } } };
     }
 
@@ -113,7 +125,7 @@ export class DashboardUsage {
     }
 
     sessions(owner: string, name: string) {
-        return this.db.prepare(`SELECT substr(c.created,12,8) AS time,json_extract(e.data,'$.label') AS model,
+        return this.db.prepare(`SELECT c.created,substr(c.created,12,8) AS time,json_extract(e.data,'$.label') AS model,
                 c.input_tokens AS prompt,c.output_tokens AS gen,c.total_ms/1000.0 AS duration,c.decode_tps AS velocity,
                 CASE WHEN c.source='api' THEN 'API' ELSE 'Harness' END AS app
             FROM dashboard_calls c LEFT JOIN entities e ON e.id=c.route AND e.kind='model'

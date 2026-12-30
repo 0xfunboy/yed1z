@@ -21,11 +21,11 @@ test('Studio displays the Windows destination separately and filters every model
     t.after(()=>dom.window.close());
     const dialog=dom.window.document.querySelector('dialog') as HTMLDialogElement;
     const body=dialog.querySelector('div')!;
-    const catalog={recipes:[],mcp:['studio_manifest'],nodes:[{name:'Server-Prod-GPU',backend:'CUDA',profileGpu:'RTX 3090',status:'online'}],inference:[
-        {name:'Orion',nodes:['Server-Prod-GPU'],source:'local',capabilities:['vision'],status:'busy'},
+    const catalog={recipes:[],mcp:['studio_manifest'],nodes:[{name:'Accelerator-GPU',backend:'CUDA',profileGpu:'RTX 3090',status:'online'}],inference:[
+        {name:'Orion',nodes:['Accelerator-GPU'],source:'local',capabilities:['vision'],status:'busy'},
         {name:'Other',origin:'endpoint',source:'openai-compatible',capabilities:['chat'],status:'unknown'},
         {name:'Aurora',source:'cloud',capabilities:['chat'],status:'available'}
-    ],media:[{modelId:'mesh-recipe',name:'Shape',types:['mesh.from_image'],node:'02-EVO-X3'}]};
+    ],media:[{modelId:'mesh-recipe',name:'Shape',types:['mesh.from_image'],node:'02-COMPUTE'}]};
     const api={request:async()=>catalog} as unknown as ClientApi;
     const path='C:\\Games\\Studio & docs';
     showStudio(dialog,body,api,false,()=>true,{kind:'editor',machine:'WORK',path});
@@ -35,8 +35,8 @@ test('Studio displays the Windows destination separately and filters every model
     assert.deepEqual([...body.querySelectorAll('.catalog-category')].map(e=>e.textContent),['Chat e codice','Studio creativo']);
     assert.equal(body.querySelectorAll('.studio-models details[open]').length,0);
     const groups=body.querySelectorAll<HTMLDetailsElement>('.studio-models details');
-    assert.match(groups[0].querySelector('summary')!.textContent!,/Server-Prod-GPU.*1.*[Oo]ccupat/);
-    assert.match(groups[3].querySelector('summary')!.textContent!,/Modelli 3D e rigging · 02-EVO-X3/);
+    assert.match(groups[0].querySelector('summary')!.textContent!,/Accelerator-GPU.*1.*[Oo]ccupat/);
+    assert.match(groups[3].querySelector('summary')!.textContent!,/Modelli 3D e rigging · 02-COMPUTE/);
     assert.equal(groups[3].querySelector('.model-group-count')!.textContent,'1');
     groups[0].open=groups[3].open=true;
     const search=(value:string)=>{
@@ -53,7 +53,7 @@ test('Studio displays the Windows destination separately and filters every model
     assert.deepEqual(search('endpoint'),['Other']);
     assert.deepEqual(search('cloud'),['Aurora']);
     assert.deepEqual(search('aurora'),['Aurora']);
-    assert.deepEqual(search('studio 3d 02-evo'),['Shape']);
+    assert.deepEqual(search('studio 3d 02-compute'),['Shape']);
     assert.deepEqual(search('mesh.from_image'),['Shape']);
     assert.deepEqual(search('mesh-recipe'),['Shape']);
     body.querySelector<HTMLButtonElement>('[data-studio-refresh]')!.click();
@@ -75,13 +75,13 @@ test('Studio orders public machines and providers, then refreshes creative group
     t.after(()=>dom.window.close());
     const dialog=dom.window.document.querySelector('dialog') as HTMLDialogElement;
     const body=dialog.querySelector('div')!;
-    const nodes=['01-EVO-X3','02-EVO-X3'];
+    const nodes=['01-COMPUTE','02-COMPUTE'];
     const catalog={
         recipes:[],mcp:[],
         nodes:nodes.map(name=>({name,backend:'Strix Halo',status:'unknown'})),
         inference:[
             ...['antigravity','codex','claude-cli'].map(source=>({name:source,source,capabilities:['chat'],status:'unknown'})),
-            {name:'Orion',nodes:['Server-Prod-GPU'],source:'local',capabilities:['vision'],status:'available'},
+            {name:'Orion',nodes:['Accelerator-GPU'],source:'local',capabilities:['vision'],status:'available'},
             {name:'Duo',nodes,source:'local',capabilities:['chat'],status:'busy',queued:1},
         ],
         media:[{modelId:'motion',types:['video.generate'],node:nodes[1],queued:2}]
@@ -90,7 +90,7 @@ test('Studio orders public machines and providers, then refreshes creative group
     showStudio(dialog,body,api,false,()=>true);
     await Promise.resolve();
     const visible=()=>[...body.querySelectorAll('details:not([hidden]) summary')].map(e=>e.textContent!.split(' · ')[0]);
-    assert.deepEqual(visible(),['Dual Strix','Server-Prod-GPU','Claude Code','Codex','Antigravity','Video']);
+    assert.deepEqual(visible(),['Dual Strix','Accelerator-GPU','Claude Code','Codex','Antigravity','Video']);
     const input=body.querySelector<HTMLInputElement>('#studio-filter')!;
     input.value='evo02';
     input.dispatchEvent(new dom.window.Event('input'));

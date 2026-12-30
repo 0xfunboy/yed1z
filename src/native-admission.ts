@@ -6,7 +6,7 @@ import { NodeAdmission, NodeAdmissionError, type NodeJob } from './node-admissio
 import { engineModelStatus } from './adapters/engine-model-status.ts';
 import { pinnedFetch, readJSON, record } from './adapters/http-utils.ts';
 import { nodeSecret } from './node-secret.ts';
-/** Adapter for the two fixed privileged actions of the installed aireward HTTPServer. */
+/** Adapter for the two fixed privileged actions of the installed accelerator HTTPServer. */
 export interface NativeAdmissionConfig {
     port: number;
     tokenEnv: string;

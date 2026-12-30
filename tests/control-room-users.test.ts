@@ -42,10 +42,10 @@ for (const role of ['operator','admin','member'] as const) test('Control Room pe
     return;
   }
   assert.ok(root.querySelector('#page-view > .room-users:first-child + .accounts-toolbar'));
-  assert.match(root.querySelector('.room-users-info')!.textContent!,/Funboy/);
+  assert.match(root.querySelector('.room-users-info')!.textContent!,/Renata/);
   click('#room-users-open');
   await flush();
-  assert.match(root.querySelector('.room-user-list li:first-child')!.textContent!,/Funboy \(tu\)/);
+  assert.match(root.querySelector('.room-user-list li:first-child')!.textContent!,/Renata \(tu\)/);
   if (role==='operator') {
     assert.match(root.querySelector('.room-user-list')!.textContent!,/Ada/);
     assert.equal(root.querySelector('.users-dialog form'),null);

@@ -1,10 +1,10 @@
-#!/usr/bin/env -S /usr/bin/flock -n -F /home/funboy/yed1z-media/runtime.lock /usr/bin/node
+#!/usr/bin/node
 import {execFileSync,spawn,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
-import {hostname,release} from 'node:os';
+import {release} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import sharp from 'sharp';
@@ -15,6 +15,7 @@ import {makeTripo} from './tripo.ts';
 import {verifyWeight} from './verify.ts';
 import {encodeVideo} from './video.ts';
 import {watchJob} from './deadline.ts';
+import {acquireMediaLock} from './worker-lock.ts';
 
 const root=import.meta.dirname;
 const comfy=join(root,'ComfyUI');
@@ -75,7 +76,6 @@ async function localPort(){
 }
 
 async function run(request:WorkerPayload,dir:string) {
-    if(hostname().toLowerCase()!=='02-evo-x3')throw Error('Incorrect worker');
     if(request.type==='mesh.from_image' && request.modelId==='triposr')return makeTripo(request,signal,dir);
     if(request.type==='mesh.from_image'||request.type==='rig.auto'){
         process.stdout.write('{"progress":5}\n');
@@ -213,6 +213,7 @@ async function run(request:WorkerPayload,dir:string) {
 
 const watch=watchJob(controller,progress=>process.stdout.write(JSON.stringify({progress})+'\n'));
 try {
+    acquireMediaLock(root);
     const request=await readRequest();
     const dir=await mkdtemp(join(root,'job-'));
     const result=await run(request,dir).finally(()=>rm(dir,{recursive:true,force:true}));

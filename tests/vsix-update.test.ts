@@ -63,7 +63,7 @@ async function fixture(t:test.TestContext, content = 'old') {
     assert.equal(init.body,undefined);
     if (address===source+'main/release/manifest.json') return Response.json(data);
     if (address===url) return new Response(all.bytes);
-    if (address==='https://yed1z.ai/health') return Response.json(online);
+    if (address==='https://portal.example.invalid/health') return Response.json(online);
     assert.fail(address);
   });
   return all;
@@ -73,7 +73,7 @@ test('VSIX checks the pinned live build, detects a web-only RC change and avoids
   const {host,calls,installs} = await fixture(t);
   const outcomes = await Promise.all([checkForUpdate(host,false), checkForUpdate(host,false)]);
   assert.deepEqual(outcomes.sort(),['busy','installed']);
-  assert.deepEqual(calls,[source+'main/release/manifest.json',url,'https://yed1z.ai/health']);
+  assert.deepEqual(calls,[source+'main/release/manifest.json',url,'https://portal.example.invalid/health']);
   assert.equal(installs.length,1);
   assert.deepEqual(await readdir(host.storage),['release.json']);
   assert.equal(await checkForUpdate(host,false),'pending');

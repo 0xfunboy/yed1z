@@ -14,7 +14,7 @@ async function fixture(t: test.TestContext) {
     const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-context-destination-'));
     const store = new Store(directory), knowledge = new Knowledge(store), owner = store.createUser('Owner', 'operator').user;
     t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
-    const project = store.put<Project>('project', { id: 'server-project', ownerId: owner.id, memberIds: [], name: '01-EVO-X3', description: '',
+    const project = store.put<Project>('project', { id: 'server-project', ownerId: owner.id, memberIds: [], name: '01-COMPUTE', description: '',
         routes: {}, verifyRecipeIds: [], createdAt: now(), updatedAt: now() });
     function run(id: string, folder = '/home/owner/current'): Run {
         return store.put<Run>('run', { id, ownerId: owner.id, projectId: project.id, conversationId: 'same-chat', goal: 'Create created.txt.', mode: 'chat',

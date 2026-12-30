@@ -8,9 +8,9 @@ import {freshMetric} from './capacity.ts';
 // telemetry, topology identifiers and command lines must not enter chat.
 function profile(node:NodeConfig, ordinal:number) {
     if (node.kind==='strix' && (node.id==='strix01'||node.id==='strix02'))
-        return {name:node.id==='strix01'?'01-EVO-X3':'02-EVO-X3',backend:'Strix Halo',profileCpu:'Ryzen AI MAX+ 395',profileGpu:'Radeon 8060S',memory:'unified'};
-    if(node.kind==='cuda' && node.id==='aireward')
-        return {name:'Server-Prod-GPU',backend:'CUDA',profileCpu:'Core i9-14900KF',profileGpu:'RTX 3090',memory:'dedicated'};
+        return {name:node.id==='strix01'?'01-COMPUTE':'02-COMPUTE',backend:'Strix Halo',profileCpu:'Ryzen AI MAX+ 395',profileGpu:'Radeon 8060S',memory:'unified'};
+    if(node.kind==='cuda' && node.id==='accelerator')
+        return {name:'Accelerator-GPU',backend:'CUDA',profileCpu:'Core i9-14900KF',profileGpu:'RTX 3090',memory:'dedicated'};
     return {name:'Node-'+ordinal,backend:node.kind,memory:node.kind==='strix'?'unified':'unspecified'};
 }
 

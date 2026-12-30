@@ -15,7 +15,7 @@ const GiB=1024**2;
 const sample='NVIDIA GeForce RTX 3090, 24576, 23924, 201, 453, 32, 0';
 const model='qwen4-35b-a3b-uncensored-gpu', ds='deepseek-v4.1-flash-1214-maya-xs', glm='glm-5.3-flash';
 function hw():CudaHardware {
-    return {...gpuMemory(sample),node:'aireward-llm',availableKiB:120*GiB,swapFreeKiB:8*GiB,psiFull10:0,normalReserveKiB:10*GiB,
+    return {...gpuMemory(sample),node:'accelerator-llm',availableKiB:120*GiB,swapFreeKiB:8*GiB,psiFull10:0,normalReserveKiB:10*GiB,
         managedMiB:23906, recoverableKiB:2*GiB,resident:model,foreign:false};
 }
 test('CUDA counters separate a healthy preallocated 3090 from unavailable or conflicting measurements',()=>{

@@ -126,7 +126,7 @@ async function fixture(t: test.TestContext) {
     const directory = await mkdtemp(path.join(tmpdir(), 'yed1z-continuity-'));
     let store = new Store(directory);
     t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
-    const owner = store.createUser('Funboy', 'operator').user, colleague = store.createUser('Cooper', 'operator').user;
+    const owner = store.createUser('Renata', 'operator').user, colleague = store.createUser('Bianca', 'operator').user;
     const p = store.put<Project>('project', { ...project, ownerId: owner.id, memberIds: [colleague.id] });
     const conversation = store.put<Conversation>('conversation', { id: 'conversation', ownerId: owner.id, projectId: p.id, title: 'RC2', messages: turns(), createdAt: now(), updatedAt: now() });
     return { get store() { return store; }, owner, colleague, project: p, conversation, reopen() { store.close(); store = new Store(directory); return store; } };

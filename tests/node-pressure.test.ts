@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NodePressureGuard, hasResident, shouldDrain, type NodePressureSample } from '../src/node-pressure.ts';
+import { NodePressureGuard, strixPeerArguments, hasResident, shouldDrain, type NodePressureSample } from '../src/node-pressure.ts';
 
 const GiB = 1024 * 1024;
 const ds = 'strix-nixlab1214';
@@ -13,7 +13,7 @@ const idle: Override = {
 };
 const warm: Override = { resident: ds, gpuActiveKiB: 106 * GiB, availableKiB: 10 * GiB, freeKiB: 4 * GiB, normalReserveKiB: 3 * GiB };
 function guard(first: Override = {}, second: Override = {}) {
-    return new NodePressureGuard(async node => JSON.stringify({ node, ...idle, ...(node === '01-EVO-X3' ? first : second) }));
+    return new NodePressureGuard(async node => JSON.stringify({ node, ...idle, ...(node === '01-COMPUTE' ? first : second) }));
 }
 
 test('simultaneous load and fresh requests share one pair of probes and make independent decisions', async () => {
@@ -74,12 +74,12 @@ test('a late callback after an event loop stall revokes the previous load snapsh
 });
 
 test('missing, malformed or conflicting telemetry cannot authorize a dispatch or leak stderr', async () => {
-    for (const bad of [undefined, 'private-error', JSON.stringify({ node: '01-EVO-X3', ...idle }), '{}',
+    for (const bad of [undefined, 'private-error', JSON.stringify({ node: '01-COMPUTE', ...idle }), '{}',
         ...[{ availableKiB: null }, { psiFull10: -1 }, { cooldownSeconds: 900 }, { resident: 'other' },
             { guardActive: 1 }, { normalReserveKiB: 1.5 }, { reclaimReady: 1 }, { freeKiB: -1 }, { cpuMilliC: 0 }]
-            .map(overrides => JSON.stringify({ node: '02-EVO-X3', ...idle, ...overrides }))]) {
+            .map(overrides => JSON.stringify({ node: '02-COMPUTE', ...idle, ...overrides }))]) {
         const g = new NodePressureGuard(async node => {
-            if (node === '01-EVO-X3') return JSON.stringify({ node, ...idle, ...warm, privateKey: 'secret' });
+            if (node === '01-COMPUTE') return JSON.stringify({ node, ...idle, ...warm, privateKey: 'secret' });
             if (bad === undefined) throw new Error('private-error');
             return bad;
         });
@@ -90,7 +90,7 @@ test('missing, malformed or conflicting telemetry cannot authorize a dispatch or
         assert.equal(hasResident(r), false);
         assert.doesNotMatch(JSON.stringify(r), /private|secret/);
     }
-    const first = await guard({ node: '02-EVO-X3' }).check();
+    const first = await guard({ node: '02-COMPUTE' }).check();
     assert.equal(first.reason, 'PRESSURE_SAMPLE_01');
 });
 
@@ -158,7 +158,7 @@ test('a shutdown proof needs a new, timely sample with a stopped service and no 
     for (const incomplete of [{ unitsStopped: false }, { unitsStopped: undefined }, { listenersClear: false },
         { listenersClear: 'true' }, { guardActive: false }, { archiving: true }, { resident: 'transition' },
         { gpuActiveKiB: 2 * GiB + 1 }]) {
-        for (const rank of ['01-EVO-X3', '02-EVO-X3']) {
+        for (const rank of ['01-COMPUTE', '02-COMPUTE']) {
             const g = new NodePressureGuard(async node => JSON.stringify({ node, ...clear, ...(node === rank && incomplete) }));
             assert.equal(await g.confirmStopped(signal), false);
         }
@@ -211,4 +211,14 @@ test('only pressure on a coherently active model can trigger a drain', async () 
     const cache = await guard({ ...warm, freeKiB: 512, normalReserveKiB: 200 * 1024 }, warm).check();
     assert.equal(cache.ok, true);
     assert.equal(shouldDrain(cache), false);
+});
+
+test('the bridge requires a private peer alias and keeps the probe command and SSH restrictions fixed', () => {
+    const args = strixPeerArguments('test-worker_1');
+    assert.equal(args.at(-2), 'test-worker_1');
+    assert.equal(args.at(-1), '/usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/node --input-type=module -');
+    for (const option of ['BatchMode=yes', 'StrictHostKeyChecking=yes', 'ClearAllForwardings=yes', 'ForwardAgent=no'])
+        assert.ok(args.includes(option));
+    for (const value of [undefined, '', '-o', 'who@peer', 'a:22', 'a.b', 'a b', 'a\n', 'a'.repeat(64)])
+        assert.throws(() => strixPeerArguments(value), /peer alias/);
 });

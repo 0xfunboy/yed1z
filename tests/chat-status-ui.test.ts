@@ -85,7 +85,7 @@ for (const native of [true,false]) test((native?'VS Code':'Web')+' /status shows
   assert.equal(dialog.querySelector('script'),null);
   assert.deepEqual([...dialog.querySelectorAll('.status-history span')].map(n=>n.textContent),['5','9']);
   ui.buttonText('Attività',dialog).click();
-  assert.match(dialog.textContent!,/Risorse locali.*01-EVO-X3.*CPU 5%.*GPU 0%.*RAM 40/);
+  assert.match(dialog.textContent!,/Risorse locali.*01-COMPUTE.*CPU 5%.*GPU 0%.*RAM 40/);
   ui.buttonText('Consumi',dialog).click();
   assert.match(dialog.textContent!,/Locali 14 · Cloud 0 · Questa chat 5/);
   assert.doesNotMatch(dialog.textContent!,/23 chiamate|Chat di altri utenti/);

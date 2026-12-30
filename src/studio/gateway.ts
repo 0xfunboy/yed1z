@@ -3,13 +3,13 @@ import {AppError} from '../util.ts';
 import {validateActionArguments} from '../action-validation.ts';
 import {blueprint,recipes} from './recipes.ts';
 
-export const gameIntent=(goal:string)=>/\b(?:studio|game(?:s|play)?|videogio(?:co|chi)|gioc[oh]\w*|platformer|godot|rpg|puzzle|gamedev|gamepad|minigioco|videogames?|blender|mcp)\b/iu.test(goal);
+export const gameIntent=(goal:string)=>/\b(?:studio|game(?:s|play)?|videogio(?:co|chi)|gioc[oh]\w*|platformer|godot|unreal|ue5|rpg|puzzle|gamedev|gamepad|minigioco|videogames?|blender|mcp)\b/iu.test(goal);
 
 const recipe={type:'string',enum:recipes.map(r=>r.id)};
 export const manifestTool:ToolDefinition={
     name:'studio_manifest',
-    description:'YED1Z Studio MCP. Read the original offline starter list with {} or inspect a recipe for files, SHA256 and QA gates. Godot 4 is the default RPG, rpg/platformer/puzzle are standalone web games. These are source templates, never evidence of a build or playtest.',
-    parameters:{type:'object',properties:{recipe},required:[],additionalProperties:false}
+    description:'YED1Z Studio MCP. Read the original offline starter list with {} or inspect a recipe for files, SHA256 and QA gates. Godot 4 is the default RPG, rpg/platformer/puzzle are standalone web games. Read unreal for the offline UE5 source production route. These are source templates, never evidence of a build or playtest.',
+    parameters:{type:'object',properties:{recipe:{...recipe,enum:[...recipe.enum,'unreal']}},required:[],additionalProperties:false}
 };
 export const studioFileTool:ToolDefinition={
     name:'studio_file',
@@ -20,7 +20,11 @@ export const studioFileTool:ToolDefinition={
 
 export const studioMcpTools=[manifestTool];
 export function studioManifest(args:Record<string,unknown>) {
-    return args.recipe===undefined?{recipes,defaultRecipe:'godot'}:blueprint(args.recipe).manifest;
+    const unreal={id:'unreal',engine:'5.8',operation:'scene.unreal',modelId:'studio-unreal',delivery:'source',
+        tool:'generate_asset',steps:['mesh.prepare','character.animate','scene.unreal'],
+        outputs:['unreal.zip','asset.glb','character.glb'],localChecks:['build','import','automation','cook','playtest']};
+    if(args.recipe==='unreal')return unreal;
+    return args.recipe===undefined?{recipes,defaultRecipe:'godot',productions:[unreal]}:blueprint(args.recipe).manifest;
 }
 
 // The model can select an immutable template entry, never supply code or

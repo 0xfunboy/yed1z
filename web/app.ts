@@ -1,4 +1,5 @@
 import { turnOrchestration } from './status-orchestration.ts';
+import { renderUsage, type UsageReport } from './usage-dialog.ts';
 import { defaultIntelligence } from '../src/shared/intelligent.ts';
 import type { IntelligentPolicy } from '../src/contracts.ts';
 import { asksForWorkStatus, expiredDownloadPaths, hasWorkStatus, workStatus } from './chat/work-status.ts';
@@ -16,6 +17,7 @@ import { actionPreview } from './chat/action-preview.ts';
 import { diffView } from './chat/diff-view.ts';
 import type { Account, AgentTask, Appearance, Approval, Artifact, Bootstrap, ChatMessage, ContextReport, Conversation, ConversationDeliveries, Evidence, FullAccessGrant, HardwareMeasurements, KnowledgeCitation, KnowledgeSearchResult, KnowledgeSource, Memory, ModelRoute, Project, Provider, RouteAvailability, Run, RunEvent, RunOperation } from '../src/contracts.ts';
 import type { ChatLinks, FileReference } from './chat/file-links.ts';
+import { authenticate as passkeyLogin } from './passkeys.ts';
 import { ApiError, createApi, type ChatFileTarget, type ClientApi, type HostContext } from './api.ts';
 import { quotaWindowLabel } from '../src/account-routing-policy.ts';
 import { renderMarkdown, replaceMessagePreservingTables } from './markdown.ts';
@@ -141,8 +143,6 @@ interface MessageAttachmentEdit {
 }
 interface DeliveryState { key: string; conversationId: string; manifest?: ConversationDeliveries; error?: string; }
 interface Delegates { eligible: Array<{ id: string; name: string; role: string }>; userIds: string[]; shared: boolean; }
-interface UsageRow { account?: string | null; route?: string | null; requests: number; measuredRequests: number; inputTokens?: number | null; outputTokens?: number | null; }
-interface UsageReport { gateway: UsageRow[]; conversationTurns: UsageRow[]; missionCalls?: UsageRow[]; connectionChecks?: UsageRow[]; legacy: Array<{ importedAt: string; source: string; totals: unknown; days: unknown }>; }
 const labels: Record<string, string> = { queued: 'In coda', planning: 'Pianificazione', executing: 'In esecuzione', reviewing: 'Revisione', verifying: 'Verifica', awaiting_release: 'Pronto al rilascio', deploying: 'Rilascio in corso', succeeded: 'Completato', failed: 'Errore', paused: 'In pausa', cancelled: 'Annullato', interrupted: 'Interrotto', blocked: 'Bloccato', running: 'Al lavoro', online: 'Online', offline: 'Offline', stale: 'Dato non recente', unknown: 'Non rilevato', ready: 'Disponibile', cooldown: 'In attesa quota', approved: 'Approvata', candidate: 'Da confermare', retired: 'Archiviata', pending: 'Da approvare', denied: 'Negata', expired: 'Scaduta' };
 const roleLabels: Record<string, string> = { primary: 'Orchestratore', coder: 'Sviluppatore', researcher: 'Ricercatore', reviewer: 'Revisore', tester: 'Verificatore', release: 'Release', admin: 'Amministratore', operator: 'Operatore', member: 'Membro', viewer: 'Osservatore' };
 
@@ -527,7 +527,7 @@ export class ControlRoom {
 
   private editorSignIn(retry?: HTMLButtonElement): HTMLElement {
     const actions = this.el('div', 'editor-sign-in');
-    actions.append(this.button(this.t('Accedi a yed1z.ai'), () => this.api.configure?.('portal'), { className:'button primary full', icon:'login' }));
+    actions.append(this.button(this.t('Accedi a portal.example.invalid'), () => this.api.configure?.('portal'), { className:'button primary full', icon:'login' }));
     if (retry) actions.append(retry);
     actions.append(this.button(this.t('Configura connessione'), () => this.api.configure?.('custom'), { className:'button subtle full', icon:'plug' }));
     return actions;
@@ -4623,10 +4623,11 @@ export class ControlRoom {
       { name: 'journey', label: this.t('Percorso di lavoro'), open: () => this.goToView('journey') },
       { name: 'studio', label: 'Game Studio', open: () => {
         const epoch=this.identityEpoch, scope=this.routingKey;
+        const conversation=this.conversationId;
         const {dialog,body}=this.modal('Game Studio','','studio-dialog');
         showStudio(dialog,body,this.api,this.english,()=>!this.disposed && epoch===this.identityEpoch &&
-          scope===this.routingKey && this.canWrite && !this.readingSharedChat,
-          this.chatWorkspace() ?? (this.project && this.workspaceDestination(this.project,this.usesEditorWorkspace)));
+          scope===this.routingKey && this.canWrite && !this.readingSharedChat && conversation===this.conversationId,
+          this.chatWorkspace() ?? (this.project && this.workspaceDestination(this.project,this.usesEditorWorkspace)),conversation,this.viewControls());
       } },
     ];
     if (directory ? this.operator : this.canConfigureNextMission) commands.splice(3, 0,
@@ -8651,30 +8652,45 @@ export class ControlRoom {
 
   private async usageDialog(): Promise<void> {
     if (!this.data || this.data.user.id === 'guest') return;
-    const { dialog, body } = this.modal(this.t('Consumi'), this.t('Riepilogo del gateway, delle conversazioni e degli archivi importati.'));
-    const status = this.el('p', 'fine-print', this.t('Caricamento consumi…')); status.setAttribute('role', 'status'); body.append(status);
-    let report: UsageReport;
-    try { report = await this.api.request<UsageReport>('GET', '/api/usage'); }
-    catch (error) { if (dialog.isConnected) { status.className = 'form-error'; status.textContent = this.errorMessage(error); } return; }
-    if (!dialog.isConnected) return;
-    status.remove();
-    for (const [name, values] of [['Gateway API', report.gateway], [this.t('Conversazioni'), report.conversationTurns], [this.t('Chiamate degli agenti nelle missioni'), report.missionCalls ?? []], [this.t('Prove dei collegamenti'), report.connectionChecks ?? []]] as const) {
-      body.append(this.el('h3', '', name));
-      body.append(this.table(['Account', this.t('Modello'), this.t('Richieste'), this.t('Input misurati'), this.t('Input token'), this.t('Output token')], values.map(row => [
-        this.account(row.account ?? undefined)?.label ?? row.account ?? '—',
-        this.route(row.route ?? undefined)?.label ?? row.route ?? '—',
-        this.value(row.requests), this.value(row.measuredRequests), this.value(row.inputTokens), this.value(row.outputTokens),
-      ])));
-    }
-    body.append(this.el('p', 'fine-print', this.t('I token si riferiscono alle richieste misurate. — indica un dato assente.')));
-    for (const legacy of report.legacy) {
-      const details = this.el('details', 'advanced usage-import');
-      details.append(this.el('summary', '', this.t`Storico importato · ${this.dateTime(legacy.importedAt)}`), this.el('p', 'fine-print', legacy.source));
-      const totals = legacy.totals && typeof legacy.totals === 'object' ? Object.entries(legacy.totals).filter(([,amount]) => typeof amount === 'number') : [];
-      details.append(this.table([this.t('Misura nell’archivio'), this.t('Valore')], totals.map(([key, amount]) => [key.replaceAll('_', ' '), this.value(amount)])));
-      if (legacy.days && typeof legacy.days === 'object') details.append(this.el('p', 'fine-print', this.t`${Object.keys(legacy.days).length} giorni registrati`));
-      body.append(details);
-    }
+    const { user } = this.data, epoch = this.identityEpoch;
+    const { dialog, body } = this.modal(this.t('Consumi'), this.t`Consumi di ${user.name}. Account indica la connessione usata.`, 'usage-dialog');
+    const current = () => !this.disposed && dialog.isConnected && dialog.open && epoch === this.identityEpoch && user.id === this.data?.user.id;
+    const toolbar = this.el('div', 'usage-toolbar'), updated = this.el('time', 'usage-updated');
+    const status = this.el('p', 'fine-print'), content = this.el('div', 'usage-content');
+    status.setAttribute('role', 'status');
+    updated.setAttribute('aria-live', 'polite');
+    const load = async () => {
+      if (!current()) return;
+      status.className = 'fine-print';
+      status.textContent = this.t('Caricamento consumi…');
+      try {
+        const report = await this.api.request<UsageReport>('GET', '/api/usage');
+        if (!current()) return;
+        // A cookie can change in another tab before the regular account refresh.
+        if (report.actorId !== undefined && report.actorId !== user.id) {
+          this.beginStartup();
+          this.clearPrivateView();
+          await this.refresh(true);
+          return;
+        }
+        const stamp = report.generatedAt ?? new Date().toISOString();
+        const local = new Date(stamp).toLocaleString(this.document.documentElement.lang, { dateStyle: 'short', timeStyle: 'medium' });
+        renderUsage(content, report, { ...this.viewControls(), table: this.table.bind(this),
+          accountLabel: id => this.account(id)?.label, routeLabel: id => this.route(id)?.label });
+        updated.dateTime = stamp;
+        updated.textContent = report.generatedAt ? this.t`Dati aggiornati al ${local}` : this.t`Dati ricevuti il ${local}`;
+        status.textContent = '';
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { this.requireLogin(); return; }
+        status.className = 'form-error';
+        status.textContent = this.errorMessage(error);
+      }
+    };
+    const refresh = this.button(this.t('Aggiorna consumi'), load, { className: 'button subtle usage-refresh', icon: 'refresh' });
+    toolbar.append(updated, refresh);
+    body.append(toolbar, status, content);
+    await this.perform(refresh, load);
   }
 
   private accountRoutingDialog(): void {
@@ -8816,6 +8832,40 @@ export class ControlRoom {
         if (dialog.open) token.focus();
       }).finally(() => { submit.disabled = language.disabled = false; });
     });
+    if (this.win.isSecureContext && this.win.navigator.credentials && 'PublicKeyCredential' in this.win) {
+      void this.api.request<{passkeys?:boolean}>('GET','/api/health').then(status=>{
+        if (!status.passkeys || !dialog.open) return;
+        const code = this.input('password','',this.english?'Invitation code':'Codice invito');
+        code.autocomplete = 'off';
+        const start = async (register:boolean) => {
+          if (submit.disabled) return;
+          if (register && (!token.value || !code.value)) {
+            error.textContent = this.english?'Enter your personal key and invitation code.':'Inserisci la chiave personale e il codice invito.';
+            error.hidden = false;
+            return;
+          }
+          const secret = token.value, invite = code.value;
+          token.value = code.value = '';
+          submit.disabled = language.disabled = access.disabled = enroll.disabled = true;
+          error.hidden = true;
+          try {
+            const {user} = await passkeyLogin(this.api,this.win.navigator.credentials,register?secret:undefined,register?invite:undefined);
+            this.beginStartup(); await this.refresh(true,user.id);
+          } catch {
+            error.textContent = this.english?'Passkey unavailable or cancelled. Try again.':'Passkey non disponibile o operazione annullata. Riprova.';
+            error.hidden = false;
+          } finally {
+            submit.disabled = language.disabled = access.disabled = enroll.disabled = false;
+          }
+        };
+        const access = this.button(this.english?'Sign in with passkey':'Accedi con passkey',()=>void start(false),{className:'button full'});
+        const enroll = this.button(this.english?'Register passkey':'Registra passkey',()=>void start(true),{className:'button full'});
+        const details = this.el('details');
+        details.append(this.el('summary','',this.english?'Add a passkey':'Aggiungi una passkey'),
+          this.field(this.english?'Invitation code':'Codice invito',code),enroll);
+        body.append(access,details);
+      }).catch(()=>{ /* Legacy gateways keep the existing sign-in flow. */ });
+    }
     token.focus();
   }
 

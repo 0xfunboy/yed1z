@@ -45,7 +45,7 @@ test('CUDA telemetry follows the resident Qwen4 route, keeps Qwen3.8 distinct an
         await app.refreshEngines();
         const res=await fetch('http://127.0.0.1:'+port+'/api/telemetry');
         assert.equal(res.status,200);
-        return (await res.json()).active_aireward;
+        return (await res.json()).active_accelerator;
     };
     assert.equal(await telemetry(),gpu);
     active=other;
@@ -78,12 +78,12 @@ test('a failed shared catalog keeps its last dated identity out of active engine
     assert.deepEqual(engines.find(e=>e.label==='qwen')?.lastReadiness,{status:'ready',observedAt:before.readinessObservedAt});
     const dom=new JSDOM('<span id="active-model-title"></span>',{runScripts:'outside-only'});
     t.after(()=>dom.window.close());
-    runInContext(await readFile(new URL('../static/hud.js',import.meta.url),'utf8'),dom.getInternalVMContext());
+    runInContext((await (await import('esbuild')).build({entryPoints:['web/classic-hud.ts'],bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022',write:false})).outputFiles[0].text,dom.getInternalVMContext());
     const w=dom.window;
     for(const [lang,marker] of [['en','Last'],['it','Ultimo']]) {
         w.ClassicHud.readings({engines},lang,true,()=>{},()=>{});
-        assert.match(w.document.querySelector('#active-model-title')!.textContent!,new RegExp(marker+': qwen.*\\d{2}:\\d{2}:\\d{2}'));
+        assert.match(w.document.querySelector('#active-model-title')!.getAttribute('title')!,new RegExp(marker+': qwen.*\\d{2}:\\d{2}:\\d{2}'));
         w.ClassicHud.readings({engines:[before]},lang,false,()=>{},()=>{});
-        assert.match(w.document.querySelector('#active-model-title')!.textContent!,new RegExp(marker+': qwen.*\\d{2}:\\d{2}:\\d{2}'));
+        assert.match(w.document.querySelector('#active-model-title')!.getAttribute('title')!,new RegExp(marker+': qwen.*\\d{2}:\\d{2}:\\d{2}'));
     }
 });

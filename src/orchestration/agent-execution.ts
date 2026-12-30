@@ -9,6 +9,7 @@ import { refusedTransfer, transferOutcomes } from './download-outcomes.ts';
 import { taskStep } from './task-timeline.ts';
 import { replacementReady } from './chat-handover.ts';
 import { chatGeneration, previousGeneration } from './chat-generation.ts';
+import { TurnUsage } from '../usage.ts';
 import { smartAdmission } from './smart-admission.ts';
 import { contextEffects } from './context-effects.ts';
 import { ToolPipeline } from './tool-pipeline.ts';
@@ -618,7 +619,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
             const instructions = [SYSTEM, `Your role: ${task.role}.`];
             const tools = effectiveTools();
             if (tools.some(t=>t.name===manifestTool.name)) instructions.push(
-                'For an original game starter use studio_manifest first. Godot 4 by default, or web for standalone HTML. ' + (tools.some(t=>t.name===studioFileTool.name)
+                'For an original game starter use studio_manifest first. Godot 4 by default, or web for standalone HTML. Unreal requires scene.unreal via Studio production or generate_asset, never studio_file. ' + (tools.some(t=>t.name===studioFileTool.name)
                     ? 'Use studio_file once per file only for a requested new project. Never overwrite an existing project. '
                     : 'Studio templates are read-only here. ') + 'Verify the import, input, save and replay before claiming a playable result. /studio offers ZIPs directly. Publishing or purchases require explicit human approval.');
             const generator = tools.find(tool=>tool.name==='generate_asset');
@@ -997,6 +998,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     queueMs,
                     contextMs,
                     durationMs,
+                    measuredCalls: usage ? 1 : 0, totalCalls: 1,
                     ...(usage ? { ...usage, totalTokens: usage.inputTokens + usage.outputTokens } : {}),
                     thinkingMs: result.thinkingMs,
                     source: usage ? 'official-runtime' : 'unknown'
@@ -1056,8 +1058,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         let contextPrefixLength = compiled.messages.length;
         let readArchive:ReadArchive|undefined;
         let output = '';
-        const totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
-        let completeUsage = true;
+        const usage = new TurnUsage();
         let reselections = 0;
         let firstInferenceRound = 0;
         let repairRound = -1;
@@ -1322,7 +1323,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     reason:report && report.status!=='verified' ? 'Risultati parziali. Restano elementi da verificare.' :
                         'Confronto della consegna con le operazioni registrate nel turno.'});
             task.output = text;
-            task.metrics = completeUsage ? { ...metrics, ...totals, totalTokens: totals.inputTokens + totals.outputTokens, ...(round > 0 ? { contextUsed: undefined, contextSource: undefined } : {}) } : metrics;
+            task.metrics = usage.finish(metrics, round);
             task.status = 'succeeded';
             task.endedAt = now();
             this.store.put('run', run);
@@ -1332,7 +1333,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
         if (recoveredLookup) {
             signal.throwIfAborted();
             await assertReadsCurrent();
-            completeUsage=false;
             return finishReply(recoveredLookup,0,task.metrics ?? {source:'unknown'});
         }
         for (let round = 0; round < maximumRounds; round++) {
@@ -1624,9 +1624,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 progress?.close();
                 if (protocolUsage) {
                     run.budget.outputTokensUsed += protocolUsage.outputTokens;
-                    totals.inputTokens += protocolUsage.inputTokens;
-                    totals.outputTokens += protocolUsage.outputTokens;
-                    totals.cachedInputTokens += protocolUsage.cachedInputTokens ?? 0;
+                    usage.record(protocolUsage);
                 }
                 // A failed inference must not cancel work already admitted on
                 // the server. Drain it under the original signal and grants,
@@ -1658,7 +1656,7 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 }
                 if (startedHttp && error instanceof AdapterError && ['tool_output_limit','repeated_generation'].includes(error.providerCode ?? '')) {
                     // The transport rejected a partial tool call before returning a result.
-                    if (!protocolUsage) { run.budget.outputTokensUsed += dispatchedMaximum; completeUsage=false; }
+                    if (!protocolUsage) { run.budget.outputTokensUsed += dispatchedMaximum; usage.record(undefined); }
                     if (recoverLimit(error.providerCode==='repeated_generation')) continue;
                     throw outputLimit();
                 }
@@ -1750,14 +1748,10 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                 continue;
             }
             if (hostReadNames.size) await assertReadsCurrent();
+            if (!initialCalls.length) usage.record(result.usage, result.metrics?.sources.usage);
             // Consume usage even for a rejected response. Never decode, display,
             // persist as a tool call or execute any part of a truncated batch.
             if (!initialCalls.length && generationLimit(result.finishReason)) {
-                if (result.usage) {
-                    totals.inputTokens += result.usage.inputTokens;
-                    totals.outputTokens += result.usage.outputTokens;
-                    totals.cachedInputTokens += result.usage.cachedInputTokens ?? 0;
-                } else completeUsage = false;
                 run.budget.outputTokensUsed += result.usage?.outputTokens ?? dispatchedMaximum;
                 if (recoverLimit()) continue;
                 throw outputLimit();
@@ -1786,13 +1780,6 @@ export async function executeAgent(this: Orchestrator, user: User, project: Proj
                     if (!current.removedAt && current.status === 'unknown') this.store.put('account', { ...current, status: 'ready' });
                 }
                 this.emit(run, 'inference.completed', 'Risposta del modello ricevuta', { routeId: route.id, accountId: account.id, durationMs: last.durationMs, ttftMs: last.ttftMs, decodeTokensPerSecond: last.decodeTokensPerSecond, prefillTokensPerSecond: last.prefillTokensPerSecond, inputTokens: last.inputTokens, outputTokens: last.outputTokens }, task.id);
-                if (result.usage) {
-                    totals.inputTokens += result.usage.inputTokens;
-                    totals.outputTokens += result.usage.outputTokens;
-                    totals.cachedInputTokens += result.usage.cachedInputTokens ?? 0;
-                }
-                else
-                    completeUsage = false;
                 run.budget.outputTokensUsed += result.usage?.outputTokens ?? estimateTokens(result.text + result.toolCalls.map(c => c.arguments).join(''));
             } else if (approved) {
                 this.emit(run,'approval.resumed','Ripresa della proposta registrata',{approvalId:approved.approval.id},task.id);

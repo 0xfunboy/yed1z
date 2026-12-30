@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gpuSysfs, readHwmon } from '../src/adapters/local-telemetry.ts';
-import { parsePing, sampleLink } from '../src/adapters/link-telemetry.ts';
+import { observedLink, parsePing, sampleLink } from '../src/adapters/link-telemetry.ts';
 import { Catalog } from '../src/catalog.ts';
 import { defaultConfig } from '../src/config.ts';
 import { publicBootstrap } from '../src/public-dashboard.ts';
@@ -69,6 +69,65 @@ test('partial, offline and restarted telemetry keep dated readings without accep
   const legacy=await refresh(); assert.equal(legacy.status,'unknown'); assert.equal(legacy.fanRpm,0); assert.equal(legacy.cpuTempC,39); assert.equal(legacy.observedAt,second);
   config.nodes[0].telemetry!.url+='/different-target';
   assert.equal(new Catalog(store,config,scheduler).telemetry.has(node.id),false);
+});
+
+test('public link rates use the source sensor clock and exclude private interface details', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'yed1z-link-rates-'));
+  const config = defaultConfig(), node = config.nodes[0];
+  const start = Date.now() - 6000;
+  const iface = {name:'fixture0', addresses:['192.0.2.1/24'], mac:'02:00:00:00:00:01', up:true, rxBytes:123456, txBytes:567890};
+  const sample = {schema:'yed1z.telemetry.v1', observedAt:new Date(start).toISOString(), network:[iface]};
+  const agent = createServer((_req,res) => res.end(JSON.stringify(sample)));
+  agent.listen(0,'127.0.0.1'); await once(agent,'listening');
+  const address = agent.address(); assert.ok(address && typeof address !== 'string');
+  node.telemetry = {kind:'node-agent',url:'http://127.0.0.1:'+address.port};
+  config.links = [{id:'lan', from:node.id, to:config.nodes[1].id, address:'192.0.2.2', label:'LAN', status:'configured'}];
+  const store = new Store(root);
+  t.after(async () => {
+    store.close(); agent.closeAllConnections();
+    await new Promise<void>(resolve => agent.close(() => resolve()));
+    await rm(root,{force:true,recursive:true});
+  });
+  const catalog = new Catalog(store,config,new Scheduler(config.resourceGroups));
+  const read = () => publicBootstrap('test',config,catalog,store).links[0];
+  const refresh = async () => { await catalog.refresh(AbortSignal.timeout(5000)); return read(); };
+  catalog.linkTelemetry.set('lan',{speedMbps:2500,rttStatus:'unknown'});
+  assert.equal((await refresh()).trafficObservedAt,undefined);
+  iface.rxBytes += 2500;
+  sample.observedAt = new Date(start + 2000).toISOString();
+  const link = await refresh();
+  assert.equal(link.rxBytesPerSecond,1250);
+  assert.equal(link.txBytesPerSecond,0);
+  assert.equal(link.trafficObservedAt,sample.observedAt);
+  assert.equal(link.speedMbps,2500);
+  assert.deepEqual(read(),link);
+  assert.doesNotMatch(JSON.stringify(link),/192\.0\.2\.|fixture0|02:00:00:00:00:01|rxBytes"|txBytes"|subnet|address/);
+  assert.equal(catalog.measuredLinks(true)[0].subnet,'192.0.2.0/24');
+  assert.equal(catalog.measuredLinks(true)[0].rxBytesPerSecond,1250);
+  iface.rxBytes = 1;
+  iface.txBytes += 345;
+  sample.observedAt = new Date(start + 3000).toISOString();
+  const reset = await refresh();
+  assert.equal(reset.rxBytesPerSecond,undefined);
+  assert.equal(reset.txBytesPerSecond,345);
+  const sensor = catalog.telemetry.get(node.id)!;
+  for (const change of [{status:'offline'}, {status:'stale'}, {quality:'legacy-unverified'},
+    {observedAt:new Date(start - 60000).toISOString()}] as const) {
+    catalog.telemetry.set(node.id,{...sensor,...change});
+    assert.equal(read().trafficObservedAt,undefined);
+    assert.equal(read().txBytesPerSecond,undefined);
+  }
+});
+
+test('link traffic requires an unambiguous active interface and measured finite rates', () => {
+  const peer = '192.0.2.2', subnet = '192.0.2.0/24';
+  const sensor = {name:'first', addresses:['192.0.2.1/24'], up:true, rxBytesPerSecond:1024, txBytesPerSecond:2048};
+  const other = {...sensor,name:'second',addresses:['192.0.2.3/24']};
+  assert.deepEqual(observedLink(peer,[sensor,other]),{subnet});
+  assert.deepEqual(observedLink(peer,[{...sensor,up:undefined}]),{subnet});
+  assert.deepEqual(observedLink(peer,[{...sensor,up:false}]),{});
+  assert.deepEqual(observedLink('198.51.100.1',[sensor]),{});
+  assert.deepEqual(observedLink(peer,[{...sensor,rxBytesPerSecond:-1,txBytesPerSecond:Infinity}]),{subnet});
 });
 
 test('RTT is taken from the average in the ping summary and restricted to a configured literal peer',async()=>{

@@ -344,11 +344,11 @@ test('an idle owned UI connection updates inherited hardware on every account, p
   const member = await f.connections.connect(f.member, { providerId: first.provider.id, accountLabel: 'Member' }, signal());
   const customized = member.models.find(model => model.capabilities.includes('embedding'))!;
   f.store.put('model', { ...customized, resourceGroupIds: ['strix02-memory'], maxOutputTokens: 1234 });
-  const updated = await f.connections.connect(f.owner, { providerId: first.provider.id, accountId: first.account.id, requestId: 'hardware-retry', nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'] }, signal());
-  assert.deepEqual(updated.provider.nodeIds, ['aireward']); assert.deepEqual(updated.provider.resourceGroupIds, ['cuda3090-memory']);
+  const updated = await f.connections.connect(f.owner, { providerId: first.provider.id, accountId: first.account.id, requestId: 'hardware-retry', nodeIds: ['accelerator'], resourceGroupIds: ['cuda3090-memory'] }, signal());
+  assert.deepEqual(updated.provider.nodeIds, ['accelerator']); assert.deepEqual(updated.provider.resourceGroupIds, ['cuda3090-memory']);
   assert.equal(updated.account.id, first.account.id); assert.equal(f.store.all('provider').length, 1); assert.equal(f.store.all('account').length, 2);
   for (const route of f.store.all<ModelRoute>('model').filter(model => model.providerId === first.provider.id)) {
-    assert.deepEqual(route.nodeIds, ['aireward']);
+    assert.deepEqual(route.nodeIds, ['accelerator']);
     assert.deepEqual(route.resourceGroupIds, route.id === customized.id ? ['strix02-memory'] : ['cuda3090-memory']);
   }
   assert.equal(f.store.require<ModelRoute>('model', customized.id).maxOutputTokens, 1234);
@@ -380,7 +380,7 @@ test('hardware changes require the trusted provider owner and reject unknown res
   const url = await endpoint(t, (_req, res) => res.end(JSON.stringify(models))), f = await fixture(t);
   const first = await f.connections.connect(f.owner, { preset: 'custom', baseUrl: url, shared: true }, signal());
   for (const user of [f.member, f.other, { ...f.owner, role: 'member' as const }]) {
-    await assert.rejects(f.connections.connect(user, { providerId: first.provider.id, nodeIds: ['aireward'] }, signal()), isError('FORBIDDEN'));
+    await assert.rejects(f.connections.connect(user, { providerId: first.provider.id, nodeIds: ['accelerator'] }, signal()), isError('FORBIDDEN'));
   }
   for (const invalid of [{ nodeIds: ['unknown-node'] }, { resourceGroupIds: ['unknown-group'] }]) {
     await assert.rejects(f.connections.connect(f.owner, { accountId: first.account.id, ...invalid }, signal()), isError('RESOURCE'));
@@ -397,16 +397,16 @@ test('a facade-style lease on any account blocks provider rebinding even below c
   try {
     assert.equal(f.store.all('run').length, 0);
     assert.equal(f.catalog.scheduler.inspect(['account:' + member.account.id]).activeCount, 1);
-    await assert.rejects(f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['aireward'] }, signal()), isError('TOPOLOGY_BUSY'));
+    await assert.rejects(f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['accelerator'] }, signal()), isError('TOPOLOGY_BUSY'));
     assert.deepEqual(f.store.require<Provider>('provider', first.provider.id).nodeIds, []);
   } finally { lease.release(); }
-  const updated = await f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['aireward'] }, signal());
-  assert.deepEqual(updated.provider.nodeIds, ['aireward']);
+  const updated = await f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['accelerator'] }, signal());
+  assert.deepEqual(updated.provider.nodeIds, ['accelerator']);
 });
 
 test('a queued route reservation blocks rebinding before any account lease is granted', async t => {
   const url = await endpoint(t, (_req, res) => res.end(JSON.stringify(models))), f = await fixture(t);
-  const first = await f.connections.connect(f.owner, { preset: 'custom', baseUrl: url, nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'] }, signal());
+  const first = await f.connections.connect(f.owner, { preset: 'custom', baseUrl: url, nodeIds: ['accelerator'], resourceGroupIds: ['cuda3090-memory'] }, signal());
   const releaseHardware = await f.catalog.scheduler.acquire(['cuda3090-memory'], signal());
   const controller = new AbortController(), router = new RouteRouter(f.catalog), route = first.models.find(model => model.capabilities.includes('chat'))!;
   const waiting = router.reserve({ user: f.owner, preferredRouteId: route.id, purpose: 'chat', maxWaitMs: 4000, signal: controller.signal }).then(lease => { lease.release(); return undefined; }, error => error);
@@ -414,7 +414,7 @@ test('a queued route reservation blocks rebinding before any account lease is gr
     const inspection = f.catalog.scheduler.inspect(['account:' + first.account.id]);
     assert.equal(inspection.activeCount, 0); assert.equal(inspection.queueCount, 1);
     await assert.rejects(f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['strix01'], resourceGroupIds: ['strix01-memory'] }, signal()), isError('TOPOLOGY_BUSY'));
-    assert.deepEqual(f.store.require<Provider>('provider', first.provider.id).nodeIds, ['aireward']);
+    assert.deepEqual(f.store.require<Provider>('provider', first.provider.id).nodeIds, ['accelerator']);
   } finally { controller.abort(); releaseHardware(); await waiting; }
   const updated = await f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['strix01'], resourceGroupIds: ['strix01-memory'] }, signal());
   assert.deepEqual(updated.provider.nodeIds, ['strix01']);
@@ -433,11 +433,11 @@ test('open runs protect primary, task, fallback and future project routes betwee
       routing: kind === 'fallback' ? { strategy: 'auto', fallbackRouteIds: [route.id] } : undefined,
       tasks: kind === 'task' ? [{ id: 'hardware-task', runId: run.id, label: 'Developer', role: 'coder', instruction: 'Implement feature', dependencies: [], routeId: route.id, status: 'queued', attempt: 1, evidenceIds: [] }] : [] });
     assert.equal(f.catalog.scheduler.inspect(['account:' + first.account.id]).activeCount, 0);
-    await assert.rejects(f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['aireward'] }, signal()), isError('TOPOLOGY_BUSY'), kind);
+    await assert.rejects(f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['accelerator'] }, signal()), isError('TOPOLOGY_BUSY'), kind);
   }
   f.store.put('run', { ...run, routeId: route.id, status: 'succeeded' });
-  const updated = await f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['aireward'] }, signal());
-  assert.deepEqual(updated.provider.nodeIds, ['aireward']);
+  const updated = await f.connections.connect(f.owner, { accountId: first.account.id, nodeIds: ['accelerator'] }, signal());
+  assert.deepEqual(updated.provider.nodeIds, ['accelerator']);
 });
 
 test('configured lifecycle standby is distinct from authentication failure and never runs activation during enrollment', async t => {
@@ -462,7 +462,7 @@ test('discovery keeps switchable Qwen and GLM routes and quotas on their own acc
   const engines = [['cuda-qwen', 'qwen-next'], ['cuda-glm', 'glm-5.3-flash']];
   const f = await fixture(t, engines.map(([id, model]) => ({
     id, label: id, kind: 'openai-compatible', baseUrl: url, enabled: true,
-    nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
+    nodeIds: ['accelerator'], resourceGroupIds: ['cuda3090-memory'],
     activation: { expectedModel: model, modelsUrl: url + '/models', switchUrl: url + '/switch' },
     models: [{ model, label: id === 'cuda-glm' ? 'GLM-5.3 Flash · Project Maya' : model, contextWindow: 131072, capabilities: ['chat', 'tools'] }]
   })));
@@ -508,7 +508,7 @@ test('Maya profiles retain account grants, physical identity, resource leases an
     res.end(JSON.stringify({ data: listed.map(id => ({ id })) }));
   });
   const maya: SeedProvider = { id: 'cuda-glm', label: 'Maya', kind: 'openai-compatible', tag: 'local', baseUrl: url,
-    enabled: true, sharedAccount: false, nodeIds: ['aireward'], resourceGroupIds: ['cuda3090-memory'],
+    enabled: true, sharedAccount: false, nodeIds: ['accelerator'], resourceGroupIds: ['cuda3090-memory'],
     activation: { modelsUrl: url + '/models', expectedModel: base, switchUrl: url + '/switch' },
     models: [{model: base, label: 'GLM', capabilities: ['chat','tools'], contextWindow: 131072},
       {model: variant, label: 'GLM Abliterated', mayaAbliteration: {baseModel: base}, capabilities: ['chat','tools'], contextWindow: 131072}] };
@@ -1010,12 +1010,12 @@ test('CPU host placement is validated and persisted without booking the GPU on t
   const file = path.join(directory, 'config.json');
   const cfg = defaultConfig();
   const provider: SeedProvider = {id:'cpu', label:'CPU', kind:'openai-compatible', tag:'local', baseUrl:'http://127.0.0.1:8123/v1',
-    inferenceDevice:'cpu', inferenceHostNodeIds:['aireward'], nodeIds:[], resourceGroupIds:['cpu-slot'], enabled:true,
+    inferenceDevice:'cpu', inferenceHostNodeIds:['accelerator'], nodeIds:[], resourceGroupIds:['cpu-slot'], enabled:true,
     models:[{model:'worker',label:'Worker'}]};
   cfg.resourceGroups.push({id:'cpu-slot',label:'CPU',nodeIds:[],capacity:1});
   await writeFile(file, JSON.stringify({...cfg,providers:[provider]}));
   const checked = loadConfig(file);
-  assert.deepEqual(checked.providers[0].inferenceHostNodeIds, ['aireward']);
+  assert.deepEqual(checked.providers[0].inferenceHostNodeIds, ['accelerator']);
   assert.equal(checked.providers[0].inferenceDevice, 'cpu');
   const route: ModelRoute = { id:'model', accountId:'account', providerId:'cpu', label:'Worker', model:'worker',
     enabled:true, nodeIds:checked.providers[0].nodeIds, resourceGroupIds:checked.providers[0].resourceGroupIds, capabilities:['chat'] };

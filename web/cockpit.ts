@@ -1,13 +1,14 @@
 import { createIcon } from './ui/icons.ts';
 import type { Appearance, NetworkLink, NodeConfig, Telemetry } from '../src/contracts.ts';
 import { createAppearance } from './appearance.ts';
+type Measurement = {value:number; created:string; source?:'api' | 'harness'; modelLabel?:string};
 type Engine = { id: string; label: string; nodeIds: string[]; status: string; switchable: boolean; canStop?: boolean };
 interface Snapshot {
     nodes: NodeConfig[]; links: NetworkLink[]; telemetry: Telemetry[]; engines: Engine[];
     stats: {
         totals: { total_tokens: number | null; total_requests: number };
         activity: { api: {completed:number}; harness: {completed:number} };
-        lastMeasured: Partial<Record<'ttft_ms' | 'decode_tps',{value:number; created:string}>>;
+        lastMeasured: Partial<Record<'ttft_ms' | 'decode_tps' | 'prefill_tps',Measurement>>;
     };
 }
 const field = (id: string) => document.getElementById(id)!;
@@ -24,11 +25,11 @@ const appearance = createAppearance(window, () => {
 let appearanceRevision = 0;
 let appearanceQueue = Promise.resolve();
 function changeAppearance(change?: Appearance) {
-    if (change) { appearanceRevision++; appearance.update(change); }
+    if (change) { appearanceRevision++; appearance.update(change); return; }
     const revision = appearanceRevision;
     appearanceQueue = appearanceQueue.then(async () => {
         try {
-            const options = change ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) } : { cache: 'no-store' as const };
+            const options = { cache: 'no-store' as const };
             const response = await fetch('/api/me/appearance', options);
             const saved = response.ok ? await response.json() as Appearance : undefined;
             if (saved && revision === appearanceRevision) appearance.update(saved);
@@ -42,6 +43,16 @@ theme.onclick = () => {
 changeAppearance();
 const status: Record<string,string> = { online:'In linea', offline:'Fuori linea', unknown:'Da verificare', stale:'Campione precedente', standby:'Motore non pronto', ready:'Pronto' };
 function tile(label: string, value: string) { const item = el('div','','metric'); item.append(el('span',label),el('strong',value)); return item; }
+function measuredTile(label: string, reading: Measurement | undefined, unit: string) {
+    const item = tile(label, measure(reading?.value, unit));
+    if (reading) {
+        const at = Date.parse(reading.created);
+        const source = reading.source === 'api' ? 'API' : reading.source === 'harness' ? 'Harness' : undefined;
+        item.append(el('small', [reading.modelLabel ?? 'Modello non disponibile', source,
+            Number.isFinite(at) ? new Date(at).toLocaleString('it-IT') : undefined].filter(Boolean).join(' · ')));
+    }
+    return item;
+}
 let pendingAction='start';
 let pending: string | undefined, loading = false, generation = 0, controller: AbortController | undefined;
 function summary(data: Snapshot) {
@@ -50,8 +61,9 @@ function summary(data: Snapshot) {
         tile('Chiamate API completate', measure(activity.api.completed)),
         tile('Chiamate harness completate', measure(activity.harness.completed)),
         tile('Token misurati', measure(totals.total_tokens)),
-        tile('Ultimo primo token', measure(lastMeasured.ttft_ms?.value,' ms')),
-        tile('Ultimo decode', measure(lastMeasured.decode_tps?.value,' tok/s'))
+        measuredTile('Ultimo primo token', lastMeasured.ttft_ms,' ms'),
+        measuredTile('Ultimo decode', lastMeasured.decode_tps,' tok/s'),
+        measuredTile('Ultimo prefill', lastMeasured.prefill_tps,' tok/s')
     );
     field('node-count').textContent = data.nodes.length + ' nodi';
     field('fleet').replaceChildren(...data.nodes.map(node => {
@@ -85,12 +97,18 @@ async function refresh() {
         if (!r.ok) throw Error('Monitor in attesa del collegamento'); summary(await r.json()); }
     catch (e) { field('stamp').textContent = (e as Error).message; } finally { loading = false; }
 }
-async function activate(id: string, action='start') {
+async function activate(id: string, action='start', token?:string) {
     if (controller) return;
+    if (!token) {
+        pending = id; pendingAction=action;
+        field('access').hidden = false; field('credential').focus();
+        field('feedback').textContent = 'Conferma con una chiave operatore.';
+        return;
+    }
     controller = new AbortController();
     const n = ++generation; field('feedback').textContent = 'Verifica e prenotazione del motore…';
     try {
-        const r = await fetch('/api/switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({providerId:id,action}),signal:controller.signal});
+        const r = await fetch('/api/switch',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({providerId:id,action}),signal:controller.signal});
         if (r.status === 401) { pending = id; pendingAction=action; field('access').hidden = false; field('credential').focus(); field('feedback').textContent = 'Accedi per attivare il motore.'; return; }
         const data = await r.json(); if (!r.ok) throw Error(data.error);
         field('feedback').textContent = data.stopped ? 'Motore arrestato' : 'Motore pronto · ' + data.model; await refresh();
@@ -98,10 +116,21 @@ async function activate(id: string, action='start') {
 }
 field('access').onsubmit = async event => {
     event.preventDefault(); const input = field('credential') as HTMLInputElement;
-    try { const response = await fetch('/api/auth/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({admin_key:input.value})});
-        input.value = ''; const result = await response.json(); if (!response.ok) throw Error(result.error); field('access').hidden = true;
-        changeAppearance();
-        const id = pending; pending = undefined; if (id) await activate(id,pendingAction); else await refresh();
+    const token = input.value.trim(), id = pending;
+    input.value = '';
+    if (!token) return;
+    if (id) {
+        pending = undefined;
+        field('access').hidden = true;
+        await activate(id,pendingAction,token);
+        return;
+    }
+    try {
+        const response = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error);
+        field('access').hidden = true;
+        await refresh();
     } catch(e) { field('feedback').textContent = (e as Error).message; }
 };
 field('dismiss').onclick = () => { (field('credential') as HTMLInputElement).value = ''; pending = undefined; field('access').hidden = true; };

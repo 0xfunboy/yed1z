@@ -11,7 +11,7 @@ test('creative catalog groups are capability driven, bilingual and include new g
   assert.deepEqual(groups.map(g=>g.items), [[mixed],[mixed],[items[1]],[items[0],items[3]]]);
   assert.deepEqual(creativeGroups(items,true).map(g=>g.title), ['Images and textures','Video','3D models and rigging','Other generators']);
   assert.deepEqual(creativeGroups([],false), []);
-  const sources = ['Antigravity','Codex','Claude Code','Server-Prod-GPU','Dual Strix'];
+  const sources = ['Antigravity','Codex','Claude Code','Accelerator-GPU','Dual Strix'];
   assert.deepEqual(sources.map((title,i)=>catalogOrder(title,i<3?'cloud':'local')), [5,4,3,1,0]);
 });
 

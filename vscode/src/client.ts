@@ -20,7 +20,7 @@ export function apiPath(raw:unknown):string{
   const url=new URL(raw,'https://yed1z.invalid');
   if(url.origin!=='https://yed1z.invalid'||!configuredServer&&!isMediaFile(raw)&&!isMediaPreview(raw)&&!/^\/api\/[a-zA-Z0-9_\/-]+$/.test(url.pathname))throw new Error('Percorso API non consentito.');
   if (url.search) {
-    if (/^\/api\/media\?conversationId=[a-zA-Z0-9_-]{1,200}$/.test(raw)) return raw;
+    if (/^\/api\/(?:media|studio\/plans)\?conversationId=[a-zA-Z0-9_-]{1,200}$/.test(raw)) return raw;
     const fields = [...url.searchParams.keys()];
     const eventPath = url.pathname === '/api/events' || /^\/api\/runs\/[a-zA-Z0-9_-]+\/events$/.test(url.pathname);
     const eventCursor = eventPath && fields.length === 1 && fields[0] === 'after' && /^\d{1,15}$/.test(url.searchParams.get('after') ?? '');
@@ -207,7 +207,7 @@ export class GatewayClient{
     if(!scopedPut&&!['GET','POST','PATCH','DELETE'].includes(method))throw new Error('Metodo API non consentito.');
     const text = method === 'GET' ? undefined : JSON.stringify(body ?? {});
     const limit = method === 'POST' && target === '/api/artifacts' ? MAX_ATTACHMENT_REQUEST_BYTES
-      : isConversationTransfer(method, target) || isExplorerUpload(method, target) ? 7 * 1024 * 1024 : 3_000_000;
+      : (method==='POST' && target==='/api/media') || isConversationTransfer(method, target) || isExplorerUpload(method, target) ? 7 * 1024 * 1024 : 3_000_000;
     if(text&&Buffer.byteLength(text)>limit)throw new Error('Richiesta troppo grande.');
     return await fetch(this.endpoint+target,{method,signal,redirect:'error',headers:{Authorization:'Bearer '+this.token,'Content-Type':'application/json','X-Client-App':'yed1z-vscode'},...(text===undefined?{}:{body:text})});
   }

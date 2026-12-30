@@ -29,6 +29,7 @@ for (const file of ['RIFERIMENTO-FUNZIONI.md', 'WORKSPACE-GIT.md', 'WORKBENCH-SE
   }
 }
 await Promise.all([
+  ...['studio3d','studioshot'].map(tool=>build({absWorkingDir:root,entryPoints:[path.join(root,'ops',tool,'main.ts')],outfile:path.join(buildRoot,'dist',tool+'.mjs'),bundle:true,platform:'node',format:'esm',target:'node24'})),
   build({absWorkingDir:root,entryPoints:[path.join(root,'scripts/update-native-runtimes.ts')],outfile:path.join(buildRoot,'dist/update-native-runtimes.mjs'),bundle:true,platform:'node',format:'esm',target:'node22'}),
   build({absWorkingDir:root,entryPoints:[path.join(root,'web/classic-hud.ts')],outfile:path.join(buildRoot,'dist/classic/hud.js'),bundle:true,platform:'browser',format:'iife',globalName:'ClassicHud',target:'es2022'}),
   build({absWorkingDir:root,entryPoints:[path.join(root,'src/node-bridge.ts')],outfile:path.join(buildRoot,'dist/node-bridge.mjs'),bundle:true,platform:'node',format:'esm',target:'node24',sourcemap:false}),

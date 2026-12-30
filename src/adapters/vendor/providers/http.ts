@@ -492,15 +492,45 @@ function inlineError(value: JsonObject): void {
   }
 }
 
-function engineTiming(value: JsonObject): NonNullable<CompletionResult['engineTiming']> {
+type EngineTiming = NonNullable<CompletionResult['engineTiming']>;
+
+// StrixFold sends tensorfold on the finish chunk and may send usage in the
+// next event. Keep just the measurements and resolve rates once per response.
+interface TimingSample extends EngineTiming {
+  tensorfoldSeconds?: number;
+  tensorfoldDecode?: number;
+}
+
+function readTiming(value: JsonObject, result: TimingSample = {}): TimingSample {
   const timings = object(value.timings), strix = object(value.strix);
-  const result: NonNullable<CompletionResult['engineTiming']> = {};
-  const prefillMs = count(timings.prompt_ms ?? strix.prefill_ms);
-  const prefillTokensPerSecond = count(timings.prompt_per_second ?? strix.prefill_tokens_per_second);
-  const decodeTokensPerSecond = count(timings.predicted_per_second ?? strix.decode_tokens_per_second);
+  const prefillMs = count(timings.prompt_ms) ?? count(strix.prefill_ms);
+  const prefillTokensPerSecond = count(timings.prompt_per_second) ?? count(strix.prefill_tokens_per_second);
+  const decodeTokensPerSecond = count(timings.predicted_per_second) ?? count(strix.decode_tokens_per_second);
   if (prefillMs !== undefined) result.prefillMs = prefillMs;
   if (prefillTokensPerSecond !== undefined) result.prefillTokensPerSecond = prefillTokensPerSecond;
   if (decodeTokensPerSecond !== undefined) result.decodeTokensPerSecond = decodeTokensPerSecond;
+  if (value.tensorfold) {
+    const runtime = object(value.tensorfold);
+    const seconds = count(runtime.prefill_seconds), decode = count(runtime.tokens_per_second);
+    if (seconds && Number.isFinite(seconds * 1000)) result.tensorfoldSeconds = seconds;
+    // The engine emits zero when it has no decode interval.
+    if (decode) result.tensorfoldDecode = decode;
+  }
+  return result;
+}
+
+function engineTiming(sample: TimingSample, usage?: Usage): EngineTiming {
+  const { tensorfoldSeconds, tensorfoldDecode, ...result } = sample;
+  if (tensorfoldDecode !== undefined) result.decodeTokensPerSecond ??= tensorfoldDecode;
+  if (tensorfoldSeconds !== undefined && result.prefillMs === undefined) {
+    result.prefillMs = tensorfoldSeconds * 1000;
+    const cached = usage?.cachedInputTokens;
+    if (usage && cached !== undefined && Number.isSafeInteger(cached) &&
+        Number.isSafeInteger(usage.inputTokens) && cached < usage.inputTokens) {
+      const rate = (usage.inputTokens - cached) / tensorfoldSeconds;
+      if (Number.isFinite(rate)) result.prefillTokensPerSecond ??= rate;
+    }
+  }
   return result;
 }
 
@@ -508,14 +538,14 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
   let text = '', finishReason: string | undefined, usage: Usage | undefined, done = false;
   let reasoningContent = '';
   const loops = request.generationWatch && request.tools.length ? repetitionGuard() : undefined;
-  let timing: CompletionResult['engineTiming'] = {};
+  const timing: TimingSample = {};
   const calls = new Map<number, ToolCall>();
   for await (const event of events) {
     if (event.data.trim() === '[DONE]') { done = true; break; }
     const chunk = object(parseJson(event.data));
     inlineError(chunk);
     usage = chatUsage(chunk.usage) ?? usage;
-    timing = { ...timing, ...engineTiming(chunk) };
+    readTiming(chunk, timing);
     const choices = array(chunk.choices).map(object);
     const choice = choices.find(item => item.index === 0) ?? (choices.length === 1 && choices[0].index === undefined ? choices[0] : undefined);
     if (!choice) continue;
@@ -570,7 +600,7 @@ async function chatStream(events: AsyncIterable<{ data: string }>, request: Comp
     if (!call.arguments.trim()) trailing.function = { arguments: '{}' };
     if (trailing.id || trailing.function) request.onToolDelta?.(trailing);
   }
-  return { text, ...(reasoningContent ? { reasoningContent } : {}), toolCalls, usage, finishReason, engineTiming: timing };
+  return { text, ...(reasoningContent ? { reasoningContent } : {}), toolCalls, usage, finishReason, engineTiming: engineTiming(timing, usage) };
 }
 function chatJson(value: JsonObject, request: CompletionRequest): CompletionResult {
   inlineError(value);
@@ -591,7 +621,8 @@ function chatJson(value: JsonObject, request: CompletionRequest): CompletionResu
   for (const [index, call] of toolCalls.entries()) {
     request.onToolDelta?.({ index, id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } });
   }
-  return { text, ...(reasoningContent ? { reasoningContent } : {}), toolCalls, usage: chatUsage(value.usage), finishReason, engineTiming: engineTiming(value) };
+  const usage = chatUsage(value.usage);
+  return { text, ...(reasoningContent ? { reasoningContent } : {}), toolCalls, usage, finishReason, engineTiming: engineTiming(readTiming(value), usage) };
 }
 
 function responseOutput(value: JsonObject): JsonObject[] {
@@ -672,7 +703,9 @@ function responsesJson(value: JsonObject, request: CompletionRequest, url: URL, 
     for (const [index, raw] of items.entries()) progress.record(object(raw), index, true);
   });
   emitRemainder(text, streamed, request);
-  return { text, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage: responsesUsage(value.usage), providerMetadata: metadata(request, url, output) };
+  const usage = responsesUsage(value.usage);
+  return { text, toolCalls, finishReason, reasoningSummary: progress.summaries.snapshot(), usage, providerMetadata: metadata(request, url, output),
+    ...(value.tensorfold ? { engineTiming: engineTiming(readTiming(value), usage) } : {}) };
 }
 async function responsesStream(events: AsyncIterable<{ event?: string; data: string }>, request: CompletionRequest, url: URL): Promise<CompletionResult> {
   let text = '';

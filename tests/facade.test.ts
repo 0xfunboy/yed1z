@@ -924,7 +924,7 @@ test('an API request joins the harness queue despite its own node-wide busy samp
   const harness = await router.reserve({ user: f.owner.user, preferredRouteId: f.route.id, purpose: 'coder', signal: AbortSignal.timeout(3000) });
   activeRequests = 1;
   await f.app.catalog.loadMonitor.refresh(f.config.providers, AbortSignal.timeout(2000));
-  const api = f.request('/v1/chat/completions', { model: f.route.id, messages: [{ role: 'user', content: 'Cooper request' }], routing: { strategy: 'pinned', maxWaitMs: 2000 } });
+  const api = f.request('/v1/chat/completions', { model: f.route.id, messages: [{ role: 'user', content: 'Bianca request' }], routing: { strategy: 'pinned', maxWaitMs: 2000 } });
   const until = Date.now() + 1000;
   while (!f.app.scheduler.queue.length && Date.now() < until) await delay(5);
   assert.equal(f.app.scheduler.queue.length, 1, 'API request must join the scheduler instead of polling outside it');
@@ -980,7 +980,7 @@ test('preflight reports only measured recovery time and keeps a deferred DeepSee
   const pressure={
     profile:'dual-strix-v1', ok:false, reason:'PRESSURE_RECOVERY', cooldownUntil:(Date.now()+93_000) as unknown,
     coldStartDeferred:false,
-    nodes:['01-EVO-X3','02-EVO-X3'].map(node=>({node,resident:'none',normalReserveKiB:120*1024**2,gpuActiveKiB:0,reclaimReady:true}))
+    nodes:['01-COMPUTE','02-COMPUTE'].map(node=>({node,resident:'none',normalReserveKiB:120*1024**2,gpuActiveKiB:0,reclaimReady:true}))
   };
   const url=await httpFixture(t,(_req,res)=>res.end(JSON.stringify({
     protocol:'yed1z-node/1',scope:'registered-ingress',ok:true,durable:true,generation:1,

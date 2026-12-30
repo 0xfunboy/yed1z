@@ -40,8 +40,8 @@ test('browser Git panel clears entered credentials after a failed request',async
 
 const remoteProject={id:'remote-project',targetId:'cuda',workspace:'projects/example'} as Project;
 const remoteExecution:ProjectExecutionContext={projectId:remoteProject.id,configured:true,
-    target:{id:'cuda',nodeId:'aireward',label:'RTX server',kind:'ssh',host:'aireward-llm'},
-    directory:'/home/funboy/projects/example',relativeDirectory:'projects/example',commands:[],deployments:[]};
+    target:{id:'cuda',nodeId:'accelerator',label:'RTX server',kind:'ssh',host:'accelerator-llm'},
+    directory:'/home/operator/projects/example',relativeDirectory:'projects/example',commands:[],deployments:[]};
 const remoteGit:WorkspaceGitState={canSync:false,origins:[],profiles:[],checkout:{state:'unavailable',reason:'ssh-target'},operations:[]};
 const tick=()=>new Promise<void>(resolve=>setImmediate(resolve));
 
@@ -55,12 +55,12 @@ test('conversation Git panel only uses the current chat and hides project sync c
             calls.push({method,path,body});return state as T;
         }};
         const options={project:remoteProject,language:'en' as const,conversationId:'chat_one',expectedWorkspace:'current',
-            chatPath:'/home/funboy/subfolder',scoped:true,execution:remoteExecution,onBrowseRepositories:()=>{}};
+            chatPath:'/home/operator/subfolder',scoped:true,execution:remoteExecution,onBrowseRepositories:()=>{}};
         const panel=workspaceGitPanel(dom.window.document,api,options);
         dom.window.document.querySelector('main')!.append(panel);await tick();
         const observation={method:'POST',path:'/api/conversations/chat_one/git/state',body:{expectedWorkspace:'current'}};
         assert.deepEqual(calls,[observation]);
-        assert.match(panel.textContent!,/Chat folder.*\/home\/funboy\/subfolder/);
+        assert.match(panel.textContent!,/Chat folder.*\/home\/operator\/subfolder/);
         assert.match(panel.textContent!,/Git is read-only/);
         assert.doesNotMatch(panel.textContent!,/Root account|Browse repositories|Clone|projects\/example|Authorized commands/);
         assert.equal(panel.querySelectorAll('form,select').length,0);
@@ -136,8 +136,8 @@ test('SSH project keeps workspace management available without local Git sync an
         assert.deepEqual(actions.map(action=>action.title),['Browse repositories','Refresh status']);
         actions[0]!.click();await tick();
         assert.equal(openedRepositories,1);
-        assert.match(panel.textContent!,/RTX server · aireward-llm/);
-        assert.match(panel.textContent!,/\/home\/funboy\/projects\/example/);
+        assert.match(panel.textContent!,/RTX server · accelerator-llm/);
+        assert.match(panel.textContent!,/\/home\/operator\/projects\/example/);
         assert.match(panel.textContent!,/SSH has not been checked yet/);
         assert.match(panel.textContent!,/No commands or verification recipes are configured/);
         assert.equal(panel.querySelectorAll('form').length,0,'remote execution must not offer coordinator-local Git operations');
@@ -151,7 +151,7 @@ test('workspace execution details survive failed Git inspection',async()=>{
         const panel=workspaceGitPanel(dom.window.document,api,{project:remoteProject,language:'en',execution:remoteExecution});
         dom.window.document.querySelector('main')!.append(panel);await tick();
         assert.match(panel.textContent!,/Git inspection unavailable/);
-        assert.match(panel.textContent!,/\/home\/funboy\/projects\/example/);
+        assert.match(panel.textContent!,/\/home\/operator\/projects\/example/);
     }finally{dom.window.close();}
 });
 

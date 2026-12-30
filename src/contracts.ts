@@ -102,6 +102,10 @@ export interface NetworkLink {
     rttStatus?: Telemetry['status'];
     speedMbps?: number;
     speedObservedAt?: string;
+    /** Source-interface traffic in bytes per second across all peers. */
+    rxBytesPerSecond?: number;
+    txBytesPerSecond?: number;
+    trafficObservedAt?: string;
 }
 export interface ResourceGroup {
     id: string;
@@ -362,6 +366,9 @@ export interface Project {
     updatedAt: string;
 }
 export interface Metrics {
+    /** Inference calls with reported usage and all calls in this turn. Absent on older transcripts. */
+    measuredCalls?: number;
+    totalCalls?: number;
     inputTokens?: number;
     outputTokens?: number;
     cachedInputTokens?: number;

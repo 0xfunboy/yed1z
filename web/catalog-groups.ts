@@ -13,7 +13,7 @@ export function catalogProvider(kind: string): string | undefined {
 
 export function catalogOrder(label: string, origin: string): number {
   const name = label.toLowerCase();
-  if (origin === 'local') return name === 'dual strix' ? 0 : name.startsWith('server-prod-gpu') ? 1 : 2;
+  if (origin === 'local') return name === 'dual strix' ? 0 : name.startsWith('accelerator-gpu') ? 1 : 2;
   if (origin === 'claude-cli' || origin === 'anthropic' || name.startsWith('claude')) return 3;
   if (origin === 'codex' || name.startsWith('codex')) return 4;
   if (origin === 'antigravity' || name.startsWith('antigravity')) return 5;
@@ -22,8 +22,8 @@ export function catalogOrder(label: string, origin: string): number {
 
 const creativeKinds = [
   {id:'creative:images', types:['image'], it:'Immagini e texture', en:'Images and textures'},
-  {id:'creative:video', types:['video'], it:'Video', en:'Video'},
-  {id:'creative:3d', types:['mesh','rig'], it:'Modelli 3D e rigging', en:'3D models and rigging'},
+  {id:'creative:video', types:['video','shot'], it:'Video', en:'Video'},
+  {id:'creative:3d', types:['mesh','rig','scene','character'], it:'Modelli 3D e rigging', en:'3D models and rigging'},
   {id:'creative:other', types:[], it:'Altri generatori', en:'Other generators'},
 ];
 

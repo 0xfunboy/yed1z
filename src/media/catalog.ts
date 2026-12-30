@@ -1,6 +1,7 @@
 import {readFileSync,statSync} from 'node:fs';
 import {assert,object,str,integer} from '../util.ts';
 import type {MediaModel,MediaType} from '../media-contracts.ts';
+import {studioType} from '../studio/operations.ts';
 import {requiredOutput} from './files.ts';
 
 export type MediaDefinition=Omit<MediaModel,'busy'|'queue'>;
@@ -24,7 +25,7 @@ function parse(raw:unknown):MediaDefinition[]{
         const id=str(m.id,'Modello',80);
         const procedural=m.procedural===true && (id==='sprite-extrude'||id==='sprite-rig');
         assert(!ids.has(id)&&/^[a-z0-9][a-z0-9.-]+$/.test(id)&&m.verified===true&&m.node==='EVO02'
-            && Array.isArray(m.types)&&m.types.length&&m.types.every(t=>typeof t==='string'&&Object.hasOwn(requiredOutput,t))
+            && Array.isArray(m.types)&&m.types.length&&m.types.every(t=>typeof t==='string'&&Object.hasOwn(requiredOutput,t)&&!studioType(t as MediaType))
             && Array.isArray(m.weights)&&(procedural||m.weights.length>0)&&m.weights.length<=24,400,'MEDIA_REGISTRY','Profilo incompleto.');
         ids.add(id);
         const weights=m.weights.map(v=>{

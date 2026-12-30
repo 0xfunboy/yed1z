@@ -13,11 +13,11 @@ class SshWorkspaceApi extends FixtureApi {
     super(); this.native = native;
     this.state.workbenchFeatures = { workspaceGit: true, catalogRefresh: true, sshInspection: true };
     Object.assign(this.state.projects[0]!, { targetId: 'cuda-node', workspace: 'yed1z-workspaces', verifyRecipeIds: [], deploymentRecipeId: undefined });
-    this.state.targets.push({ id: 'cuda-node', label: 'aireward-llm', nodeId: 'cuda', kind: 'ssh', commands: [], deployments: [] });
+    this.state.targets.push({ id: 'cuda-node', label: 'accelerator-llm', nodeId: 'cuda', kind: 'ssh', commands: [], deployments: [] });
     this.state.executionContexts = [{
       projectId: 'p1', configured: true,
-      target: { id: 'cuda-node', label: 'aireward-llm', nodeId: 'cuda', kind: 'ssh', host: '192.168.178.47' },
-      directory: '/home/funboy/yed1z-workspaces/yed1z-workspaces', relativeDirectory: 'yed1z-workspaces', commands: [], deployments: [],
+      target: { id: 'cuda-node', label: 'accelerator-llm', nodeId: 'cuda', kind: 'ssh', host: '192.0.2.47' },
+      directory: '/home/operator/yed1z-workspaces/yed1z-workspaces', relativeDirectory: 'yed1z-workspaces', commands: [], deployments: [],
     }];
   }
   override async request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -56,7 +56,7 @@ test('conversation rows show the title and open author, visibility and last upda
   assert.equal(row.querySelectorAll(':scope > button').length, 2);
   assert.equal(row.textContent, item.textContent);
   const fields = recordDetails(root, item);
-  assert.equal(fields.Autore, 'Funboy');
+  assert.equal(fields.Autore, 'Renata');
   assert.equal(fields.Visibilità, 'Privata');
   assert.match(fields['Ultimo aggiornamento'] ?? '', /\S/u);
   assert.equal(item.getAttribute('aria-current'), 'true');
@@ -64,12 +64,12 @@ test('conversation rows show the title and open author, visibility and last upda
 
 test('conversation details disappear if access to its unselected row is withdrawn', async t => {
   const api = new FixtureApi();
-  const peerChat = { ...api.state.conversations[0]!, id:'c2', ownerId:'u2', ownerLabel:'Cooper', visibility:'project' as const };
+  const peerChat = { ...api.state.conversations[0]!, id:'c2', ownerId:'u2', ownerLabel:'Bianca', visibility:'project' as const };
   api.state.conversations.push(peerChat);
   const { root, app, click } = await setup(t, api, undefined, '#view=control&project=p1&conversation=c1');
   click('#history-scopes [data-history-scope="team"]');
   click('#history .record-row:has([data-conversation-id="c2"]) .record-info-button');
-  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /Cooper/);
+  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /Bianca/);
   api.state.conversations = api.state.conversations.filter(chat => chat.id !== peerChat.id);
   await app.refresh();
   assert.equal(root.querySelector('.record-details-dialog'), null);
@@ -81,9 +81,9 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   const api = new SshWorkspaceApi(native);
   const { root, click, flush, app } = await setup(t, api);
   const status = root.querySelector<HTMLElement>('#wb-statusbar')!;
-  const expectedDirectory = '/home/funboy/yed1z-workspaces/yed1z-workspaces';
+  const expectedDirectory = '/home/operator/yed1z-workspaces/yed1z-workspaces';
   assert.equal(root.querySelector('#agent-drawer #execution-context'), null);
-  assert.match(status.textContent!, /SSH · aireward-llm/);
+  assert.match(status.textContent!, /SSH · accelerator-llm/);
   assert.equal(status.querySelector<HTMLElement>('.wb-path-status')?.title, expectedDirectory);
   const action = status.querySelector<HTMLButtonElement>('.wb-remote-status')!; action.focus();
   await app.refresh();
@@ -93,7 +93,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   click('#project-select');
   const folder = root.querySelector('.working-folder-picker [data-start-project="p1"]')!;
   const fields = recordDetails(root, folder);
-  assert.equal(fields.Macchina, 'aireward-llm');
+  assert.equal(fields.Macchina, 'accelerator-llm');
   assert.equal(fields.Percorso, expectedDirectory);
   click('#project-select');
   click('#manage-workspace'); await flush();
@@ -109,7 +109,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} keeps SS
   assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
   root.querySelector('dialog')!.close();
   click('#folder-options-panel [data-view="workspace"]'); await flush();
-  assert.match(root.querySelector('.workspace-execution')?.textContent ?? '', /aireward-llm/);
+  assert.match(root.querySelector('.workspace-execution')?.textContent ?? '', /accelerator-llm/);
   assert.ok(root.querySelector('.workspace-execution')?.textContent?.includes(expectedDirectory));
 });
 
@@ -117,20 +117,20 @@ test('VS Code editor machine and folder remain distinct from the selected projec
   const api = new SshWorkspaceApi(true);
   let reportHost: ((context: HostContext) => void) | undefined;
   const editor: HostContext = {
-    endpoint: 'https://yed1z.ai', host: 'Host remoto (ssh-remote)', scope: 'editor', machine: '01-EVO-X3', remoteName: 'ssh-remote',
-    folders: [{ name: 'Gateway', path: '/home/funboy/Gateway', scheme: 'file' }],
+    endpoint: 'https://portal.example.invalid', host: 'Host remoto (ssh-remote)', scope: 'editor', machine: '01-COMPUTE', remoteName: 'ssh-remote',
+    folders: [{ name: 'Gateway', path: '/home/operator/Gateway', scheme: 'file' }],
   };
   Object.assign(api, { onHost(handler: (context: HostContext) => void) { reportHost = handler; handler(editor); return () => { reportHost = undefined; }; } });
   const { root, click, flush } = await setup(t, api);
   click('#folder-options-panel [data-view="workspace"]'); await flush();
   const banner = () => root.querySelector<HTMLElement>('.native-workspace')!, execution = root.querySelector('.workspace-execution')!;
-  assert.match(banner().textContent!, /Editor corrente01-EVO-X3 · \/home\/funboy\/Gateway/);
-  assert.match(execution.textContent!, /aireward-llm/);
-  assert.doesNotMatch(execution.textContent!, /01-EVO-X3|\/home\/funboy\/Gateway/);
+  assert.match(banner().textContent!, /Editor corrente01-COMPUTE · \/home\/operator\/Gateway/);
+  assert.match(execution.textContent!, /accelerator-llm/);
+  assert.doesNotMatch(execution.textContent!, /01-COMPUTE|\/home\/operator\/Gateway/);
   reportHost!({ ...editor, machine: 'other-editor', folders: [{ name: 'Virtual', path: '/team/preview', scheme: 'github' }] });
   await flush();
   assert.match(banner().textContent!, /other-editor · github: \/team\/preview/);
-  assert.ok(execution.textContent?.includes('/home/funboy/yed1z-workspaces/yed1z-workspaces'));
+  assert.ok(execution.textContent?.includes('/home/operator/yed1z-workspaces/yed1z-workspaces'));
   assert.equal(root.querySelector<HTMLButtonElement>('#project-select')?.dataset.projectId, 'p1');
   assert.equal(api.state.projects[0]!.targetId, 'cuda-node');
   assert.equal(api.calls.some(call => call.method !== 'GET' && /^\/api\/(projects|targets|runs)(?:\/|$)/.test(call.path)), false);
@@ -143,7 +143,7 @@ function assertNoPrivateExecutionLocation(root: HTMLElement): void {
   assert.equal(info.getAttribute('aria-label'), null);
   assert.equal(root.querySelector('.record-details-dialog'), null);
   assert.equal(root.querySelector<HTMLButtonElement>('#manage-workspace')!.hidden, true);
-  assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/, 'Private execution data must be removed from hidden DOM, titles and datasets too.');
+  assert.doesNotMatch(root.innerHTML, /\/home\/operator\/yed1z-workspaces|accelerator-llm/, 'Private execution data must be removed from hidden DOM, titles and datasets too.');
 }
 
 function removeWorkspaceAccess(api: SshWorkspaceApi): void {
@@ -155,7 +155,7 @@ test('Web logout removes private execution location from visible and hidden DOM 
   const api = new SshWorkspaceApi();
   const { root, click, flush, dom } = await setup(t, api);
   click('#manage-workspace'); await flush();
-  assert.match(root.innerHTML, /aireward-llm/);
+  assert.match(root.innerHTML, /accelerator-llm/);
   click('#user-action'); await flush();
   assert.ok(api.calls.some(call => call.method === 'POST' && call.path === '/api/logout'));
   assertNoPrivateExecutionLocation(root);
@@ -168,7 +168,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} session 
   const api = new SshWorkspaceApi(native);
   const { root, app, click, flush, dom } = await setup(t, api);
   click('#manage-workspace'); await flush();
-  assert.match(root.innerHTML, /aireward-llm/);
+  assert.match(root.innerHTML, /accelerator-llm/);
   api.fault = (_method, path) => path === '/api/bootstrap' ? new ApiError('Sessione scaduta', 401, 'SESSION') : undefined;
   await app.refresh();
   assertNoPrivateExecutionLocation(root);
@@ -203,12 +203,12 @@ test('revoking the last project from the same identity clears its open details a
   click('#project-select');
   assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p1"]'));
   click('.working-folder-picker .record-row:has([data-start-project="p1"]) .record-info-button');
-  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /aireward-llm/);
+  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /accelerator-llm/);
   removeWorkspaceAccess(api);
   await app.refresh();
   assertNoPrivateExecutionLocation(root);
   assert.equal(root.querySelector('.record-details-dialog'), null);
-  assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name')!.textContent, 'Funboy');
+  assert.equal(root.querySelector('#wb-profile-menu .wb-profile-name')!.textContent, 'Renata');
   assert.equal(root.querySelector('dialog.login-dialog'), null);
 });
 
@@ -220,14 +220,14 @@ test('revoking another working folder clears its details, updates the open picke
   click('#project-select');
   assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p1"]'));
   click('.working-folder-picker .record-row:has([data-start-project="p1"]) .record-info-button');
-  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /aireward-llm/);
+  assert.match(root.querySelector('.record-details-dialog[open]')?.textContent ?? '', /accelerator-llm/);
   removeWorkspaceAccess(api);
   api.state.projects = [remaining];
   await app.refresh();
   assert.equal(root.querySelector('.working-folder-picker [data-start-project="p1"]'), null);
   assert.ok(root.querySelector('.working-folder-picker:not([hidden]) [data-start-project="p2"][aria-current="true"]'));
   assert.equal(root.querySelector('.record-details-dialog'), null);
-  assert.doesNotMatch(root.innerHTML, /\/home\/funboy\/yed1z-workspaces|aireward-llm/);
+  assert.doesNotMatch(root.innerHTML, /\/home\/operator\/yed1z-workspaces|accelerator-llm/);
 });
 
 test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpreta markup del modello', async t => {
@@ -243,7 +243,7 @@ test('cockpit mostra tutti i nodi, distingue zero da misure ignote e non interpr
   assert.match(measurements.textContent!, /Input 0 token/);
   click('[data-view="infrastructure"]');
   const dashboard = root.querySelector('#page-view')!;
-  assert.match(dashboard.textContent!, /01-EVO-X3/); assert.match(dashboard.textContent!, /02-EVO-X3/); assert.match(dashboard.textContent!, /RTX 3090/);
+  assert.match(dashboard.textContent!, /01-COMPUTE/); assert.match(dashboard.textContent!, /02-COMPUTE/); assert.match(dashboard.textContent!, /RTX 3090/);
   assert.equal(dashboard.querySelector('#cluster-node-strix01 .metric-value')?.textContent, '0%');
   assert.match(dashboard.textContent!, /Non rilevato/); assert.match(dashboard.textContent!, /Offline/);
   const hardwareLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('.cluster-actions a'), link => [link.textContent, link.getAttribute('href')]);
@@ -717,12 +717,12 @@ test('una missione in attesa di rilascio riceve istruzioni senza tentare una nuo
 });
 
 test('la rete distingue velocità nominale, traffico osservato e contatori mancanti', async t => {
-  const api = new FixtureApi(); api.state.telemetry[0]!.details = { probeMs: 12.3, network: [{ name: 'eth0', up: true, addresses: ['192.168.178.77/24'], speedMbps: 2500, rxBytesPerSecond: 0, txBytesPerSecond: 1024, rxErrors: 0, txErrors: 0 }, { name: 'tb0', addresses: ['10.55.0.1/30'] }] };
+  const api = new FixtureApi(); api.state.telemetry[0]!.details = { probeMs: 12.3, network: [{ name: 'eth0', up: true, addresses: ['192.0.2.77/24'], speedMbps: 2500, rxBytesPerSecond: 0, txBytesPerSecond: 1024, rxErrors: 0, txErrors: 0 }, { name: 'tb0', addresses: ['198.51.100.1/30'] }] };
   const { root, click } = await setup(t, api);
   click('[data-view="infrastructure"]');
   click('#cluster-node-strix01 .node-open');
   const dialog = root.querySelector('dialog.cluster-node-dialog[open]')!;
-  assert.match(dialog.textContent!, /2[.\u00a0]?500 Mbps/); assert.match(dialog.textContent!, /0 B\/s/); assert.match(dialog.textContent!, /1 KB\/s/); assert.match(dialog.textContent!, /192.168.178.77\/24/); assert.match(dialog.textContent!, /12,3 ms/); assert.match(dialog.textContent!, /non un test di banda/);
+  assert.match(dialog.textContent!, /2[.\u00a0]?500 Mbps/); assert.match(dialog.textContent!, /0 B\/s/); assert.match(dialog.textContent!, /1 KB\/s/); assert.match(dialog.textContent!, /192.0.2.77\/24/); assert.match(dialog.textContent!, /12,3 ms/); assert.match(dialog.textContent!, /non un test di banda/);
 });
 
 test('cambiare progetto separa le bozze e non invia per errore il contesto di un altro workspace', async t => {
@@ -1005,7 +1005,7 @@ test('il login usa le preferenze esistenti senza modificare il coordinator', asy
 test('la chat distingue autore, provider e modello effettivi dalle risposte locali del servizio', async t => {
   const api = new FixtureApi(), [question, message] = api.state.conversations[0]!.messages;
   question!.routeId = 'qwen';
-  question!.authorLabel = 'Cooper';
+  question!.authorLabel = 'Bianca';
   api.state.conversations[0]!.messages.push({
     id: 'historical-cloud', role: 'assistant', text: 'Risposta del modello cloud.', createdAt: now,
     routeId: 'archived-antigravity-route', source: 'model', status: 'complete',
@@ -1014,7 +1014,7 @@ test('la chat distingue autore, provider e modello effettivi dalle risposte loca
   const { root, app } = await setup(t, api);
   const request = root.querySelector('[data-message-id="m1"]')!;
   assert.equal(request.getAttribute('aria-label'), 'Richiesta');
-  assert.equal(request.querySelector('.message-author')?.textContent, 'Cooper');
+  assert.equal(request.querySelector('.message-author')?.textContent, 'Bianca');
   assert.equal(request.querySelector('.message-model'), null);
   assert.equal(root.querySelector('[data-message-id="m2"]')?.getAttribute('aria-label'), 'YED1Z');
   assert.equal(root.querySelector('[data-message-id="m2"] .message-provider')?.textContent, 'Dual Strix');
@@ -1089,7 +1089,7 @@ for (const native of [false, true]) test(`${native ? 'VS Code' : 'Web'} mostra u
   assert.equal(loader.querySelector('[role=alert]')?.textContent, 'Gateway non raggiungibile');
   if (native) {
     const configure = t.mock.method(api, 'configure');
-    buttonText('Accedi a yed1z.ai', loader).click();
+    buttonText('Accedi a portal.example.invalid', loader).click();
     buttonText('Configura connessione', loader).click();
     assert.deepEqual(configure.mock.calls.map(call=>call.arguments),[['portal'],['custom']]);
   } else assert.equal(loader.querySelector('.editor-sign-in'),null);
@@ -1120,7 +1120,7 @@ test('Home and the server picker sort machine names naturally in both languages 
       memberIds:[],version:1,canBrowse:true,canBind:true,canManage:false,diagnostics:[],
     });
     api.state.registeredServers = [registered('z10','Zeta 10'),registered('s','Server farm'),registered('z2','zeta 2'),
-      registered('a','Ábaco'),registered('n','02-EVO-X3'),registered('z10-work','Archivio file','z10')];
+      registered('a','Ábaco'),registered('n','02-COMPUTE'),registered('z10-work','Archivio file','z10')];
     const f = await setup(t,api,win => win.localStorage.setItem('yed1z_lang',language),'');
     const ids = (container: string) => [...f.root.querySelectorAll<HTMLButtonElement>(container+' [data-start-server]')].map(item => item.dataset.startServer);
     const expected = ['desktop','n','a','s','z2','z10'];
@@ -1357,7 +1357,7 @@ test('il popup del nodo conserva identità, scorrimento e focus durante gli aggi
   assert.equal(root.querySelector('#page-view .network-details'), null);
   click(invoke);
   const panel = root.querySelector<HTMLDialogElement>('dialog.cluster-node-dialog[open]')!;
-  assert.match(panel.getAttribute('aria-label')!, /Dettagli nodo · 01-EVO-X3/);
+  assert.match(panel.getAttribute('aria-label')!, /Dettagli nodo · 01-COMPUTE/);
   assert.match(panel.textContent!, /750MHz/);
   assert.match(panel.textContent!, /10 B \/ 100 B/);
   assert.match(panel.querySelector('.network-details')!.textContent!, /eth0.*192\.0\.2\.5.*1 KB\/s/);
@@ -1577,9 +1577,9 @@ test('accesso account mantiene scelte esplicite e consumi mostrano valori misura
   click('[data-view="connections"]');
   buttonText('Accesso').click(); await flush();
   const form = root.querySelector<HTMLFormElement>('dialog form')!;
-  const [shared, cooper, alex] = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-  assert.equal(shared!.checked, true); assert.equal(cooper!.checked, true); assert.equal(alex!.checked, false);
-  shared!.click(); cooper!.click(); alex!.click();
+  const [shared, bianca, alex] = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+  assert.equal(shared!.checked, true); assert.equal(bianca!.checked, true); assert.equal(alex!.checked, false);
+  shared!.click(); bianca!.click(); alex!.click();
   form.dispatchEvent(new dom.window.Event('submit', { cancelable: true })); await flush();
   assert.deepEqual(api.calls.find(call => call.method === 'PUT')?.body, { userIds: ['u3'], shared: false });
   buttonText('Consumi').click(); await flush();
@@ -2150,26 +2150,26 @@ class ProjectTeamFixture extends FixtureApi {
     super();
     this.state.workbenchFeatures={workspaceGit:true,catalogRefresh:true,projectJourney:true,projectDevelopers:true};
     this.state.projects[0]!.workspaceId='area';this.state.projects[0]!.workspace='personal/test/progetto';
-    this.state.workspaces=[{id:'area',ownerId:'u1',ownerName:'Funboy',kind:'personal',targetId:'coordinator',path:'personal/test',projectIds:['p1']}];
+    this.state.workspaces=[{id:'area',ownerId:'u1',ownerName:'Renata',kind:'personal',targetId:'coordinator',path:'personal/test',projectIds:['p1']}];
     this.state.projects.push({...this.state.projects[0]!,id:'p2',ownerId:'u2',name:'Second project',workspaceId:'second'});
     this.state.runs=[runFixture()];
   }
   override async request<T>(method:string,path:string,body?:any):Promise<T>{
     if(!/^\/api\/projects\/(p[12]\/(journey|developers)|developer-candidates)/.test(path))return super.request<T>(method,path,body);
     this.snapshots.push([method,path,body]);
-    const people=[{id:'u2',name:'Cooper',role:'operator'},{id:'u3',name:'Alex',role:'member'}];
+    const people=[{id:'u2',name:'Bianca',role:'operator'},{id:'u3',name:'Alex',role:'member'}];
     if(path.endsWith('/developer-candidates'))return {candidates:people} as T;
     if(path.endsWith('/developers')){
       if(method==='PATCH'){this.grants=[...new Set([...this.grants,...(body.add??[])])].filter(id=>!body.remove?.includes(id));}
       return {projectId:'p1',owner:this.state.user,members:people.filter(p=>this.grants.includes(p.id)),candidates:people.filter(p=>!this.grants.includes(p.id)),canManage:true} as T;
     }
-    const mine={id:'c1',ownerId:'u1',ownerName:'Funboy',title:'Portale distribuito',sharedTitle:this.title,handoff:this.handoff,personal:true,createdAt:now,updatedAt:now,runCount:1};
-    const other={id:'coworker',ownerId:'u2',ownerName:'Cooper',personal:false,title:'Handoff Cooper',sharedTitle:'Handoff Cooper',handoff:'Confermare la consegna con il team.',createdAt:now,updatedAt:now,runCount:1};
+    const mine={id:'c1',ownerId:'u1',ownerName:'Renata',title:'Portale distribuito',sharedTitle:this.title,handoff:this.handoff,personal:true,createdAt:now,updatedAt:now,runCount:1};
+    const other={id:'coworker',ownerId:'u2',ownerName:'Bianca',personal:false,title:'Handoff Bianca',sharedTitle:'Handoff Bianca',handoff:'Confermare la consegna con il team.',createdAt:now,updatedAt:now,runCount:1};
     const base=path.split('?')[0]!;
     if(base==='/api/projects/p2/journey')return {items:[],nextCursor:null} as T;
     if(base==='/api/projects/p1/journey')return {items:[mine,other],nextCursor:null} as T;
     if(base.endsWith('/notes') && method==='GET')return {items:this.posts,nextCursor:null} as T;
-    if(base.endsWith('/notes') && method==='POST'){const post={id:'note'+this.posts.length,authorId:'u1',authorName:'Funboy',text:body.text,createdAt:now};this.posts.push(post);return post as T;}
+    if(base.endsWith('/notes') && method==='POST'){const post={id:'note'+this.posts.length,authorId:'u1',authorName:'Renata',text:body.text,createdAt:now};this.posts.push(post);return post as T;}
     if(base.endsWith('/share')){this.title=body.title;this.handoff=body.handoff;return {} as T;}
     if(base.endsWith('/continue')){
       const conv={...this.state.conversations[0]!,id:'continuation',title:'Continua il lavoro del team',messages:[],journeySourceThreadId:'coworker'};
@@ -2190,10 +2190,10 @@ test('il team si gestisce per nome o per tutti, anche da un progetto già avviat
   assert.equal(root.querySelector<HTMLElement>('#folder-options')!.hidden, false);
   click('#add-developer');await flush();
   const dialog=root.querySelector<HTMLDialogElement>('dialog[open]')!;
-  assert.match(dialog.textContent!,/Cooper/);
+  assert.match(dialog.textContent!,/Bianca/);
   buttonText('Seleziona tutti',dialog).click();buttonText('Aggiungi al progetto',dialog).click();await flush();
   assert.deepEqual(api.grants,['u2','u3']);
-  dialog.querySelector<HTMLButtonElement>('button[aria-label="Rimuovi Cooper"]')!.click();
+  dialog.querySelector<HTMLButtonElement>('button[aria-label="Rimuovi Bianca"]')!.click();
   assert.deepEqual(api.grants,['u2','u3']);
   buttonText('Conferma rimozione',dialog).click();await flush();assert.deepEqual(api.grants,['u3']);
   dialog.close();
@@ -2209,7 +2209,7 @@ test('il team si gestisce per nome o per tutti, anche da un progetto già avviat
 test('journey mostra il progetto, il dossier del collega e la continuazione personale dal client condiviso',async t=>{
   const api=new ProjectTeamFixture(),{root,click,buttonText,flush,dom,app}=await setup(t,api);
   dom.window.location.hash='view=journey';await flush();assert.match(dom.window.location.hash,/project=p1/);
-  assert.match(root.querySelector('.project-journey')!.textContent!,/Portale distribuito.*Handoff Cooper/);
+  assert.match(root.querySelector('.project-journey')!.textContent!,/Portale distribuito.*Handoff Bianca/);
   assert.equal(root.querySelector('.project-journey [data-project-run]'),null);
   click('[data-project-thread="coworker"]');await flush();assert.match(dom.window.location.hash,/project=p1.*thread=coworker/);
   click('[data-project-run="r1"]');assert.match(root.querySelector('.project-journey-detail')!.textContent!,/File consegnati · 2/);
@@ -2257,7 +2257,7 @@ for (const native of [false,true]) test((native?'VS Code':'Web')+' opens the sou
   source.click();await flush();
   assert.equal(source.hidden,true);
   assert.equal(root.querySelector('.project-journey-index'),null);
-  assert.equal(root.querySelector('.project-thread-head h3')?.textContent,'Handoff Cooper');
+  assert.equal(root.querySelector('.project-thread-head h3')?.textContent,'Handoff Bianca');
   assert.deepEqual(Array.from(root.querySelectorAll('.project-thread-actions > button'), button => button.textContent),
     ['Continua nella mia chat', 'Collegamento al thread']);
   click('#view-back');await flush();
@@ -2275,7 +2275,7 @@ test('dati del thread e bozze personali restano separati al cambio progetto e ne
   const {root,click,flush,dom}=await setup(t,api,win=>{win.location.hash='project=p1&view=journey&thread=coworker';});
   await flush();assert.ok(api.snapshots.some(([,p])=>p.includes('/journey/coworker?')));
   click('#project-select'); click('.working-folder-picker [data-start-project="p2"]'); await flush();
-  release();await flush();assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Handoff Cooper|Confermare la consegna/);
+  release();await flush();assert.doesNotMatch(root.querySelector('#page-view')!.textContent!,/Handoff Bianca|Confermare la consegna/);
   assert.equal(dom.window.location.hash.includes('coworker'),false);
   dom.window.location.hash='project=forbidden&view=journey&thread=secret';await flush();assert.ok(!api.snapshots.some(([,p])=>p.includes('forbidden')||p.includes('secret')));
   click('[data-view="infrastructure"]');assert.equal(new URLSearchParams(dom.window.location.hash.slice(1)).get('view'),'infrastructure');
