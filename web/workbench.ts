@@ -8,6 +8,7 @@ import type { Bootstrap, Project, Role } from '../src/contracts.ts';
 import type { DirectoryListing, ServerAttestation, WorkbenchDirectoryEntry, WorkbenchServer, WorkbenchServersView, WorkspaceBindingPreview, WorkspaceFile, SshImportPreview, WorkspaceEditorProposal, ServerProvisionPreview, WorkbenchScan, WorkbenchEntryIdentity, WorkbenchTrashResult } from '../src/workbench-types.ts';
 import { openDialog } from './ui/dialog.ts';
 import { repositoryRow } from './ui/repository-row.ts';
+import { repositoryFilter } from './ui/repository-filter.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { validFolderName } from '../src/shared/folder-name.ts';
 import { serversByName } from './language.ts';
@@ -1238,16 +1239,17 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     panel.append(toolbar,tree);
     let list:WorkbenchServersView, found:WorkbenchScan|undefined, sequence=0;
     const current=()=>valid(captured) && revision===paneRevision;
+    const projects=repositoryFilter(toolbar,tree,t,()=>render());
     const render=()=>{
       if(!found || !current())return;
       const focused=tree.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).title : undefined;
       const top=tree.scrollTop;
       tree.replaceChildren();
       const query=filter.value.trim().toLocaleLowerCase();
-      const results=found.entries.filter(entry=>!query || entry.path.toLocaleLowerCase().includes(query));
+      const results=projects.rows(found.entries,entry=>entry.path,query);
       const home = serverMode() && !currentConversationId && options.homeRepository;
       const selectedPath = home ? home(select.value) : undefined;
-      for(const entry of results){
+      for(const {entry,parent} of results){
         const active=selectedProject && entry.path===(select.value===fileServer?.id ? serverRoot : projectPath()) && list.servers.find(s=>s.id===select.value)?.targetId===project?.targetId;
         const open=button(entry.name,()=>{
           if(!current())return;
@@ -1282,7 +1284,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
         const relative = relativePath(entry.path,found.rootPath);
         const detail = active ? (serverMode() ? t('Cartella in uso','Current folder') : t('Repository del progetto','Project repository'))
           : relative && relative !== entry.name ? relative : entry.path;
-        tree.append(repositoryRow(open,detail));
+        parent.append(repositoryRow(open,detail));
         if(focused===entry.path) open.focus({preventScroll:true});
       }
       tree.scrollTop=top;
@@ -1294,7 +1296,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
     async function load(force=false){
       if (!current()) return;
       const id=select.value, request=++sequence, host=list?.servers.find(s=>s.id===id);
-      found=undefined;tree.replaceChildren();
+      found=undefined;projects.reset();tree.replaceChildren();
       refresh.disabled=true;
       if(!host)return;
       info(tree,t('Cerco i repository sul server…','Finding repositories on the server…'));
@@ -1304,7 +1306,7 @@ export function mountWorkbench(root: HTMLElement, api: ClientApi, options: Workb
           found=result;
           render();
         },force);
-      }catch(reason){if(current() && request===sequence){tree.replaceChildren();error(tree,reason);}}
+      }catch(reason){if(current() && request===sequence){found=undefined;projects.reset();tree.replaceChildren();error(tree,reason);}}
       finally{if(current() && request===sequence)refresh.disabled=false;}
     }
     try{

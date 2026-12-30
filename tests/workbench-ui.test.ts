@@ -968,3 +968,51 @@ test('Explorer refresh and reopening a tab revalidate only the active preview',a
   version++; f.button('README.md',tabs).click();await tick();
   assert.match(preview.textContent!,/revision3/);
 });
+
+test('Git groups only visible sibling modules, preserves search and drops the project filter on refresh', async t=>{
+  const selected='/workspaces/team';
+  const base='Orchid/development/Orchid_';
+  const folders=['A/Orchid_app',base+'inference/engines/engine',base+'app-old',
+    base+'operations',base+'inference',base+'app',base+'app/archive/v1',
+    'Orchid/releases/deliveries/sample','Other/archive/sample','unrelated'];
+  let fresh=false;
+  const f=setup(t,(_,pathname)=>{
+    if(pathname==='/api/workbench/servers') return servers;
+    const url=new URL(pathname,'http://example.test');
+    if(url.pathname.endsWith('/repositories')) {
+      const first=!fresh && !url.searchParams.has('cursor');
+      const items=fresh ? ['single_app'] : first ? folders.slice(0,4) : folders.slice(4);
+      return {rootPath:selected,entries:items.map(item=>({name:item.split('/').at(-1),path:selected+'/'+item,kind:'directory'})),
+        truncated:false,nextCursor:first?'git_'+'a'.repeat(32):undefined};
+    }
+    return listing;
+  },true);
+  f.state.workbenchFeatures!.serverConversations=true;
+  f.view.update(f.state,undefined,'control',undefined,{...servers.servers[0]!,defaultPath:selected,kind:'ssh',state:'verified',source:'manual'});
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="git"]')!.click();
+  await tick();
+  const picker=f.root.querySelector<HTMLSelectElement>('.wb-repository-project')!;
+  const tree=f.root.querySelector('.wb-repositories')!;
+  const names=()=>[...tree.querySelectorAll('button')].map(button=>button.textContent?.trim());
+  assert.deepEqual([...picker.options].map(opt=>opt.textContent),['Tutti i repository','Orchid']);
+  assert.equal(names().length,folders.length);
+  const oldCount=f.calls.length;
+  picker.selectedIndex=1;picker.dispatchEvent(new f.dom.window.Event('change'));
+  assert.deepEqual([...tree.querySelectorAll('h4')].map(title=>title.textContent),['Prodotto · 1','Inferenza · 2','Operazioni · 1']);
+  assert.deepEqual(names(),['Orchid_app','Orchid_inference','engine','Orchid_operations','v1','sample']);
+  assert.equal(tree.querySelector('details')?.open,false);
+  const input=f.root.querySelector<HTMLInputElement>('.wb-repository-toolbar input')!;
+  input.value='sample';input.dispatchEvent(new f.dom.window.Event('input'));
+  assert.deepEqual(names(),['sample']);
+  assert.equal(tree.querySelector('details')?.open,true);
+  input.value='';input.dispatchEvent(new f.dom.window.Event('input'));
+  picker.value='';picker.dispatchEvent(new f.dom.window.Event('change'));
+  assert.equal(names().length,folders.length);
+  assert.equal(f.calls.length,oldCount);
+  fresh=true;
+  f.root.querySelector<HTMLButtonElement>('.wb-repository-toolbar button[aria-label="Aggiorna repository"]')!.click();
+  await tick();
+  assert.equal(f.root.querySelector('.wb-repository-project'),null);
+  assert.deepEqual(names(),['single_app']);
+  assert.ok(f.calls.every(call=>call.method==='GET'));
+});

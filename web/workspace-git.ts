@@ -262,13 +262,16 @@ export function workspaceGitPanel(doc: Document, api: ClientApi, options: Option
                 await load();feedback.textContent=t('Remoto osservato','Remote observed')+' · '+(observation.remoteHead.slice(0,12)||t('ramo assente','branch missing'));
             });
             tools.append(check,button(t('Fetch · aggiorna riferimenti','Fetch · update references'),()=>run('fetch')));
-            if(observation?.profileId===selected.id && observation.head===c.head && observation.repository===c.repository) {
+            if(observation?.profileId===selected.id && observation.head===c.head && observation.branch===c.branch && observation.repository===c.repository) {
                 const remoteHead=observation.remoteHead;
                 const pull=button(t('Ricevi · fast-forward','Pull · fast-forward'),()=>run('pull'));
                 const push=button(t('Pubblica commit…','Push commit…'),()=>{
                     const box=el('div',undefined,'git-confirm');
                     const confirm=button(t('Conferma push','Confirm push'),()=>run('push',{expectedRemoteHead:remoteHead,confirm:true}));
                     const cancel=button(t('Annulla','Cancel'),()=>{box.replaceWith(push);push.focus();});
+                    const directory=home?.directory ?? (chat ? options.chatPath :
+                        options.execution?.projectId===project?.id ? options.execution?.directory : undefined);
+                    if (directory) box.append(el('div',directory,'git-path'));
                     box.append(message(selected.label+' · '+c.repository+' · '+c.branch+' · '+(remoteHead.slice(0,12)||t('Nuovo ramo remoto','New remote branch'))+' → '+c.head?.slice(0,12)),cancel,confirm);
                     push.replaceWith(box);
                     cancel.focus();

@@ -4,6 +4,7 @@ import type { ClientApi, DesktopTerminalTarget } from './api.ts';
 import type { Language } from './language.ts';
 import { createIcon } from './ui/icons.ts';
 import { repositoryRow } from './ui/repository-row.ts';
+import { repositoryFilter } from './ui/repository-filter.ts';
 import { prepareSelectLabel } from './ui/select.ts';
 import { workspaceHeading } from './ui/workspace-heading.ts';
 
@@ -82,14 +83,14 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
     const label = (repo: DesktopRepository) => repo.relativePath === '.' ? repo.name : repo.relativePath;
     const changes = (count: number) => count === 0 ? t('Nessuna modifica','No changes') :
         count === 1 ? t('1 file modificato','1 file changed') : t(count+' file modificati',count+' files changed');
+    const projects=repositoryFilter(toolbar,tree,t,list);
     function list() {
         if (!result) return;
         const focused=tree.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).dataset.repositoryId : undefined;
         const top=tree.scrollTop;
         tree.replaceChildren();
         const query = filter.value.trim().toLocaleLowerCase();
-        for (const repo of result.entries) {
-            if (!label(repo).toLocaleLowerCase().includes(query)) continue;
+        for (const {entry:repo,parent} of projects.rows(result.entries,label,query,result.rootPath.split(/[\\/]/u).filter(Boolean).at(-1))) {
             const button = el('button','wb-button');
             button.type = 'button';
             button.append(createIcon(doc,'git'),el('span','',label(repo)));
@@ -102,7 +103,7 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
                 showDetails();
             });
             const summary = [repo.branch ?? repo.commit?.slice(0,12),repo.changedFiles === undefined ? undefined : changes(repo.changedFiles)].filter(Boolean).join(' · ');
-            tree.append(repositoryRow(button,summary || t('Stato Git non disponibile','Git status unavailable')));
+            parent.append(repositoryRow(button,summary || t('Stato Git non disponibile','Git status unavailable')));
             if(focused===repo.id) button.focus({preventScroll:true});
         }
         tree.scrollTop=top;
@@ -138,7 +139,11 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
             line.append(el('dt','',title),el('dd','',value));
             facts.append(line);
         }
-        if (repo.branch || repo.commit) metric(t('Ramo','Branch'),repo.branch ?? t('HEAD scollegato','Detached HEAD'));
+        const root=result.rootPath;
+        const separator=!root.startsWith('/') && root.includes('\\') ? '\\' : '/';
+        const directory=repo.relativePath==='.' ? root : root.replace(/[\\/]$/u,'')+separator+repo.relativePath.split('/').join(separator);
+        metric(t('Cartella','Folder'),directory);
+        metric(t('Ramo','Branch'),repo.branch ?? (repo.commit ? t('HEAD scollegato','Detached HEAD') : t('Non disponibile','Unavailable')));
         if (repo.commit) metric(t('Commit locale','Local commit'),repo.commit.slice(0,12));
         if (repo.changedFiles !== undefined) metric(t('File locali','Local files'),changes(repo.changedFiles));
         if (repo.ahead !== undefined && repo.behind !== undefined)
@@ -177,6 +182,7 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
         refresh.disabled = reload.disabled = true;
         feedback.textContent = '';
         result = undefined;
+        projects.reset();
         const loading = t('Cerco i repository su Questo PC…','Finding repositories on this computer…');
         tree.replaceChildren(el('p','wb-help',loading));
         details.replaceChildren(note(loading));
@@ -199,6 +205,7 @@ export function desktopGitView(doc: Document, api: ClientApi, target: DesktopTer
             if (!active) return;
             const message = error instanceof Error ? error.message : unavailable;
             result=undefined;
+            projects.reset();
             tree.replaceChildren(el('p','wb-error',message));
             details.replaceChildren(note(message));
         } finally {refresh.disabled = reload.disabled = false;}

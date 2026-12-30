@@ -854,3 +854,30 @@ test('Windows Git shows repositories in the active desktop chat without requirin
   assert.equal(card.querySelector('select')?.value,'b');
   assert.equal(api.calls.some(c=>c.path.endsWith('/git/state') || c.path.includes('/repositories')),false);
 });
+
+test('desktop Git distinguishes identical project names and keeps the selected path bound to the native authorization',async t=>{
+  const api=new WindowsChatApi();
+  Object.assign(api.state.workbenchFeatures!,{workspaceGit:true,serverConversations:true});
+  const opens:unknown[]=[];
+  const target={userId:'u1',path:api.folder.path,conversationId:'c1'};
+  const paths=['work/Maple_inference','work/Maple_app','old/Maple_app','old/Maple_operations','independent'];
+  Object.assign(api,{
+    desktopRepositories:async()=>({rootPath:api.folder.path,gitAvailable:true,truncated:false,
+      entries:paths.map((relativePath,i)=>({id:String(i),name:relativePath.split('/').at(-1),relativePath,
+        action:'openFolder',branch:i===1?'review-only':undefined}))}),
+    openDesktopRepository:async (...args:unknown[])=>{opens.push(args);}
+  });
+  const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  f.click('[data-activity="git"]');await f.flush();
+  const filter=f.root.querySelector<HTMLSelectElement>('.wb-repository-project')!;
+  assert.deepEqual([...filter.options].slice(1).map(o=>o.textContent),['Maple · work/','Maple · old/']);
+  filter.selectedIndex=1;filter.dispatchEvent(new f.dom.window.Event('change'));
+  assert.equal(f.root.querySelectorAll('.wb-repository button').length,2);
+  assert.deepEqual(opens,[]);
+  f.click('.wb-repository button');
+  const card=f.root.querySelector('.desktop-git-details')!;
+  assert.ok(card.textContent!.includes(api.folder.path+'\\work\\Maple_app'));
+  assert.match(card.textContent!,/review-only/);
+  f.click('.desktop-git-details > button');await f.flush();
+  assert.deepEqual(opens,[[target,'1','openFolder','work/Maple_app']]);
+});

@@ -106,12 +106,20 @@ test('server chat Git profile selection and remote inspection carry the displaye
         const push=[...panel.querySelectorAll('button')].find(button=>button.textContent==='Push commit…')!;
         push.click();await tick();
         const cancel=panel.querySelector<HTMLButtonElement>('.git-confirm button')!;
+        assert.equal(panel.querySelector('.git-confirm .git-path')?.textContent,remoteExecution.directory);
+        assert.match(panel.querySelector('.git-confirm')!.textContent!,/demo\.git · main/);
         assert.equal(cancel.textContent,'Cancel');
         assert.equal(dom.window.document.activeElement,cancel);
         cancel.click();await tick();
         assert.equal(dom.window.document.activeElement,push);
         assert.equal(panel.querySelector('.git-confirm'),null);
         assert.equal(calls.filter(call=>call.path.endsWith('/sync')).length,1);
+        const inspect=[...panel.querySelectorAll('button')].find(button=>button.textContent==='Check remote')!;
+        inspect.click();
+        // A checkout can move to another branch at the same commit during inspection.
+        state.checkout.branch='other';
+        await tick();
+        assert.doesNotMatch(panel.textContent!,/Push commit|Pull · fast-forward/);
         changed=true;
         [...panel.querySelectorAll('button')].find(button=>button.textContent==='Refresh status')!.click();await tick();
         assert.match(panel.textContent!,/Chat folder changed/);
