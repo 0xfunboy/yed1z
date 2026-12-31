@@ -78,7 +78,7 @@ try {
   assert.match(dashboardHtml, /DUAL_STRIX_HALO_WORKSTATION_HUD/);
   assert.match(dashboardHtml, /href="\/control"/);
   assert.match(dashboardHtml, /src="\/static\/app\.js/);
-  assert.match(dashboard.headers.get('content-security-policy') ?? '', /script-src 'self' 'unsafe-inline'/);
+  assert.match(dashboard.headers.get('content-security-policy') ?? '', /script-src 'self';/);
   for (const alias of ['/index.html', '/cockpit/classic']) {
     const response = await fetch(url + alias);
     assert.equal(response.status, 200);

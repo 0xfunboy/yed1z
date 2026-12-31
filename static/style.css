@@ -30,8 +30,8 @@
   --led-amber: #ffb000;
   --led-red: #ff3366;
 
-  --font-mono: 'JetBrains Mono', 'Share Tech Mono', monospace;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --font-sans: system-ui, -apple-system, sans-serif;
   
   --panel-bevel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 16px rgba(0, 0, 0, 0.6);
 }

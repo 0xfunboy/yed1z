@@ -1193,6 +1193,23 @@ test('Engine Room bearer verification preserves the Control Room identity and pr
   assert.ok(!open.data.conversations.some((chat:Conversation)=>chat.id===privateChat.id));
   assert.equal((await f.api('/api/conversations/'+privateChat.id,{token:null,headers:{Cookie:cookie}})).status,404);
 });
+test('the public monitor only loads local assets and rejects inline scripts', async t => {
+  const f = await fixture(t);
+  const classic = path.join(f.root, 'classic');
+  await mkdir(classic);
+  const html = await readFile(new URL('../static/index.html', import.meta.url), 'utf8');
+  await writeFile(path.join(classic, 'index.html'), html);
+  for (const route of ['/', '/index.html', '/cockpit/classic']) {
+    const response = await fetch(f.url + route);
+    assert.equal(response.status, 200);
+    const policy = response.headers.get('content-security-policy') ?? '';
+    assert.match(policy, /(?:^|; )script-src 'self';/);
+    assert.match(policy, /(?:^|; )font-src 'self' data:;/);
+    assert.doesNotMatch(policy, /https?:/);
+    assert.equal(await response.text(), html);
+  }
+  assert.doesNotMatch(html, /\son[a-z]+\s*=|<(?:link|script|img)\b[^>]*\b(?:href|src)=["'](?:https?:)?\/\//i);
+});
 test('HTTP object ownership, operator roles and static allowlist stay enforced',async t=>{
   const f=await fixture(t),conversation=f.conversation(),artifact=f.app.knowledge.addArtifact(f.alice.user,f.project.id,'private.md','Alice only');
   assert.equal((await f.api(`/api/conversations/${conversation.id}`,{token:f.bob.token})).status,404);assert.equal((await f.api(`/api/artifacts/${artifact.id}`,{token:f.bob.token})).status,404);assert.equal((await f.api('/api/users',{token:f.bob.token})).status,403);

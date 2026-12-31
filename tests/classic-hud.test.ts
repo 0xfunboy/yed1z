@@ -39,7 +39,9 @@ test('classic HUD plots recorded API and harness samples on opening, retains dat
   await new Promise(resolve=>setImmediate(resolve));
   const el = (id:string)=>w.document.getElementById(id)!;
   const value=(id:string)=>el(id).textContent!;
-  w.eval('applyAppearance(); openAdminModal(); toggleKeyVisibility()');
+  w.eval('applyAppearance()');
+  el('btn-admin-auth-toggle').click();
+  el('btn-toggle-key-eye').click();
   assert.equal((el('admin-key-input') as HTMLInputElement).type,'text');
   assert.equal(el('btn-toggle-key-eye').getAttribute('aria-label'),'Nascondi chiave');
   w.eval("closeAdminModal(); openAdminModal(); applyLanguage('en')");

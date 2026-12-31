@@ -467,7 +467,7 @@ function renderTokensChart(daily) {
   const dates = Object.keys(daily).sort();
   if (dates.length === 0) {
     ctx.fillStyle = currentTheme === 'dark' ? '#64748b' : '#94a3b8';
-    ctx.font = '11px "JetBrains Mono", monospace';
+    ctx.font = '11px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(currentLang === 'it' ? 'Nessun consumo di token registrato' : 'No token usage recorded', width / 2, height / 2);
     return;
@@ -488,7 +488,7 @@ function renderTokensChart(daily) {
 
   // Grid Lines
   ctx.lineWidth = 1;
-  ctx.font = '9px "JetBrains Mono", monospace';
+  ctx.font = '9px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'right';
   ctx.fillStyle = textColor;
 
@@ -521,7 +521,7 @@ function renderTokensChart(daily) {
 
     // Date Label
     ctx.fillStyle = textColor;
-    ctx.font = '9px "JetBrains Mono", monospace';
+    ctx.font = '9px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
     const shortDate = dateStr.slice(5);
     if (i % Math.max(1, Math.ceil(44 / slotW)) === 0) ctx.fillText(shortDate, x + barW / 2, height - paddingBottom + 14);
@@ -948,6 +948,16 @@ document.addEventListener('DOMContentLoaded', () => {
   initInspectorSwitcher();
   ClassicHud.readings({},currentLang,false,drawAnalogDial,renderLedBar);
   verifySavedAdminToken();
+
+  document.getElementById('btn-admin-auth-toggle').addEventListener('click', handleAuthToggleClick);
+  document.getElementById('btn-toggle-key-eye').addEventListener('click', toggleKeyVisibility);
+  document.querySelectorAll('.admin-modal-backdrop, .modal-close-btn, .modal-btn-cancel').forEach(button => {
+    button.addEventListener('click', closeAdminModal);
+  });
+  document.getElementById('admin-auth-form').addEventListener('submit', event => {
+    event.preventDefault();
+    void submitAdminAuth();
+  });
 
   // Escape key closes admin modal
   window.addEventListener('keydown', (e) => {
