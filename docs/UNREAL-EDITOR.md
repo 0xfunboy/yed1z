@@ -1,20 +1,28 @@
-# Harbor editor workflow for Unreal Engine 5.8
+# Import the Harbor scene and direct its camera
 
-The Studio Unreal export contains the Yed1zHarbor project and a C++ editor plugin in `Plugins/Yed1zStudio`. The plugin uses Epic's built-in Interchange, Interchange Assets and Movie Render Queue plugins. It registers two Tools menu entries and the `Yed1zImport` commandlet. It has no network client, listener, script interpreter or general-purpose file picker. A generated ZIP is source code. Native acceptance remains pending until a licensed workstation builds and tests that exact revision.
+Start with the verified Studio export and finish with an editable map, a playable keeper and a three-second camera sequence. This workflow targets Unreal Engine 5.8 on a licensed workstation.
+
+[Import](#import-a-clean-revision) · [Check the assets](#inputs-and-proof) · [Review the camera](#review-and-render) · [Develop the art](#optional-artist-workflows)
+
+The project-local C++ plugin lives under `Plugins/Yed1zStudio`. It uses Epic's Interchange, Interchange Assets and Movie Render Queue plugins. Its entry points are two Tools menu commands and the `Yed1zImport` commandlet. It has no network client, listener, script interpreter or general file picker.
 
 ## Import a clean revision
 
-1. Use [the offline build guide](UNREAL-BUILD.md) to verify the authenticated ZIP digest, regenerate and extract the source in a fresh private directory and build `Yed1zHarborEditor` for Development. Use an account with no unrelated projects or credentials mounted. Never open an unverified native project. Use one process per working copy.
-2. Prefer the operator's import step. On an isolated workstation with the verified project already built, the equivalent Linux editor invocation is shown below. Supply absolute paths for the two environment variables. Save the process log and require exit status zero.
-3. For an interactive import instead, open the fresh compiled project with `/Engine/Maps/Entry` as the startup level. Save work, stop Play, open **Tools → YED1Z Studio → Import Harbor** and confirm. The editor creates a new level. The configured Harbor startup map exists only after a successful import.
-4. Require `Saved/Yed1z/Import.json` and verify the corresponding packages. Open `/Game/Yed1z/Maps/Harbor`, start Play In Editor, test movement and interactions, then stop Play. Open **Tools → YED1Z Studio → Open Harbor Sequence** to edit the camera. The level contains a Player Start and a camera. The game mode assembles the dock, props, keeper and lighting on play. A static editor viewport alone does not demonstrate the playable scene.
+Use the [build guide](UNREAL-BUILD.md) to verify the authenticated archive digest, regenerate and extract the source in a fresh private directory and build `Yed1zHarborEditor` for Development. Use an account with no unrelated projects or credentials mounted. Run only one process per working copy. A generated ZIP contains native source that needs review.
+
+**Choose one import path.** Prefer the build tool’s import step for repeatable evidence.
+
+- **Interactive.** Open a fresh compiled project with `/Engine/Maps/Entry` as the startup level. Save work, stop Play, choose **Tools → YED1Z Studio → Import Harbor** and confirm. The editor creates a new level. The configured Harbor startup map exists only after a successful import.
+- **Command line.** On an isolated Linux workstation with the verified project already compiled, supply absolute paths for both variables below. Keep the process log and require a zero exit.
 
 ```sh
 "$UE_ROOT/Engine/Binaries/Linux/UnrealEditor" "$PROJECT/Yed1zHarbor.uproject" \
   -run=Yed1zImport -unattended -nop4 -nosplash -NoSound -nullrhi -stdout
 ```
 
-Both entry points call the same fixed importer. It rejects busy Interchange, nonempty `Content/Yed1z`, conflicting packages and previous receipts including `.partial`. Preserve the log and working copy after failure. The importer may already have saved some packages. Resolve the cause and start a fresh copy. Do not retry over an artist's edits. Inspect `LogYed1zImport` and the underlying Interchange or shader diagnostics before any further qualification.
+**If import succeeds**, require `Saved/Yed1z/Import.json` and verify the corresponding packages. Open `/Game/Yed1z/Maps/Harbor` and start Play In Editor. The stored level includes a Player Start and camera. The game mode creates the dock, props, keeper and lighting on play. Follow the [gameplay checks](UNREAL-GAME.md#controls), then stop Play and choose **Tools → YED1Z Studio → Open Harbor Sequence**.
+
+**If import stops**, inspect `LogYed1zImport` and the Interchange or shader diagnostics. Both paths use the same fixed importer. It rejects busy Interchange, nonempty `Content/Yed1z`, conflicting packages and previous receipts including `.partial`. Preserve logs and the working copy. Packages may already exist. Resolve the cause and start a fresh copy to protect artist edits.
 
 ## Inputs and proof
 
@@ -35,9 +43,19 @@ The UTF-8 receipt contains `version` 1, `success`, `engine`, `map`, `sequence`, 
 
 ## Review and render
 
-The bound level camera moves from (−810, −740, 545) to (−708, −656, 498) cm toward (−100, 100, 75), with a 53° field of view. The transform keys sit at frames 0 and 89. The exclusive upper bound is frame 90. The sequence uses 24,000 ticks per second. Duplicate the sequence and preset before editorial changes. Preserve the original bindings for the verification pass.
+Duplicate the sequence and preset before editing. Keep the original bindings for verification.
 
-Use the operator's `--render` route with a Vulkan-capable GPU. For manual review, add the Harbor sequence and map to Movie Render Queue, select the Output preset and render locally into an empty `Saved/Yed1z/Frames` directory. Expect `Harbor_0000.png` through `Harbor_0089.png` and no sound. Inspect the first, middle and last frames, motion continuity, framing, missing textures, shader artifacts and lighting. Keep render evidence separate from headless playtest evidence. A null renderer cannot validate image quality.
+| Camera setting | Authored value |
+| --- | --- |
+| First key, frame 0 | (−810, −740, 545) cm |
+| Last key, frame 89 | (−708, −656, 498) cm |
+| Look target | (−100, 100, 75) cm |
+| Field of view | 53° |
+| Timing | 24,000 ticks per second. Frame 90 is the exclusive end. |
+
+For a verified Linux render, use `--render` with a Vulkan-capable GPU. For manual review add the Harbor sequence and map to Movie Render Queue, select the Output preset and render into an empty `Saved/Yed1z/Frames` directory. Expect `Harbor_0000.png` through `Harbor_0089.png` and no sound.
+
+Inspect the first, middle and last frames, then watch the entire move for framing, missing textures, shader artifacts, lighting and motion continuity. Keep this evidence separate from headless playtest results. A null renderer cannot validate image quality.
 
 ## Optional artist workflows
 

@@ -1,18 +1,22 @@
-# Studio operator and integration manual
+# YED1Z Studio • From a brief to a reviewed delivery
 
-**RC19 · source candidate · 30 December 2026**
+Build a playable scene, finish a film shot or prepare a model for an artist. Studio records each stage against a conversation and lets you approve the assets that go into the next stage. A finished job includes files and a receipt with their sizes and hashes.
 
-This guide describes a self-hosted installation. See the [3D guide](STUDIO-3D.md), [shots guide](STUDIO-SHOTS.md) and [Unreal build guide](UNREAL-BUILD.md). Generate private verification receipts for your own build.
+[Choose a recipe](#recipes-and-operating-assumptions) · [Integrate a client](#api-for-authorized-clients) · [Recover work](#state-quotas-and-recovery) · [Configure a server](#private-settings-and-upgrade-from-rc18)
 
 ## Start a production
 
-1. Open a private chat on the intended server in the browser or VS Code. Verify the signed-in identity, project and active conversation. When exporting into a workspace, verify the workspace mapping as well. Choose the current text model as usual. Studio uses the media permissions of the same identity.
-2. Enter `/studio` in the composer. The command opens the production controls. The list depends on the operators the server can offer. Start with **Game** to test a complete CPU production or **Shot** to check a master. Describe the intended result. The brief is recorded with each job. Procedural stages have explicit geometry and camera controls. A different description alone cannot redesign their example scene.
-3. Choose a prior private result in the current chat, or use local files on an eligible single stage. Confirm usage rights. The combined local file limit is 5 MiB before base64 encoding. The HTTP envelope is capped separately. For a larger source, use an approved single-stage operator import or reference an existing result. Never put a disk path, credential or remote URL in a plan.
-4. Set a seed to repeat an experiment and enable intermediate review. Check the actual result, open the larger preview and inspect the receipt. Each approval applies to the displayed version. Confirm the next stage only when the current asset is suitable. A failure leaves earlier outputs available. Inspect the error, then retry only the failed stage or create a new branch.
-5. Keep important versions in the library. Export the files and manifest before clearing chat history or deleting the project. Verify every hash after copying. Workspace writes use the existing authorized export route. Creating a Studio plan grants no additional write privileges. A file with the same name must be handled through the existing conflict and approval path.
+Try **Game** first. With CPU finishing enabled, it produces a self-contained [browser game and Godot project](STUDIO-3D.md) using the supplied sample assets. No model download or graphics device is required for this exercise.
+
+1. **Check the context.** Open a private conversation on the intended server in the browser or VS Code. Confirm the account, project and chat. Check the mapped workspace if you intend to export there. Your text model and your media permissions are separate choices.
+2. **Open the controls.** Type `/studio` in the composer. Select **Game**, enter a short brief and leave intermediate review on. The server offers only eligible tools. Check the selected model ID and record the seed. The brief labels the job. The sample geometry and camera follow authored controls. For a new design, provide an asset or start with **Concept**.
+3. **Review the prop.** Enlarge the preview and check scale, material and silhouette. Approve this version only if you would use it in the final game. If an input is wrong, start another plan from the last acceptable result.
+4. **Review the actor.** Play the clips and check hand contact and clearance. Approve the actor to start assembly. If assembly fails, the earlier outputs remain available. Inspect the error and retry just the failed stage once its outcome is known.
+5. **Keep the result.** Open the completed job, compare the receipt with the download and retain the version in the library. Export the manifest and files before clearing history or deleting the project. Verify every hash after copying. Workspace writes still require permission, including conflict resolution when a file exists.
 
 ### Recipes and operating assumptions
+
+Use a prior result from the same chat or upload files on a supported single stage. Confirm usage rights first. The combined local input limit is **5 MiB before base64 encoding**. The HTTP envelope has a separate cap. For larger sources, reference an existing result or use an approved single-stage import. Plans cannot supply disk paths, credentials or URLs.
 
 | Choice | Sequence | Source and deliverable |
 | --- | --- | --- |
@@ -32,13 +36,19 @@ This guide describes a self-hosted installation. See the [3D guide](STUDIO-3D.md
 | Edit | Local image editing | Start from an approved image and preserve its original |
 | Material | Local texture generation | Inspect repetition and use the accepted tile in the next asset stage |
 
-The first eligible authorized model is selected for each recipe. Inspect the identifier before approval. Absence of a compatible model prevents submission. CPU stages run serially in a separate scheduling group. They use no GPU, external provider or network. A background EVO stage can proceed with the expected Gufo profile already available and pressure checks clear. If this requires a model change, the coordinator defers the stage. A retry is explicit. Interactive legacy generation retains its existing foreground activation rules.
+### Choose the right execution path
 
-For an artist-directed game, first build and keep an asset and a character separately. Supply them as the primary and character inputs to the game stage. The game regenerates the rig from the actor geometry. Supply the original motion again through the operator CLI when a custom take must be present in the game. The built-in play sequence uses the four authored clips. Inspect additional takes in the editor.
+| Stage | What to expect |
+| --- | --- |
+| CPU finishing | Jobs run one at a time in a separate scheduling group, without network, GPU or provider calls. Use [3D](STUDIO-3D.md), [shots and VFX](STUDIO-SHOTS.md) or [Unreal](UNREAL-PLAN.md). |
+| Remote generation | Studio selects the first eligible authorized model. Submission requires a compatible model. A background stage on a shared engine needs the expected Gufo profile and spare capacity. If switching profiles would be necessary, Studio defers the stage. Retry explicitly. Foreground generation retains its existing activation rules. |
+| Artist-directed game | Prepare and retain a prop and actor separately. Pass the prop as primary input and the actor as `character`. The scene rebuilds the rig from the actor geometry. Pass the original [motion master](STUDIO-MOTION.md) again through the CLI for a custom take. The play sequence uses the four authored clips. Inspect additional takes in the editor. |
 
 ## API for authorized clients
 
-Use the existing authenticated gateway client. All identifiers must come from the current authorized session. The examples below are request bodies. Replace only the chat identifier and use a new random request identifier for a new production. Retries after a lost response must send the identical request body and identifier.
+Use the authenticated gateway client and identifiers from its current session. Replace `CURRENT_CHAT` and generate a fresh random `requestId` for each new production. If a response is lost, resend the **identical body and request ID**. Reusing the ID with a different body fails. Removing a plan leaves its identifier reserved while receipts survive.
+
+### Schedule a game with two reviews
 
 `POST /api/studio/plans` accepts an ordered list of one to eight stages. The following example pauses twice. The named inputs resolve to output index zero by default.
 
@@ -54,7 +64,9 @@ Use the existing authenticated gateway client. All identifiers must come from th
 }
 ```
 
-A separate camera production uses a layered master.
+### Request a four-second layered shot
+
+The camera moves toward the gauge over 96 frames. The leaf crosses the foreground. See [shot delivery](STUDIO-SHOTS.md#reopen-the-master) for the channels and how to reconstruct a frame.
 
 ```json
 {
@@ -66,7 +78,13 @@ A separate camera production uses a layered master.
 }
 ```
 
-A prior result can replace a stage reference with `{"jobId":"APPROVED_JOB","index":0}`. Choose the actual receipt index and MIME type. For two film cuts use `cuts` with two references, each with `startFrame` and `frames`, and match their sum to `params.frames`. Assign `shot.vfx` to `studio-vfx`. A depth guide or matte belongs in `auxiliary`. Automatic guides use `params.depth` or `params.mask` set to `"auto"`. Supply a plate for depth and an overlay for segmentation. Choose either a guide file or the corresponding automatic option.
+### Connect earlier work
+
+- **Reuse an asset.** Replace a stage reference with `{"jobId":"APPROVED_JOB","index":0}`. Select the correct file index and MIME type from the receipt.
+- **Join footage.** Put two references in `cuts`. Specify `startFrame` and `frames` on each cut. Set `params.frames` to their sum.
+- **Composite effects.** Use `shot.vfx` with `studio-vfx`. Put a guide in `auxiliary` or select `"auto"` for `params.depth` or `params.mask`. Depth needs a plate. Segmentation needs an overlay. Choose only one source for each guide.
+
+### Read and update jobs
 
 | Route | Contract |
 | --- | --- |
@@ -82,20 +100,32 @@ A prior result can replace a stage reference with `{"jobId":"APPROVED_JOB","inde
 | `POST /api/media/{jobId}/retain` | Set `{"retain":true}` to keep a completed job, or false to make it temporary |
 | `DELETE /api/media/{jobId}` | Remove an eligible temporary job. Other plans may still need it. Preserve all required source jobs |
 
-For a local motion upload the `POST /api/media` body uses `type:"character.animate"`, `modelId:"studio-character"`, a prompt, the conversation ID, `background:true` and `auxiliary.motion` containing `name` and `base64`. Encode the file as plain base64 without a data URL prefix. Omit the primary input for the original keeper. Optional primary inputs use the `inputs` array. A local upload is an individual job. Plan idempotency does not cover an arbitrary new single-job POST. Read the job list after a lost response.
+### Upload one motion take
+
+Use `POST /api/media` with the current conversation ID, a prompt, `type:"character.animate"`, `modelId:"studio-character"` and `background:true`. In `auxiliary.motion` supply `name` and plain `base64` without a data URL prefix. Omit the primary input to animate the sample keeper. For another character put the primary input in `inputs`. A direct upload is a single job. If its response is lost, inspect the job list before resubmitting. Only plans have the request ID contract above.
 
 ## State, quotas and recovery
 
-- A plan is bound to the owner, project, conversation and history revision. A model change, removed input, lost role, changed project or invalid digest stops the dependent step. A reviewed asset does not approve any later revision. Create a new request using accepted inputs to branch at the first changed stage.
-- A user can have four running plans and 128 listed plans. Approval and retry consume the same running capacity as creation. Each stage allows eight attempts. The coordinator persists the attempt identifier before dispatch. Interrupted production work is reconciled from its own receipt. Ambiguous execution needs investigation. Do not retry an uncertain external action by creating a second plan.
-- A successful stage can be reused by its verified job reference. A submitted request identifier with a changed body is rejected. Removing the plan does not release its identifier while receipts survive.
-- Reserve up to 64 MiB of output per pending job in addition to inputs. The temporary budget is 1 GiB per owner. The retained library holds up to 128 files and 512 MiB per owner. The aggregate admission budget is 4,608 MiB. Keep another 1 GiB available for scratch work. Materialized inputs and concurrent pending outputs count in admission.
-- Temporary results are eligible for cleanup after eight days. Retention protects against routine expiry. Owner deletion, history replacement and project deletion can invalidate retained assets. Project deletion refuses active or uncertain media. Committed removals use a durable cleanup list. A retained result must first become temporary before a job-level delete.
-- A successful database refresh alone cannot recover new file bytes. Require a verified capture of the media stream and its matching receipts before claiming durable recovery. For a restore drill, use a disposable namespace without provider credentials. Check SQLite integrity, job ownership, byte count and hash for every retained output. Exercise retrieval through the restored owner, deny a second identity and confirm no automatic replay or imported browser sign-in. Keep the prior verified point on mismatch.
+A plan belongs to one owner, project, conversation and history revision. A model change, missing input, lost role, changed project or invalid digest stops the dependent stage. To branch, submit a new plan from the first changed stage using accepted job references. Approvals apply only to the reviewed revision.
+
+| Limit | Budget |
+| --- | --- |
+| Per user | Four running plans, 128 listed plans. Approval and retry consume running capacity. |
+| Per plan | One to eight stages. Each stage allows eight attempts. |
+| Pending job | Reserve up to 64 MiB for output in addition to materialized inputs. |
+| Temporary results | 1 GiB per owner. Eligible for cleanup after eight days. |
+| Retained library | 128 files and 512 MiB per owner. |
+| Total admission | 4,608 MiB including concurrent pending outputs and materialized inputs. Keep a further 1 GiB free for scratch files. |
+
+**After an interruption**, inspect the receipt for the attempt recorded before dispatch. The coordinator reconciles interrupted work against that receipt. If execution is uncertain, investigate the original worker before issuing another command. Creating a second plan could repeat an external action.
+
+**Before deletion**, export valuable assets. Retention protects against routine expiry. Owner deletion, history replacement and project deletion can invalidate retained assets. First make a retained job temporary to delete it individually. Active or uncertain media blocks project deletion. Committed removals use a durable cleanup list.
+
+**For a restore drill**, capture the media bytes and matching receipts together. A database refresh alone cannot recover new files. Restore to a disposable namespace without provider credentials. Check SQLite integrity, ownership, length and digest of every retained output. Retrieve a file as the owner and verify denial for a second identity. Confirm there was no automatic replay or imported browser sign-in. Keep the prior verified point on any mismatch.
 
 ## Private settings and upgrade from RC18
 
-Apply each setting to the process in the first column. Use the existing protected service configuration and verify the host keys independently before changing releases. Keep account identifiers, aliases, hostnames, addresses, credentials and installation paths outside Git and user-generated plans. The example topology now contains only node roles, labels and link types. A private gateway configuration can still provide `nodes[].host` and `links[].address` with the rest of each complete array.
+Store settings in the protected configuration of the indicated process. Verify host keys independently. Keep addresses, aliases, hostnames, IDs, secrets and installation paths outside Git and user plans. The example topology lists roles, labels and link types. To supply `nodes[].host` and `links[].address` privately, configure each complete array.
 
 | Process | Private setting | Required checks |
 | --- | --- | --- |
@@ -112,12 +142,19 @@ The CPU scope further restricts existing role and inference team checks. The gat
 
 ## Installation and rollback
 
-1. Verify the private package checksums against a trusted receipt. Match the repository revision, runtime digest, VSIX and rollback rehearsal in the manifest. Stage the entire runtime in a fresh private directory and preserve the previous runtime. Use Linux x86-64, Node 24.24.0 or a newer 24.x release, Bubblewrap, prlimit and private temporary storage. Check user namespace availability as the actual service identity. Do not run worker processes as root.
-2. Preserve the existing reviewed `YED1Z_MEDIA_REGISTRY` and inference team configuration. Apply the settings above, including `YED1Z_STUDIO_CPU_USERS` for a trial on a shared gateway. Point `YED1Z_SHOT_BIN` to the absolute canonical directory with the two approved binaries. Add `YED1Z_SHOT_DEPTH_DIR` for the four reviewed vision files. Omit the last variable for manual guides. Omit both shot variables for a geometry-only trial. The application does not fetch models. Keep deployment paths outside Git.
-3. Make runtime files regular files owned by root or the service account, with no group or world write access. Keep parent directories trusted. Use the expected runtime digest. A configured asset that fails integrity or ownership checks disables CPU finishing at startup. Inspect the startup log and authorized media inventory. Expect `studio-asset`, `studio-character`, `studio-game` and `studio-unreal`, plus `studio-shot` and `studio-vfx` when film tools are installed.
-4. Test with one isolated account and project. Use a second eligible account outside the trial scope to verify CPU models are absent and both direct CPU requests and plan operations are refused. For the trial account verify a staged game with two approvals, a camera master, a cancelled job, a retained artifact and a recovery rehearsal. Compare the web and extension digests, test small and large views, then record artist and operator acceptance. The private Blender, Godot, interchange and Kimodo utilities remain separate from the gateway.
-5. For a live rollout wait until active runs, pending writes and inference reservations are clear. Keep the approved web runtime and extension paired. Confirm health and digest, authorized roles, model inventory, read-only public monitoring, saved chat access, a small media job and the next accepted recovery cycle. Never switch a resident text engine to satisfy a deployment test.
-6. For rollback, prevent new Studio work, allow in-flight jobs to settle, reconcile uncertainty and export necessary assets. Disable CPU finishing and restart on the same release first. If a binary rollback is needed, use the previously verified runtime and matched extension. Preserve newer receipts and bytes and activate only after a private compatibility check. An older reader may lack retention semantics. Never restore an old database over current conversations as a release shortcut.
+### Prepare a private runtime
+
+1. Compare package checksums against a trusted receipt. Check the source revision, runtime digest, VSIX and rollback rehearsal. Stage the complete runtime in a fresh directory. Preserve the previous build.
+2. Use Linux x86-64, Node 24.24.0 or a newer 24.x, Bubblewrap, prlimit and private temporary storage. Check user namespaces under the service identity. Run workers unprivileged.
+3. Keep the reviewed registry and team settings. Use a scoped trial on a shared gateway. For film, set `YED1Z_SHOT_BIN` to the canonical absolute directory with both [approved tools](STUDIO-SHOTS.md#installation-and-verification-for-operators). Add `YED1Z_SHOT_DEPTH_DIR` only for the complete four-file vision kit. Manual guides need only the film tools. Omit both variables for geometry alone. The gateway never fetches weights.
+4. Use regular runtime files owned by root or the service account, trusted parents and no group or world write access. Verify the expected runtime digest. Asset integrity or ownership failures disable CPU finishing at startup. Inspect the log and authorized inventory for `studio-asset`, `studio-character`, `studio-game` and `studio-unreal`. Expect `studio-shot` and `studio-vfx` with the film tools installed.
+
+### Check the trial and switch versions
+
+- **Inside the trial**, test a game with two approvals, a camera master, cancellation, retention and recovery in an isolated project. Compare web and extension digests, test small and large views and record artist and operator acceptance. Blender, Godot, interchange and Kimodo remain separate tools.
+- **Outside the trial**, use a second eligible account to confirm that CPU models disappear and that both direct CPU requests and plan actions fail.
+- **Before switching**, drain runs, writes and reservations. Keep the approved web runtime and extension paired. After switching confirm health and digest, authorized roles, model inventory, read-only public monitoring, saved chats, a small media job and the next recovery cycle. Leave resident text models undisturbed.
+- **To roll back**, stop new Studio work, settle in-flight jobs, resolve uncertainty and export necessary assets. Disable CPU finishing and restart on the same release first. If you need older binaries, test the previous runtime and matched extension privately with current data. An older reader may lack retention semantics. Preserve newer receipts, files and conversations.
 
 ### Diagnostics
 
@@ -125,7 +162,7 @@ The CPU scope further restricts existing role and inference team checks. The gat
 | --- | --- |
 | No Studio entry | Check role, team membership, trial scope, CPU switch, registry, build digest and file permissions |
 | Remote models missing | Check the private alias, worker directory and approved inventory. Verify host identity and lock ownership before dispatch |
-| An EVO job is deferred | Wait for a compatible resident engine. Review and retry the failed step. Stay on CPU for independent work |
+| A remote job is deferred | Wait for a compatible resident engine. Review and retry the failed step. Stay on CPU for independent work |
 | Conflict after approval | Refresh the version. Check other tabs, inputs, current project and role before approving again |
 | Storage limit reached | Download and verify unused deliveries, then explicitly unpin and delete eligible jobs. Never remove the media directory by hand |
 | Stuck or uncertain job | Check the worker and previous receipt before a retry. Preserve evidence and keep the affected workspace read-only until reconciled |

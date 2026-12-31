@@ -1,27 +1,33 @@
-# Unreal Engine production path
+# From Studio to an Unreal Engine 5.8 project
 
-**RC19 • source candidate • 30 December 2026**
+Create **Lantern Quay**, a single-player harbor scene with a playable keeper, a prop and an editable camera move. Studio delivers the C++ project, editor plugin and two self-contained models. A licensed workstation builds the game and renders the sequence. Each Windows or Linux target needs its own native evidence.
 
-The v2 [build operator](UNREAL-BUILD.md) rechecks the approved revision, asset hashes, editor import receipt and tool identities. The project format remains compatible with RC18. A successful source check leaves native compilation, gameplay, frame timing and film review pending on the licensed workstation.
+| Your next step | Guide |
+| --- | --- |
+| Prepare the source and verify the download | [Start with one revision](#start-with-one-revision) |
+| Compile and package on the target machine | [Windows and Linux builds](UNREAL-BUILD.md) |
+| Review imported art and render the camera move | [Editor workflow](UNREAL-EDITOR.md) |
+| Test interaction, saves and controls | [Gameplay](UNREAL-GAME.md) |
 
-Studio can prepare an original Unreal Engine 5.8 project, two self-contained models and an editor import workflow. The native project targets Windows and Linux. Each machine must prove its own build, game and render results. An exported project has no native qualification until those receipts exist.
-
-Read the [game guide](UNREAL-GAME.md), [editor guide](UNREAL-EDITOR.md), [Windows and Linux build guide](UNREAL-BUILD.md) and [Studio operating limits](STUDIO-OPERATIONS.md). Check the release record before attempting a deployment.
+The version 2 build tool checks the approved revision, asset hashes, editor import receipt and tool identities. The project format remains compatible with RC18. A successful export leaves compilation, gameplay, frame timing and film review open.
 
 ## Start with one revision
 
-In a personal conversation, open `/studio` in the web client or VS Code. Select **Unreal Engine · prop, character and project** and keep both review steps enabled. Inspect the prop and the keeper independently. Approve only the current revision. For custom inputs select **Unreal Engine · project with local files**. Confirm rights for your files. The primary GLB is the prop. The additional inputs are the humanoid GLB, optional PNG material for the prop and a motion file. A supported motion file is a GLB with humanoid rotation tracks or a [numeric SOMA archive](STUDIO-MOTION.md). All local files together must fit within 5 MiB. Use a prior authorized result for a larger asset within the worker budget.
+1. Open `/studio` in a private web or VS Code conversation. Choose **Unreal Engine · prop, character and project**. Leave both reviews enabled. Check the prop and keeper separately and approve only the version you see.
+2. For your own art, choose **Unreal Engine · project with local files**. Confirm rights. Supply the prop GLB as primary input and a humanoid GLB as character. Add an optional PNG prop material and a motion GLB with humanoid rotation tracks or [numeric SOMA archive](STUDIO-MOTION.md). Local files together must fit within 5 MiB. For larger sources, use eligible authorized results within the worker budget.
+3. Open **Conversation revisions** and expand the completed project. Retain the revision if needed. Record the full SHA-256 from the verification control. Download `unreal.zip` and the job manifest separately. Both adjacent GLBs match the corresponding archive entries byte for byte.
+4. Verify the original ZIP on the workstation with the matching build tool. Follow the [build guide](UNREAL-BUILD.md) in order. Never authorize compilation from a prompt, an untrusted hash or a downloaded executable.
 
-Open **Conversation revisions** and expand the completed project. Keep the revision if needed. Record the full SHA-256 from the verification control. Download `unreal.zip` and the job manifest separately. The two adjacent GLBs are byte-identical to their archive entries. On the workstation verify the original ZIP and stage it with the matching operator. Proceed through the build guide in order. Never authorize compilation from a prompt, an untrusted hash or a downloaded executable.
-
-The brief labels a revision. The standard scene, rules and camera are authored templates. Extend them in a separate trusted checkout. Uploaded geometry is reprocessed against the Studio skeleton. For a character with different proportions or authored skin weights, inspect the fit before use. A separate motion input takes precedence over extra rotation clips from a Studio character. Use the original SOMA input for trajectory data.
+The brief names the revision. The standard scene, rules and camera use authored templates. Extend them in a separate trusted checkout. Studio fits uploaded geometry to its skeleton. Inspect the result closely if proportions or skin weights differ. A supplied motion file takes precedence over extra rotation clips from a Studio character. Use the original SOMA file for trajectory data.
 
 ## Harness and API contract
 
-- `studio_manifest` exposes the separate `unreal` production descriptor over the read-only MCP session. `studio_file` remains limited to flat starter files. No directory, code, plugin URL or engine target is accepted from a model.
-- A direct request such as “Create a UE5 project” can select `scene.unreal` through `generate_asset`. A standard prop or an authorized prior GLB is supported there. Use Studio for role-specific uploads. A build request requires independent evidence. The gateway has no Unreal execution endpoint.
-- The owner, conversation, project, plan version and model revision are checked through Studio. The existing finishing queue serializes this work on CPU. The normal server still requires explicit operator enablement of CPU finishing. No engine reservation, model pull, provider quota or editor is involved in this step.
-- The three outputs in order are `unreal.zip`, `asset.glb` and `character.glb`. Only the two GLBs may feed later GLB inputs. The project is source code. Generated packages, builds, receipts and gameplay saves stay on the workstation.
+| Interface | Contract |
+| --- | --- |
+| Read-only MCP session | `studio_manifest` exposes the `unreal` production descriptor. `studio_file` serves flat starter files only. A model cannot supply directories, code, plugin URLs or engine targets. |
+| `generate_asset` | “Create a UE5 project” can select `scene.unreal` with a standard prop or authorized prior GLB. Use Studio for role-specific uploads. The gateway exposes no engine execution route. |
+| Studio queue | The server must enable CPU finishing. Studio checks owner, conversation, project, plan version and model revision. Tasks run serially without the engine, model downloads, GPU reservation or provider quota. |
+| Ordered output | `unreal.zip`, `asset.glb`, `character.glb`. Only the GLBs can feed later GLB inputs. Keep native builds, packages, receipts and saves on the workstation. |
 
 Submit this example through the authenticated Studio plan endpoint using the active conversation and a fresh request ID. Follow the normal [review and cancellation protocol](STUDIO-OPERATIONS.md#api-for-authorized-clients).
 
@@ -38,7 +44,9 @@ Submit this example through the authenticated Studio plan endpoint using the act
 }
 ```
 
-For an offline source build, use a private canonical job directory, a new output directory and Node.js 24 from a trusted, patched installation. The generator and verifier run from the TypeScript sources without npm installation. The packaged worker is also available as `dist/studio3d.mjs`. Neither route starts the editor.
+### Generate a sample without a server
+
+Run from a trusted checkout with Node 24.24.0 or a newer 24.x. The generator and verifier use TypeScript sources without npm installation. A packaged worker also exists at `dist/studio3d.mjs`. Use a canonical private job directory and a fresh output directory. These commands produce and inspect source without running the editor.
 
 ```sh
 umask 077

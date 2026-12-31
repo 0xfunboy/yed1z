@@ -200,7 +200,7 @@ export function renderManual(container: HTMLElement, options: ManualOptions): vo
   const reference = typeof __YED1Z_MANUAL_API__ === 'undefined' ? [] : Object.entries(__YED1Z_MANUAL_API__);
   if (reference.length) {
     const detail = el('details', 'guide-reference');
-    detail.append(el('summary', '', t('Riferimento delle API', 'API reference · Italian descriptions')));
+    detail.append(el('summary', '', t('Riferimento API · descrizioni in inglese', 'API reference')));
     detail.addEventListener('toggle', () => {
       if (!detail.open || detail.childElementCount > 1) return;
       const filter = el('input', 'guide-reference-search');

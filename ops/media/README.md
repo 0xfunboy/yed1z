@@ -1,14 +1,21 @@
-# Remote media executor
+# Configure a media worker
 
-The gateway starts one job per noninteractive SSH session. ComfyUI listens only on a temporary loopback port. Custom nodes and external services are disabled. The worker removes temporary inputs, database files and outputs when the job ends. The coordinator retains the approved artifacts. See [TripoSR](TRIPOSR.md) for CPU reconstruction and upright rig constraints. The `sprite-extrude` profile extrudes a transparent PNG silhouette. These jobs share the same channel and lock as image generation.
+A gateway can run generation and reconstruction on a separate machine. Each job opens one noninteractive SSH session and holds a shared engine lock. ComfyUI listens on temporary loopback only, with custom nodes and external services disabled. The coordinator retains approved artifacts. Temporary files, databases and results disappear from the worker on completion.
+
+| Goal | Use |
+| --- | --- |
+| Generate, edit or tile images | The [model inventory](weights.json) and workflows below |
+| Reconstruct a mesh from a picture | [TripoSR on CPU](TRIPOSR.md) |
+| Extrude a silhouette | The `sprite-extrude` profile with a transparent PNG |
+| Finish geometry or footage on the gateway | [Studio CPU configuration](../../docs/STUDIO-OPERATIONS.md#private-settings-and-upgrade-from-rc18) |
 
 ## Private configuration and upgrade
 
-1. Drain jobs through gateway admission. Confirm there are no outstanding execution or recovery reservations. Preserve the existing worker directory and the shared `runtime.lock` inode. The file coordinates media jobs with the distributed engine and the recovery probe. Deleting, rotating or replacing it can break mutual exclusion.
-2. On the vetted worker, verify the host identity independently. Install a regular file named `worker-host` in the same private directory as `run.mjs`. Its only content is the approved local hostname reported by the OS, optionally followed by a newline. Set mode 0600 and use the worker account as owner. Do not copy this file into a source tree or generate it automatically at every launch.
-3. Keep the directory and its parents trusted. The worker rejects symbolic links, multiple hard links, foreign owners and group or world write access on the identity and lock files. Ensure the private location is shared by the engine and worker under the same service account. If their ownership disagrees, stop the upgrade and investigate the existing installation.
-4. Configure `YED1Z_MEDIA_HOST` and `YED1Z_MEDIA_DIR` on the gateway. The alias must use a pinned host key and batch authentication. The absolute directory must identify the worker directory that contains the existing lock. Review [the complete private settings](../../docs/STUDIO-OPERATIONS.md#private-settings-and-upgrade-from-rc18), including the separate bridge alias. No job input may supply the host, executable or directory.
-5. Check contention with the automated tests below in a temporary directory. Validate the installed bundle using an authorized gateway job when the node is idle. Check that the job receipt is readable only by the owner and that the independent idle probe succeeds after cleanup. Keep the previous worker for rollback without moving the shared lock.
+1. **Drain the queue.** Check execution and recovery reservations. Preserve the existing worker directory and the actual `runtime.lock` inode. A replacement file with the same name can break mutual exclusion between the engine, worker and idle probe.
+2. **Verify the machine independently.** Install a regular `worker-host` file beside `run.mjs`. Write only the approved local hostname reported by the OS, optionally followed by one newline. Set mode 0600 under the worker account. Keep it outside Git and stable between launches.
+3. **Check ownership.** The engine and worker share a service account. Protect all parent directories. The worker rejects identity or lock files with symlinks, multiple hard links, foreign owners or group or world write access. Resolve ownership discrepancies before proceeding.
+4. **Configure the gateway.** Set `YED1Z_MEDIA_HOST` to the approved alias with a pinned host key and batch authentication. Set `YED1Z_MEDIA_DIR` to the absolute worker directory containing the existing lock. Review the [separate bridge alias](../../docs/STUDIO-OPERATIONS.md#private-settings-and-upgrade-from-rc18). Job input cannot choose the host, executable or directory.
+5. **Check contention.** Run the tests below in isolation. When idle, submit one authorized gateway job. Confirm only its owner can read the receipt. Run the independent idle probe after cleanup. Keep the prior worker available for rollback without moving the lock.
 
 ## Model provenance
 
@@ -40,10 +47,10 @@ node_modules/.bin/esbuild ops/media/run.ts --bundle --platform=node --format=esm
 
 ## Protocol and limits
 
-The [SSH client](../../src/media/worker.ts) sends one JSON line containing `WorkerPayload` and keeps stdin open. EOF cancels the job. The executor emits JSON lines with `progress`, followed by `outputs`, `metrics` and `host`. Filenames and base64 payloads are separate fields. Cancellation and errors result in a nonzero exit code.
+The [SSH client](../../src/media/worker.ts) sends one `WorkerPayload` JSON line and holds stdin open. EOF cancels the job. The worker emits `progress` lines followed by `outputs`, `metrics` and `host`. Filenames and base64 data use separate fields. Cancellation and errors exit nonzero.
 
-Each job has a twelve-hour deadline and a one-hour inactivity timeout. Real phase changes and sampling progress reset the idle clock, even when the displayed rounded percentage remains unchanged. Duplicate events and status polling do not reset it. CPU jobs use the same inactivity deadline. ComfyUI startup has a separate two-minute deadline.
-
-The coordinator shares a lifecycle mutex with Qwen and DeepSeek. The worker verifies its local hostname and acquires the Linux file lock before reading any job. The helper passes an open descriptor to `flock` and retains that descriptor through cleanup and process exit. This keeps the lock in effect after the helper child exits. The worker also checks engine and GPU availability before starting inference.
-
-On the integrated GPU, the peak records the increase in combined `mem_info_vram_used` and `mem_info_gtt_used` in MiB against the baseline. Sampling every 200 ms may miss shorter spikes. The CUDA field is null on ROCm.
+| Check | Behavior |
+| --- | --- |
+| Admission | The coordinator shares a lifecycle mutex with Qwen and DeepSeek. The worker verifies hostname, takes the Linux lock before reading input and checks engine and GPU availability before inference. The open descriptor passed to `flock` remains held through cleanup and exit, even after the helper child exits. |
+| Deadline | Twelve hours per job, one hour of inactivity including CPU jobs, two minutes for ComfyUI startup. Actual phase or sampling changes reset inactivity even if the rounded percentage stays constant. Duplicate events and polling do not. |
+| Memory | On integrated graphics the peak measures the increase in combined `mem_info_vram_used` and `mem_info_gtt_used` in MiB from baseline. A 200 ms interval can miss brief peaks. The CUDA field stays null on ROCm. |

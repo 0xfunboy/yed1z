@@ -1,91 +1,165 @@
-# API reference for the bundled manual
+# Control Room endpoint directory
+
+[API guide and examples](API.md) · [Access controls](ACCESS-CONTROLS.md) · [Server and workspace endpoints](WORKBENCH-SERVER-2026-11-30.md) · [Git endpoints](WORKSPACE-GIT.md)
+
+Use this directory to identify a request by task. The web and editor manuals index the same tables. Replace placeholders such as `{id}` or `:id` with the appropriate resource ID, encoded as a single path segment. A route appearing here does not guarantee that the current user can call it.
+
+| Goal | Start with | Check before continuing |
+| --- | --- | --- |
+| Resume work in another client | [Session and event stream](#session-and-event-stream) | Refresh the user's authorized state and latest run. |
+| Coordinate people and agents | [Team and task permissions](#team-and-task-permissions) | Check membership, explicit capabilities, remaining budget and task dependencies. |
+| Deliver a reviewed change | [Run controls](#run-controls) | Inspect evidence, verification digest, approval and target identity. |
+| Connect a model | [Connections and routes](#connections-and-routes) | Distinguish the provider, credential owner and selectable model route. |
+| Report usage | [Usage and operations](#usage-and-operations) | Check the scope and whether a measurement exists. |
+
+## Team and task permissions
+
+A project member can participate in shared work without gaining access to another person's private history or credentials. A mission grant limits which parts of that run the member can inspect or control. Delegation also consumes the parent's budget.
 
 | Request | Description |
 | --- | --- |
-| `GET /api/conversations` | Cerca nello storico personale e carica pagine di metadati oltre le prime 250 chat, con `projectId`, `q`, `cursor`, `limit`. |
-| `GET /api/projects/{projectId}/team-profile` | Legge ruoli e budget della squadra, con revisione e proiezione dei progetti precedenti. |
-| `PUT /api/projects/{projectId}/team-profile` | Salva ruoli, strumenti e limiti mediante `expectedVersion`; non può concedere strumenti oltre la classe di autorità. |
-| `GET /api/runs/{runId}/tasks` | Consulta i task persistenti a pagine, separando numero logico e agenti attivi. |
-| `GET /api/runs/{runId}/tasks/{taskId}/messages` | Consulta la discussione e le conferme di lettura del task. |
-| `POST /api/runs/{runId}/tasks/{taskId}/messages` | Invia un messaggio attribuito all’operatore con `idempotencyKey`, testo e prove della missione. |
-| `POST /api/runs/{runId}/tasks/{taskId}/delegate` | Ammette un figlio nei limiti del padre, senza creare autorità o credito aggiuntivi. |
-| `POST /api/runs/{runId}/tasks/{taskId}/cancel-branch` | Annulla il ramo selezionato e conserva prove ed eventuali effetti incerti. |
-| `GET /api/runs/{runId}/grants` | Legge accessi espliciti, capacità effettive e revisione della condivisione. |
-| `PUT /api/runs/{runId}/grants` | Il titolare concede o revoca view/steer/approve/release ai membri, usando `expectedRevision`. |
-| `POST /api/accounts/{accountId}/access-review` | Prova mirata di un accesso HTTP ripristinato sullo stesso account, con nota e confronto dell’incidente. Nessun cambio di policy o rotazione. |
-| `GET /`, `GET /index.html`, `GET /cockpit/classic` | Caricano l’HUD hardware storico con chassis, indicatori e telemetria. Le risorse grafiche storiche usano `/static/`. Le pagine supportano anche HEAD. |
-| `GET /control`, `GET /control/`, `GET /control/index.html` | Aprono la Control Room di progetto. Il frammento del link a una missione può contenere `project`, `conversation`, `run` e `view=journey`. |
-| `GET /cockpit` | Apre Fleet monitor. Il server serve JS, CSS e icona dalla lista di asset `/assets/`. Anche Control Room, Fleet e relativi asset supportano HEAD. |
-| `GET /health`, `GET /api/health` | Stato HTTP del coordinator, `ok`, `status`, versione e prima etichetta motore osservata oppure `null`. Accesso pubblico. |
-| `GET /api/dashboard` | Proiezione per il monitor con infrastruttura, misure, stato motori e contatori della facciata. Richiede un utente se il monitor pubblico è disabilitato. |
-| `GET /api/telemetry` | Formato per i client storici. Include motore attivo, velocità, richieste in volo, misure a monte, aggregati giornalieri (ultimi 30 giorni) e fino a 15 sessioni API del richiedente. Per l’ospite le sessioni personali sono vuote. |
-| `POST /api/login`, `POST /api/auth/verify` | Il login con `token`, `key` o `admin_key` restituisce `{ok,user}` e un cookie di sessione per 12 ore. Su `/api/auth/verify`, `Authorization: Bearer` verifica la chiave della Engine Room e restituisce `{ok,user}` senza emettere un cookie. I tentativi con chiavi errate sono limitati per indirizzo. |
-| `POST /api/logout` | Chiude la sessione corrente e fa scadere il cookie. La chiave personale continua a essere la credenziale usata per un successivo login. |
-| `GET /api/bootstrap` | Stato iniziale autorizzato. Il client vi trova utente, progetti, conversazioni, run, prove, connessioni, disponibilità delle rotte, target e telemetria ammessi. |
-| `GET /api/events` | Stream SSE personale o pubblico. Ripresa con `?after=ID` oppure `Last-Event-ID`. Fino a 500 eventi arretrati, segnale `replayTruncated` per rileggere il bootstrap, heartbeat ogni 15 s. Limite di 8 stream per utente e 128 complessivi per gli ospiti. |
-| `POST /api/me/deliveries/{runId}/read` | Il proprietario segna come letto l’avviso della revisione verificata, indicando il digest della consegna. Il bootstrap contiene gli avvisi personali ancora da aprire. |
-| `GET /api/me/appearance` | Preferenze del titolare, oggetto vuoto alla prima visita. |
-| `PATCH /api/me/appearance` | Accetta una o entrambe le proprietà `theme` (`system`, `light`, `dark`) e `motion` (`on`, `off`). Unisce i campi indicati e restituisce l’oggetto aggiornato, anche per un lettore autenticato. |
-| `POST /api/projects` | `name`, eventuali `description`, `routes` e `routing`. Crea un progetto del richiedente e restituisce 201. Se configurata e accessibile, assegna una rotta embedding iniziale. Limite di 100 progetti propri. |
-| `PATCH /api/projects/{id}` | Titolare o admin. Aggiorna nome, descrizione, rotte per `primary`, `coder`, `reviewer`, `researcher`, `embedding` e strategia di routing. Per le rotte un valore vuoto cancella l’associazione. Impostare `targetId`, `workspace`, `workspaceIsolation`, `verifyRecipeIds` o `deploymentRecipeId` richiede inoltre un operatore. Il workspace è relativo al target. Un run aperto impedisce il cambio di configurazione. |
-| `GET /api/projects/developer-candidates` | Per chi può creare progetti, restituisce i developer selezionabili al momento della creazione. Ogni persona espone ID, nome e ruolo. |
-| `GET /api/projects/{id}/developers` | Mostra titolare e membri del progetto. Titolare e admin ricevono anche la lista dei candidati. |
-| `DELETE /api/projects/{id}` | Titolare o admin. Elimina progetto e record collegati da tutti i client. Restituisce 200 anche al retry autorizzato. In presenza di missioni o effetti aperti risponde 409. Cartelle, checkout Git, credenziali condivise, registri operativi dei nodi e backup restano separati. |
-| `PATCH /api/projects/{id}/developers` | Titolare e admin aggiungono o rimuovono gli ID indicati da `add` o `remove`. Con `addAll:true` si aggiungono i developer registrati in quel momento. La risposta contiene la squadra aggiornata. |
-| `POST /api/conversations` | `projectId`, opzionali `title` e `routeId`. Crea la conversazione personale nel progetto accessibile. Restituisce 201 con il suo ID. |
-| `GET /api/conversations/{id}` | Restituisce la conversazione propria, inclusi messaggi, rotte attribuite e metriche disponibili. |
-| `PATCH /api/conversations/{id}` | Rinomina con `title` (1–200 caratteri). `expectedTitle` facoltativo rileva le modifiche da altre finestre. Restituisce la conversazione aggiornata oppure 409 in caso di conflitto. |
-| `DELETE /api/conversations/{id}` | Elimina il thread personale. Restituisce `{ok:true}` oppure 409 per missioni aperte o effetti incerti. Restano disponibili rami già creati, missioni, prove e file del progetto. Rimuove anche bozza, checkpoint e copie private del prompt assemblato. |
-| `POST /api/conversations/{id}/branch` | Copia i messaggi fino a `messageId` incluso e registra conversazione di origine, ID e numero del messaggio. Accetta `title` e `expectedHistoryRevision` facoltativi. Una riscrittura successiva alla revisione indicata o un turno ancora in streaming nel prefisso impediscono la copia. |
-| `POST /api/conversations/{id}/messages` | `text`, eventualmente `mode` (`auto`, `chat`, `mission`), `routeId`, `routing`, fino a 12 `attachmentIds`, `permissions` (`write`, `commands`, `deploy`), `maxIterations` da 1 a 32, `maxParallel` da 1 a 16 entro il limite della squadra, `parentRunId` e `workspaceIsolation`. Restituisce 202 con il run. Le domande di stato riconosciute possono ottenere una risposta del servizio senza inferenza. Le missioni e le CLI native richiedono un operatore fidato. |
-| `GET /api/runs/{id}/events` | Registro durevole JSON, ordinato per ID, fino a 200 eventi. Passa `?after=ID` e continua con `nextCursor` fino a `null`. Serve per ricostruire il grafo anche dopo lo scollegamento. |
-| `POST /api/runs/{id}/pause` | Richiede la pausa del run, conservando task ed evidenze. |
-| `POST /api/runs/{id}/resume` | Riprende un run ammesso dalla macchina a stati. Può richiedere prima la riconciliazione di un effetto incerto. |
-| `POST /api/runs/{id}/cancel` | Richiede la cancellazione e conserva il registro di ciò che è già avvenuto. |
-| `POST /api/runs/{id}/steer` | `text` e fino a 12 `attachmentIds` personali nello stesso progetto. Registra istruzioni per la squadra e richiede una pausa per riallineare il lavoro. |
-| `POST /api/runs/{id}/reconcile` | `operationId`, `outcome` (`applied`, `not_applied`, `rolled_back`) e `note` con prova osservata. Registra come trattare l’effetto incerto. Per le operazioni Git si ripete l’azione sullo stesso candidato e si riconcilia il riferimento effettivo. |
-| `POST /api/runs/{id}/promote` | Richiede `verificationDigest`, SHA-256 della verifica. Crea il ramo al commit candidato nel worktree verificato e registra il riferimento. |
-| `POST /api/runs/{id}/cleanup` | Pulisce un worktree ammesso dopo avere controllato stato e modifiche residue. |
-| `POST /api/runs/{id}/release` | Avvia il rilascio verificato e restituisce 202. Accetta `verificationDigest` facoltativo. Controlla lo stato, il target, la ricetta e la revisione prima di seguire verifica, approvazione, deploy e health check. |
-| `POST /api/tasks/{id}/route` | `routeId`. Assegna una rotta autorizzata al task nello stato previsto. Il registro permette di distinguere scelta iniziale e tentativi successivi. |
-| `POST /api/tasks/{id}/pause` | Corpo `{}`. Mette in pausa un ricercatore o coder in missione attiva. Le dipendenze determinano quali altri task possono proseguire. |
-| `POST /api/tasks/{id}/resume` | Corpo `{}`. Riprende l’agente precedentemente sospeso. |
-| `POST /api/tasks/{id}/steer` | `text`. Aggiunge istruzioni al singolo agente controllabile. |
-| `POST /api/tasks/{id}/cancel` | Corpo `{}`. Annulla il ramo dell’agente controllabile. |
-| `POST /api/approvals/{id}` | `approved: true` oppure `false`. Registra la decisione del proprietario sulla richiesta pendente correlata all’operazione. |
-| `GET /api/connections/options` | Preset e connessioni visibili per il wizard. I membri trovano i provider HTTP utilizzabili. I preset di creazione sono per operatori. Il lettore non configura account. |
-| `POST /api/connections/detect` | Corpo `{}`, operatore. Sonda indirizzi previsti sul coordinator e provider configurati, restituisce candidati e stato. |
-| `POST /api/connections` | Crea, riutilizza o aggiorna una connessione. Campi principali `preset`, `providerId`, `accountId`, `label`, `accountLabel`, `baseUrl`, `secret`, `shared`, `quotaDomain`, `requestId`, `nodeIds`, `resourceGroupIds`, `modelIds`. Il risultato riporta account, catalogo, avvisi e prossimo passo. Preset Codex, Antigravity, OpenAI, Gemini, Ollama, LM Studio, GemRouter e personalizzato. Il membro collega credenziali proprie su provider HTTP già autorizzati. L’operatore proprietario può associare un dominio di quota e cambiare risorse. |
-| `POST /api/providers` | Operatore. `label`, `kind`, eventuali `baseUrl`, `nodeIds`, `resourceGroupIds`, `tag`. Crea il provider (201). Tipi di trasporto e configurazione nel riferimento CLI. |
-| `POST /api/accounts` | `providerId`, `label`, eventuali `secret` e `shared`. Crea l’account (201). La condivisione e le identità native sono soggette ai controlli dell’operatore. |
-| `GET /api/accounts/{id}/delegates` | Operatore titolare. Restituisce `eligible`, `userIds`, `shared`. I candidati dipendono dal team e dal tipo di provider. |
-| `PUT /api/accounts/{id}/delegates` | Operatore titolare. Sostituisce la lista con `userIds` (fino a 128) e `shared` booleano. Per CLI native occorrono operatori nominativi e `shared: false`. La revoca aggiorna le viste interessate. |
-| `POST /api/accounts/{id}/discover` | Titolare. Rilegge modelli e osservazioni di quota con le credenziali dell’account, fino a 45 s. Restituisce rotte, stato e avvisi, compreso standby se rilevato. |
-| `GET /api/accounts/{id}/login` | Restituisce lo stato del login nativo del profilo personale. |
-| `POST /api/accounts/{id}/login` | Operatore titolare. Avvia il login ufficiale del profilo e restituisce 202. Segui URL e operazione, quindi osserva lo stato o gli eventi `account.login`. |
-| `POST /api/accounts/{id}/login/respond` | Per un login che attende input, invia `operationId` e `code` al processo dell’operazione corrente (202). È il percorso utilizzato per completare il consenso Google richiesto da Antigravity. |
-| `DELETE /api/accounts/{id}/login` | Annulla il tentativo di login in corso del profilo e restituisce lo stato. |
-| `POST /api/models` | Operatore titolare. `providerId`, `accountId`, `model`, eventuali `label`, `contextWindow`, `capabilities`. Crea una rotta manuale (201). Un duplicato per lo stesso account restituisce 409. |
-| `PATCH /api/models/{id}/account-routing` | Il titolare modifica priorità (0–100), riserva percentuale (0–99) e stima manuale con scadenza della singola rotta modello/account. Richiede expectedRevision, priority, reservePercent ed estimate (oggetto o null). La quota del provider conserva origine e data; un conflitto fra editor restituisce 409. |
-| `PATCH /api/models/{id}` | Operatore titolare. Modifica etichetta, finestra di contesto, capacità (`chat`, `tools`, `vision`, `embedding`), gruppi di risorse e stato `enabled`. Una dichiarazione esplicita delle capacità viene conservata. |
-| `DELETE /api/models/{id}` | Archivia la rotta e la disabilita. Le evidenze storiche mantengono l’ID. `PATCH` con `enabled: true` la riattiva. |
-| `POST /api/artifacts` | `projectId`, `name`, `content` testuale. Salva il documento personale nel progetto con digest, restituisce i metadati (201) e può accodare l’indicizzazione locale. |
-| `GET /api/artifacts/{id}` | Restituisce metadati e contenuto dell’allegato autorizzato. |
-| `GET /api/artifacts/{id}/download` | Scarica lo stesso contenuto come testo UTF-8 con nome file normalizzato. |
-| `DELETE /api/artifacts/{id}` | Elimina l’allegato proprio. La presenza di run personali aperti impedisce la rimozione. |
-| `POST /api/memories` | `projectId`, `title`, `content`, `kind` (`method`, `decision`, `brief`, `document`), eventuali `scope` (`private`, `project`) e fino a 32 `sourceIds` personali nel progetto. Crea una candidata a revisione 1. |
-| `PATCH /api/memories/{id}` | Aggiorna testo, titolo, scope o stato della propria memoria, crea la revisione e aggiorna l’indice. Per pubblicare nel progetto occorre l’autorità del responsabile. Una memoria approvata e visibile può entrare nel contesto. |
-| `DELETE /api/memories/{id}` | Dimentica la memoria propria, elimina le sue revisioni e l’indice relativo. Una citazione salvata nei rapporti resta un riferimento storico sottoposto ai permessi correnti. |
-| `POST /api/memories/search` | `projectId`, `query`. Contratto storico per cercare memorie visibili, una riga per memoria con punteggio, metodo e citazione. Per i lettori usare la ricerca di progetto qui sotto. |
-| `POST /api/projects/{id}/knowledge/search` | `query`, eventuali `limit` (1–24, default 8) e `maxChars` (128–12000, default 6400). Restituisce passaggi, citazioni e rapporto di ricerca. Per i lettori la modalità è lessicale. Gli altri clienti possono usare il lettore ibrido quando dispone di vettori compatibili. |
-| `GET /api/projects/{id}/knowledge/sources/{sourceId}` | Riapre la versione consultabile della fonte. Con `?revision=N&hash=SHA256` verifica la citazione. Accesso revocato o fonte assente dà 404, versione superata 409. |
-| `POST /api/projects/{id}/reindex` | Aggiorna i vettori autorizzati usando la rotta embedding del progetto. Restituisce contatori di indicizzazione e riuso. `?force=1` ricostruisce anche i vettori correnti. Un progetto privo di rotta restituisce 409. |
-| `GET /api/usage` | Per l’utente corrente, aggrega richieste alla facciata (`gateway`), turni di conversazione (`conversationTurns`), chiamate nelle missioni (`missionCalls`) e storico importato (`legacy`). Ogni giro di un task può produrre una chiamata. Gli aggregati hanno perimetri diversi. Un valore nullo indica assenza di misura. |
-| `POST /api/targets/:id/inspect-ssh` | Verifica in sola lettura il runner SSH del target registrato. Operatore o amministratore, corpo {}. Risposta con data, durata e causa classificata dell’eventuale errore. |
-| `POST /api/telemetry/refresh` | Utente abilitato alle modifiche. Esegue il refresh dei sensori configurati e restituisce `{telemetry}`. |
-| `POST /api/switch` | Operatore. Indica `providerId` oppure `target` e `model`, per esempio `{"target":"strix","model":"qwen"}`. `accelerator` è un alias di `cuda`. `action:"stop"` o `model:"stop"` richiede una ricetta di arresto configurata. L’operazione acquisisce le risorse della rotta e restituisce `ok`, `providerId`, `model`, `stopped`. |
-| `GET /api/users` | Admin. Elenca gli utenti locali con ID e ruolo. |
-| `POST /api/users` | Admin. Invia `name` e `role`. Crea l’utente, genera la sua chiave e la restituisce nella risposta 201. |
-| `GET /v1/models` | Elenca le rotte abilitate per il titolare e gli ID modello storici univoci. La voce storica riporta anche `route_id`. Ogni elemento include `id` della rotta, `name`, `underlying_model`, `owned_by`, `aliases`, eventuale `context_length` ed `endpoints`. Per generare scegliere una rotta con capacità chat e, se richiesti, strumenti. |
-| `POST /v1/chat/completions` | `model`, `messages`, eventuali `tools` di tipo function, `stream`, `max_completion_tokens` (alias `max_tokens`) e opzioni yed1z `routing`. Restituisce un oggetto completion o chunk SSE. I messaggi accettano i ruoli system, user, assistant e tool, inclusi risultati correlati con `tool_call_id`. |
-| `POST /v1/responses` | `model`, `input` stringa o lista di messaggi testuali, eventuali `instructions`, `max_output_tokens`, function tool e namespace. Supporta `function_call`, `function_call_output`, risposta singola e streaming SSE. Per proseguire si ritrasmettono gli elementi necessari in `input`. Usare `store:false` e omettere `previous_response_id`. |
+| `GET /api/conversations` | Search your conversation history across pages with `projectId`, `q`, `cursor` and `limit`. The list returns metadata without message bodies. |
+| `GET /api/projects/{projectId}/team-profile` | Read team roles, budgets and revision. Earlier projects receive a compatible view. |
+| `PUT /api/projects/{projectId}/team-profile` | Save roles, tools and limits with `expectedVersion`. The coordinator restricts tools to the role's authority. |
+| `GET /api/runs/{runId}/tasks` | Page through saved tasks. The number of logical tasks can exceed the number of active agents. |
+| `GET /api/runs/{runId}/tasks/{taskId}/messages` | Read the task discussion and read receipts. |
+| `POST /api/runs/{runId}/tasks/{taskId}/messages` | Send `text` with `idempotencyKey` and optional mission evidence. The coordinator attributes the message to the authenticated sender. |
+| `POST /api/runs/{runId}/tasks/{taskId}/delegate` | Create a child task under the parent's permissions and remaining budget. |
+| `POST /api/runs/{runId}/tasks/{taskId}/cancel-branch` | Stop the selected branch. Existing evidence and unresolved effects remain available for review. |
+| `GET /api/runs/{runId}/grants` | Inspect explicit grants, effective capabilities and the current sharing revision. |
+| `PUT /api/runs/{runId}/grants` | As the owner, set `view`, `steer`, `approve` or `release` for current members. Supply `expectedRevision` to detect concurrent updates. |
+| `POST /api/accounts/{accountId}/access-review` | Verify restored HTTP access on the affected account with a note, route ID and incident timestamp. The check leaves provider policy and account credentials unchanged. |
+
+## Pages and status
+
+| Request | Description |
+| --- | --- |
+| `GET /`, `GET /index.html`, `GET /cockpit/classic` | Open the hardware dashboard. Static resources use `/static/`. The pages also support HEAD requests. |
+| `GET /control`, `GET /control/`, `GET /control/index.html` | Open the project Control Room. A mission link can carry `project`, `conversation`, `run` and `view=journey` in its fragment. |
+| `GET /cockpit` | Open the fleet monitor. The server serves approved client assets under `/assets/`. These pages and assets support HEAD. |
+| `GET /health`, `GET /api/health` | Inspect public coordinator health, including `ok`, `status`, version, artifact digest and the first observed engine label when available. |
+| `GET /api/dashboard` | Read the dashboard view of hardware, measurements, engine state and gateway activity. Private dashboards require authentication. |
+| `GET /api/telemetry` | Read engine activity, rates, in-flight work, upstream measurements, daily totals and up to 15 personal API sessions. Guests receive no personal sessions. |
+
+## Session and event stream
+
+Recover an interrupted connection by sending the last processed event ID. A truncated replay means the client needs a fresh bootstrap. The per-run JSON event log below remains available for a detailed reconstruction.
+
+| Request | Description |
+| --- | --- |
+| `POST /api/login`, `POST /api/auth/verify` | Where key login is enabled, submit `token`, `key` or `admin_key` for a session lasting up to 12 hours. An explicit bearer check at `/api/auth/verify` validates the key without setting a cookie. Failed key attempts are rate limited. |
+| `POST /api/logout` | End the current browser session and expire its cookie. Logout leaves the user's key in place. |
+| `GET /api/bootstrap` | Read the signed-in user's projects, conversations, runs, evidence, connections, available routes, targets and telemetry. |
+| `GET /api/events` | Subscribe to authorized SSE updates. Resume with `?after=ID` or `Last-Event-ID`. Replay covers up to 500 events. Refresh bootstrap on `replayTruncated`. Heartbeats arrive every 15 seconds. Limits are eight streams per user and 128 across guests. |
+| `POST /api/me/deliveries/{runId}/read` | Mark a verified delivery notification as read using its digest. Bootstrap lists pending notices for the owner. |
+| `GET /api/me/appearance` | Read personal appearance preferences. The result is empty before the first save. |
+| `PATCH /api/me/appearance` | Update `theme` to `system`, `light` or `dark`, and `motion` to `on` or `off`. Omitted preferences stay unchanged. Authenticated viewers can save their own choices. |
+
+## Projects and membership
+
+Removing project access can affect running work. If the coordinator reports a conflict, review the open runs and uncertain operations before retrying.
+
+| Request | Description |
+| --- | --- |
+| `POST /api/projects` | Create a project with `name` and optional `description`, `routes` and `routing`. A permitted embedding route can be assigned at creation. Returns 201. Each owner may have up to 100 projects. |
+| `PATCH /api/projects/{id}` | Owners and administrators can change project details and routing for `primary`, `coder`, `reviewer`, `researcher` and `embedding`. Clear an assignment with an empty value. Execution settings require operator authority. Open work can block configuration changes. |
+| `GET /api/projects/developer-candidates` | List developers available for a new project by ID, name and role. |
+| `GET /api/projects/{id}/developers` | Read the project owner and members. Owners and administrators can also see candidates. |
+| `DELETE /api/projects/{id}` | Delete the project and related records as an owner or administrator. An authorized retry returns 200. Open work or unresolved effects return 409. Workspace files, repositories, shared credentials, node journals and backups remain separate. |
+| `PATCH /api/projects/{id}/developers` | Add or remove IDs using `add` or `remove`. Use `addAll: true` for all currently eligible developers. Returns the updated team. |
+
+## Conversations
+
+| Request | Description |
+| --- | --- |
+| `POST /api/conversations` | Start a personal conversation in an accessible project with `projectId` and optional `title` and `routeId`. Returns 201. |
+| `GET /api/conversations/{id}` | Read your messages, attributed routes and available metrics. |
+| `PATCH /api/conversations/{id}` | Set a `title` of 1–200 characters. Optional `expectedTitle` detects changes from other clients and returns 409 on conflict. |
+| `DELETE /api/conversations/{id}` | Delete your thread, draft, checkpoints and private prompt copies. Open runs or uncertain effects return 409. Existing branches, runs, evidence and project files remain. |
+| `POST /api/conversations/{id}/branch` | Copy the conversation through `messageId` inclusive. Supply optional `title` and `expectedHistoryRevision`. A stale revision or streaming message in the selected prefix blocks branching. |
+| `POST /api/conversations/{id}/messages` | Submit `text`, optional `mode` of `auto`, `chat` or `mission`, `routeId`, `routing`, up to 12 `attachmentIds` and `permissions` for writing, commands and deployment. Options include `maxIterations` from 1 to 32, `maxParallel` from 1 to 16 within team limits, `parentRunId` and `workspaceIsolation`. Returns 202. Missions and native CLIs require a trusted operator. |
+
+## Run controls
+
+An accepted request may still be waiting for an active operation to finish. Read the next event before assuming that work has stopped. Include the current `expectedUpdatedAt` when acting on shared work. For a chat resume, follow the [resume procedure](API.md#resume-interrupted-work).
+
+| Request | Description |
+| --- | --- |
+| `GET /api/runs/{id}/events` | Read up to 200 durable JSON events ordered by ID. Start with `?after=ID` and follow `nextCursor` until it is null. |
+| `POST /api/runs/{id}/pause` | Request a pause. The coordinator keeps completed tasks and evidence. |
+| `POST /api/runs/{id}/resume` | Resume an eligible chat with required `expectedUpdatedAt` or continue a paused or interrupted mission. Resolve uncertain effects first. |
+| `POST /api/runs/{id}/cancel` | Request cancellation and preserve the record of completed work. |
+| `POST /api/runs/{id}/steer` | Add `text` up to 12,000 characters and request a pause. The owner can attach up to 12 personal project files. Resume explicitly to continue. |
+| `POST /api/runs/{id}/reconcile` | Record `operationId`, an evidence `note`, `executorStopped: true` and the observed `outcome` of `applied`, `not_applied` or `rolled_back`. Reconcile Git references through the Git workflow. |
+| `POST /api/runs/{id}/promote` | Send the SHA-256 `verificationDigest` to create a branch at the verified candidate commit. The receipt identifies the resulting reference. |
+| `POST /api/runs/{id}/cleanup` | Clean up an eligible worktree after checking its state and outstanding edits. |
+| `POST /api/runs/{id}/release` | Request a managed release with optional `verificationDigest`. HTTP 202 starts the applicable verification, approval, deployment and health checks. |
+
+## Individual agents and approvals
+
+| Request | Description |
+| --- | --- |
+| `POST /api/tasks/{id}/route` | Assign an authorized `routeId` to an eligible task. The journal preserves earlier attempts. |
+| `POST /api/tasks/{id}/pause` | Pause a controllable researcher or coder in an active mission. Independent tasks may continue. |
+| `POST /api/tasks/{id}/resume` | Resume a suspended agent after checking dependencies. |
+| `POST /api/tasks/{id}/steer` | Send `text` to steer a single controllable agent. |
+| `POST /api/tasks/{id}/cancel` | Cancel the selected agent's branch. |
+| `POST /api/approvals/{id}` | Record an authorized decision with boolean `approved` on the specific pending operation. |
+
+## Connections and routes
+
+A provider describes a transport. An account supplies access. A model route selects a model through an account. Discovery checks availability and may return warnings. An explicit verification can consume model quota.
+
+| Request | Description |
+| --- | --- |
+| `GET /api/connections/options` | Read visible connection presets and services. Members can attach credentials to approved HTTP services. Operators can configure providers. |
+| `POST /api/connections/detect` | Send `{}` as an operator to check supported local addresses and configured providers. Read the detected candidates and scope. |
+| `POST /api/connections` | Create, reuse or update a connection using `preset`, `providerId`, `accountId`, labels and applicable connection settings. Optional fields include `baseUrl`, `secret`, `shared`, `quotaDomain`, `requestId`, `nodeIds`, `resourceGroupIds` and `modelIds`. Review the returned account, catalog, warnings and next action. |
+| `POST /api/providers` | Create a provider with `label` and `kind` plus optional `baseUrl`, `nodeIds`, `resourceGroupIds` and `tag`. Requires an operator. Returns 201. |
+| `POST /api/accounts` | Create an account with `providerId`, `label` and optional `secret` and `shared`. Sharing and native identities require operator authority. |
+| `GET /api/accounts/{id}/delegates` | As the owning operator, inspect `eligible` users, `userIds` and `shared` for this provider. |
+| `PUT /api/accounts/{id}/delegates` | Replace delegates with up to 128 `userIds` and boolean `shared`. Native CLI access requires named operators and `shared: false`. |
+| `POST /api/accounts/{id}/discover` | Refresh models and quota observations for your account. The 45-second check returns routes, state and warnings including observed standby. |
+| `GET /api/accounts/{id}/login` | Read the current native login state for your own profile. |
+| `POST /api/accounts/{id}/login` | Start an authorized provider login as the owning operator. Follow the returned operation and watch `account.login` events after HTTP 202. |
+| `POST /api/accounts/{id}/login/respond` | Complete a pending consent step with `operationId` and `code`. For a supported Google flow, the matching callback URL is also accepted. |
+| `DELETE /api/accounts/{id}/login` | Cancel the profile's active login attempt and read its state. |
+| `POST /api/models` | As an authorized owner, create a route with `providerId`, `accountId`, `model` and optional `label`, `contextWindow` and `capabilities`. A duplicate on the same account returns 409. |
+| `PATCH /api/models/{id}/account-routing` | Save `expectedRevision`, `priority` from 0 to 100, `reservePercent` from 0 to 99 and a time-limited `estimate` or `null`. Provider observations retain their source and timestamp. Conflicts return 409. |
+| `PATCH /api/models/{id}` | Edit the route label, context, `chat`, `tools`, `vision` or `embedding` capabilities, resource groups and enabled state as an authorized owner. |
+| `DELETE /api/models/{id}` | Archive an eligible route while preserving historical references. An authorized PATCH with `enabled: true` can reactivate it. |
+
+## Artifacts and project knowledge
+
+| Request | Description |
+| --- | --- |
+| `POST /api/artifacts` | Save a personal attachment with `projectId`, `name` and `content`. The 201 response includes metadata and a digest. Binary uploads require `encoding: "base64"`. |
+| `GET /api/artifacts/{id}` | Read authorized attachment metadata and content. Check the encoding for binary responses. |
+| `GET /api/artifacts/{id}/download` | Download original bytes with a normalized filename after integrity and ownership checks. |
+| `DELETE /api/artifacts/{id}` | Delete your attachment when no personal run is open. |
+| `POST /api/memories` | Propose a memory with `projectId`, `title`, `content` and `kind` of `method`, `decision`, `brief` or `document`. Select `private` or `project` scope and up to 32 personal project `sourceIds`. |
+| `PATCH /api/memories/{id}` | Revise your memory's title, content, scope or status. Publishing requires authority. Approved, visible material can enter the model context. |
+| `DELETE /api/memories/{id}` | Remove your memory, revisions and index entries. Historical citations remain subject to current permissions. |
+| `POST /api/memories/search` | Search approved visible memories using `projectId` and `query`. Each result includes score and method. Viewers can use project knowledge search. |
+| `POST /api/projects/{id}/knowledge/search` | Search passages using `query`, optional `limit` from 1 to 24 with default 8, and `maxChars` from 128 to 12,000 with default 6,400. Viewers use lexical retrieval. Eligible clients can use compatible vectors. |
+| `GET /api/projects/{id}/knowledge/sources/{sourceId}` | Reopen an accessible source. Check a citation with `?revision=N&hash=SHA256`. Missing or revoked sources return 404. A stale version returns 409. |
+| `POST /api/projects/{id}/reindex` | Update authorized vectors using the project embedding route. `?force=1` also rebuilds current vectors. A missing route returns 409. |
+
+## Usage and operations
+
+| Request | Description |
+| --- | --- |
+| `GET /api/usage` | Review `gateway`, `conversationTurns`, `missionCalls` and `legacy` separately. Their scopes differ. A null value means no measurement was available. |
+| `POST /api/targets/:id/inspect-ssh` | As an operator or administrator, send `{}` for a read-only check of the configured SSH runner. Inspect the timestamp, duration and any classified failure. |
+| `POST /api/telemetry/refresh` | Refresh the configured hardware probes and retrieve `telemetry`. Requires permission to make changes. |
+| `POST /api/switch` | Supply an operator or administrator bearer key. Choose `providerId` or a configured `target` and `model`. Stopping with `action: "stop"` requires an approved stop operation. The coordinator holds the required resources during the change. |
+| `GET /api/users` | Administrators can list local identities and roles. |
+| `POST /api/users` | As an administrator, send `name` and `role` to create a user. Save the key securely when returned in the 201 response. |
+
+## Model API
+
+| Request | Description |
+| --- | --- |
+| `GET /v1/models` | List authorized model IDs, route IDs, names, upstream models, owners, aliases, optional context lengths and supported endpoints. Select a route with the capabilities your client needs. |
+| `POST /v1/chat/completions` | Supply `model` and `messages` with system, user, assistant or tool roles. Optional fields include function `tools`, `stream`, `max_completion_tokens` or its alias `max_tokens`, and `routing`. Match tool results by `tool_call_id`. |
+| `POST /v1/responses` | Supply `model` and `input` as text or message items. Options include `instructions`, `max_output_tokens`, function tools, namespaces and SSE. Continue with the required history and `function_call_output` items. Set `store: false` and omit `previous_response_id`. |

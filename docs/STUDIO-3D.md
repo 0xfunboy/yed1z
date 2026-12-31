@@ -1,10 +1,12 @@
-# Studio 3D production guide
+# Build a prop, a character and a playable scene
 
-Use the Studio production plan for admission, identity, approvals and recovery. This guide covers the CPU stages after a source has been cleared for use. The worker can also create two original examples, a ceramic harbour gauge and its keeper. A prompt alone selects neither geometry nor a character design. Explicitly connect the image and reconstruction stages for new designs.
+A ceramic tide gauge and a harbor keeper are enough to test the full art pipeline. Prepare the two models independently, review them together and export a game you can play in a browser or edit in Godot. For a different art direction, start with your own geometry or reconstruct an approved image before preparing the mesh.
+
+[Choose inputs](#choose-a-path) · [Test the game](#playtest) · [Run locally](#run-the-standalone-worker) · [Create an editable Blender scene](#offline-blender-and-godot-build)
 
 ## Choose a path
 
-For the Unreal Engine 5.8 project, offline editor plugin and native checks see the [Unreal Engine production path](UNREAL-PLAN.md).
+In the [Studio panel](STUDIO-OPERATIONS.md#start-a-production), a plan handles access, stage order, approvals and recovery. The [standalone worker](../ops/studio3d/index.ts) uses the task names and file roles below. Both paths use CPU processing. Text labels describe the brief. The supplied geometry, materials and movement determine the result.
 
 | Studio operation | Worker task | Primary input | Optional inputs | Delivery |
 | --- | --- | --- | --- | --- |
@@ -12,34 +14,45 @@ For the Unreal Engine 5.8 project, offline editor plugin and native checks see t
 | `mesh.prepare` | `asset` | Optional prop GLB as `source` | `material` PNG | `asset.glb` |
 | `character.animate` | `character` | Optional humanoid GLB as `source` | `material` PNG, `motion` GLB or SOMA77 NPZ | `character.glb` |
 | `scene.game` | `game` | Optional prop GLB as `source` | `character` GLB, `material` PNG for the prop, `motion` for the actor | `game.zip` and both GLBs |
+| `scene.unreal` | `unreal` | Optional prop GLB as `source` | Same roles as `game` | [Unreal Engine 5.8 source ZIP](UNREAL-PLAN.md) and both GLBs. Native checks follow on a workstation. |
 
-1. Review the image or source mesh. Use the authorized image model and local TripoSR route when starting from a picture. Preserve the editable original, permission record, seed and digests.
-2. Run `mesh.prepare` on a prop. Confirm the scale, connected pieces, pivots, UV boundaries, silhouette and materials. A disconnected island can be dust or an intended part. Inspect both before deleting anything in an editor.
-3. For a character, supply an upright A-pose with both hands clear of the legs. Work in metres, with positive Y up and positive Z facing forward. Review the generated bind pose in the expanded preview before approving the next step.
-4. Send the prop and actor separately to `scene.game`. Include the motion master again if its clip must be baked into the game file. Each run builds the standard skeleton and motion library. The character input supplies geometry. A byte-identical built-in keeper at the requested height retains its authored equipment anchors.
-5. Extract `game.zip` into a new directory. Open `index.html` locally to play. Open `project.godot` in Godot 4.5 to edit the scene, collision logic, camera, lighting and inventory. Keep the two GLBs beside the project file. The browser build has embedded copies and needs no server, accounts or remote assets.
+### Review a complete scene
 
-The gateway pins the worker, checks access to the source job, stages the inputs and verifies the returned sizes and SHA-256 digests. The CLI accepts local files directly and belongs in an operator-controlled workspace. Keep raw source files, requests and receipts private. Never pass a request-supplied path, executable, user name, project name or access token to the maintenance utilities.
+1. **Start with the source.** Keep the editable original, permission record, seed and digests. For a picture, use the authorized image model and [TripoSR reconstruction](../ops/media/TRIPOSR.md). Inspect the back of the mesh where the source image gives no direct information.
+2. **Prepare the prop.** Run `mesh.prepare`. Check scale, pivots, UV boundaries, silhouette and materials. Look closely at disconnected islands. A small isolated part may be an intentional detail.
+3. **Pose the actor.** Supply the humanoid standing upright, hands clear of legs in an A-pose. Use meters, positive Y up and positive Z forward. Open the expanded preview and approve the bind pose before continuing.
+4. **Combine the assets.** Use separate prop and character inputs to `scene.game`. The scene rebuilds the rig and standard clip library from the geometry. A byte-identical sample keeper at the requested height retains its equipment anchors. To bake a custom clip into the game, provide the original motion master again.
+5. **Open the result.** Extract `game.zip` into a new directory. Play `index.html` locally with both GLBs embedded. The browser build needs no server, accounts or remote assets. For editing, open `project.godot` in Godot 4.5 with both GLBs beside it. The scene, collision logic, camera, lighting and inventory are editable.
+
+The gateway pins the worker, checks access to the source job, stages files and verifies output lengths and SHA-256 digests. The CLI works directly with files. Run it in a trusted, private workspace. Keep raw sources, requests and receipts there. Never forward a user-supplied path, executable, username, project name or access token to maintenance utilities.
 
 ## Controls and deliverables
 
-The gateway parameter `actorHeight` becomes `height` in the CLI request. It accepts 1.4 to 2.1 metres for character and game jobs and defaults to 1.814. `triangleBudget` is an integer from 512 to 300,000 for standalone generation, or 512 to 24,000 for a game. The default is the corresponding maximum. The game cap includes the prop and character together.
+| Control | Range | Default |
+| --- | --- | --- |
+| `actorHeight` in the gateway, `height` in the CLI | 1.4–2.1 m for an actor or a scene | 1.814 m |
+| `triangleBudget` for a single model | 512–300,000 triangles, integer | 300,000 |
+| `triangleBudget` for a scene | 512–24,000 triangles across both models, integer | 24,000 |
 
-The worker writes `report.json` for every task and a second copy of `index.html` beside a game archive. A successful process emits one JSON receipt with the task, request digest, source digests, output list, byte counts and hashes. The main metrics describe the character in a game. `report.prop` carries the prop metrics. `reviewRequired` remains true after automatic checks. The gateway returns the selected media files and metrics, while the independent CLI retains the full report.
+Read the JSON receipt on stdout. Its `files` list carries names, byte counts and hashes. The `report` records request and source digests. In a scene the primary metrics describe the character and `report.prop` describes the prop. Keep `report.json` for every task. A game also includes a standalone `index.html` beside its ZIP. The gateway returns selected media and metrics. The CLI keeps the full report. Automatic checks leave `reviewRequired` true.
 
 ### Geometry and materials
 
-- The reader accepts embedded GLB 2.0 triangle primitives, finite transforms, explicit or sequential indices, static meshes and one four-weight skin set per skinned primitive. It flattens node transforms and reverses mirrored winding. It checks bounds, joints, normalized weights, animation channels, image lengths and PNG checksums.
-- Cleanup welds matching position, UV and color tuples. It removes zero-area faces, duplicate faces and unused vertices. Props split by welded position connectivity and get a center pivot per part. A hinge or socket requires a deliberate placement. The game defines those independently.
-- If the target is lower than the cleaned geometry, the reducer contracts short interior edges in independent groups. It avoids open and non-manifold boundaries, checks shared neighbors and rejects severe normal changes. Per-face atlas corners retain their UVs. Severe reduction can stretch textures. A budget that cannot retain usable parts fails. Keep a full-detail delivery and generate a separate game variant.
-- Missing UVs receive a planar projection on the widest two axes. Check overlap before painting. Normals and tangent frames are regenerated. The procedural examples carry color, normal and packed occlusion, roughness and metallic maps. Supplied maps retain the source tint. A material PNG generates a repeating dielectric map set and replaces maps across the selected object. Use opaque 8-bit RGB or RGBA sRGB, 32 to 2,048 pixels per side. The output maps have a maximum dimension of 1,024 pixels. Inspect roughness, normal direction and seams in Blender under moving light.
-- The reader rebuilds a restricted representation and drops arbitrary extras. Keep the source if custom bones, authoring history, multiple UV sets, morph targets, original hard normals, shader extensions, special samplers or constraints matter. Bake or convert unsupported data explicitly before using this path.
+| Step | Processing | Review before you continue |
+| --- | --- | --- |
+| Read | Embedded GLB 2.0 triangle primitives, finite transforms, explicit or sequential indices, static meshes and one four-weight skin set per skinned primitive. Checks include bounds, joints, normalized weights, animation channels, image lengths and PNG checksums. | Inspect orientation after flattening transforms and reversing mirrored winding. |
+| Clean | Matching position, UV and color tuples weld together. The worker discards zero-area and duplicate faces and unused vertices. Props split by welded position connectivity. | Each part starts with a center pivot. Position hinges and sockets deliberately. The game specifies them separately. |
+| Reduce | Below the cleaned triangle count, the worker contracts groups of short interior edges. It protects open and non-manifold boundaries, checks shared neighbors, rejects severe normal changes and retains per-face atlas UVs. | Compare texture stretch against a full-detail copy. An impossible budget fails. Make a separate game variant. |
+| Shade | Missing UVs get a planar projection on the widest two axes. The worker recomputes normals and tangents. Examples have color, normal and packed occlusion, roughness and metallic maps. Supplied maps retain tint. | Check overlap before painting. In Blender, move a light to inspect roughness, normal direction and seams. |
+| Replace material | An opaque RGB or RGBA 8-bit sRGB PNG, 32–2,048 pixels per side, replaces all maps across the selected object with a repeating dielectric set. Output dimensions stop at 1,024 pixels. | Review the [material previews](STUDIO-SHOTS.md#build-and-inspect-a-material). A scene applies the swatch to the prop. |
+
+Preserve the editable source. The reader rebuilds a restricted representation and drops arbitrary extras. Bake or convert custom bones, multiple UV sets, morph targets, original hard normals, shader extensions, special samplers and constraints explicitly. The exported GLB cannot reconstruct your authoring history.
 
 ### Skeleton, motion and review
 
-The standard rig has 21 joints. It includes hips, spine, chest, neck, head and bilateral shoulder, upper arm, lower arm, hand, thigh, shin, foot and toe chains. Skinning assigns up to two normalized influences by distance to bind segments. This assumes human proportions. Check elbows, shoulders, knees, loose clothing, toe clearance and weight transfer manually. Non-humanoids, fingers, faces and a custom deformation rig require dedicated authoring.
+**Check the fit.** The 21-joint human rig has hips, spine, chest, neck and head, with shoulder, upper arm, lower arm, hand, thigh, shin, foot and toe on each side. Each vertex receives up to two normalized influences based on distance to bind segments. Inspect elbows, shoulders, knees, loose clothing, toe clearance and weight transfer. Fingers, faces, non-humanoids and custom deformation need dedicated authoring.
 
-The authored library contains `Idle`, `Walk`, `Turn` and `Reach`. Walk uses two-link inverse kinematics, a hip-height curve and alternating planted intervals. A standard-size stride travels 1.08 metres in 0.72 seconds. Player speed scales with height. A chest attachment keeps the pack on the skeleton. The game drives movement and interaction with authored clips. Added clips are available as `Retarget1` and subsequent names for review or selection in the editor.
+**Choose a clip.** Start with `Idle`, `Walk`, `Turn` and `Reach`. Walk uses two-link inverse kinematics, a hip-height curve and alternating planted intervals. At standard height, a stride covers 1.08 meters in 0.72 seconds. Player speed scales with height. A chest attachment holds the pack. The game uses authored motion for movement and interaction. Added takes appear as `Retarget1` and subsequent names for inspection or selection in the editor.
 
 | Motion source | Contract | Behavior |
 | --- | --- | --- |
@@ -52,13 +65,17 @@ The expanded web preview shows Studio parts with base colors and pivots. For eli
 
 ### Playtest
 
-Move with WASD, arrows or the on-screen arrows. Walk to the chest and press E. Check that the right hand reaches, the lid rotates at the rear edge, the pack appears once and a repeated action does not duplicate it. Carry the pack to the gauge and press E to finish. Reopen to check persistence, then use R to reset. Saves use a digest of both models. Browser storage depends on local file permissions and remains session-only where storage is blocked. Godot stores its save in its own user directory.
+| Test | Expected behavior |
+| --- | --- |
+| Approach the chest using WASD, arrows or on-screen arrows. Press E. | The right hand reaches, the lid rotates at the rear edge and one pack appears. |
+| Press E again, then carry the pack to the gauge and press E. | Inventory stays at one until delivery. The gauge completes the quest. |
+| Reopen the game, then press R. | Progress reloads when storage is available and reset clears it. |
 
-When running `test.gd` manually, isolate the Godot user profile. The test deliberately resets its own save. Use the private build tool below for a clean import and export.
+Saves depend on a digest of both models. Local browser permissions can limit storage to the session. Godot uses its user directory. Run `test.gd` with an isolated Godot profile because it deliberately resets the save. The [offline build](#offline-blender-and-godot-build) provides a clean import and export.
 
 ## Run the standalone worker
 
-Use Node 24 from the approved development environment. The worker uses Node built-ins and project TypeScript modules. Supply the two flags and their values in the order shown. Use an existing canonical input folder, stage ordinary files with a single link, and select an absent output directory. Commands below assume an approved private workspace in `$JOB`.
+Use Node 24.24.0 or a newer 24.x with the trusted source checkout. This worker uses built-in modules and the project's TypeScript code. From the repository root set `JOB` to an existing, canonical private directory. Use regular single-link inputs and a new output directory. Keep both flags in the order shown.
 
 ```sh
 umask 077
@@ -67,7 +84,7 @@ node ops/studio3d/main.ts --request "$JOB/request.json" --output "$JOB/example" 
 node --test tests/studio3d-*.test.ts tests/inline-preview.test.ts tests/media-ui.test.ts
 ```
 
-A request using all optional source roles follows. Only basenames are accepted. Place the input files beside the JSON. Supply GLB or NPZ as the motion master according to the source available.
+To substitute your own assets, adapt this request and choose a new output directory. Only basenames are accepted. Place the input files beside the JSON. Supply GLB or NPZ as the motion master according to the source available.
 
 ```json
 {
@@ -90,7 +107,7 @@ If a job fails, keep the input and last accepted output. Inspect a fresh working
 
 ## Offline Blender and Godot build
 
-The private [build CLI](../ops/studio-blender/main.ts) is separate from the gateway and receives the same `asset`, `character` or `game` request. No Blender file, game archive, script or native program supplied through chat is executed. The utility regenerates trusted sources, verifies the tool hashes, invokes isolated children, checks results and writes a local build receipt.
+The optional [build CLI](../ops/studio-blender/main.ts) accepts the same `asset`, `character` or `game` request. It regenerates trusted sources, verifies tool hashes, launches isolated processes and records their results. Chat uploads cannot supply Blender files, game archives, scripts or executables to run.
 
 Use an approved Linux x86-64 maintenance environment with Bubblewrap, prlimit and a trusted Node 24 installation. The local kit must include the complete Blender 4.5.3 LTS installation under `blender/`. For a game include Godot 4.5.1 and its matching `linux_release.x86_64` template. Provision the reviewed FFmpeg and ffprobe binaries and the extracted Khronos `gltf-validator` package, version `2.0.0-dev.3.10`. The [tool manifest](../ops/studio-blender/tools.ts) pins the executables and validator code. Protect the entire kit, including its loaded libraries and Blender scripts. Do not mix versions or relax verification after a mismatch.
 
@@ -116,7 +133,7 @@ Choose 12 to 60 frames at 12 fps and a square resolution of 384, 512 or 640 pixe
 
 ## Qualification boundary
 
-The original example has 3,428 character triangles, 2,224 prop triangles, 21 joints, four authored clips and twelve rigid prop parts. The automated tests cover reconstruction-style input, UV seams, triangle budgets, skin weights, deterministic deliveries, malformed media, file isolation, offline HTML and the embedded game sources.
+Use the example as a reference when checking a new worker. Expect 3,428 character triangles, 2,224 prop triangles, 21 joints, four authored clips and twelve rigid prop parts. The automated tests cover reconstruction-style input, UV seams, triangle budgets, skin weights, deterministic delivery, malformed media, file isolation, offline HTML and the embedded game sources.
 
 The private rehearsal exercised Blender 4.5.3 LTS, Godot 4.5.1, the Khronos validator and Chromium at 390 and 1,150 CSS pixels. Three.js 0.180.0 loaded two character sizes through GLTFLoader. AnimationMixer sampled 120 times per clip at each size. In the authored walk, maximum planted ankle drift was below 0.12 mm and vertical deviation below 0.63 mm. These measurements cover the controlled straight-line animation with its nominal player speed. They do not measure foot contact in collisions, gameplay blending or externally generated clips.
 

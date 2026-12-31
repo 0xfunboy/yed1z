@@ -1,17 +1,27 @@
-# Find related repositories
+# Find the right checkout
 
-Open **Git** on a selected server or in the linked VS Code folder. **All repositories** keeps every checkout returned by the authorized scan visible. The optional **Filter by project** control appears when at least two sibling checkouts share an exact prefix and distinct role suffixes.
+[Documentation](README.md) · [Git actions](WORKSPACE-GIT.md) · [Editor setup](../vscode/README.md)
 
-| Example checkout | Section |
-| --- | --- |
-| `Orchid/Orchid_app` | Product |
-| `Orchid/Orchid_inference` | Inference |
-| `Orchid/Orchid_operations` | Operations |
+Open **Git** on a server or in your linked VS Code folder. Start with **All repositories** to see everything returned by the authorized scan. Use **Filter by project** when at least two sibling checkouts have the same prefix and different recognized roles.
 
-Choose **Orchid** to group those checkouts and their nested sources. Identical project names in different directories include their parent paths. The filter also recognizes siblings in an existing layout such as `Orchid/development/Orchid_app`.
+## Read the project list
 
-**History** starts collapsed. It includes checkouts in the matching project's `archive/`, `history/`, `legacy/`, `release/` and `releases/` folders. With the modules directly under `Orchid/`, it also includes checkouts in `Orchid/development/`. A source checkout under `Orchid/Orchid_inference/development/` stays in **Inference**. Each module's own `archive/`, `history/`, `legacy/` and `releases/deliveries/` checkouts go to **History**.
+| Example path | Section | Typical change |
+| --- | --- | --- |
+| `Orchid/Orchid_app` | Product | Server, API or client |
+| `Orchid/Orchid_inference` | Inference | Engine integration or profile |
+| `Orchid/Orchid_operations` | Operations | Deployment or recovery tooling |
+| `Orchid/releases/deliveries/sample` | History | Review an older checkout |
 
-A search opens matching history entries. Other checkouts remain available through **All repositories**. A refresh starts a new scan and clears the project filter.
+Selecting **Orchid** groups the modules and their nested sources. Identical project names in different locations include the parent path. An older layout with siblings under `Orchid/development/` is also supported.
 
-Filtering affects the list in this view only. It sends no extra requests, changes no chat binding and grants no permissions. The details card keeps its current selection until you explicitly pick a repository. Check the displayed folder and branch before acting. An unopened desktop repository can have unavailable branch details. Open it in VS Code and inspect the checkout before editing. Server push confirmation repeats the selected directory when available. Switching branches after a remote inspection requires another check.
+**History** starts collapsed. It groups checkouts under `archive/`, `history/`, `legacy/`, `release/` and `releases/` at project level. With direct modules, checkouts in the project's `development/` also appear there. Within a module, `archive/`, `history/`, `legacy/` and `releases/deliveries/` are historical. A nested source such as `Orchid/Orchid_inference/development/` stays under Inference.
+
+## Before you commit or synchronize
+
+1. Search for the folder. A match can expand historical results. Refreshing the list starts a new scan and clears the project filter.
+2. Select the intended repository explicitly. Filtering alone leaves the details panel on the previous checkout. It sends no extra requests, changes no chat binding and grants no permissions.
+3. Check the directory, branch and working changes. If a desktop repository lacks branch details, open it in VS Code before editing.
+4. Inspect the remote for that branch. When available, the server repeats the selected directory in the push confirmation. If you switch branches, inspect the remote again.
+
+A grouped project may span several repositories. Each one has its own history, branch and publication rules.

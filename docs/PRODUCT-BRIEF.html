@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>YED1Z • AI workspaces for software and creative teams</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f1f5ff;background:#030511;font:19px/1.49 Lato,Arial,sans-serif}
+main{width:min(1080px,100%);margin:auto}article{background:#0b0f20;position:relative;overflow:hidden}
+.hero{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(ellipse at 86% 38%,#26164d 0,transparent 47%),radial-gradient(ellipse at 58% 100%,#042f4b,transparent 60%),#080b1b;padding:64px 60px 62px}
+.hero:after{content:'';position:absolute;inset:0;background:radial-gradient(#91c5ff30 .8px,transparent 1px) 0 0/19px 19px;mask-image:linear-gradient(to right,transparent 25%,#000);z-index:-3}
+.stage{width:48%;aspect-ratio:1;position:absolute;right:1%;top:50%;transform:translateY(-50%);z-index:-1;display:grid;place-items:center}
+.stage img{width:83%;filter:drop-shadow(0 10px 24px #14149966)}
+.stage:before,.stage:after,.stage i{position:absolute;content:'';border-radius:50%;border:1px solid #939cfa36;width:83%;aspect-ratio:1}
+.stage:after{width:96%;border-style:dashed}.stage i{width:113%;border-color:#65ceff30}
+.stage b{position:absolute;width:10px;height:10px;border-radius:100%;background:#90faff;box-shadow:0 0 14px #28e6ff;top:14%;left:29%}
+.stage b:last-child{top:73%;left:84%;background:#ec99ff;box-shadow:0 0 16px #b181ff}
+.beams{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.kicker,.mono,.id,footer,.header{font:600 14px/1.45 'DejaVu Sans Mono',monospace;text-transform:uppercase;letter-spacing:2px;color:#88eeff}
+.kicker{display:flex;align-items:center;gap:12px}
+.kicker:before{content:'';width:23px;height:9px;display:inline-block;background:repeating-linear-gradient(115deg,#89eaff 0 3px,transparent 3px 6px)}
+h1,h2,h3,p{margin:0}h1{font:900 137px/.97 'Lato',Arial,sans-serif;letter-spacing:-7px;margin:29px 0 19px}
+.lead{font-size:37px;font-weight:700;letter-spacing:-.9px;line-height:1.15;max-width:64%}
+.body{padding:53px 60px}.intro{font-size:25px;line-height:1.48;color:#c5cde6;max-width:938px}
+strong{font-weight:800;color:#fff}.row{display:grid;grid-template-columns:repeat(3,1fr);gap:30px}
+.benefits{margin:48px 0 50px}.benefits section{border-top:1px solid #37405c;padding-top:22px}
+p{color:#bdc7e0}h3{font-size:24px;line-height:1.2;letter-spacing:-.4px;margin:11px 0}
+h2{font-size:42px;line-height:1.14;letter-spacing:-1.3px;margin:12px 0 26px}
+.flow{border:1px solid #2e3755;background:#0e142b;padding:34px 38px 36px;border-radius:24px}
+.flow .row{gap:25px}.flow h3{margin-top:16px}.flow .line{height:2px;width:calc(100% + 25px);background:#414d77;margin-top:22px;position:relative}
+.flow section:last-child .line{width:100%;background:linear-gradient(90deg,#414d77,transparent)}
+.line:before{position:absolute;top:-7px;content:'';display:block;width:16px;height:16px;border-radius:50%;background:var(--tone);box-shadow:0 0 0 7px #171e39,0 0 24px var(--tone)}
+.flow .id{color:var(--tone);font-size:15px}.flow p{font-size:18px}
+footer,.header{display:flex;justify-content:space-between;align-items:center;gap:1em;letter-spacing:1px;color:#94a1c6;font-size:13px}
+footer{padding:24px 60px 34px;border-top:1px solid #27304b}.header{margin-bottom:54px}.word{font:900 25px Lato,sans-serif;letter-spacing:-.8px;color:#fff}
+article+article{margin-top:30px}.way{display:grid;grid-template-columns:1fr 1fr;gap:28px}.way section{padding:24px 28px;border:1px solid #3a4162;border-radius:18px;background:#11172e}
+ul{padding:0 0 0 18px;margin:18px 0 8px}li{margin:10px 0;color:#c2cce7}li::marker{color:#79eaff}
+table{width:100%;border-collapse:collapse;font-size:18px}td{padding:17px 0;border-top:1px solid #333957;vertical-align:top;color:#bdc7e0}
+td:first-child{width:30%;font-weight:800;color:white;padding-right:24px}
+.slate{background:linear-gradient(110deg,#143349,#21183e);border-radius:18px;padding:27px 32px;margin-top:36px}
+.slate p{color:#e0e8ff}a{color:#89efff;text-underline-offset:3px}.small{font-size:16px;margin-top:26px}
+@media screen and (max-width:860px){.hero,.body{padding:38px 6%}h1{font-size:13vw;letter-spacing:-.05em}.lead{font-size:3.6vw}.kicker{font-size:1.5vw}.intro{font-size:21px}footer{padding:24px 6%}.benefits{gap:19px}.flow{padding:25px}.row p{font-size:16px}.row h3{font-size:20px}}
+@media screen and (max-width:640px){.row,.way{grid-template-columns:1fr}.stage{right:-2%;width:45%}.kicker{font-size:10px;letter-spacing:1px}.hero{padding:36px 6%}.lead{font-size:4vw}h1{margin:20px 0 14px}h2{font-size:31px}.line{display:none}.body{padding:30px 6%}.benefits{margin:28px 0}.header{margin-bottom:36px}.mono,.id,footer,.header{font-size:11px}.row p,.way p,td,li{font-size:16px}.flow h3{margin-top:6px}td:first-child{padding-right:12px}.slate{padding:22px}.word{font-size:20px}footer{text-align:right}td{overflow-wrap:anywhere}}
+@page{size:1080px 1440px;margin:0}
+@media print{article+article .body{padding:42px 60px 24px}article+article .header{margin-bottom:34px}article+article td{padding:14px 0}article+article .slate{margin-top:24px}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}article{height:1440px;break-after:page;display:flex;flex-direction:column}article+article{margin:0;break-after:auto}.hero,.body{flex-shrink:0}footer{margin-top:auto}a{color:inherit;text-decoration:none}}
+</style></head>
+<body><main>
+<article>
+<div class="hero">
+<svg class="beams" viewBox="0 0 1080 418" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="wave"><stop stop-color="#16cfff" stop-opacity="0"/><stop offset=".46" stop-color="#2fd9ff"/><stop offset="1" stop-color="#be47ff"/></linearGradient>
+<path id="a" d="M336 382 C652 371 665 34 827 209 S1102 431 1192 251" fill="none" stroke="url(#wave)" stroke-width="1"/></defs>
+<g opacity=".28"><use href="#a" y="-25"/><use href="#a" y="-20"/><use href="#a" y="-15"/><use href="#a" y="-10"/><use href="#a" y="-5"/><use href="#a"/><use href="#a" y="5"/><use href="#a" y="10"/><use href="#a" y="15"/><use href="#a" y="20"/><use href="#a" y="25"/></g>
+</svg>
+<div class="stage"><i></i><b></b><img src="../web/logo.png" alt=""><b></b></div>
+<div class="kicker">Self-hosted AI workspace</div>
+<h1>YED1Z</h1>
+<div class="lead">Change models.<br>Keep the project in focus.</div>
+</div>
+<div class="body">
+<p class="intro"><strong>Take a task from conversation to review.</strong> Work in the browser or VS Code, choose local inference or an approved provider, and inspect what happened to your files before accepting the result.</p>
+<div class="row benefits">
+<section><div class="mono">01 &nbsp; / &nbsp; Context</div><h3>Pick up the thread</h3><p>Switch models without copying the conversation into a new tool. Keep the project folder, decisions and results together.</p></section>
+<section><div class="mono">02 &nbsp; / &nbsp; Control</div><h3>Choose where work runs</h3><p>Select the machine that owns the files separately from the model. Review the permissions each action needs.</p></section>
+<section><div class="mono">03 &nbsp; / &nbsp; Evidence</div><h3>Review the result</h3><p>Open the changes, command output and generated files. See which tasks finished and which still need a decision.</p></section>
+</div>
+<div class="flow">
+<div class="mono">Example workflow &nbsp; / &nbsp; Release engineering</div>
+<h2>From a failing test to a reviewed fix</h2>
+<div class="row">
+<section style="--tone:#78f3ff"><div class="id">01 &nbsp; Inspect</div><div class="line"></div><h3>Local model</h3><p>Find the failing test in a disposable checkout. Explain the failure before editing.</p></section>
+<section style="--tone:#ada1ff"><div class="id">02 &nbsp; Implement</div><div class="line"></div><h3>Authorized runner</h3><p>Approve a focused change. Run the test again in the same project folder.</p></section>
+<section style="--tone:#ee98ff"><div class="id">03 &nbsp; Review</div><div class="line"></div><h3>Human decision</h3><p>Inspect the diff and test output. Decide whether to commit or request another pass.</p></section>
+</div>
+</div></div>
+<footer><span class="word">YED1Z</span><span>Product brief &nbsp; / &nbsp; 01 &nbsp; of &nbsp; 02</span></footer>
+</article>
+<article><div class="body">
+<div class="header"><span class="word">YED1Z</span><span>Evaluation guide &nbsp; / &nbsp; RC19</span></div>
+<div class="mono">A practical pilot</div><h2>Bring one project and one acceptance test.</h2>
+<div class="way">
+<section><div class="mono">Engineering</div><h3>Review a small code change</h3><p>Choose an isolated repository with a reproducible failure. Ask an agent to propose a fix, then authorize the smallest useful edit.</p>
+<ul><li>Compare the initial failure and final test result.</li><li>Switch models and check that the next reviewer can find the same evidence.</li></ul></section>
+<section><div class="mono">Creative production</div><h3>Review a shot or game asset</h3><p>Use an original asset in a private Studio project. Generate a revision, inspect its preview and export the selected files.</p>
+<ul><li>Check the exported package against the approved revision.</li><li>For Unreal Engine, verify import and gameplay separately on a licensed workstation.</li></ul></section>
+</div>
+<h2 style="margin-top:46px">What your team controls</h2>
+<table aria-label="Deployment decisions">
+<tr><td>Model access</td><td>Connect your own local endpoints or authorize external providers. Review what context may leave your environment before enabling each route.</td></tr>
+<tr><td>Execution</td><td>Choose project roots, runner permissions and review steps. Give the pilot a disposable workspace and a limited account.</td></tr>
+<tr><td>Infrastructure</td><td>Supply the host, storage, network controls and backup policy. Media pipelines use separately provisioned workers, models and tools.</td></tr>
+<tr><td>Acceptance</td><td>Measure time to a reviewed result, failed retries and manual handoffs. Compare the same task and acceptance test with your existing process.</td></tr>
+</table>
+<div class="slate"><div class="mono">Plan a commercial evaluation</div><h3>Choose the first workflow to validate.</h3><p>Share the intended use, team size and required integrations with the project owner. Keep client files, credentials and infrastructure details private.</p></div>
+<p class="small">YED1Z is source-available under the 0xfunboy Non-Commercial License. Commercial use requires separate written permission. Third-party software, models and assets retain their own terms.</p>
+</div><footer><span class="word">YED1Z</span><span>Product brief &nbsp; / &nbsp; 02 &nbsp; of &nbsp; 02</span></footer></article>
+</main></body></html>

@@ -1,12 +1,36 @@
+![YED1Z • Self-hosted AI workspace. Change models. Keep the project in focus.](docs/brand/cover.png)
+
 # YED1Z
 
-YED1Z combines a self-hosted inference gateway, task coordination, a browser workspace and a VS Code extension. Studio adds local media workflows and can generate a project for Unreal Engine. The repository contains source code, tests, lockfiles, documentation and application assets. You supply infrastructure, provider accounts, model weights and any licensed creative tools.
+**An AI workspace for teams that build software, games and visual content.** Start in the browser or VS Code, bring your own models, and see exactly which files changed, which tools ran and what still needs review.
+
+[**Try it locally**](#build-and-test) · [**Product brief**](docs/PRODUCT-BRIEF.html) · [**Guided evaluation**](docs/EVALUATION.md) · [**Documentation**](docs/README.md) · [**Commercial licensing**](#commercial-licensing)
+
+## One conversation, from a question to a deliverable
+
+A developer asks a local model to investigate a failing test. An authorized runner reproduces the failure in the project folder. Another model reviews the proposed change using the same conversation. The developer checks the diff and the new test result before deciding what to commit.
+
+![Example workflow. A local model investigates a failure, an authorized runner applies and tests the approved change, and a person reviews the result.](docs/brand/workflow.png)
+
+| What your team needs | How YED1Z helps |
+| --- | --- |
+| **A choice of models** | Use local inference and authorized providers in one conversation. Inspect route availability and usage before switching. |
+| **Control over execution** | Choose where tools run independently of the model. Constrain work to an authorized folder and review requests for additional access. |
+| **A shared review process** | Give agents distinct roles, dependencies and budgets. Follow progress, pause a run and inspect the evidence behind the answer. |
+| **A path into production tools** | Review versioned assets, shots and game projects in Studio. Export selected revisions for further work, including a native Unreal Engine project. |
+
+## Explore by workflow
+
+- **Engineering** · [Run a small pilot](docs/EVALUATION.md), [connect VS Code](vscode/README.md) and [find related repositories](docs/GIT-PROJECTS.md).
+- **Creative production** · [Prepare a 3D asset](docs/STUDIO-3D.md), [retarget motion](docs/STUDIO-MOTION.md), [build a shot](docs/STUDIO-SHOTS.md) or [verify an Unreal project](docs/UNREAL-BUILD.md).
+- **Platform teams** · [Understand the architecture](docs/ARCHITECTURE.md), [review access and recovery](docs/ACCESS-CONTROLS.md) and [integrate the API](docs/API.md).
 
 ## Build and test
 
-Use Linux with Node 24.24.0 or a newer 24.x release. Some integration tests use Python 3, Git, Poppler, Bubblewrap, unprivileged user namespaces and a systemd user session. See the [verification workflow](.github/workflows/verify.yml) for the full environment.
+Use Linux with Node.js 24.24.0 or a newer 24.x release. See the [build environment](.github/workflows/verify.yml) for Python, Git, Poppler, Bubblewrap, user namespaces and the systemd user session required by integration tests. Start in the repository root.
 
 ```sh
+umask 077
 export YED1Z_BUILD_DIR="$(mktemp -d)"
 npm ci --ignore-scripts --no-audit --no-fund
 npm run check
@@ -15,39 +39,24 @@ npm run package:vsix
 npm run verify:reproducible
 ```
 
-The runtime appears under `$YED1Z_BUILD_DIR/dist` and the local extension under `$YED1Z_BUILD_DIR/artifacts`. The last command builds a second copy and compares both builds. It does not certify a remote release.
+The build writes the server to `$YED1Z_BUILD_DIR/dist` and the extension to `$YED1Z_BUILD_DIR/artifacts`. The last check compares two independent builds. [Review the build inputs](docs/DEPENDENCY-INVENTORY.md) before sharing a package.
 
 ## Start a private instance
 
-Run these commands from the same shell in a private terminal. Save the initial administrator credential in a password manager. The state directory contains sensitive files and must remain outside the checkout.
+Use the same shell in a private terminal. The first command that initializes the service displays an administrator credential. Save it in a password manager and keep terminal output private.
 
 ```sh
-umask 077
 export YED1Z_STATE_DIR="$(mktemp -d)"
 node "$YED1Z_BUILD_DIR/dist/cli.mjs" init --name admin --config examples/strix-cluster.json
 node "$YED1Z_BUILD_DIR/dist/server.mjs"
 ```
 
-Visit `http://127.0.0.1:8081/control` on the same host. The example uses loopback with an empty provider and execution inventory. Move to a persistent protected state directory for ongoing use. Review authorization, TLS, backups and resource controls before enabling network access. Configure your own providers, targets and SSH host keys. The VS Code client includes a non-routable sample domain. Choose the custom gateway option and supply your own HTTPS endpoint. Public builds have no hosted update channel.
+Open [Control Room on this computer](http://127.0.0.1:8081/control). The [example configuration](examples/strix-cluster.json) starts with empty provider and runner lists. Connect a model before asking for a response. Add a runner only when you want to operate on files. Follow the [first session guide](docs/GETTING-STARTED.md) for a safe trial and persistent storage.
 
-## Guides
+You supply the hosts, accounts, model weights, media workers and licensed tools. External providers receive the context you authorize for their routes. Review that boundary before working with customer data. A generated Unreal project still needs a compatible editor, compilation and testing on your workstation.
 
-- [Access controls](docs/ACCESS-CONTROLS.md)
-- [Studio setup and private settings](docs/STUDIO-OPERATIONS.md)
-- [3D assets and games](docs/STUDIO-3D.md)
-- [Shots and VFX](docs/STUDIO-SHOTS.md)
-- [Unreal Engine workstation build and verification](docs/UNREAL-BUILD.md)
-- [Dependency inventory](docs/DEPENDENCY-INVENTORY.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
+## Commercial licensing
 
-## License
+The [0xfunboy Non-Commercial License](LICENSE.md) makes the source available for non-commercial use under its terms. Commercial use requires separate written permission from [the project owner](https://github.com/0xfunboy). For a commercial evaluation, describe your workflow, team size and integration needs. Leave customer files and credentials out of the inquiry. [Third-party terms](THIRD_PARTY_NOTICES.md) apply separately.
 
-The [0xfunboy Non-Commercial License](LICENSE.md) applies to the project. Commercial use requires separate authorization. Third-party components retain their own licenses.
-
-## Source releases
-
-RC19 adds optional browser passkeys, short-lived inference keys and stronger import checks for the Unreal workstation operator. The [changelog](CHANGELOG.md) covers the Studio releases. Use the [Unreal design notes](docs/UNREAL-PLAN.md) to understand the generated project and the native checks still required.
-
-This branch distributes source and tests. Generate your own runtime, extension package and integrity records. Example host names use reserved domains. Set your own endpoints and provision the worker settings described in the operator guide. This source update does not install a server, distribute model weights or update an existing client.
-
-For private reports use GitHub's private vulnerability reporting feature when enabled. Omit credentials, conversation data, machine names and network addresses from public issues.
+[Release notes](CHANGELOG.md) · [Contributor guide](HANDOFF.md) · [Report a security issue privately](SECURITY.md)

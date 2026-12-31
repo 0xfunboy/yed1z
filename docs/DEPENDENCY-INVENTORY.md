@@ -1,9 +1,12 @@
-# Dependency inventory and release checks
+# Audit build inputs and optional tools
 
-This inventory describes the gateway source and build inputs. Use the
-local release receipt and a separate trusted deployment
-receipt to identify a running build. Optional tools require separate evidence
-of installation and activation on each host.
+Use this inventory to answer three questions before distribution. Which packages entered the executable? Which components must the host supply? Which licenses and integrity records should accompany the release? Review the source lock, the packaged files and the actual host independently.
+
+| Decision | Evidence |
+| --- | --- |
+| Accept a dependency update | Reviewed lockfile diff, integrity values, license records and tests |
+| Accept a runtime or VSIX | Reproduced package contents, digest and matching source revision |
+| Enable a creative worker | Installed tools and models, required rights, versions and a bounded test job |
 
 ## Reproduce the offline report
 
@@ -42,7 +45,7 @@ in the protected 3D and Unreal entry points.
   for 14 entry points. Node built-ins are omitted. These are source analyses.
   Release file hashes still come from independent artifact checks.
 
-## Where the code runs
+## Trace each entry point
 
 | Entry point or delivery | Bundled or external components |
 | --- | --- |
@@ -71,7 +74,7 @@ original code. A registry declaration alone cannot replace upstream notices.
 | [Motion generation](STUDIO-MOTION.md) | Private Kimodo and SOMA kit, Qwen embedding model, adapter, environment, tool versions and model terms. Numeric motion input can be supplied independently. |
 | [Unreal](UNREAL-BUILD.md) | The generator and workstation operator use project code and Node built-ins. Building the project requires an authorized Unreal 5.8 installation, built-in editor modules, compiler, SDK and tools. Rendering additionally requires compatible graphics drivers and a device. No engine distribution is part of the source ZIP. |
 
-## Local extension packaging
+## Verify the extension package
 
 The [VSIX writer](../scripts/vsix-writer.ts) assembles the reviewed YED1Z
 extension from a finite file list with Node built-ins. An independent ZIP

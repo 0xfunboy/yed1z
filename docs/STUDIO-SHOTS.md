@@ -1,10 +1,10 @@
-# Studio shots, effects and editable delivery
+# Finish a shot and deliver editable layers
 
-The Studio CPU worker assembles silent 24 fps footage. It can render an original perspective scene without any source, reframe supplied plates, trim and join clips, track and key an overlay, solve approximate depth and foreground masks locally, and deliver an editable OpenEXR sequence. A separate texture tool builds a glTF material from an opaque PNG. The editorial interchange tool carries cuts between the worker and OpenTimelineIO.
+Create a four-second camera move, add a foreground insert and hand off the shot with its plate, matte and depth. The CPU worker produces silent 24 fps footage. An editor can change the cut order in OpenTimelineIO or rebuild a composite from the OpenEXR master.
 
-Use these tools on original material or assets the operator has permission to process. Keep the approved source files unchanged. Submit a new job for each revision. Keep both versions and compare the camera, surface details, contact shadows and occlusion at the same frames.
+[First render](#render-a-first-shot) · [Edit timing](#prepare-footage-and-choose-exact-edits) · [Track an insert](#composite-key-and-track) · [Reopen layers](#reopen-the-master) · [Exchange cuts](#exchange-cuts-with-opentimelineio) · [Make a texture](#build-and-inspect-a-material)
 
-See the Studio production guide for private job submission and the [3D guide](STUDIO-3D.md) for geometry, characters and game delivery.
+Use original material or assets you have permission to process. Keep the approved source unchanged and submit each revision as a new job. Compare the same frames across versions for camera position, surface detail, contact shadows and occlusion.
 
 ## Choose a path
 
@@ -15,13 +15,19 @@ See the Studio production guide for private job submission and the [3D guide](ST
 | Build a tileable material | `ops/studioshot/textures.ts` or a geometry job with a `material` PNG | Node 24 |
 | Export or import a cut list | `ops/studio-interchange/main.ts` | Node 24, local source files on import |
 
-The JSON examples below are **standalone worker requests**. In the gateway, use the media operation, put numeric and effect controls in `params`, and reference files through authorized inputs and `auxiliary` roles. Gateway cuts use MP4 results from the same chat and require an explicit matching total frame count. A gateway overlay is a PNG. A gateway mask or depth guide may be a PNG or MP4. Mixed still and video cuts, video overlays and editorial interchange are available through the standalone utilities.
+### Decide where to work
 
-The gateway owns authentication, reservations, staging, delivery and cancellation. The CPU worker has no credentials, provider API, GPU reservation or background download. Sending a prompt to the finishing stage does not invoke an image or video generator. Supply a previously approved generation as the plate when needed. The standalone programs are operator utilities. Run them under equivalent isolation with one private directory per job.
+| In the [Studio panel](STUDIO-OPERATIONS.md#api-for-authorized-clients) | In a standalone job |
+| --- | --- |
+| The gateway authenticates the user, reserves resources, stages files and handles cancellation and delivery. | Isolate the utility in a separate private job directory. The JSON examples on this page use this format. |
+| Put effect and numeric controls in `params` and authorized file references in inputs or `auxiliary`. | Pass the controls directly in the request and stage local files beside it. |
+| Reference MP4 results from the same chat. Provide the exact total frame count. Use a PNG overlay and PNG or MP4 guides. | Mix stills with video, use video overlays and exchange an edit with another application. |
+
+The CPU worker runs without credentials, provider calls, graphics reservations or downloads. For generated footage, use a previously approved clip as the plate. A prompt alone cannot generate video in a finishing stage.
 
 ## Render a first shot
 
-For a local test, use an empty private input directory and a separate writable output parent. Set `YED1Z_SHOT_BIN` to the absolute path of the approved binary directory. Place `request.json` in the input directory.
+Use Node 24.24.0 or a newer 24.x with the [approved film tools](#installation-and-verification-for-operators). Set `YED1Z_SHOT_BIN` to the absolute directory containing them. In your isolated worker, mount an empty private input folder at `/input` and a separate writable parent at `/output`. Save this as `/input/request.json`. Leave `take01` absent.
 
 ```json
 {
@@ -43,20 +49,29 @@ Run from the repository root with the documented paths mounted in the worker.
 node ops/studioshot/main.ts --request /input/request.json --output /output/take01
 ```
 
-The original test scene has a glazed ceramic vessel, an asymmetric handle, a water line, a painted scale, a tiled surface, a distant horizon and a passing leaf. A pinhole camera evaluates geometry at four samples per pixel. The handle and shadows are approximations. The scene supplies its own relative depth pass. The leaf is a timed foreground element. Change `foreground` to `none` for a clean plate. Changing `camera` to `locked` or `pan` produces a fresh render of the same scene.
+The camera moves toward a glazed ceramic vessel on a tiled surface. Look for an asymmetric handle, water line, painted scale, distant horizon and passing leaf. The pinhole camera samples the geometry four times per pixel. The handle and shadows are approximate. The scene supplies its own relative depth pass.
 
-1. Open `contact.png` and compare the first, middle and last frames. Check the opening in the handle and the markings.
-2. Play `preview.mp4` at normal speed and scrub across the leaf. The timing includes holds at each end. Repeated decoded images can be intentional.
-3. For a layered revision, open `master.zip` and use the channel mapping below. Keep the original archive intact.
-4. Save the single JSON line written to stdout alongside the project. Compare file sizes and SHA-256 digests before handing assets to the next stage.
+| Output | How to review it |
+| --- | --- |
+| `contact.png` | Compare the first, middle and last frames. Check the opening in the handle and the markings. |
+| `preview.mp4` | Watch at normal speed and scrub across the leaf. The shot holds at both ends, so some decoded frames intentionally repeat. |
+| `master.zip` | Keep the original ZIP and open a copy using the [layer guide](#reopen-the-master). |
+| `edit.json` | Read the recipe and frame records in the master. The CLI writes a separate copy. |
+| JSON line on stdout | Save the CLI receipt beside the project. Compare file sizes and SHA-256 digests before handoff. |
 
-The gateway returns the MP4, contact sheet and an optional master archive. The standalone worker also writes `edit.json` separately. The master contains a copy of that recipe and its frame records.
+The gateway returns the MP4, contact sheet and optional master. To compare a clean plate, set `foreground` to `none`. To compare a static camera or sideways move, rerender with `locked` or `pan` in a new output directory.
 
 ## Prepare footage and choose exact edits
 
-Use square pixels, SDR Rec.709 primaries and no rotation metadata. A primary input is one PNG, JPEG or single-stream silent MP4. MP4 supports H.264, HEVC, VP9 or AV1, subject to decoder availability. The temporal checks require 24/1 for both rates, a zero first timestamp, contiguous presentation times and an exact frame count. The worker refuses mixed audio, variable frame rate and unrecognized transfers. Normalize a working copy in an approved editor before import. Keep any audio separately.
+### Check the plate
 
-The CLI accepts one source or up to eight sequential cuts. Frame numbering starts at zero. Each cut includes its starting frame and excludes the frame at `startFrame + frames`. A still holds for the requested number of frames. A video clip can leave unused frames at either end for subsequent trimming. For example, take frames 0 through 95 of a 97-frame source for exactly four seconds. The extra frame stays in the source.
+- Prepare a square-pixel SDR copy with Rec.709 primaries and no rotation metadata. Keep audio separate. Use PNG, JPEG or a silent, single-stream MP4. H.264, HEVC, VP9 and AV1 depend on decoder availability.
+- For MP4, both frame rates must be 24/1. Start at timestamp zero and supply contiguous presentation times and an exact frame count. Normalize variable frame rates and unsupported transfers before import.
+- Count frames from zero. A cut includes `startFrame` and ends just before `startFrame + frames`. A still holds for the requested duration. For exactly four seconds from a 97-frame clip, use frames 0 through 95. Retain the spare frame in the source.
+
+### Assemble a 36-frame edit
+
+The CLI takes one source or up to eight sequential cuts. This example starts at frame 12, holds a still for eight frames and returns to the original clip at frame 44.
 
 ```json
 {
@@ -75,7 +90,9 @@ The CLI accepts one source or up to eight sequential cuts. Frame numbering start
 }
 ```
 
-This edit lasts 36 frames. The CLI derives the total when `frames` is absent. If the total is specified it must equal the sum of all cuts. Camera and effect time continue across cuts. For a supplied source the decoder fits the image inside the canvas, preserves aspect ratio and pads with black. A push or pan on a supplied image is a two-dimensional crop with bilinear resampling. Use a rendered camera pass when true parallax matters. Alpha on the primary input is flattened over black. Use a separate overlay to retain editable transparency.
+The CLI adds 12 + 8 + 16 to derive 36 frames. If you set `frames`, it must equal that sum. Camera and effect time continue across edits.
+
+The decoder preserves aspect ratio, fits the source inside the canvas and pads with black. A push or pan on footage crops in two dimensions with bilinear resampling. Use a rendered camera for true parallax. Primary alpha flattens over black. Supply a separate overlay to preserve editable transparency.
 
 | Control | Contract |
 |---|---|
@@ -118,15 +135,15 @@ Prepare auxiliary layers at exactly the output size. A still repeats. A video la
 }
 ```
 
-Replace the example coordinates with a textured point on the first selected plate frame. The tracker follows one 17 × 17 patch on one locked video using mean-adjusted luminance and a fixed reference. `radius` allows 1–16 pixels of displacement on each axis per frame, default 8. Keep the point eight pixels from every edge. The overlay and its matte receive the measured translation together. The tracker aborts on low contrast, a lost feature or ambiguous matches. It does not estimate rotation, perspective or hidden motion. Split the shot at an occlusion or provide a separately tracked overlay.
+### Tune the insert
 
-The RGB key uses normalized Euclidean distance and a smooth transition. The tolerance and softness sum to at most 1, with positive softness. Inspect key spill on the original colours. Supply a corrected matte for hair, reflections or blurred edges.
+1. **Track translation.** Select a textured point at least eight pixels from every edge on the first selected frame of a locked video. The tracker compares a fixed 17 × 17 patch by mean-adjusted luminance. The search radius is 1–16 pixels per axis per frame, default 8. The overlay and its matte move together. Low contrast, ambiguity or a lost feature stops tracking. Split at occlusions. Pretrack rotation or perspective changes separately.
+2. **Key the background.** Choose the RGB key using normalized Euclidean distance. The smooth transition needs positive softness and `tolerance + softness ≤ 1`. Inspect spill on the original colors. Use a corrected matte for hair, reflections and blur.
+3. **Set visibility.** The mask multiplies overlay alpha by encoded matte luminance and alpha. White reveals the effect. Use `mask: "auto"` to estimate the overlay subject before tracking.
+4. **Place the effect in depth.** White is near and black is far. The plate hides the effect wherever depth exceeds `foregroundDepth`, default 0.72. Set `depth: "auto"` to estimate relative depth per external source or cut. The built-in scene uses analytic depth. Depth threshold and `opacity` accept 0–1. Opacity defaults to 1.
+5. **Check the first and last visible frames.** `effectStart` is inclusive and `effectEnd` exclusive. This example is visible from 8 through 41. The default interval spans the entire output. Outside the interval effect alpha is zero.
 
-* `mask` multiplies the overlay by the matte's encoded luminance and alpha. White reveals the effect. `"auto"` estimates the salient subject of the supplied overlay before tracking.
-* `depth` uses encoded luminance. White is near. Black is far. `"auto"` estimates relative depth on an external source or on each cut. The built-in scene already has analytic depth.
-* `foregroundDepth` defaults to 0.72. The plate hides the effect wherever plate depth exceeds the selected value. `opacity` defaults to 1. Both controls accept 0–1.
-* `effectStart` is inclusive and `effectEnd` exclusive. By default the effect spans the delivery. Outside that interval the effect alpha is zero.
-* A completely clean plate takes no effect controls. Use explicit `foreground: "none"` in the absence of an overlay.
+For a clean plate, omit effect controls and the overlay and set `foreground: "none"`.
 
 ### Local model passes
 
@@ -156,7 +173,9 @@ A still produces `depth.png` or `mask.png`. The latter also produces a straight-
 
 ## Reopen the master
 
-Unzip into a new private directory. Import `frames/F0000.exr` onward as a 24 fps numbered sequence. The single-part files use [OpenEXR scanline ZIP compression](https://openexr.com/en/latest/OpenEXRFileLayout.html) and HALF samples. The scene works in linear RGB with Rec.709 primaries. Tagged BT.709 and sRGB inputs use their respective inverse transfer curves. Unspecified transfer assumes sRGB. Source decoding and reframing use 8-bit samples. Converting to HALF preserves working layers without restoring clipped or missing source information.
+1. Extract a copy into a new private directory. Import `frames/F0000.exr` onward as one numbered 24 fps sequence. Files use single-part [OpenEXR scanline ZIP compression](https://openexr.com/en/latest/OpenEXRFileLayout.html) with HALF samples.
+2. Work in linear RGB with Rec.709 primaries. Tagged BT.709 and sRGB inputs use their respective inverse transfers. Unspecified transfer defaults to sRGB. Decoding and reframing use 8-bit source samples. HALF preserves working layers but cannot recover clipping.
+3. Compare a reconstruction using the channels below with the delivered combined RGB.
 
 | Channels | Interpretation |
 |---|---|
@@ -213,9 +232,13 @@ The preset estimates dielectric relief and roughness from luminance gradients an
 
 ## Validation and recovery
 
-The H.264 review uses 4:2:0, limited range, BT.709 matrix and primaries, and sRGB transfer. The worker scans timestamps independently with ffprobe, decodes every frame and compares RGB samples to the rendered image. It compares a 24 × 24 grid with 16 samples per cell and refuses a frame above 14 mean absolute levels on the 8-bit scale. It derives the contact sheet from eight decoded frames. On a master run FFmpeg independently decodes the first, middle and last EXR images and checks every combined RGB sample within 0.00025 of its linear reference. These checks complement visual review. Small local defects can survive the grid comparison.
+| Check | Acceptance |
+| --- | --- |
+| H.264 preview | 4:2:0 limited range, BT.709 matrix and primaries, sRGB transfer. ffprobe scans timestamps independently. The worker decodes every frame and compares RGB on a 24 × 24 grid with 16 samples per cell. It rejects a frame above 14 mean absolute levels on the 8-bit scale. |
+| Contact sheet | Eight decoded frames provide a visual check. Zoom into fine details the grid may miss. |
+| Layered master | FFmpeg independently decodes the first, middle and last EXR images. Every combined RGB sample must match the linear reference within 0.00025. |
 
-Output appears only after verification and a byte-budget check. An existing output path is refused. A handled failure or cancellation removes private staging. After a forced process kill, let the gateway discard the entire isolated job directory. For standalone recovery, verify the worker has exited and remove only that abandoned job's private staging directory. Never reuse a partially written job as an approved source.
+The worker refuses existing output paths and publishes only after verification and a byte-budget check. Handled failures and cancellation clear staging. After a forced kill, let the gateway discard the isolated job directory. For a standalone job, confirm the worker has exited and remove only that abandoned staging directory. Keep partial results out of approved inputs.
 
 | Failure | Corrective action |
 |---|---|

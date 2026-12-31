@@ -1,7 +1,23 @@
 # YED1Z for Visual Studio Code
 
-Build the VSIX from source using the repository instructions. Install the local package in a trusted VS Code profile. Choose the custom gateway command and specify your own coordinator over HTTPS. The example portal is deliberately non-routable. Obtain credentials directly from your operator. Use local builds for upgrades. This source distribution does not publish an update feed.
+Work with a YED1Z conversation beside your code. Keep the editor's native Explorer, terminal, diff viewer and Source Control panel. The coordinator authorizes model use and actions against the selected project.
 
-## RC19 access and Studio
+## Connect a workspace
 
-The extension uses an interactive personal key held in VS Code secret storage. A scoped inference key cannot authenticate the editor. Use a separate account if browser-only passkey enforcement is required. In an authorized private chat, open Studio with `/studio` to review local assets and export an Unreal Engine project. Review the generated code and approved hash before building on a licensed workstation.
+1. Build the VSIX from the matching source checkout with Node 24.24.0 or a newer 24.x release. After the build, run `npm run package:vsix`. Use **Extensions → Install from VSIX** in a trusted VS Code profile.
+2. Open the project folder. For remote work, connect to the intended SSH host first and verify the host and path in the editor.
+3. In the Command Palette, run **YED1Z: Configura connessione personalizzata** and enter your operator's HTTPS gateway. Confirm the destination before providing a credential.
+4. Open **YED1Z: Apri Control Room** and authenticate with your personal key. The extension keeps it in VS Code secret storage. An inference-only key cannot sign in to the editor. An account with mandatory browser passkeys needs a separate authorized editor identity.
+5. Select the conversation for the open folder. Start with a read-only task and check the reported path before allowing an edit.
+
+## Review a change
+
+Select the smallest relevant code fragment and use **YED1Z: Aggiungi selezione al contesto**. Check sensitive content before sharing it with a provider. Ask for a proposed change, inspect the diff and verify the test result before committing.
+
+If chat works but file operations fail, compare the selected server, open folder and runner grant. Switching models cannot repair a missing folder binding.
+
+## Studio and upgrades
+
+Use `/studio` in an eligible private chat to inspect media revisions and export a project. Unreal Engine compilation requires a licensed workstation and a separate acceptance check.
+
+For a source installation, obtain a verified package from the operator or build the next VSIX yourself. The public source distribution has no hosted update channel. Preserve the previous package until the new extension opens the expected workspace and reconnects successfully.

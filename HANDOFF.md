@@ -1,21 +1,24 @@
-# RC19 contributor handoff
+# Contributor handoff
 
-The coordinator, web application, editor integration and Studio share this repository. A self-hosted installation supplies the state directory, machine inventory, provider accounts, optional media software and runtime services separately. No production service is selected by this checkout.
+Begin with [the first session](docs/GETTING-STARTED.md) and [the system boundaries](docs/ARCHITECTURE.md). Use a temporary state directory and fixture accounts. Keep operator configuration and real user data out of this checkout.
 
-## Engineering paths
+## Find the owner of a change
 
-| Area | Entry points and tests |
-| --- | --- |
-| Access | [CLI](src/cli.ts), [credential policy](src/server/credentials.ts), [WebAuthn](src/server/passkeys.ts), [browser ceremonies](web/passkeys.ts) and [integration tests](tests/access-controls.test.ts) |
-| Inference | [Gateway](src/server.ts), [facade](src/server/inference-facade.ts) and [JSON and streaming checks](tests/facade.test.ts) |
-| Harness and Studio | [Operator manual](docs/STUDIO-OPERATIONS.md), [3D](docs/STUDIO-3D.md), [shots](docs/STUDIO-SHOTS.md) and [integration tests](tests/studio-production.test.ts) |
-| Unreal | [Design](docs/UNREAL-PLAN.md), [editor](docs/UNREAL-EDITOR.md), [gameplay](docs/UNREAL-GAME.md) and [workstation procedure](docs/UNREAL-BUILD.md) |
-| Packaging | [Build](scripts/build.ts), [VSIX writer](scripts/vsix-writer.ts), [verification](scripts/release-files.ts) and [dependency inventory](docs/DEPENDENCY-INVENTORY.md) |
+| Area | Source | First verification |
+| --- | --- | --- |
+| Identity | [Credentials](src/server/credentials.ts), [passkeys](src/server/passkeys.ts), [browser enrollment](web/passkeys.ts) | [Access tests](tests/access-controls.test.ts) and an independent recovery device |
+| Inference | [Gateway](src/server.ts) and [facade](src/server/inference-facade.ts) | [JSON and streaming behavior](tests/facade.test.ts) under separate identities |
+| Harness | [Orchestrator](src/orchestrator.ts) and [modules](src/orchestration) | Verify task dependencies, approval and interruption behavior |
+| Web and editor | [Web application](web/app.ts) and [extension](vscode/src/extension.ts) | Compare a browser session with a disposable editor profile |
+| Creative tools | [Studio operations](docs/STUDIO-OPERATIONS.md) and [Unreal design](docs/UNREAL-PLAN.md) | [Worker tests](tests/studio-production.test.ts) and separate [native checks](docs/UNREAL-BUILD.md) |
+| Packaging | [Build](scripts/build.ts), [VSIX writer](scripts/vsix-writer.ts) and [release files](scripts/release-files.ts) | [Independent build](README.md#build-and-test) and [dependency inventory](docs/DEPENDENCY-INVENTORY.md) |
 
-## Acceptance and rollout
+## Qualify a change
 
-Start with the exact lockfile on a trusted Linux build host. Use a disposable user and an empty output directory. Run the [documented build sequence](README.md#build-and-test), inspect skipped tests and run platform-specific checks on their matching hosts. Run the browser and VS Code flows against a disposable account. Verify a non-empty retained job, a second user's denial and recovery from a snapshot. Recheck session revocation.
+1. Record the starting revision and working tree. Reproduce the issue against a disposable project.
+2. Add a check at the affected boundary. Exercise failure, cancellation and another user's access where applicable.
+3. Run the [build sequence](README.md#build-and-test). Review skipped tests and optional tools explicitly. The four API tables in the documentation feed the embedded manual. Rebuild the web client and extension after changing them.
+4. Keep source identity, runtime digest, extension checksum and observed service identity together in a private release record. Never infer deployment from a branch name.
+5. For a running installation, preserve a rollback package and a tested recovery point. Check that the selected instance is the only writer. Verify the served digest, permissions and client behavior after a controlled rollout.
 
-Before upgrading a service, review the [private worker settings](docs/STUDIO-OPERATIONS.md#private-settings-and-upgrade-from-rc18). A dual-node bridge requires the private SSH alias in `YED1Z_STRIX_PEER_HOST`. Maintain strict host-key verification. Keep ordinary accounts and browser login behavior unchanged until the [passkey recovery](docs/ACCESS-CONTROLS.md) procedure has been tested. Stop admission for the component being switched, drain active jobs and keep the previous version and a validated recovery point available. Roll back on failed authorization, a mismatched runtime, missing files or unexpected load.
-
-Store exact digests and deployment receipts privately. A passing source build cannot establish service health, client installation or native Unreal performance. Review changes in the [changelog](CHANGELOG.md) and read the [license](LICENSE.md) before redistribution.
+Use the [security reporting process](SECURITY.md) for sensitive findings. Include only synthetic evidence in public changes.

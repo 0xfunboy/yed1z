@@ -1,23 +1,30 @@
-# Unreal Engine 5.8 • Build and verify Lantern Quay
+# Build and verify Lantern Quay in Unreal Engine 5.8
 
-The Studio ZIP is an original C++ source project with a local editor plugin, a prop and an animated character. A successful export proves that Studio assembled the source. Unreal creates the level, assets, executable and rendered frames on a separate machine. Keep each result private until its content, rights and target platform have been reviewed.
+Start with the [source export](UNREAL-PLAN.md), its approved SHA-256 and the trusted YED1Z checkout that generated it. The ZIP contains C++ source, a local editor plugin, a prop and an animated character. The engine creates the level, assets, executable and rendered frames on your workstation.
+
+| Target | Procedure | Evidence to keep |
+| --- | --- | --- |
+| Windows | [PowerShell and the installed SDK](#windows-pc) | Import evidence, native report, package and playtest log, optional frame review |
+| Linux x64 | [Isolated build tool](#linux-x64-isolated-operator) | Stage logs, final version 2 receipt and independent visual review |
 
 ## Preparation
 
-Use your own licensed, trusted Unreal Engine 5.8 installation on a dedicated offline workstation. Install its C++ toolchain, SDK, target support and prerequisites before taking the machine offline. Keep Epic sign-in and the installer outside the build environment. The operator requires no account, token, server access, inference model or marketplace plugin. It makes no GPU reservation. Schedule exclusive access yourself, particularly for rendering. Leave production servers and inference nodes out of this workflow.
+Use a licensed, trusted Unreal Engine 5.8 installation on a dedicated offline workstation. Install the C++ toolchain, SDK, target support and prerequisites first. Keep Epic sign-in and the installer outside the build environment. The build tool needs no account, token, server access, inference model or marketplace plugin. Reserve exclusive graphics access for rendering. Use a separate machine from inference and production services.
 
-Use Node.js 24.24 or later in the 24 series from the matching trusted YED1Z checkout. The CLI uses built-in modules and the Studio generator. Run the following commands at the repository root.
+Run from the trusted repository root with Node.js 24.24.0 or a newer 24.x. The CLI uses built-in modules and the Studio generator. Save the approved archive as `Harbor.zip` for these examples.
 
 ```sh
 node ops/studio-unreal/main.ts --plan
 node ops/studio-unreal/main.ts --plan --archive Harbor.zip --render
 ```
 
-The first command prints fixed Linux argument vectors. The second also regenerates the source project from the two bounded GLBs and requires exact ZIP equality, including every native source file. Both commands leave the filesystem unchanged. Compare `archiveSha256` against the independently authenticated Studio file receipt. A digest calculated from an unknown download cannot establish its origin. Never compile an arbitrary project or use a verifier supplied by an untrusted archive.
+The first command prints fixed Linux argument vectors. The second regenerates the source from both bounded GLBs and requires exact ZIP equality, including every native source file. Both leave the filesystem unchanged.
+
+**Check provenance before compilation.** Compare `archiveSha256` against the independently authenticated Studio receipt. A checksum from the same unknown download cannot establish its origin. Never compile an arbitrary project or use a verifier supplied by an untrusted archive. Keep results private pending content, rights and platform review.
 
 ## Windows PC
 
-Use a local private NTFS folder with a short path, a standard user account, Visual Studio C++ tools and the Windows SDK supported by your installed engine. Use a fresh project for each import. These PowerShell instructions run native programs on your PC under your own account. Use a dedicated offline account with no credentials, cloud sync, unrelated workspaces or sensitive files. Linux isolation described below applies only to `--run`.
+Use a short local NTFS path, the Visual Studio C++ tools and Windows SDK supported by your installed engine. Work under a dedicated standard account offline, without credentials, cloud sync, unrelated workspaces or sensitive files. Windows native programs run with your account's permissions. Linux isolation applies only to `--run`.
 
 ### Verify and stage
 
@@ -67,20 +74,17 @@ if (Test-Path -LiteralPath $EvidencePath) { throw 'Evidence already exists' }
 $Evidence | Out-File -LiteralPath $EvidencePath -NoClobber -Encoding utf8
 ```
 
-The read-only import verifier regenerates the approved ZIP, compares all staged
-sources byte for byte and validates the editor receipt, map and asset packages.
-It rejects a pending partial receipt and a receipt older than the staged
-sources. The editor retains its version 1 SHA-1 fields for compatibility with
-existing archives. Only the authenticated SHA-256 authorizes the project.
-The operator issues version 2 evidence with the archive SHA-256, both GLB
-SHA-256 values, editor receipt digest, package digests and engine details.
-The binding digest covers the archive, source art, engine version, import
-results and saved assets. Keep the entire receipt with a separately trusted
-record of the build tools. A digest alone cannot authenticate a workstation
-or distinguish two imports of identical files. Use a fresh project every time.
-If any source changed during compilation, review the cause and start again.
+### Read the import evidence
 
-Open the staged `Yed1zHarbor.uproject` in 5.8, inspect the Harbor map, imported materials, skeleton and animations, then review the sequence. Use Play In Editor to review input and camera behavior. Close the editor before the unattended steps.
+| Check | What passes |
+| --- | --- |
+| Source integrity | The read-only verifier regenerates the archive and compares all staged source files byte for byte. It checks the map, asset packages and receipt. Partial receipts or receipts older than the sources fail. |
+| Source authority | The version 1 editor receipt retains legacy SHA-1 fields for compatibility. Only the authenticated SHA-256 authorizes the project. |
+| Import identity | Version 2 evidence records archive and GLB SHA-256 values, editor receipt digest, package digests and engine details. The binding digest covers the archive, source art, engine version, import results and saved assets. |
+
+Keep the full receipt with an independent record of build tools. A digest cannot authenticate the workstation or distinguish identical imports. Use a fresh project each time. If compilation changed a source, investigate and start over.
+
+Open `Yed1zHarbor.uproject` in 5.8 and [inspect the map, materials, skeleton, animations and sequence](UNREAL-EDITOR.md). Test inputs and camera behavior in Play In Editor. Close the editor before unattended steps.
 
 ### Test and package for Windows
 
@@ -130,21 +134,16 @@ Review the 90 PNGs at 30 fps. This is a silent three-second sequence. The PowerS
 
 Use a dedicated non-root account and a trusted, root-managed installed engine under `/opt`. Protect the entire engine tree against untrusted writes, including its SDK, plugins, scripts and libraries. The CLI checks the installed-build marker, version data, entry points and their parent directories. The operator remains responsible for authenticating the installation. Use a host with merged `/usr`, bubblewrap, prlimit, user namespaces, sufficient disk and memory quotas and a compatible Linux toolchain. Verify permissions, storage and resource headroom separately.
 
-For native execution, provision a dedicated filesystem separate from the
-system root, with up to 256 GiB total capacity and at least 24 GiB free.
-Store the entire output tree on it. Use a dedicated [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
-scope with explicit leaf limits. The operator reads the current scope and
-requires positive `memory.max` up to 64 GiB, `memory.swap.max` from zero to
-8 GiB and positive `pids.max` up to 4,096 tasks. Unlimited values fail.
-These are maximum allowed budgets for this operator. Actual capacity and
-compiler needs must be checked on the target machine. Enforce the budget
-throughout the job and reserve the volume exclusively for the build.
-The operator also limits individual files to 16 GiB and signals cancellation
-after eight hours across all stages, including an optional render. Each child
-has its own shorter stage timeout. Long reads can finish after cancellation
-before the operator exits. For a hard deadline apply a host scope timeout
-to the whole process tree. Windows manual execution requires independent
-workstation resource controls.
+### Reserve a build volume and scope
+
+| Resource | Required setting |
+| --- | --- |
+| Dedicated filesystem separate from system root | Up to 256 GiB total, at least 24 GiB free. Reserve the entire output tree for this build. |
+| [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) leaf | Positive `memory.max` up to 64 GiB, `memory.swap.max` from zero to 8 GiB and positive `pids.max` up to 4,096. Unlimited values fail. |
+| Individual file | At most 16 GiB |
+| Time | Eight hours across all stages including rendering, shorter timeouts per child |
+
+Check actual compiler needs on the target. Enforce these limits throughout the job. Cancellation can take longer than the deadline while a long read finishes. For a hard deadline apply a host timeout across the entire process tree. Windows manual execution requires independent controls.
 
 ```sh
 node ops/studio-unreal/main.ts --check --engine /opt/UE_5.8
@@ -182,12 +181,13 @@ The operator starts only fixed argument vectors inside bubblewrap. It creates pr
 | Playtest | Successful packaged process with the ready and completion markers in sequence |
 | Optional render | Exactly 90 indexed PNGs at 1280 × 720, valid bounded decoding, nonuniform images and at least three distinct pixel buffers |
 
-The output directory holds private stage logs and JSON evidence.
-Version 2 records the authorized ZIP, engine and tool digests, Node version,
-resource ceilings and import binding. Source files are checked before each
-stage. The operator rechecks the imported assets, game binary, package data
-and tools before publishing the final receipt. An interrupted import or a
-stale source comparison stops the build. A successful requested sequence writes `receipt.json` last. Check `render` for `verified` or `omitted`. A missing receipt means the run remains incomplete. Review the failing log, preserve the original source and use a new directory after resolving the cause. Never reuse partial results as proof of a later run. A successful script still requires visual, gameplay, performance and distribution review.
+### Accept or repeat a build
+
+A complete run writes `receipt.json` last. Check `render` for `verified` or `omitted`. Retain the private stage logs and version 2 evidence, including authorized ZIP, engine and tool digests, Node version, resource ceilings and import binding.
+
+The build tool checks sources before each stage. Before issuing the receipt it rechecks the imported assets, executable, package data and tools. An interrupted import or stale source comparison stops the build. Missing evidence means an incomplete run. Keep the original source and failed log, resolve the cause and choose a new directory. Never reuse partial results as proof of a later run.
+
+Complete [interactive gameplay review](UNREAL-GAME.md), visual review, performance testing and distribution review before accepting a release.
 
 ## Verification and references
 
