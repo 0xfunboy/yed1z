@@ -1016,3 +1016,34 @@ test('Git groups only visible sibling modules, preserves search and drops the pr
   assert.deepEqual(names(),['single_app']);
   assert.ok(f.calls.every(call=>call.method==='GET'));
 });
+
+test('Git groups direct project checkouts and collapses sibling builds without hiding module sources', async t=>{
+  const selected='/workspaces/team';
+  const folders=['Orchid/Orchid_operations','Orchid/Orchid_inference/development/client',
+    'Orchid/Orchid_app','Orchid/Orchid_inference','Orchid/archive/v1','Orchid/development/candidate',
+    'Orchid/release/v2','Orchid/releases/v3','Orchid/development-old/unrelated','Orchid/release-notes/guide',
+    'Orchid-old/development/other','Other/archive/sample'];
+  const f=setup(t,(_,pathname)=>{
+    if (pathname==='/api/workbench/servers') return servers;
+    if (new URL(pathname,'http://example.test').pathname.endsWith('/repositories'))
+      return {rootPath:selected,entries:folders.map(path=>({name:path.split('/').at(-1),path:selected+'/'+path,kind:'directory'})),truncated:false};
+    return listing;
+  },true);
+  f.state.workbenchFeatures!.serverConversations=true;
+  f.view.update(f.state,undefined,'control',undefined,{...servers.servers[0]!,defaultPath:selected,kind:'ssh',state:'verified',source:'manual'});
+  f.root.querySelector<HTMLButtonElement>('#wb-activitybar [data-activity="git"]')!.click();
+  await tick();
+  const picker=f.root.querySelector<HTMLSelectElement>('.wb-repository-project')!;
+  const tree=f.root.querySelector('.wb-repositories')!;
+  const names=(selector:string)=>[...tree.querySelectorAll(selector)].map(button=>button.textContent?.trim());
+  assert.equal(names('button').length,folders.length);
+  picker.selectedIndex=1;picker.dispatchEvent(new f.dom.window.Event('change'));
+  assert.deepEqual(names('section.wb-repository-group button'),['Orchid_app','Orchid_inference','client','Orchid_operations']);
+  assert.deepEqual(names('details button'),['v1','candidate','v2','v3']);
+  assert.equal(tree.querySelector('details')?.open,false);
+  const input=f.root.querySelector<HTMLInputElement>('.wb-repository-toolbar input')!;
+  input.value='candidate';input.dispatchEvent(new f.dom.window.Event('input'));
+  assert.deepEqual(names('button'),['candidate']);
+  assert.equal(tree.querySelector('details')?.open,true);
+  assert.ok(f.calls.every(call=>call.method==='GET'));
+});

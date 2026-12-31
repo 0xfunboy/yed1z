@@ -881,3 +881,24 @@ test('desktop Git distinguishes identical project names and keeps the selected p
   f.click('.desktop-git-details > button');await f.flush();
   assert.deepEqual(opens,[[target,'1','openFolder','work/Maple_app']]);
 });
+
+test('desktop Git recognizes direct modules relative to the selected project root',async t=>{
+  const api=new WindowsChatApi();
+  Object.assign(api.state.workbenchFeatures!,{workspaceGit:true,serverConversations:true});
+  const paths=['Repos_inference','Repos_app','development/branch','releases/build','archive/old','other/development/branch'];
+  const opens:unknown[]=[];
+  Object.assign(api,{
+    desktopRepositories:async()=>({rootPath:api.folder.path,gitAvailable:true,truncated:false,
+      entries:paths.map((relativePath,i)=>({id:String(i),name:relativePath.split('/').at(-1),relativePath,action:'openFolder'}))}),
+    openDesktopRepository:async (...args:unknown[])=>{opens.push(args);}
+  });
+  const f=await setup(t,api,undefined,'#view=control&project=p1&conversation=c1');
+  f.click('[data-activity="git"]');await f.flush();
+  const filter=f.root.querySelector<HTMLSelectElement>('.wb-repository-project')!;
+  filter.selectedIndex=1;filter.dispatchEvent(new f.dom.window.Event('change'));
+  const tree=f.root.querySelector('.wb-repositories')!;
+  assert.equal(tree.querySelector('details')?.open,false);
+  assert.deepEqual([...tree.querySelectorAll('details button')].map(b=>b.title),paths.slice(2,5));
+  assert.deepEqual([...tree.querySelectorAll('section.wb-repository-group button')].map(b=>b.title),['Repos_app','Repos_inference']);
+  assert.deepEqual(opens,[]);
+});

@@ -29,11 +29,16 @@ function section(path:string, family:Family, rootName?:string) {
         if (path.startsWith(root+'/'))
             return historical.test(path.slice(root.length+1)) ? 'history' : role;
     }
-    // Associate sibling archives only inside the exact named project folder.
-    const project = family.parent.replace(/(^|\/)development\/$/u,'$1');
-    const folder = project ? project.split('/').at(-2) : rootName;
-    if (folder===family.name && path.startsWith(project) && historical.test(path.slice(project.length)))
-        return 'history';
+    // Only the matching project folder owns sibling builds. A module's own
+    // development directory can contain active sources, as can the older layout.
+    const folder = (prefix:string) => prefix ? prefix.split('/').at(-2) : rootName;
+    const direct = folder(family.parent)===family.name;
+    const project = direct ? family.parent : family.parent.replace(/(^|\/)development\/$/u,'$1');
+    if (folder(project)===family.name && path.startsWith(project)) {
+        const child=path.slice(project.length);
+        if (historical.test(child) || /^releases?(?:\/|$)/u.test(child)
+            || (direct && /^development(?:\/|$)/u.test(child))) return 'history';
+    }
     return undefined;
 }
 
