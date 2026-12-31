@@ -71,12 +71,28 @@ async function waitFor<T>(probe:()=>Promise<T|undefined>):Promise<T>{
     for(let i=0;i<160;i++){const result=await probe();if(result!==undefined)return result;await delay(20);}
     throw new Error('Expected the fixture to reach an observed state');
 }
-async function fixture(t:test.TestContext,privateEngine=false){
+// A bound socket without listen() reserves a genuinely idle port while other
+// test processes and the bridge itself allocate ephemeral listeners.
+async function idleEnginePort(t:test.TestContext):Promise<number>{
+    const guard=spawn('python3',['-u','-c',`import socket,sys
+with socket.socket() as reservation:
+    reservation.bind(('127.0.0.1',0))
+    print(reservation.getsockname()[1])
+    sys.stdin.buffer.read()`]);
+    const closed=once(guard,'close');
+    t.after(async()=>{guard.stdin.end();await closed;});
+    const [chunk]=await once(guard.stdout,'data',{signal:AbortSignal.timeout(5000)});
+    const port=Number(chunk);
+    assert.ok(Number.isInteger(port)&&port>0&&port<=65535);
+    return port;
+}
+
+async function fixture(t:test.TestContext,privateEngine=false,reservedEnginePort?:number){
     const root=await mkdtemp(path.join(tmpdir(),'yed1z-control-'));const source=path.join(root,'control.py');
     await Promise.all([writeFile(source,controlSource),writeFile(path.join(root,'engine.py'),engineSource)]);
     const modelsSecretFile=privateEngine?path.join(root,'api.key'):undefined;
     if(modelsSecretFile)await writeFile(modelsSecretFile,'private-fixture-engine-key-for-qwen\n',{mode:0o600});
-    const [rawPort,enginePort,brokerPort]=await Promise.all([freePort(),freePort(),freePort()]);
+    const [rawPort,enginePort,brokerPort]=await Promise.all([freePort(),reservedEnginePort??freePort(),freePort()]);
     const base='http://127.0.0.1:'+rawPort,engine='http://127.0.0.1:'+enginePort;
     const register='control-fixture-private-register-bearer',legacy='control-fixture-original-credential',admin='control-fixture-bridge-administrative-token',user='control-fixture-bridge-observer-token';
     const tokenEnv='YED1Z_NATIVE_TEST_'+brokerPort;process.env[tokenEnv]=register;
@@ -179,7 +195,9 @@ test('legacy and managed lifecycle share a physical reservation and publish corr
 });
 
 test('a post-dispatch 400 from the native control agent keeps the resource quarantined',async t=>{
-    const f=await fixture(t);const response=await f.raw('/switch','fail-after-effect');assert.equal(response.status,400);
+    const f=await fixture(t,false,await idleEnginePort(t));
+    const response=await f.raw('/switch','fail-after-effect');
+    assert.equal(response.status,400,await response.text());
     await readFile(path.join(f.root,'effect'));await f.receipt(f.idOf(response),'uncertain');assert.equal((await f.managed('load','other')).status,423);
 });
 
